@@ -1765,7 +1765,7 @@
             + `<label class="desk-sr" for="sms-text">손님에게 보낼 답 문자</label>`
             + `<textarea class="sms-text" id="sms-text" rows="3" maxlength="1000" placeholder="손님에게 보낼 문자를 적어 주세요"></textarea>`
             + `<p class="sms-invnote" id="sms-invnote" role="status" hidden></p>`
-            + `<div class="sms-reply-row"><button type="button" class="desk-btn sms-clear" id="sms-clear" title="답 칸 글을 비워요(초안 그대로면 초안도 지워요)" disabled>지우기</button><span class="sms-len" id="sms-len"></span><button type="button" class="desk-btn sms-mkdraft" id="sms-mkdraft">초안 만들기</button><button type="submit" class="desk-btn primary" id="sms-send" disabled>답 보내기</button></div>`   // #853 [발주 메모로] 대신 [지우기](답 칸만 비움 · 서버 초안 그대로 · 같은 초안은 다시 안 채움 = SMS.filled) · 발주 메모는 말풍선 칩·꾹 누르기
+            + `<div class="sms-reply-row"><button type="button" class="desk-btn sms-clear" id="sms-clear" title="답 칸 글을 비워요(초안 그대로면 초안도 지워요)" disabled>지우기</button><span class="sms-len" id="sms-len"></span><button type="button" class="desk-btn sms-mkdraft" id="sms-mkdraft">초안 만들기</button><button type="submit" class="desk-btn primary" id="sms-send" disabled>답 보내기</button></div>`   // #853 [발주 메모로] 대신 [지우기](답 칸만 비움 · 서버 초안 그대로 · 같은 초안은 다시 안 채움 = SMS.filled) · 발주 메모는 말풍선 칩(#1329 꾹 누르기 = 보통 글 선택·복사)
             + `</form>`;
         TYP.sig = ''; TYP.here = TYP.off ? [] : (TYP.others[id] || []); setTimeout(typDraw, 0);   // #683 목록에서 이미 본 입력자를 여는 즉시
         if (window.ResizeObserver) {   // #681: 구매이력 판·초안 띠·답 칸이 늦게 커져 대화 칸이 줄면 마지막 글이 아래로 잘렸다 → 맨 아래를 보고 있었으면 다시 맨 아래로(위 글을 읽는 중이면 그대로)
@@ -1924,6 +1924,8 @@
         PERF.img.push(Object.assign({ kind: 'img', thread_id: SMS.open || null }, rec, perfBase()));
         clearTimeout(PERF.imgT); PERF.imgT = setTimeout(() => { const items = PERF.img.splice(0, 20); if (items.length) perfPost({ items }); }, 1500);
     }
+    // #1329 뒤에서 다시 받는 중 대화 글을 골라 둔 상태(이미 그린 대화 · 안 접힌 선택이 #sms-msgs 안)
+    function smsPicking() { const b = document.getElementById('sms-msgs'), g = b && SMS.tsig && SMS.thread && window.getSelection ? window.getSelection() : null; return !!(g && !g.isCollapsed && g.anchorNode && b.contains(g.anchorNode)); }
     async function smsThread(quiet) {
         const id = SMS.open; if (!id) return;
         const seq = ++SMS.tseq; SMS.tbusy = true; SMS.thAt = Date.now();
@@ -1931,7 +1933,7 @@
         let d, err = '';
         // #635: 뒤에서 다시 받을 때(quiet) 자리를 비운 것 같으면 읽음으로 바꾸지 않는다(peek) — 화면이 가려짐 · 창이 초점을 잃음 · 2분 넘게 조작(키·누름·터치·휠) 없음.
         //   사무실 PC 에 대화를 펼쳐 둔 채 자리를 비워도 그 사이 온 글은 안 읽음으로 남는다 · 돌아와 조작하면 다음 폴링에서 읽음. 직접 펼칠 때·답 보낸 직후는 늘 읽음.
-        const peek = !!quiet && smsAway();
+        const peek = !!quiet && (smsAway() || smsPicking());   // #1329 고르는 중엔 새 글을 안 그리니 읽음으로도 안 바꾼다
         try { d = await api('/api/sms/threads/' + id + (peek ? '?peek=1' : '')); } catch (e) { err = (e && e.message) || '불러오지 못했어요'; }
         if (pfOn) pf1 = performance.now();
         if (seq !== SMS.tseq || SMS.open !== id) return;
@@ -1939,13 +1941,17 @@
         if (!err && !(d && d.thread && Array.isArray(d.messages))) err = (d && d.error) || '불러오지 못했어요';
         const box = document.getElementById('sms-msgs'); if (!box) return;
         if (err) { if (!quiet || !SMS.thread) { box.innerHTML = `<div class="desk-empty ship-empty">대화를 불러오지 못했어요: ${esc(err)}</div>`; $('sms-order').textContent = ''; } return; }
+        // #1329 대화 글을 골라 둔 동안은 뒤에서 다시 그리지 않는다(고른 것이 풀리지 않게 · #498 과 같은 구도) — tsig 를 안 바꿔 선택을 풀면 다음 폴링에 그린다
+        //   SMS.thread 도 화면과 같은 옛것으로 둔다: 새것으로 바꾸면 그 사이 바뀐 초안 때문에 칸의 옛 초안이 [이대로 보내기]가 아니라 직접 쓴 답(/reply)으로 나가 초안 바뀜 막이(409)를 비껴간다
+        const hold = !!quiet && smsPicking();
         const firstLoad = !SMS.thread;
-        SMS.thread = d;
+        if (!hold) SMS.thread = d;
         if (!peek) SMS.readAt = Date.now();
         { const it = (SMS.items || []).find(i => i.id === id); if (it) Object.assign(it, d.thread); else SMS.openRow = d.thread; }   // 열려 있는 줄은 대화 응답으로 새로(답한 뒤 사유·초안 표시, 번호 표시가 낡지 않게 · peek 이면 서버가 준 안 읽음 수 그대로)
         if (firstLoad) { SMS.sumAt = 0; setTimeout(smsSummary, 1300); }   // 읽음이 됐으니 알약 숫자를 새로(api() 가 바로 겹친 같은 조회를 하나로 합치므로 조금 띄운다)
         const sig = smsSig(d);
         if (sig === SMS.tsig) return;
+        if (hold) return;
         const first = !SMS.tsig, bottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
         SMS.tsig = sig;
         const t = d.thread, ow = d.order && typeof d.order === 'object' ? d.order : null, o = ow ? (ow.order && typeof ow.order === 'object' ? ow.order : ow) : null;
@@ -2231,7 +2237,7 @@
         return (smsDead() ? `<li class="sms-todo dead" data-sms="keep" role="button" tabindex="0"><span>회사폰 전달 앱 연결 끊김</span><b>확인</b><small>${d.gateway.last_ping_at ? '마지막 연결 ' + esc(smsWhen(d.gateway.last_ping_at)) + ' · ' : ''}회사폰이 켜져 있는지 봐 주세요</small></li>` : '')
             + (!noUnread && nd.unread > 0 ? `<li class="sms-todo" data-sms="active" role="button" tabindex="0"><span>${nd.old ? '문자 답할 것' : '안 읽은 문자'}</span><b>${nfmt(nd.unread)}건</b><small>${sub ? sub + ' · ' : ''}에이전트 오피스 &gt; 문자 (눌러서 열기)</small></li>` : '');
     }
-    // #850 발주 메모함(ao-ordermemo.js) 입구 — [+] 메뉴 「발주 메모함」 · 문자 대화의 [발주 메모로](마지막 우리 답 뒤 손님 글 · 없으면 마지막 손님 글) · 손님 말풍선 꾹 누르기(PC = 오른쪽 누르기) = 그 글만
+    // #850 발주 메모함(ao-ordermemo.js) 입구 — [+] 메뉴 「발주 메모함」 · 문자 대화의 [발주 메모로](마지막 우리 답 뒤 손님 글 · 없으면 마지막 손님 글 · #853 부터 단추 없음) · 손님 말풍선 「발주메모」 칩(#1329 꾹 누르기·오른쪽 누르기 길은 뺌)
     function omText(only) {
         if (only) return only;
         const ms = (SMS.thread && Array.isArray(SMS.thread.messages)) ? SMS.thread.messages : [];
@@ -2242,7 +2248,7 @@
     function omFromSms(only) {
         const M = window.AkmOrderMemo; if (!M || !SMS.open) return;
         const t = (SMS.thread && SMS.thread.thread) || SMS.openRow || {}, o = { phone: smsFull(t) ? smsFmtNo(smsFull(t)) : '', threadId: String(SMS.open) };
-        // [발주 메모로] = 마지막 우리 답 뒤 손님 글(#852 대표 「기존대로」 · #850-g 글 전부 채우기는 뺌) · 말풍선 꾹 누르기 = 그 글만 바로 정리
+        // [발주 메모로] = 마지막 우리 답 뒤 손님 글(#852 대표 「기존대로」 · #850-g 글 전부 채우기는 뺌 · #1329 말풍선 꾹 누르기는 뺌)
         const text = omText(only); if (!text.trim()) { showToast('손님이 보낸 글이 없어요'); return; }
         M.fromText(text, o);
     }
@@ -2259,23 +2265,11 @@
             const t = (SMS.thread && SMS.thread.thread) || SMS.openRow || {};
             if (M.appendFromSms(m.body, { phone: smsFull(t) ? smsFmtNo(smsFull(t)) : '', threadId: String(SMS.open) }) && SMS.omPut) { SMS.omPut.keys.add(c.dataset.ok); c.classList.add('done'); c.textContent = '발주메모 ✓'; }
         });
-        let lp = 0, lpAt = null;
-        const bubOf = e => { const b = e.target.closest && e.target.closest('.sms-msg.in .sms-bub'); return b && pane.contains(b) ? b : null; };
-        const stop = () => { clearTimeout(lp); lp = 0; if (lpAt) lpAt.classList.remove('om-press'); lpAt = null; };
-        pane.addEventListener('pointerdown', e => {
-            const b = bubOf(e); if (!b || e.button > 0) return;
-            stop(); lpAt = b; b.classList.add('om-press');
-            const x = e.clientX, y = e.clientY;
-            lp = setTimeout(() => { const t = b.textContent; stop(); try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) { /* 진동 없음 */ } omFromSms(t); }, 550);
-            const mv = ev => { if (Math.abs(ev.clientX - x) > 8 || Math.abs(ev.clientY - y) > 8) { stop(); pane.removeEventListener('pointermove', mv); } };
-            pane.addEventListener('pointermove', mv, { passive: true });
-        });
-        ['pointerup', 'pointercancel', 'pointerleave'].forEach(k => pane.addEventListener(k, stop));
-        pane.addEventListener('contextmenu', e => { const b = bubOf(e); if (!b) return; e.preventDefault(); stop(); omFromSms(b.textContent); });
+        // #1329(대표 11/29) 손님 말풍선 꾹 누르기·오른쪽 누르기는 가로채지 않는다 = 폰·PC 기본 글 선택·복사(번호만 골라 복사) · 메모함으로는 「발주메모」 칩만
     }
     function smsBind() {
         $('desk-sms-now').addEventListener('click', () => custWait(() => SMS.sumDone, () => smsOpen()));   // #653-나: 고르면 항상 연다(닫기는 창의 [닫기]·Esc·뒤로가기)
-        omBind();   // #850 발주 메모함 — [+] 메뉴 · 문자 대화 [발주 메모로] · 손님 말풍선 꾹 누르기
+        omBind();   // #850 발주 메모함 — [+] 메뉴 · 손님 말풍선 「발주메모」 칩
         $('sms-close').addEventListener('click', smsCloseCard);
         INB_CH.forEach(([k]) => { const b = $('desk-inb-' + k); if (b) b.addEventListener('click', () => custWait(() => INB.known || inbOk(), () => inbOpen(k))); });
         $('sms-tabs').addEventListener('click', e => { const b = e.target.closest('.sms-tab'); if (b && b.dataset.ch !== INB.ch) inbShow(b.dataset.ch); });

@@ -325,11 +325,8 @@ html[data-ao-theme="dark"] .om-in-ic { box-shadow: inset 0 0 0 1px var(--d-card-
 html[data-ao-theme="dark"] .om-undo { background: #2A3052; }
 html[data-ao-theme="dark"] .om-win, html[data-ao-theme="dark"] .om-card:not([hidden]) { box-shadow: 0 24px 64px -12px rgba(0, 0, 0, .65); }
 
-/* 문자 대화 — 손님 말풍선 꾹 누르는 중(발주 메모로) · [발주 메모로] 단추(ao-desk.js 답 칸 줄) */
-.sms-msg.in .sms-bub { -webkit-touch-callout: none; transition: transform 160ms var(--d-ease, ease), box-shadow 160ms var(--d-ease, ease); }
-.sms-msg.in .sms-bub.om-press { transform: scale(.97); box-shadow: 0 0 0 3px color-mix(in srgb, var(--d-accent) 35%, transparent); }
+/* 문자 대화 — [발주 메모로] 단추(ao-desk.js 답 칸 줄) · #1329 말풍선 꾹 누르는 중 꾸밈은 뺌(꾹 누르기 = 기본 글 선택·복사) */
 .sms-reply-row .sms-tomemo { color: var(--d-accent); font-weight: 700; }
-@media (prefers-reduced-motion: reduce) { .sms-msg.in .sms-bub { transition: none; } }
 
 /* 최종발주 메모 칸 위 — 「발주 메모함 열기」 + 넣은 띠(final-order.js #850) · 색은 최종발주 토큰(--f-*) */
 .fo-om-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; }
