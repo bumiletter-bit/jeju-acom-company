@@ -755,15 +755,16 @@ async function renderScheduleBrief() {
 // ---------- #1235 오늘 챙길 일 띠(일정 맨 위) · 메뉴 숫자 배지 ----------
 //   숫자 = 서버 /api/today-summary(그 메뉴 화면 API 를 같은 계정으로 다시 불러 화면과 같은 판정 · today-rules.js) · 오늘 일정만 위 칩 셈
 //   2분마다 + 화면 돌아올 때 · 실패·끔(설정 today_summary {enabled:false}) = 띠·배지 조용히 숨김 · 세무사 = 안 돎
-const TS = { d: null, at: 0, busy: false, timer: null };
+const TS = { d: null, at: 0, busy: false, timer: null, readSeq: 0 };
 const tsIsOwner = () => !!currentUser && currentUser.role === 'admin' && currentUser.position === '대표';
 const tsN = v => (typeof v === 'number' && v > 0) ? v : 0;
 async function tsLoad(force) {
     if (!currentUser || TS.busy || (!force && Date.now() - TS.at < 55000)) return;
-    TS.busy = true;
+    TS.busy = true; const seq = TS.readSeq;
     try { const r = await api('/api/today-summary'); TS.d = (r && r.ok && !r.off) ? (r.counts || {}) : null; }
     catch (e) { TS.d = null; }
     finally { TS.busy = false; TS.at = Date.now(); }
+    if (seq !== TS.readSeq && TS.d && TS.d.recon) TS.d.recon = { status: 'read' };   /* #1333 읽음 저장 전에 떠난 조회 = 옛 값 */
     tsRender();
 }
 function tsStart() {
@@ -814,6 +815,7 @@ function tsRender() {
     tsBadge('agent-office', memo + appr, memo > 0, [memo ? `메모함 빨강 줄 ${memo}줄` : '', appr ? `승인 대기 ${appr}건` : ''].filter(Boolean).join(' · '));
     tsBadge('inquiry', c ? tsN(c.inq) : 0, false, c ? `미답 문의 ${tsN(c.inq)}건` : '');
     tsBadge('settlement', c && c.recon && (c.recon.status === 'warn' || c.recon.status === 'unpaid') ? '!' : 0, true, '네이버 정산 대조 확인 필요');
+    ssReconMarkRender();   /* #1333 */
 }
 function tsGo(k) {
     const until = fn => { let w = 0; const t = () => { try { if (fn()) return; } catch (_) { return; } if ((w += 100) <= 5000) setTimeout(t, 100); }; t(); };
@@ -9554,10 +9556,55 @@ async function ssLoadRecon() {
 }
 async function ssRefreshRecon() {
     await ssLoadRecon();
+    ssReconPaint();
+}
+// #1333(대표 11/30 「해당건도 표시 나게 · 왜 표시났는지 강조 · 누르면 없어지도록」): 메뉴 「!」를 띄운 회차 = 달력 칸·대조 카드·맨 위 띠로 강조 → 띠를 누르면 읽음(계정별 · 서버 저장)
+//   대상·판정 = 메뉴 「!」와 같은 값(TS.d.recon) · 숫자 = 아래 대조 카드와 같은 값(새 계산 없음) · 읽어도 카드의 판정·까닭 줄은 종전 그대로
+let _ssMarkKey = '', _ssMarkTry = 0, _ssReading = false;
+function ssReconMark() {
+    const c = TS.d && TS.d.recon; if (!c || (c.status !== 'warn' && c.status !== 'unpaid')) return null;
+    const r = ssRecon.rows.find(x => x.expect_date === c.expect_date);
+    return r && r.status === c.status ? r : null;
+}
+const ssReconKey = (r) => r ? r.expect_date + '|' + r.status : '';
+function ssReconWhyHtml(r) {
+    const f = (n) => { const v = Math.round(Number(n) || 0); return (v < 0 ? '−' : '') + Math.abs(v).toLocaleString(); };
+    const md = (s) => s ? `${Number(String(s).slice(5, 7))}/${Number(String(s).slice(8, 10))}` : '';
+    const period = r.basis_start === r.basis_end ? `${md(r.basis_start)} 발송분` : `${md(r.basis_start)}~${md(r.basis_end)} 발송분`;
+    const nums = `${r.input_sum == null ? '' : `넣은 값 ${f(r.input_sum)} · `}네이버 정산 ${f(r.settle_amount)}`;
+    const why = r.status === 'unpaid' ? `입금 예정일 ${md(r.expect_date)}이 지났는데 입금 완료 기록이 없어요`
+        : `발주 후 취소·집화 이월 ${f(-Number(r.diff1 || 0))}원 = 허용(0.5%·10만원)을 넘었어요`;
+    const head = r.status === 'unpaid' ? '미입금' : `차이 ${f(Math.abs((Number(r.settle_amount) || 0) - Number(r.input_sum)))}원 (차이 큼)`;
+    return `<button type="button" class="ss-why" data-recon-read="${escapeHtml(ssReconKey(r))}"><span class="ss-why-t">${period} · ${head}</span><span class="ss-why-n">${nums}</span><span class="ss-why-d">${why}</span><span class="ss-why-go">눌러서 읽음 — 메뉴 「!」가 꺼져요</span></button>`;
+}
+function ssReconPaint() {   // 대조 카드 · 달력 · 맨 위 띠 한 번에
+    const r = ssReconMark(); _ssMarkKey = ssReconKey(r);
     const card = document.getElementById('ss-recon-card');
     if (card && ssCur) card.outerHTML = ssReconCardHtml(ssCur);
     ssRenderCalendar();
+    const wrap = document.getElementById('ss-cal-wrap'); let bar = document.getElementById('ss-why-bar');
+    if (!r) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'ss-why-bar'; wrap.insertAdjacentElement('beforebegin', bar); }
+    bar.innerHTML = ssReconWhyHtml(r);
 }
+function ssReconMarkRender() {   // tsRender 끝에서 — 정산현황을 연 적 있을 때만 · 바뀐 때만 다시 그림
+    if (!window._ssInitialized) return;
+    const c = TS.d && TS.d.recon, want = c && (c.status === 'warn' || c.status === 'unpaid'), r = ssReconMark();
+    if (want && !r && Date.now() - _ssMarkTry > 60000) { _ssMarkTry = Date.now(); ssRefreshRecon().catch(() => {}); return; }   /* 화면이 들고 있는 회차가 낡음 → 한 번 다시 읽기 */
+    if (ssReconKey(r) !== _ssMarkKey) ssReconPaint();
+}
+async function ssReconRead(v) {
+    if (_ssReading) return; _ssReading = true;
+    const [expect_date, status] = String(v || '').split('|');
+    try {
+        await api('/api/today-summary/recon-read', 'POST', { expect_date, status });
+        TS.readSeq++; if (TS.d && TS.d.recon) TS.d.recon = { status: 'read' };
+        tsRender();
+        showToast('읽음 처리했어요 · 까닭은 달력 ⚠️ 날짜의 「네이버 정산 대조」에 남아 있어요', 'lime', 3500);
+    } catch (e) { showToast('읽음 저장을 못 했어요 — 잠시 뒤 다시 눌러 주세요', 'error', 3500); }
+    finally { _ssReading = false; }
+}
+document.addEventListener('click', e => { const b = e.target && e.target.closest ? e.target.closest('.ss-why[data-recon-read]') : null; if (b) ssReconRead(b.dataset.reconRead); });
 const ssReconIcon = (st) => st === 'ok' ? '✅' : (st === 'warn' || st === 'unpaid') ? '⚠️' : st === 'no-input' ? '📝' : '';
 function ssReconCardHtml(dateStr) {
     // #468-c(대표 9/24 "결과값을 제일 잘 보이게, 세부는 밑으로 · 다른 사람이 봐도 실제와의 차이인 걸 알게"):
@@ -9634,7 +9681,7 @@ function ssReconCardHtml(dateStr) {
         : r.status === 'unpaid' ? `<div class="ss-recon-note ss-recon-neg">⚠️ 정산 예정일이 지났는데 완료 기록이 없습니다. 스마트스토어 정산 관리에서 확인하세요.</div>` : '';
     const foot = `${warnNote}<div class="ss-recon-foot">결제 ${f(r.pay_amount)} · 수수료 ${f(r.commission)} · 실입금 = 결제 − 수수료 − 네이버 조정</div>`;
     return `<div class="ss-card" id="ss-recon-card">${head(`${period} → ${paid} ${badge}`)}
-      <div class="ss-recon-body">${hero}
+      <div class="ss-recon-body">${ssReconMark() === r ? ssReconWhyHtml(r) : ''}${hero}
         <div class="ss-recon-sub-title">차이 내역</div>
         <table class="ss-tbl ss-recon-tbl">${rows.join('')}${sumRow}</table>
         ${foot}
@@ -9682,6 +9729,7 @@ async function ssInit() {
     }
     ssRenderCalendar();
     ssRenderMain();
+    if (ssReconMark()) ssReconPaint(); else ssReconMarkRender();   /* #1333 */
 }
 
 // 날짜 선택 시 호출
@@ -9756,6 +9804,7 @@ function ssRenderCalendar() {
     for (let i = 0; i < firstDay; i++) html += `<div class="ss-cal-cell ss-cal-empty"></div>`;
 
     // 날짜 칸
+    const markR = ssReconMark();
     for (let d = 1; d <= lastDate; d++) {
         const dateStr = `${year}-${mm}-${String(d).padStart(2, '0')}`;
         const hasData = amountMap.hasOwnProperty(d);
@@ -9794,6 +9843,7 @@ function ssRenderCalendar() {
         // 정산현황 행이 있는 날(또는 미입력 회차)만 표시 — 묶음 기간의 토요일처럼 행 없는 날엔 표시 안 함
         const reconIc = rr ? ((hasData || rr.status === 'no-input') ? ssReconIcon(rr.status) : '') : (inpR > 0 && dateStr >= (ssRecon.today ? new Date(new Date(ssRecon.today).getTime() - 7 * 86400000).toISOString().slice(0, 10) : '9999') ? '⏳' : '');
         if (reconIc) amtHtml += `<div class="ss-cal-recon" title="네이버 정산 대조">${reconIc}</div>`;
+        if (reconIc && rr && rr === markR) cls += ' ss-cal-why';   /* #1333 메뉴 「!」를 띄운 회차 */
 
         html += `<div class="${cls}" onclick="ssCalClick('${dateStr}', ${hasData})">
           <div class="ss-cal-num">${d}</div>

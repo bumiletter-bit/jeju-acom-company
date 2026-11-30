@@ -8,9 +8,11 @@
 //     → 자격 = 그 API 들의 조건과 같음: 로그인 + 세무사 아님(response-head.js guard = 세무사 403 · order-memo·experience 목록 = 로그인만) · 세무사는 아예 빈 값
 //   appr = 창구 승인 대기(대표만 = 승인 단추가 보이는 계정 · ao-desk isOwner) · COUNT 1
 //   recon = 네이버 정산 대조 최근 회차가 「차이 큼·미입금」일 때(대표만 · 대표 결정 「정산 대조 알림 가영에게 안 보냄」과 같은 선 · 10분 캐시)
+//   #1333(대표 11/30 「누르면 *읽으면 없어지도록」) recon 읽음 = 계정별 한 줄(agent_office_config 'recon_read_<계정 id>' = {expect_date, status, at} · 마지막 것만)
+//     → 그 회차·그 판정이면 { status:'read' } 로 내보냄(새 회차·판정 바뀜 = 다시 뜸) · 저장 = POST /api/today-summary/recon-read(대표만 · 이 파일의 유일한 쓰기) · 못 읽으면 안 읽은 것으로(표시)
 //   오늘 일정 = 화면(일정)이 이미 읽은 목록으로 화면에서 셈(서버 셈 없음)
 //   끄기 = agent_office_config 'today_summary' {enabled:false} → { off:true }(줄 없으면 켜짐) · 항목 하나가 실패하면 그 항목만 null(0 과 구분)
-//   새 타이머·쓰기 0 · 로그 = 기동 뒤 첫 안쪽 호출 성공/실패 한 줄 + 실패는 같은 사유 10분에 1번(숫자 없음)
+//   새 타이머 0 · 쓰기 = 읽음 한 줄만 · 로그 = 기동 뒤 첫 안쪽 호출 성공/실패 한 줄 + 실패는 같은 사유 10분에 1번(숫자 없음)
 'use strict';
 const http = require('http');
 const R = require('./public/today-rules.js');
@@ -70,6 +72,23 @@ module.exports = function mountTodaySummary(app, deps) {
         if (!reconP) reconP = one('정산 대조', async () => reconPick(await subGet(port, '/api/agent-office/settle-recon', auth))).then(v => { if (v) reconC = { at: Date.now(), v }; return v; }).finally(() => { reconP = null; });
         return reconP;
     }
+    const readKey = u => 'recon_read_' + Number(u.id);
+    async function dropRead(u, v) {   /* #1333 이 계정이 그 회차·그 판정을 읽었으면 'read' 로(공용 캐시 값은 안 바꿈) */
+        if (!v || (v.status !== 'warn' && v.status !== 'unpaid')) return v;
+        try { const r = await pool.query(`SELECT value FROM agent_office_config WHERE key = $1::text`, [readKey(u)]); const x = r.rows[0] && r.rows[0].value; if (x && x.expect_date === v.expect_date && x.status === v.status) return { status: 'read', expect_date: v.expect_date }; }
+        catch (e) { warn('정산 대조 읽음', e); }
+        return v;
+    }
+    app.post('/api/today-summary/recon-read', authMiddleware, async (req, res) => {
+        try {
+            const u = req.user || {}, b = req.body || {}, d = String(b.expect_date || ''), st = String(b.status || '');
+            if (!isOwner(u) || !Number(u.id)) return res.status(403).json({ error: '권한이 없습니다.' });
+            if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d) || (st !== 'warn' && st !== 'unpaid')) return res.status(400).json({ error: '회차 값이 올바르지 않습니다.' });
+            await pool.query(`INSERT INTO agent_office_config (key, value, updated_at) VALUES ($1::text, $2::jsonb, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [readKey(u), JSON.stringify({ expect_date: d, status: st, at: new Date().toISOString() })]);
+            reconC = null;   /* 화면이 본 판정이 10분 캐시보다 새로우면 바로 맞추기 */
+            res.json({ ok: true });
+        } catch (e) { warn('정산 대조 읽음 저장', e); res.status(500).json({ error: '읽음 저장에 실패했습니다.' }); }
+    });
     app.get('/api/today-summary', authMiddleware, async (req, res) => {
         try {
             if (!(await enabled())) return res.json({ ok: true, off: true });
@@ -79,7 +98,7 @@ module.exports = function mountTodaySummary(app, deps) {
             const [sh, appr, recon] = await Promise.all([
                 getShared(port, auth),
                 owner ? one('승인 대기', async () => Number((await pool.query(`SELECT COUNT(*)::int AS n FROM pending_orders WHERE status = '승인대기' AND is_deleted = false AND result->>'type' = 'approval_request'`)).rows[0].n) || 0) : null,
-                owner ? getRecon(port, auth) : null,
+                owner ? getRecon(port, auth).then(v => dropRead(u, v)) : null,
             ]);
             res.json({ ok: true, counts: { inq: sh.inq, memo: sh.memo, exp: sh.exp, appr, recon }, at: new Date().toISOString() });
         } catch (e) { warn('전체', e); res.json({ ok: false }); }

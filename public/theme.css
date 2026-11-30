@@ -385,6 +385,18 @@ input:focus, textarea:focus, select:focus {
 #ss-recon-card:has(.ss-recon-badge.warn) { box-shadow: inset 3px 0 0 var(--danger-ink), 0 1px 3px rgba(16, 24, 40, 0.06); }
 .ss-recon-badge.warn { background: var(--danger-bg); color: var(--danger-ink); box-shadow: inset 0 0 0 1px var(--danger-line); }
 .ss-recon-neg { color: var(--danger-ink); font-weight: 700; }
+/* #1333 메뉴 「!」를 띄운 회차(안 읽음) = 달력 칸·까닭 띠(누르면 읽음) · 옅은 바탕 + 왼쪽 3px 막대 · 채움 없음 */
+#ss-why-bar { padding: 12px 16px 0; }
+.ss-why { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-height: 44px; padding: 12px 14px; border: 1px solid var(--danger-line); border-radius: 10px; background: var(--danger-bg); box-shadow: inset 3px 0 0 var(--danger-ink); color: var(--text-dark); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ss-why:hover { border-color: var(--danger-ink); }
+.ss-why:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ss-why .ss-why-t { font-size: 16px; font-weight: 800; color: var(--danger-ink); }
+.ss-why .ss-why-n { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ss-why .ss-why-d { font-size: 13px; color: var(--text-mid); }
+.ss-why .ss-why-go { font-size: 13px; font-weight: 700; color: var(--primary-ink); }
+.ss-recon-body .ss-why { margin-bottom: 12px; }
+.ss-cal-cell.ss-cal-has.ss-cal-why { background: var(--danger-bg); border-color: var(--danger-line); box-shadow: inset 3px 0 0 var(--danger-ink); }
+@media (max-width: 768px) { #ss-why-bar { padding: 10px 8px 0; } }
 
 /* 섹션 라벨·카드·카드 헤더 */
 .ss-slbl { color: var(--primary); }
