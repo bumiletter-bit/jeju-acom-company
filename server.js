@@ -7232,14 +7232,18 @@ function talkPick(x) {
     if (req) return { mode: 'staff', botLine: botAnswered, memo, ...iv };
     if (botAnswered && (memo || inv)) return { mode: 'memo', botLine: true, memo, ...iv };
     if (!botAnswered && (memo || inv)) return { mode: 'staff', botLine: false, memo, ...iv };   // 그 밖 대괄호 줄([이미지-무응답] 등 = 봇이 답 안 함) + 메모 거리·송장 요청 = [SKIP-무응답] 과 같게 🟨 + 꼬리
+    // #1332 톡톡봇이 「이번에 받아보신 상품이 어떤 것인지 알려주시겠어요?」로 되물은 답 — 그 뒤 손님 글엔 봇이 침묵하므로 직원에게 🟥 한 통(위 갈래에 안 걸린 AI 답만 · 자사몰 챗은 알림 없음 = 대표 8/11)
+    if (botAnswered && x.response_source === 'ai' && !String(x.user_id || '').startsWith('mall:') && ASK_RECEIVED_RE.test(br)) return { mode: 'staff', botLine: true, memo, askItem: true };
     return null;
 }
+// #1332 되묻기 문장 = ①「받아보신 상품(품목·옵션)이 어떤 것인지 … 알려주시겠어요」 ②「받아보신 상품을 (먼저) 알려주시겠어요」 ③「어떤 상품을 받아보셨는지 알려주시겠어요」 — 「어떤 부분·점·상태…」(불만 내용 되묻기)와 「알려주시면」만 있는 글은 아님
+const ASK_RECEIVED_RE = /(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품|귤|감귤|것|게|거)[^\n?.!]{0,20}(?:어떤|어느|무엇|뭔지)(?!\s*(?:부분|점|상태|문제|면))[^\n?!]{0,60}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품)(?:\s*\([^)\n]{0,20}\))?(?:을|를|이름을|명을)?\s*(?:먼저\s*|정확히\s*)?(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:어떤|어느)\s*(?:상품|품목|옵션|제품|귤|감귤)[^\n?.!]{0,15}(?:받아\s*보셨|받으셨|주문하셨)[^\n?!]{0,20}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)/;
 function talkBlock(ch, pick, message, botAnswer, meta) {   // #1108-D meta = { id, at(「M/D HH:MM」 KST), item } → 머리 아래 「톡톡 #줄번호 · M/D HH:MM · 상품」 한 줄(없으면 종전 꼴)
     const tail = [pick.addr ? '→ 배송지 수정' : '', pick.inv ? '→ 송장번호 보내 드리기' : '', pick.memo ? '→ 에이전트 오피스 › 발주 메모함에 넣기' : ''].filter(Boolean).join('\n');
     const sub = meta ? [ch + (meta.id ? ' #' + meta.id : ''), meta.at || '', meta.item && meta.item !== '기타' ? meta.item : ''].filter(Boolean).join(' · ') : '';
     if (pick.mode === 'inv_ok') return `🟩 <b>송장 안내함</b> · ${tgEsc([ch + (meta && meta.id ? ' #' + meta.id : ''), pick.n ? pick.n + '건' : ''].filter(Boolean).join(' · '))}` + (meta && meta.at ? '\n' + tgEsc(meta.at) : '');   // #1154 손님 글·봇 글(번호·송장)은 싣지 않음
     if (pick.mode === 'memo') return tgBlock(redHead('메모 필요', `${ch} 답변완료`), [['손님', message], ['봇', botAnswer]], tail, sub);
-    return tgBlock(redHead('확인 필요', `${ch}(${pick.botLine ? '봇 답함 · 처리 필요' : '봇이 답 못함'})`), pick.botLine ? [['손님', message], ['봇', botAnswer]] : [['손님', message]], tail, sub);
+    return tgBlock(redHead('확인 필요', `${ch}(${pick.askItem ? '봇이 받은 상품을 여쭤봄 — 손님 답은 직원이 이어 주세요' : pick.botLine ? '봇 답함 · 처리 필요' : '봇이 답 못함'})`), pick.botLine ? [['손님', message], ['봇', botAnswer]] : [['손님', message]], tail, sub);
 }
 let _ttReqBusy = false;
 const TT_INV_ASK_WAIT_MS = 30 * 60 * 1000;   // #1154 톡톡봇 송장 되묻기 줄의 종전 🟥 알림을 미루는 시간(그 사이 손님 답 → 목록·못 찾음이면 그 알림이 대신함)
