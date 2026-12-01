@@ -445,7 +445,8 @@ async function readProdCats(M, cno) {
     const r = await send(M, { action: 'raw', method: 'GET', path: `${P_PRODUCTS}/${cno}`, query: { fields: 'product_no,product_name,category,selling,display' } });
     const p = M.c24Ok(r) && r.raw.data && r.raw.data.product;
     if (!p || Number(p.product_no) !== Number(cno)) throw new Error(`카페24 c${cno} 조회 실패(또는 다른 상품의 답): ` + JSON.stringify(r).slice(0, 160));
-    if (p.category !== undefined && p.category !== null && !Array.isArray(p.category)) throw new Error('상품의 분류 칸이 아는 꼴이 아니에요 — 총괄에게');
+    if (!('category' in p)) throw new Error('카페24 응답에 분류 칸이 없어요 — 「분류 없음」으로 보지 않고 멈춥니다(총괄에게)');   // 칸이 빠진 응답을 빈 분류로 읽으면 이미 든 분류를 또 넣거나 되돌리기가 틀어짐
+    if (p.category !== null && !Array.isArray(p.category)) throw new Error('상품의 분류 칸이 아는 꼴이 아니에요 — 총괄에게');
     return { name: String(p.product_name || ''), state: `판매 ${p.selling} · 진열 ${p.display}`, cats: catNos(p.category), shape: Array.isArray(p.category) && p.category.length ? typeof p.category[0] : 'empty' };
 }
 // 대상 = 연결표 상품 · 이 도구가 만든 상품(mall_product_created) · 시험 상품(cafe24_test_products)

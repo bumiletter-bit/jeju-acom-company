@@ -428,16 +428,21 @@ function planRows(before, patch, opt) {
         else { rows.push({ field: '네이버쇼핑 노출', before: cur ? '켬' : '끔', after: patch.shopping ? '켬' : '끔' }); if (patch.shopping && opt && opt.biz) warns.push('직영몰 상품은 지금 전부 네이버쇼핑 노출이 꺼져 있어요 — 켜는 것이 맞는지 요청자에게 확인'); }
     }
     if (patch.display === 'ON' || patch.status === 'SALE' && op.statusType === 'SUSPENSION') {   // 손님에게 보이게 되는 변경 = 열기 전 점검(멈출 것 · 알릴 것)
-        const oc = combos(before), sell = oc.filter(c => c.usable !== false), disc = discountOf(before), det = String(op.detailContent || '');
-        const stockSum = oc.length ? sell.reduce((s, c) => s + (Number(c.stockQuantity) || 0), 0) : (Number(op.stockQuantity) || 0), seo = ((op.detailAttribute || {}).seoInfo) || {};
-        const pays = sell.map(c => payOf(op.salePrice, disc, c.price)).filter(n => Number.isFinite(n));
+        // 점검은 「이 apply 가 끝난 뒤 모습」으로 센다 = 보관본 위에 같은 patch 의 옵션(재고·판매·추가금)·새 옵션·판매가·할인·상세·태그를 얹은 값(재고를 넣으며 여는 것은 통과 · 재고를 0 으로 만들며 여는 것은 멈춤)
+        const given = new Map((patch.options || []).map(x => [String(x.id), x]));
+        const oc = combos(before).map(c => { const x = given.get(String(c.id)) || {}; return { usable: 'usable' in x ? x.usable !== false : c.usable !== false, stockQuantity: 'stock' in x ? x.stock : c.stockQuantity, price: 'price' in x ? x.price : c.price }; })
+            .concat((patch.options_add || []).map(x => ({ usable: true, stockQuantity: x.stock == null ? 99999 : x.stock, price: x.price })));
+        const sell = oc.filter(c => c.usable !== false), disc = patch.discount || discountOf(before), det = String(('detail_html' in patch ? patch.detail_html : op.detailContent) || ''), sp1 = 'sale_price' in patch ? patch.sale_price : op.salePrice;
+        const seo0 = ((op.detailAttribute || {}).seoInfo) || {}, seo = { sellerTags: patch.seo && 'seller_tags' in patch.seo ? patch.seo.seller_tags : seo0.sellerTags, pageTitle: patch.seo && 'page_title' in patch.seo ? patch.seo.page_title : seo0.pageTitle };
+        const stockSum = oc.length ? sell.reduce((s, c) => s + (Number(c.stockQuantity) || 0), 0) : (Number(op.stockQuantity) || 0);
+        const pays = sell.map(c => payOf(sp1, disc, c.price)).filter(n => Number.isFinite(n));
         const willSale = (('status' in patch) ? patch.status : op.statusType) === 'SALE', willShow = (('display' in patch) ? patch.display : ch0.channelProductDisplayStatusType) === 'ON';
         if (oc.length && !sell.length) stops.push('판매하는 옵션이 하나도 없어요 — 옵션부터(--opt <id> usable=true)');
         if (!(stockSum > 0)) stops.push('재고 합이 0 이에요 — 열어도 품절로 보여요 · 재고부터 넣기(--opt <id> stock=<수>)');
         if (det.replace(/<[^>]*>/g, '').trim().length < 10 && !/<img\b/i.test(det)) stops.push('상세가 비어 있어요 — 상세부터 넣기(draft·--detail)');
         if (!(((op.images || {}).representativeImage || {}).url)) stops.push('대표 그림이 없어요 — 스마트스토어센터에서');
         if (pays.some(n => n <= 0)) stops.push('결제가가 0원 이하인 옵션이 있어요 — 가격부터 확인');
-        warns.push(`열기 전 점검: 옵션 ${oc.length}개 중 판매 ${sell.length}개 · 재고 합 ${won(stockSum)} · 결제가 ${pays.length ? won(Math.min(...pays)) + '~' + won(Math.max(...pays)) + '원' : won(payOf(op.salePrice, disc, 0)) + '원'} · 상세 ${won(det.length)}자·그림 ${(det.match(/<img\b/gi) || []).length}장 · 태그 ${(seo.sellerTags || []).length}개 · 페이지 제목 ${seo.pageTitle ? '있음' : '없음'}`);
+        warns.push(`열기 전 점검: 옵션 ${oc.length}개 중 판매 ${sell.length}개 · 재고 합 ${won(stockSum)} · 결제가 ${pays.length ? won(Math.min(...pays)) + '~' + won(Math.max(...pays)) + '원' : won(payOf(sp1, disc, 0)) + '원'} · 상세 ${won(det.length)}자·그림 ${(det.match(/<img\b/gi) || []).length}장 · 태그 ${(seo.sellerTags || []).length}개 · 페이지 제목 ${seo.pageTitle ? '있음' : '없음'}`);
         if (!(seo.sellerTags || []).length || !seo.pageTitle) warns.push('태그·페이지 제목이 비어 있어요(새로 등록한 상품은 비어서 등록돼요) — 넣고 여는 것을 권해요(--tags·--page-title)');
         if (willShow && !willSale) warns.push(`전시는 켜지만 판매 상태가 ${stKo(('status' in patch) ? patch.status : op.statusType)} 예요 — 손님이 살 수 있게 하려면 판매중도 같이(--open)`);
         if (willSale && !willShow) warns.push('판매중이 되지만 전시가 꺼져 있어 손님에게는 안 보여요 — 보이게 하려면 --open');
@@ -742,11 +747,13 @@ async function main(argv, deps) {
         const stTag = stOf(row);   // #1203-2 직영몰 보관본이면 { store: 'biz' }(plan 에서도 같은 검사)
         if (o.open || o.close) {   // #1335-A 여는·닫는 묶음 = 보관본의 지금 값을 보고 필요한 칸만 채움(이미 그 값인 칸은 안 넣음 → 「이미 …」 멈춤이 아니라 남은 칸만 바꿈)
             const ch = row.before_json.smartstoreChannelProduct || {}, isBiz = stTag.store === 'biz';
+            const shopSaid = 'shopping' in patch;   /* 사람이 --shopping 을 같이 줬으면 그 뜻이 우선(--open 기본값으로 덮지 않음) */
+            if (shopSaid && ch.naverShoppingRegistration === patch.shopping) delete patch.shopping;   // 묶음에 같이 준 --shopping 이 이미 그 값이면 그 칸만 빼고 진행(「이미 꺼져 있어요」로 전체가 멈추지 않게)
             if (o.close) { if (ch.channelProductDisplayStatusType === 'ON') patch.display = 'SUSPENSION'; }
             else {
                 if (ch.channelProductDisplayStatusType !== 'ON') patch.display = 'ON';
                 if (op.statusType === 'SUSPENSION' && !('status' in patch)) patch.status = 'SALE';
-                if (!('shopping' in patch) && !isBiz && ch.naverShoppingRegistration === false) patch.shopping = true;   // 스토어 = 쇼핑 노출 켬(지금 파는 상품 전부 켬) · 직영몰 = 지금 값 그대로(전부 끔)
+                if (!shopSaid && !isBiz && ch.naverShoppingRegistration === false) patch.shopping = true;   // 스토어 = 쇼핑 노출 켬(지금 파는 상품 전부 켬) · 직영몰 = 지금 값 그대로(전부 끔)
             }
             if (!Object.keys(patch).length) return out({ ok: true, changed: false, product_no: row.product_no, backup_id: row.id, note: o.close ? '이미 전시가 꺼져 있어요 — 바꿀 것 없음' : '이미 열려 있어요(전시 중 · 판매 상태 ' + stKo(op.statusType) + ') — 바꿀 것 없음' });
         }
@@ -793,6 +800,14 @@ async function main(argv, deps) {
             if (/통째 수정은/.test(String(res.error || ''))) return out({ ok: false, stopped: true, locked: true, error: res.error,
                 card: card('수정 안 함 — 잠김', row.product_no, op.name, P.rows, ['🔒 ' + PUT_LOCK_TEXT, '옵션·가격·상품명·품절·상세는 스마트스토어센터에서 직접 해 주세요']),
                 note: PUT_LOCK_TEXT + ' — 바꾼 것 없음 · 위 카드 그대로 전하기' });
+            // #1335-A 여는 두 단계(통째 저장 → 판매 상태) 가운데 둘째만 실패 = 전시는 켜졌는데 판매중지로 남았을 수 있음 → 빨간 줄 + 그 상태도 인수인계에 남김
+            if ('display' in patch && 'status' in patch && (res.steps_done || []).includes('channel')) {
+                const isBiz = stTag.store === 'biz', left = `전시는 ${patch.display === 'ON' ? '켜졌는데' : '바뀌었는데'} 판매 상태 변경(${stKo(patch.status)})이 실패했어요 — 지금 「전시 ${patch.display === 'ON' ? '중' : '중지'} · 판매 상태는 그대로(${stKo(op.statusType)})」로 남았을 수 있어요`;
+                let ho; try { ho = (await (deps.handover || require('./handover.js').add)(deps.pool, orderId, { what: `네이버${isBiz ? ' 직영몰' : ''} 상품 「${String(op.name || '').slice(0, 40)}」 열다가 멈춤(전시만 바뀜 · 확인 필요)`, where: `${isBiz ? '직영몰' : '스토어'} ${row.product_no}`, before: `판매 상태 ${stKo(op.statusType)} · 전시 ${((row.before_json.smartstoreChannelProduct || {}).channelProductDisplayStatusType) || '모름'}`, after: left, backup: '네이버 보관본 ' + row.id, revert: `node scripts/desk/naver-detail.js revert ${row.id} <지시 id>`, left: 'show 로 지금 값을 보고 다시 열거나(plan --open) 되돌리기' })).ref; } catch (e) { ho = '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); }
+                return out({ ok: false, partial_open: true, error: res.error || '판매 상태 변경 실패', code: res.code || null, steps_done: res.steps_done, status_now: res.status_now || undefined, attempts: res.attempts || undefined, handover: ho,
+                    card: card('수정 결과 — 🔴 반만 됨', row.product_no, op.name, P.rows, ['🔴 ' + left, `지금 값 확인: node scripts/desk/naver-detail.js show ${row.product_no} <지시 id>${isBiz ? ' --store biz' : ''} → 다시 열려면 plan <새 보관본> --open · 닫으려면 --close`, undo]),
+                    note: '🔴 반만 됐어요 — 「열었다」고 답하지 말고 위 카드 그대로 · show 로 지금 값부터 확인' });
+            }
             const half = halfSale(res);   // 품절 → 판매에서 PUT 은 나갔는데 아직 품절(계약 #721-B 1 오류 칸)
             return out({ ok: false, error: res.error || '수정 실패', code: res.code || null, drift_paths: res.drift_paths || undefined, steps_done: res.steps_done || undefined,
                 status_now: res.status_now || undefined, stock_restored: res.stock_restored == null ? undefined : res.stock_restored, attempts: res.attempts || undefined,

@@ -38,7 +38,7 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
         const hr = await run(modH, { op: 'revert', order_id: 101, backup_id: h.b.backup_id }, h.w), nr = await run(modN, { op: 'revert', order_id: 101, backup_id: n.b.backup_id }, n.w);
         ok(`ⓐ ${label}: 되돌리기도 같음`, J(hr) === J(nr) && J(h.w.seen) === J(n.w.seen));
     }
-    ok('ⓐ 옛 판은 display 칸을 모름(거절)', (await flow(modH, mkP('SUSPENSION', 'SUSPENSION', false), { display: 'ON' })).a.ok === false);
+    if (HEAD_SRC.indexOf('NPW_DISP_PATH') < 0) ok('ⓐ 옛 판은 display 칸을 모름(거절)', (await flow(modH, mkP('SUSPENSION', 'SUSPENSION', false), { display: 'ON' })).a.ok === false);
     // ⓑ 열기(전시 켬 + 쇼핑 켬 + 판매중) — 새 상품이 등록된 직후 꼴(판매중지 · 전시 중지 · 쇼핑 끔)
     {
         const f = await flow(modN, mkP('SUSPENSION', 'SUSPENSION', false), { display: 'ON', shopping: true, status: 'SALE' }); const a = f.a, p = f.w.nv.product;
@@ -132,6 +132,49 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
         ok('ⓔ 평일 09시 = 멈춤 · 요청 0', !a4.err && a4.out.stopped === true && a4.w.st.req === null);
         const a5 = await go(['apply', '501', '3001', '--sale-price', '31000'], mkP('SALE', 'ON', true), { result: { ok: true, op: 'apply', order_id: 3001, steps: ['channel'], changed_paths: [], unexpected_paths: [], not_applied: [], sale_ok: { ok: true, bad: [], status: 'SALE', stock_total: 50 } } });
         ok('ⓔ 두 칸 없는 apply = 인수인계·shown 칸 없음(종전 꼴)', !a5.err && !('handover' in a5.out) && !('shown' in a5.out) && a5.w.st.ho.length === 0, a5.err || Object.keys(a5.out || {}));
+    }
+    // ── 점검10 반영(워커1)
+    {
+        const NEWP = mkP('SUSPENSION', 'SUSPENSION', false), Z = mkP('SUSPENSION', 'SUSPENSION', false, { stock: 0 }), E = mkP('SUSPENSION', 'SUSPENSION', false, { detail: '<p></p>' });
+        const open = { display: 'ON', status: 'SALE' };
+        ok('① 같은 apply 에서 재고를 0 으로 만들며 열기 = 멈춤', pr(NEWP, { ...open, options: [{ id: 1, stock: 0 }] }).stops.some(s => /재고 합이 0/.test(s)));
+        ok('① 같은 apply 에서 판매 옵션을 전부 숨기며 열기 = 멈춤', pr(NEWP, { ...open, options: [{ id: 1, usable: false }, { id: 2, usable: false }] }).stops.some(s => /판매하는 옵션이 하나도 없/.test(s)));
+        ok('① 재고 0 상품에 재고를 넣으며 열기 = 헛멈춤 없음', (() => { const x = pr(Z, { ...open, options: [{ id: 1, stock: 50 }] }); return !x.stops.some(s => /재고 합이 0/.test(s)) && x.warns.some(w => /재고 합 50/.test(w)); })());
+        ok('① 새 옵션(재고 있음)을 붙이며 열기 = 재고에 셈', !pr(Z, { ...open, options_add: [{ name1: 'C', price: 0, stock: 30 }] }).stops.some(s => /재고 합이 0/.test(s)));
+        ok('① 상세를 채우며 열기 = 헛멈춤 없음', !pr(E, { ...open, detail_html: '<p>새 상세 글이 열 자 넘게 들어갑니다</p>' }).stops.some(s => /상세가 비어/.test(s)));
+        ok('① 상세를 비우며 열기 = 멈춤', pr(NEWP, { ...open, detail_html: '<p> </p>' }).stops.some(s => /상세가 비어/.test(s)));
+        ok('① 판매가를 같이 바꾸면 점검의 결제가도 새 값', pr(NEWP, { ...open, sale_price: 40000 }).warns.some(w => /결제가 38,000~43,000원/.test(w)));
+        ok('① 태그를 같이 넣으면 「비었어요」 알림 없음', !pr(mkP('SUSPENSION', 'SUSPENSION', false, { seo: false }), { ...open, seo: { page_title: '제목', seller_tags: [{ text: '귤' }] } }).warns.some(w => /태그·페이지 제목이 비어/.test(w)));
+        // ②⑥ 은 main 으로
+        const world = (product, o = {}) => {
+            const st = { req: null, outs: [], ho: [], writes: 0 }, row = { id: 501, product_no: '4773814370', order_id: 3001, before_json: CL(product), applied_at: null, reverted_at: null, store: o.biz ? 'biz' : null };
+            const pool = { query: async (q, p) => {
+                if (/FROM naver_product_backups/.test(q)) return { rows: [CL(row)] };
+                if (/SELECT value FROM agent_office_config WHERE key = \$1/.test(q)) { const k = p[0]; if (k === 'naver_product_write_result' && st.req) return { rows: [{ value: o.result }] }; return { rows: k === 'naver_product_write' ? [{ value: { put_enabled: true, detail_enabled: true } }] : [] }; }
+                if (/^\s*INSERT INTO agent_office_config/.test(q)) { st.writes++; st.req = JSON.parse(p[1]); return { rows: [] }; }
+                if (/^\s*(INSERT|UPDATE|DELETE)/.test(q)) { st.writes++; return { rows: [] }; }
+                if (/FROM pending_orders/.test(q)) return { rows: [{ created_by: '대표', created_by_id: 1, role: 'admin', position: '대표', status: '처리중' }] };
+                return { rows: [] };
+            } };
+            return { st, deps: { pool, sleep: async () => { }, now: () => Date.parse('2026-12-01T15:00:00+09:00'), out: v => st.outs.push(v), handover: async (pl, id, item) => { if (o.hoFail) throw new Error('x'); st.ho.push({ id, item }); return { ref: 'h7' }; } } };
+        };
+        const go = async (args, product, o) => { const w = world(product, o); let err = null; try { await ND.main(args, w.deps); } catch (e) { err = e.message; } return { w, err, out: w.st.outs[0] }; };
+        const b1 = await go(['plan', '501', '--open', '--shopping', '끔', '--store', 'biz'], NEWP, { biz: true });
+        ok('② --open --shopping 끔(이미 끔) = 멈추지 않고 그 칸만 뺌', !b1.err && b1.out.ok === true && !b1.out.changes.some(x => x.field === '네이버쇼핑 노출') && b1.out.changes.some(x => x.field === '전시 상태'), b1.err || b1.out);
+        const b2 = await go(['plan', '501', '--open', '--shopping', '끔'], NEWP);
+        ok('② 스토어 --open --shopping 끔 = 쇼핑은 안 켜고 엶', !b2.err && b2.out.ok === true && !b2.out.changes.some(x => x.field === '네이버쇼핑 노출'), b2.err || b2.out);
+        const b3 = await go(['plan', '501', '--shopping', '끔'], NEWP);
+        ok('② 낱개 --shopping 끔(이미 끔)은 종전처럼 멈춤', !b3.err && b3.out.stopped === true && b3.out.stops.some(s => /이미 꺼져/.test(s)));
+        const half = { ok: false, op: 'apply', order_id: 3001, error: '판매 상태 변경 실패(400)', code: 400, steps_done: ['channel'], status_now: 'SUSPENSION' };
+        const c1 = await go(['apply', '501', '3001', '--open'], NEWP, { result: half });
+        ok('⑥ 둘째 단계만 실패 = ok false · 반만 됨 표시 · 빨간 줄', !c1.err && c1.out.ok === false && c1.out.partial_open === true && /전시는 켜졌는데 판매 상태 변경/.test(J(c1.out.card)) && /반만 됐어요/.test(c1.out.note), c1.err || c1.out);
+        ok('⑥ 그 상태도 인수인계 한 줄(멈춤으로 적음 · 「엶」이 아님)', c1.out.handover === 'h7' && c1.w.st.ho.length === 1 && /열다가 멈춤/.test(c1.w.st.ho[0].item.what) && !/엶\(손님에게 보임\)/.test(c1.w.st.ho[0].item.what));
+        const c2 = await go(['apply', '501', '3001', '--open'], NEWP, { result: half, hoFail: true });
+        ok('⑥ 인수인계를 못 적어도 빨간 카드는 나감', !c2.err && c2.out.partial_open === true && /못 적음/.test(c2.out.handover));
+        const c3 = await go(['apply', '501', '3001', '--open'], NEWP, { result: { ok: false, op: 'apply', order_id: 3001, error: '통째 저장 실패(400)', code: 400, steps_done: [] } });
+        ok('⑥ 첫 단계부터 실패 = 반만 됨 아님 · 인수인계 0(종전 실패 꼴)', !c3.err && c3.out.ok === false && !c3.out.partial_open && c3.w.st.ho.length === 0);
+        const c4 = await go(['apply', '501', '3001', '--status', '판매중지', '--sale-price', '31000'], mkP('SALE', 'ON', true), { result: { ok: false, op: 'apply', order_id: 3001, error: 'x', steps_done: ['channel'] } });
+        ok('⑥ 전시를 안 건드린 apply 의 부분 실패는 종전 글 그대로', !c4.err && !c4.out.partial_open && /일부만 됐어요/.test(c4.out.note) && c4.w.st.ho.length === 0, c4.err || c4.out);
     }
     console.log(`#1335-A open: 통과 ${pass} · 실패 ${fail}`);
     process.exit(fail ? 1 : 0);

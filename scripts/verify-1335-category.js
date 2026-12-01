@@ -24,7 +24,7 @@ function world(o = {}) {
             st.sent.push(JSON.parse(J(req))); const echo = { raw_req: { method: req.method, path: req.path, tag: req.tag } };
             if (req.method === 'GET' && req.path === '/api/v2/admin/categories') { if (o.noCats) return { ok: true, raw: { ok: false, status: 403 }, ...echo }; return { ok: true, raw: { ok: true, data: { categories: st.cats.slice(req.query.offset, req.query.offset + req.query.limit) } }, ...echo }; }
             const m = /\/products\/(\d+)$/.exec(req.path), no = m && Number(m[1]);
-            if (req.method === 'GET' && m) { const p = st.prod[no]; if (!p) return { ok: true, raw: { ok: false, status: 404 }, ...echo }; return { ok: true, raw: { ok: true, data: { product: { product_no: o.wrongNo || no, product_name: p.name, selling: p.selling, display: p.display, category: o.badCat ? 'x' : shape(no) } } }, ...echo }; }
+            if (req.method === 'GET' && m) { const p = st.prod[no]; if (!p) return { ok: true, raw: { ok: false, status: 404 }, ...echo }; const prod = { product_no: o.wrongNo || no, product_name: p.name, selling: p.selling, display: p.display, category: o.badCat ? 'x' : o.nullCat ? null : shape(no) }; if (o.noCatKey) delete prod.category; return { ok: true, raw: { ok: true, data: { product: prod } }, ...echo }; }
             if (req.method === 'PUT' && m) {
                 if (o.putFail) return { ok: true, raw: { ok: false, status: 422 }, ...echo };
                 const r = req.body.request, p = st.prod[no];
@@ -69,6 +69,9 @@ const puts = st => st.sent.filter(x => x.method === 'PUT');
         const w3 = world({ shape: 'str' }); ok('보기: 분류 칸이 글자 배열이어도 읽음', (await T.category(w3.M, 'c109', null, {})).now.length === 2);
         const w4 = world({ badCat: true }); await rejects('보기: 분류 칸이 모르는 꼴이면 멈춤', T.category(w4.M, 'c109', null, {}), /아는 꼴이 아니/);
         const w5 = world({ noCats: true }); await rejects('보기: 분류 목록을 못 읽으면 멈춤', T.category(w5.M, 'c109', null, {}), /분류 목록을 못 읽/);
+        const w7 = world({ noCatKey: true }); await rejects('보기: 응답에 분류 칸이 아예 없으면 「분류 없음」이 아니라 멈춤(점검10 ③)', T.category(w7.M, 'c109', null, {}), /분류 칸이 없어요/);
+        await rejects('그때 넣기 실행도 멈춤 · PUT 0', T.category(w7.M, 'c109', 3001, { add: '30' }), /분류 칸이 없어요/); ok('(PUT 0 확인)', puts(w7.st).length === 0);
+        const w8 = world({ nullCat: true }); ok('보기: 분류 칸이 null 이면 분류 없음으로 읽음', (await T.category(w8.M, 'c120', null, {})).now.length === 0);
         const w6 = world({ wrongNo: 92 }); await rejects('보기: 다른 상품의 답이면 멈춤', T.category(w6.M, 'c109', null, {}), /다른 상품의 답/);
     }
     {   // 대상 고르기
