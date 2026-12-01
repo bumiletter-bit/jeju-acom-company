@@ -1,3 +1,15 @@
+## v5.9.869 (2026-12-01) — #1334 에이전트 오피스를 총괄 창처럼(탭 대화 유지·답 흘려 보이기·시간 제한 없앰·모델 고르기) + 창구 운영 도구 묶음
+
+- **발단(대표 12/1)**: 터미널 총괄에게 말로 시키던 운영 일(자사몰·상세·옵션·가격·새 상품·쿠팡 등록)을 에이전트 오피스에서 「총괄과 대화하듯」 · 직원도 같은 권한 · 새 코딩·배포만 터미널 · 대표 탭에서 먼저 시연 뒤 전체.
+- **탭 대화 유지(launcher.js·fast.js)**: 같은 탭(이어 묻기 사슬)은 Claude 세션을 --resume 으로 이어 앞 대화 전체를 기억(세션 표 ~/.akkome/desk-threads.json · 열쇠 = 탭 뿌리+요금 종류+사람 · 세션 없음·두 번째 시도 = 종전 「직전 1건」) · 켜는 계정 = desk_fast.thread_users([1] 또는 "all" · 없으면 꺼짐). 켜진 계정의 새 탭에서 앞 내용을 가리키면 「이 탭은 새 대화…그 탭에서 이어서」 안내 · 정산 이미지 판독은 세션에서 뺌.
+- **답 흘려 보이기·움직임(ao-desk.js·css)**: 본문 글이 「쓰는 중」 칸에 흐름 · 「지금 하는 일 · n분째 · 마지막 움직임 n초 전」 · 20분(quiet_min) 움직임 없으면 주황 줄 「오래 걸리는 반영 중일 수 있어요 · 멈추려면 [채팅 종료]」 · 순서 대기 카드에 「앞 지시가 n분째 움직임 없음」.
+- **시간 제한**: 화면에 카드가 있는 지시는 총 25분 제한 없음(전 계정 · 저절로 안 끊음 · [채팅 종료]가 처리 중 프로세스를 끔) · 카드 없는 지시(최종발주 메모 읽기·대화·발주 메모 읽기)·정해 둔 명령·중간발주는 종전 상한 그대로.
+- **모델 고르기**: 대표 요금제 계정(desk_subscription_users)만 지시 칸 옆 Opus/Fable(기본 Opus · 조회도 Opus) · server.js GET·PUT /api/agent-office/desk-model(설정 desk_model {"<id>":"opus|fable"}) · Fable 실패(도구 쓰기 전)면 Opus 로 다시.
+- **창구 도구(새 파일)**: handover.js(창구가 바꾼 것 받아 적기 = audit_logs · 총괄은 list --unread --md → ack) · config-set.js(허용 5열쇠 운영값 show/plan/apply/revert) · mall-product.js(자사몰 새 상품 create · after-add · open/close · revert) · mall-home.js(홈 고정 자료 다시 찍기 refresh/rollback) · home-sync.js(홈 정본 = 나스 한 곳 · 노트북은 pull/push-nas) · coupang-item.js approval-plan/apply(임시저장 승인 요청) · mall-price.js hide --soldout · naver-detail.js create --store biz --content-from + server.js naverProductWriteRun create(직영몰 새 상품 = 틀은 직영몰 상품·내용은 스토어 상품 · 가격은 사람이 준 값만).
+- **끄기**: agent_office_config 'desk_fast' = thread_users 빼기 · thread·livetext·owner_opus·no_timeout·model_pick false · off(전부 종전).
+- **검증**: 1334-desk-thread 65/65 · 1334-desk-model 39/39 · 1334-handover 185/185 · 1334-approval-soldout 99/99 · 1334-mall-product 135/135 · 1334-mall-home 48/48 · 1334-biz-create 58/58 · 720-write 254/254 · 773-npw 85/85 · 598 51/51 · 799-end 32/32 · 읽기 전용 기동 1회 · 읽기 점검 4회(막을 것 4건 고침). 나스 실측(claude 2.1.312) = --resume 기억·/clear 뒤 세션 번호 바뀜·Fable 실행·Fable resume 통과.
+- **못 본 것**: 직영몰·자사몰 새 상품의 첫 실제 등록 · 쿠팡 승인 요청 실호출 · 나스에서 새 도구 실제 쓰기 · 대표 폰·폴드7 실화면 · 26분 넘는 실제 작업.
+
 ## v5.9.868 (2026-11-30) — #1333 정산 대조 「!」 = 정산현황에 까닭 표시 + 누르면 읽음
 
 - **발단(대표 11/30)**: 메뉴 「정산관리」 옆 「!」가 화면을 확인해도 안 꺼짐(읽음 길 없음 · 다음 회차가 정상일 때까지 유지) · 「해당 건 표시 · 왜 떴는지 강조 · 누르면 없어지게」.

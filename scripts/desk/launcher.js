@@ -34,7 +34,7 @@ const LOCK_PORT = 47469;
 const TICK_MS = 10000;                   // 상태 기록·화면 신호 확인 주기(종전 그대로)
 const POLL_MS = 2000;                    // #498 새 지시 확인 주기
 const BEAT_MS = parseInt(process.env.DESK_BEAT_MS, 10) || 30000;
-const RUN_TIMEOUT_MS = 25 * 60 * 1000;   // 한 건이 이보다 오래 걸리면 멈춘 것으로 본다
+const RUN_TIMEOUT_MS = 25 * 60 * 1000;   // 한 건이 이보다 오래 걸리면 멈춘 것으로 본다(#1334: desk_fast no_timeout 을 껐을 때·흘려 보기를 껐을 때만 · 켜져 있으면 총 시간은 안 재고 화면에 움직임을 보임 · 멈추는 것은 사람의 [채팅 종료])
 const DIRECT_TIMEOUT_MS = 9 * 60 * 1000; // AI 없이 바로 처리하는 일의 한도
 const MAX_TRY = 3;                       // 같은 지시를 이만큼 실패하면 오류로 돌린다
 const REQ_TTL_MS = 300000;               // 이보다 오래된 화면 버튼 신호는 버린다
@@ -114,13 +114,79 @@ function promptFor(o) {
 }
 // #498 미리 받아 둔 지시를 문장에 넣어 준다 — 창구가 get.js를 부르는 한 차례를 줄인다(내용은 get.js가 내주는 것과 같다)
 //   #580 B: inl = fast.inlineFinalOrder() 결과(최종발주 규칙 문서·자료를 미리 읽은 것) — 있으면 그 글을 지시 바로 뒤에 싣는다(읽는 호출 1~2번이 준다)
-function promptPrefetched(o, got, inl) {
+//   #1334 x = { note: 이어진 대화 안내(없으면 ''), livetext: 본문 글이 화면에 보이는지 }
+function promptPrefetched(o, got, inl, x) {
     return `새 지시 #${o.id} 를 대기 프로그램이 이미 받아 두었습니다(상태는 이미 '처리중'). 아래가 get.js가 내주는 내용 그대로입니다 — get.js를 다시 부르지 마세요.\n`
         + '<지시>\n' + JSON.stringify(inl ? inl.got : got, null, 2) + '\n</지시>\n'
         + (inl ? inl.text : '')
+        + (x && x.note ? x.note : '')
         + `CLAUDE.md의 「일하는 순서」에서 받기 다음 단계부터 평소와 똑같이 처리하고, node scripts/desk/respond.js ${o.id} <결과.json> 으로 결과를 올립니다.\n`
         + `이 실행은 지시 한 건만 처리하고 끝납니다 — 감시(watch.js)는 돌리지 마세요. 결과를 올린 뒤 한 줄로 끝내면 됩니다.\n`
-        + HINTS(o.id);
+        + HINTS(o.id) + (x && x.livetext ? LIVETEXT_HINT : '');
+}
+// #1334 본문 글도 지시한 사람 화면에 쓰는 대로 보인다 → 쉬운 말로 · 내부 이름·남의 정보는 안 쓰게
+const LIVETEXT_HINT = `\n· 일하는 동안 본문에 쓰는 글도 지시한 사람 화면에 그대로 보입니다. 지금 무엇을 확인하는지·무엇을 알아냈는지 한두 문장씩 쉬운 말로 적으세요(표·칸·파일·명령 이름, 손님 이름·번호·주소, 비밀값은 적지 않음). 답 전문은 본문에 미리 쓰지 말고 결과 파일에만 씁니다.`;
+
+// ── #1334 탭 대화 유지(대표 12/1 「총괄 창과 대화하는 느낌」) ─────────────────────────────
+//   같은 탭(reply_to 사슬의 뿌리)은 Claude 세션 하나를 --resume 으로 이어 쓴다. 켜 둔 창구에서 처리한 첫 지시도 /clear 뒤에 세션 기록이 남아 이어진다(12/1 실측).
+//   안 섞이게: 열쇠 = 뿌리 번호 · 요금 종류(콘솔/대표 요금제) · 지시한 사람 — 하나라도 다르면 앞 세션을 안 잇는다(종전 방식 = 직전 1건). 켜진 계정 = desk_fast thread_users.
+//   세션이 사라졌거나(파일 없음 · 「No conversation found」) 두 번째 시도면 종전 방식. 끄기 = desk_fast {"thread":false}. 파일에는 번호·세션 id 만(글 없음).
+const THREADS_FILE = process.env.DESK_THREADS || path.join(os.homedir(), '.akkome', 'desk-threads.json');
+const THREAD_DAYS = 30;
+const threadKey = (root, key, uid) => root + ':' + (key ? 'key' : 'sub') + ':' + (uid == null ? '-' : uid);
+function threadLoad() { try { const v = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
+function threadSave(k, ent) {
+    try {
+        const v = threadLoad(), now = Date.now();
+        for (const [x, e] of Object.entries(v)) if (!e || !(now - Date.parse(e.at) < THREAD_DAYS * 86400e3)) delete v[x];
+        v[k] = ent;
+        fs.mkdirSync(path.dirname(THREADS_FILE), { recursive: true });
+        const tmp = THREADS_FILE + '.' + process.pid + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, THREADS_FILE);
+    } catch (e) { log('탭 대화 기록 실패(무시): ' + e.message); }
+}
+function sessionAlive(sid) {   // 세션 기록 파일이 이 컴퓨터에 남아 있나
+    if (!/^[0-9a-f-]{36}$/i.test(String(sid || ''))) return false;
+    const base = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+    try { return fs.readdirSync(base).some(d => fs.existsSync(path.join(base, d, sid + '.jsonl'))); } catch (e) { return false; }
+}
+async function threadRoot(order) {   // 화면 threadsOf 와 같은 뿌리(reply_to 를 60번까지 거슬러)
+    if (!order.reply_to) return order.id;
+    const r = await pool.query(
+        `WITH RECURSIVE t AS (SELECT id, reply_to, 0 AS n FROM pending_orders WHERE id = $1
+                              UNION ALL SELECT p.id, p.reply_to, t.n + 1 FROM pending_orders p JOIN t ON p.id = t.reply_to WHERE t.n < 60 AND p.is_deleted = false)
+         SELECT id FROM t ORDER BY n DESC LIMIT 1`, [order.id]);
+    return r.rows[0] ? Number(r.rows[0].id) : order.id;
+}
+// 이어진 대화에 붙이는 안내 — 업무 기준 문서가 그 사이 바뀌었으면 다시 읽게(세션은 첫 지시 때 읽은 것을 기억한다)
+function threadNote(ent) {
+    const at = Date.parse(ent.at);
+    const changed = ['CLAUDE.md', '업무지식.md'].filter(n => { try { return fs.statSync(path.join(DESK_DIR, n)).mtimeMs > at; } catch (e) { return false; } });
+    return `이 지시는 이 대화에서 앞서 처리한 #${ent.last} 에 이어진 것입니다 — 앞 대화를 그대로 이어서 처리하세요. 권한(from_role)은 이번 지시에 적힌 것만 따르고, 재고·주문·가격처럼 바뀔 수 있는 값은 다시 조회합니다.\n`
+        + (changed.length ? `그 사이 ${changed.join('·')} 이 바뀌었습니다 — 처리 전에 다시 읽고 새 내용을 따르세요.\n` : '');
+}
+
+// 새 탭의 첫 지시(대표 12/1): 다른 탭의 일을 가리키면 짐작하지 말고 그 탭으로 안내
+const NEWTAB_NOTE = `이 지시는 새 탭의 첫 지시라 이 대화에는 앞 내용이 없습니다. 「방금 그거」「아까」「위에 것」「그거 다시」처럼 앞 대화를 가리키는 말인데 무엇인지 이 지시 글만으로 알 수 없으면, 지난 지시를 찾아보거나 짐작해 처리하지 말고 answer 로 「이 탭은 새 대화라 앞 내용을 알지 못해요. 앞에서 하던 일은 그 탭에서 이어서 지시해 주세요(새로 시키실 일이면 내용을 적어 주세요).」라고 답하고 끝냅니다. 무엇을 할지 글에 다 적혀 있으면 그대로 처리합니다.\n`;
+
+// ── #1334 움직임 표시 — 총 시간 제한 대신 화면에 「지금 단계 n분째 · 마지막 움직임」을 보인다(대표 12/1 「작업하는 게 보이면 시간 제한 없어도 됨」).
+//   result.act = { step, since(그 단계 시작), at(마지막 출력), quiet(분) } · 단계가 바뀌면 바로 · 출력이 이어지면 20초에 한 번 · 저절로 끄지 않는다(멈추는 것은 사람의 [채팅 종료] → endWatcher).
+const MOVE_MS = parseInt(process.env.DESK_MOVE_MS, 10) || 20000;
+function mover(order, opt, dep) {
+    const P = (dep && dep.pool) || pool;
+    const a = { step: '', since: new Date().toISOString(), at: new Date().toISOString(), quiet: opt.quietMin || 20 };
+    const on = !!(opt.noTimeout && opt.stream);
+    let last = 0, saved = '', dead = false;
+    const save = () => {
+        if (!on || dead) return;
+        last = Date.now(); saved = a.at;
+        P.query(`UPDATE pending_orders SET result = COALESCE(result, '{"type":"live"}'::jsonb) || jsonb_build_object('act', $2::jsonb)
+                  WHERE id = $1 AND status = '처리중' AND (result IS NULL OR result->>'type' IN ('live', 'approval_request'))`, [order.id, JSON.stringify(a)]).catch(e => log('움직임 기록 실패(무시): ' + e.message));
+    };
+    const t = on ? setInterval(() => { if (a.at !== saved && Date.now() - last >= MOVE_MS) save(); }, Math.min(5000, MOVE_MS)) : null;
+    if (t && t.unref) t.unref();
+    save();
+    return { out() { a.at = new Date().toISOString(); }, step(s) { a.step = String(s).slice(0, 80); a.since = a.at = new Date().toISOString(); save(); }, act() { return on ? { act: Object.assign({}, a) } : {}; }, stop() { dead = true; if (t) clearInterval(t); } };
 }
 // 창구가 매번 헤매던 두 가지(결과 형식·조회 방법)를 미리 알려 준다 — 규칙은 그대로, 길만 짧게(워커 실측: 형식을 몰라 4차례·12초를 썼다)
 function HINTS(id) {
@@ -314,6 +380,7 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         //   창구 규칙(★에이전트오피스의 CLAUDE.md·settings.json)은 그대로 읽는다 · 생각 깊이는 종전 값(high)을 그대로 준다.
         if (opt.lean) args.push('--setting-sources', 'project,local', '--strict-mcp-config');
         if (opt.effort) args.push('--effort', opt.effort);
+        if (opt.resume) args.push('--resume', opt.resume);   // #1334 같은 탭의 앞 대화
         const exe = findClaude();
         if (!exe) { try { fs.closeSync(out); } catch (_) { } return resolve({ code: -1, err: 'claude 실행 파일을 찾지 못했습니다', outPath, info: {} });
         }
@@ -323,31 +390,35 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         try { child.stdin.end(promptText); } catch (e) { /* 위 error 핸들러로 */ }   // #829 문장 전체를 넣고 닫는다 — 닫아야 -p 가 읽기를 끝내고 시작한다
         let done = false;
         const info = {};
+        const mv = mover(order, opt);   // #1334
         if (opt.stream) {
             // #498 도구 호출은 「지금 하는 일」 한 줄로, 답변 글은 적는 대로 미리 보여 준다(기록 실패는 처리에 영향 없음)
             const watcher = fast.streamWatcher({
+                text: opt.livetext, onSession: s => { info.session_id = s; },   // #1334
                 onStep: text => {
+                    mv.step(text);
                     if (!opt.runId) return;
                     appendStep(opt.runId, 'work', text).then(() => heartbeat('busy', order.id)).catch(e => log('단계 기록 실패(무시): ' + e.message));
                 },
                 onLive: text => {
                     if (!opt.live) return;
                     pool.query(`UPDATE pending_orders SET result = $2 WHERE id = $1 AND status = '처리중'`,
-                        [order.id, JSON.stringify({ type: 'live', text: String(text).slice(0, 20000) })]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
+                        [order.id, JSON.stringify(Object.assign({ type: 'live', text: String(text).slice(0, 20000) }, mv.act()))]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
                 },
                 onResult: r => { Object.assign(info, r); },
             });
             let buf = '';
             child.stdout.setEncoding('utf8');   // 한글이 조각 경계에서 깨지지 않게
             child.stdout.on('data', d => {
+                mv.out();
                 try { fs.writeSync(out, d); } catch (_) { /* 기록 실패는 무시 */ }
                 buf += d;
                 let i;
                 while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); try { watcher.line(line); } catch (e) { /* 한 줄 해석 실패는 무시 */ } }
             });
         }
-        const finish = r => { if (done) return; done = true; clearTimeout(timer); if (kids.get(order.id) === child) { kids.delete(order.id); kidsSave(); } try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve(r); };
-        const timer = setTimeout(() => {
+        const finish = r => { if (done) return; done = true; clearTimeout(timer); mv.stop(); if (kids.get(order.id) === child) { kids.delete(order.id); kidsSave(); } try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve(r); };
+        const timer = opt.noTimeout && opt.stream ? null : setTimeout(() => {   // #1334 no_timeout = 총 시간 제한 없음(흘려 보기를 끄면 움직임을 못 보므로 종전 25분)
             log(`#${order.id} 25분을 넘겨 중단`);
             try { child.kill(); } catch (e) { /* 이미 끝남 */ }
         }, RUN_TIMEOUT_MS);
@@ -375,10 +446,11 @@ function warmSpawn(key, model, lean, effort) {
     if (lean) args.push('--setting-sources', 'project,local', '--strict-mcp-config');
     if (effort) args.push('--effort', effort);
     const child = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-    const w = { k: warmKey(key, model, effort), child, busy: false, dead: false, last: Date.now(), onLine: null, onExit: null, used: 0 };
+    const w = { k: warmKey(key, model, effort), child, busy: false, dead: false, last: Date.now(), onOut: null, onLine: null, onExit: null, used: 0 };
     let buf = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', d => {
+        if (w.onOut) w.onOut();   // #1334
         buf += d;
         let i;
         while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (w.onLine) { try { w.onLine(line); } catch (e) { /* 무시 */ } } }
@@ -414,8 +486,9 @@ function runWarm(order, key, opt) {
         const out = fs.openSync(outPath, 'a');
         const info = { warm: reused ? 'reused' : 'new' };
         let done = false;
+        const mv = mover(order, opt);   // #1334
         const finish = code => {
-            if (done) return; done = true; clearTimeout(timer);
+            if (done) return; done = true; clearTimeout(timer); mv.stop(); w.onOut = null;
             if (kids.get(order.id) === w.child) { kids.delete(order.id); kidsSave(); }   // #799 · #829
             try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ }
             w.onExit = null;
@@ -427,15 +500,17 @@ function runWarm(order, key, opt) {
             resolve({ code, outPath, info });
         };
         const watcher = fast.streamWatcher({
-            onStep: text => { if (opt.runId) appendStep(opt.runId, 'work', text).then(() => heartbeat('busy', order.id)).catch(e => log('단계 기록 실패(무시): ' + e.message)); },
+            text: opt.livetext, onSession: s => { info.session_id = s; },   // #1334
+            onStep: text => { mv.step(text); if (opt.runId) appendStep(opt.runId, 'work', text).then(() => heartbeat('busy', order.id)).catch(e => log('단계 기록 실패(무시): ' + e.message)); },
             onLive: text => {
                 if (!opt.live) return;
                 pool.query(`UPDATE pending_orders SET result = $2 WHERE id = $1 AND status = '처리중'`,
-                    [order.id, JSON.stringify({ type: 'live', text: String(text).slice(0, 20000) })]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
+                    [order.id, JSON.stringify(Object.assign({ type: 'live', text: String(text).slice(0, 20000) }, mv.act()))]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
             },
             onResult: r => { Object.assign(info, r); finish(r.is_error ? 1 : 0); },
         });
-        const timer = setTimeout(() => { log(`#${order.id} 25분을 넘겨 중단`); try { w.child.kill(); } catch (e) { /* 이미 끝남 */ } }, RUN_TIMEOUT_MS);
+        const timer = opt.noTimeout ? null : setTimeout(() => { log(`#${order.id} 25분을 넘겨 중단`); try { w.child.kill(); } catch (e) { /* 이미 끝남 */ } }, RUN_TIMEOUT_MS);   // #1334
+        w.onOut = () => mv.out();
         w.busy = true;
         kids.set(order.id, w.child); kidsSave();   // #799 · #829
         w.onLine = line => { try { fs.writeSync(out, line + '\n'); } catch (_) { /* 무시 */ } watcher.line(line); };
@@ -691,6 +766,8 @@ async function handle(order, key) {
     }, BEAT_MS);
     const ender = endWatcher(order.id);   // #799 사람이 채팅 종료하면 돌던 창구를 끔
     const f = st.fast;
+    const thrOn = fast.threadOn(f, order.created_by_id);   // #1334 이 계정에 켰나
+    if (f.owner_opus && thrOn) { try { order.owner = (await subscriptionUsers()).has(Number(order.created_by_id)); } catch (e) { /* 종전 길 */ } }   // #1334 대표 지시 = Opus 고정
     const rt = f.off ? { lane: 'ai', model: MODEL, why: '종전 방식' }
         : fast.route(order, f.route ? FORCED_MODEL : (FORCED_MODEL || 'opus'));
     if (rt.lane === 'direct_qty' && !f.direct) { rt.lane = 'ai'; rt.model = MODEL; rt.why = '바로 처리 꺼짐'; }
@@ -701,6 +778,9 @@ async function handle(order, key) {
     log(`#${order.id} 처리 시작 (${order.status} · ${order.created_by || '-'} · ${rt.lane === 'ai' ? (key ? '콘솔' : '대표 요금제') + ' · ' + rt.model : 'AI 없음'} · ${rt.why})`);
     const t0 = Date.now();
     let r = { code: -1, outPath: '', info: {} };
+    let pick = null;   // #1334 대표 요금제 계정이 화면에서 고른 모델(콘솔 키로 도는 지시·직원은 해당 없음)
+    if (rt.lane === 'ai' && f.model_pick && !f.off && !key && !FORCED_MODEL && rt.why !== '정산 이미지 판독') { try { if ((await subscriptionUsers()).has(Number(order.created_by_id))) pick = fast.pickModel(await cfgGet('desk_model'), order.created_by_id, !!st.tries.get(order.id)); } catch (e) { log(`#${order.id} 고른 모델 확인 실패(종전 길): ${e.message}`); } }
+    let thrDone = null;   // #1334 이번에 쓴 세션(끝나면 탭에 기록)
     try {
         // 미리 받기: 대기 프로그램이 지시를 집어(처리중) 내용을 문장에 넣어 준다. 끄면 종전처럼 창구가 get.js로 받는다.
         let got = null;
@@ -708,6 +788,7 @@ async function handle(order, key) {
             got = await claim(order.id);
             if (!got.ok) { log(`#${order.id} 다른 곳에서 이미 집어 감 — 건너뜀`); got = null; r = { code: 0, outPath: '', info: { skipped: true } }; }
         }
+        if (pick && !(got && got.final_order_memo)) { if (pick !== rt.model) log(`#${order.id} 고른 모델 ${pick}`); rt.model = pick; }   // #1334
         // 어느 길로 처리하는지 화면에 한 줄(답변 옆 작은 표시로도 쓰인다)
         // #598 A: 최종발주 메모 읽기 — 앞 판정 재사용(전부 같으면 AI 없이 · 일부면 새 메모만 자료 파일에 남긴다)
         let memo = null;
@@ -716,7 +797,7 @@ async function handle(order, key) {
             if (memo && memo.all) { rt.lane = 'memo_reuse'; rt.model = null; }
             if (memo) log(`#${order.id} 메모 재사용 ${memo.all ? memo.n + '건 전부 — AI 없이' : memo.reused + '건 · 새로 읽기 ' + memo.fresh + '건'}`);
         }
-        if (got && got.run_id) await appendStep(got.run_id, 'lane', rt.lane === 'direct_qty' ? '📦 바로 처리' : rt.lane === 'memo_reuse' ? '♻ 앞 판정 재사용' : rt.lane === 'plan' ? '▶ 정해 둔 명령 실행' : rt.model === 'sonnet' ? '⚡ 빠른 답' : '🧠 깊은 답').catch(() => { });
+        if (got && got.run_id) await appendStep(got.run_id, 'lane', rt.lane === 'direct_qty' ? '📦 바로 처리' : rt.lane === 'memo_reuse' ? '♻ 앞 판정 재사용' : rt.lane === 'plan' ? '▶ 정해 둔 명령 실행' : rt.model === 'sonnet' ? '⚡ 빠른 답' : rt.model === fast.FABLE ? '🧠 Fable' : '🧠 깊은 답').catch(() => { });
         if (rt.lane === 'direct_qty') { if (got) r = await runDirectQty(order, got); }
         else if (rt.lane === 'memo_reuse') r = await runMemoReuse(order, got, memo);
         else if (rt.lane === 'plan') { if (got) r = await runPlan(order, got, plan); }
@@ -727,15 +808,49 @@ async function handle(order, key) {
             if (got && f.inline) { try { inl = fast.inlineFinalOrder(got, p => { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } }); } catch (e) { inl = null; log(`#${order.id} 규칙 미리 넣기 실패(종전 방식으로): ${e.message}`); } }
             if (inl) log(`#${order.id} 규칙 문서 미리 넣음 (${inl.name}${inl.withData ? ' + 자료' : ''} · ${inl.text.length}자)`);
             if (got) {
-                const ropt = { model: rt.model, prompt: promptPrefetched(order, got, inl), stream: f.stream, lean: f.lean, effort: f.effort, runId: got.run_id, live: f.stream && order.status !== '승인됨' };
-                r = await run(order, key, ropt);
+                const lt = thrOn && f.stream && f.livetext && !got.final_order_memo;   // 화면이 만든 메모 읽기는 글을 안 보인다
+                const ropt = { model: rt.model, prompt: promptPrefetched(order, got, inl, { livetext: lt }), stream: f.stream, lean: f.lean, effort: f.effort, runId: got.run_id, live: f.stream && order.status !== '승인됨', livetext: lt, noTimeout: f.no_timeout && !got.final_order_memo /* 화면에 카드가 없어 멈춰도 사람이 못 보고 못 끔 → 종전 25분 */, quietMin: f.quiet_min };
+                // #1334 같은 탭이면 앞 세션을 이어서 — 탭 기억이 대신하므로 다른 탭 글이 섞일 수 있는 recent_talk(그 사람의 최근 1시간)은 뺀다
+                let root = 0;
+                if (thrOn && f.thread && f.stream && !got.final_order_memo && !fast.settleImage(order)) {   /* 동시에 도는 정산 이미지(#580 C)는 세션을 안 이음 */
+                     try { root = await threadRoot(order); } catch (e) { root = 0; log(`#${order.id} 탭 뿌리 찾기 실패(종전 방식): ${e.message}`); } }
+                if (root) ropt.prompt = promptPrefetched(order, Object.assign({}, got, { recent_talk: [] }), inl, { livetext: lt, note: !order.reply_to && order.status !== '승인됨' ? NEWTAB_NOTE : '' });
+                const go = async k => {
+                    if (!root) return run(order, k, ropt);
+                    const tk = threadKey(root, k, order.created_by_id);
+                    let ent = st.tries.get(order.id) ? null : threadLoad()[tk];   // 두 번째 시도는 종전 방식(망가진 세션에 세 번 걸리지 않게)
+                    if (ent && ent.last === order.id && order.status !== '승인됨') ent = null;   // 되돌려진 같은 지시 = 처음부터
+                    if (ent && !sessionAlive(ent.sid)) { log(`#${order.id} 탭 ${root} 의 앞 세션이 사라짐 — 직전 1건만 붙여 새로`); ent = null; }
+                    let x;
+                    if (ent) {
+                        const g2 = Object.assign({}, got, { recent_talk: [] });
+                        if (Number(ent.last) === Number(order.reply_to)) g2.follow_of = null;   // 바로 앞 답은 세션이 기억한다(빠진 차례가 있으면 그대로 붙임)
+                        log(`#${order.id} 탭 ${root} 대화 이어서(앞 #${ent.last} · ${ent.n || 1}번째 뒤)`);
+                        x = await runDesk(order, k, Object.assign({}, ropt, { resume: ent.sid, prompt: promptPrefetched(order, g2, inl, { livetext: lt, note: threadNote(ent) }) }));
+                        if (x.info && x.info.no_session && !ender.fired) { log(`#${order.id} 이어 갈 세션 없음 — 직전 1건만 붙여 새로`); ent = null; x = await run(order, k, ropt); }
+                    } else x = await run(order, k, ropt);
+                    if (x.info && x.info.session_id && x.code === 0) {
+                        const sum = Number(x.info.cost_usd) || 0;   // 이어진 세션의 total_cost_usd 는 그 세션 누계(12/1 실측) → 로그에는 이번 몫만
+                        if (ent && sum >= (ent.cost || 0)) x.info.cost_usd = sum - (ent.cost || 0);
+                        thrDone = { tk, sid: x.info.session_id, n: ent ? (ent.n || 1) + 1 : 1, cost: sum };
+                    }
+                    return x;
+                };
+                r = await go(key);
+                if (rt.model === fast.FABLE && fast.modelFail(r.info) && !ender.fired && !isAuthFail(r)) {   // #1334 Fable 을 못 쓰면 같은 지시를 Opus 로(횟수 안 씀)
+                    log(`#${order.id} Fable 사용 불가(${(r.info.result_text || r.info.api_status || '').toString().slice(0, 80)}) → Opus`);
+                    if (got.run_id) await appendStep(got.run_id, 'work', '🔁 Fable 사용 불가 → Opus').catch(() => { });
+                    rt.model = ropt.model = 'opus';
+                    r = await go(key);
+                }
                 // #798 대표 요금제 로그인 만료 → 같은 지시를 콘솔 키로 바로 다시(횟수 안 씀)
                 if (!key && st.key && isAuthFail(r) && !ender.fired) {   /* #799 사람이 종료했으면 다시 돌리지 않음 */
                     st.subAuthFailAt = Date.now(); st.note = SUB_LOGIN_NOTE;
                     loginExpiredNote(`#${order.id}`).catch(e => log(`로그인 만료 표시 실패(무시): ${e.message}`));   // #813
                     log(`#${order.id} 대표 요금제 로그인 만료(${(r.info.result_text || r.info.error || '').slice(0, 80)}) → 콘솔 키로 다시 돌림`);
                     if (got.run_id) await appendStep(got.run_id, 'lane', '🔑 대표 요금제 만료 → 콘솔 키').catch(() => { });
-                    r = await run(order, st.key, ropt);
+                    if (rt.model === fast.FABLE) rt.model = ropt.model = 'opus';   // #1334 콘솔 키로는 Fable 을 안 씀
+                    r = await go(st.key);
                 } else if (!key && !isAuthFail(r) && r.code === 0) { st.subAuthFailAt = 0; if (st.note === SUB_LOGIN_NOTE) st.note = ''; loginRecovered().catch(e => log(`로그인 만료 내림 실패(무시): ${e.message}`)); }   // #813
             }
             // 미리 넣은 경우 자료 파일은 여기서 지운다(창구에게 「지우지 말라」고 했으므로) — 다시 시도하게 되면 받기(claim)가 파일을 새로 쓴다
@@ -745,7 +860,7 @@ async function handle(order, key) {
             if (f.stream) {   // 미리 받기를 껐을 때: 단계 기록에 쓸 실행 번호는 창구가 받은 뒤에야 생긴다 → 잠깐 기다렸다 찾는다
                 setTimeout(async () => { try { runId = (await pool.query(`SELECT run_id FROM pending_orders WHERE id = $1`, [order.id])).rows[0].run_id; } catch (e) { /* 무시 */ } }, 20000).unref();
             }
-            const ropt = { model: rt.model, stream: f.stream, lean: f.lean, effort: f.effort, get runId() { return runId; }, live: f.stream && order.status !== '승인됨' };
+            const ropt = { model: rt.model, stream: f.stream, lean: f.lean, effort: f.effort, get runId() { return runId; }, live: f.stream && order.status !== '승인됨' };   // #1334 미리 받기를 끄면 지시 종류를 몰라 전부 종전(25분 · 탭 대화·본문 글 없음)
             r = await runDesk(order, key, ropt);
             if (!key && st.key && isAuthFail(r) && !ender.fired) {   /* #799 사람이 종료했으면 다시 돌리지 않음 */   // #798
                 st.subAuthFailAt = Date.now(); st.note = SUB_LOGIN_NOTE;
@@ -764,6 +879,7 @@ async function handle(order, key) {
     const costNote = (info.cost_usd != null ? ` · $${Number(info.cost_usd).toFixed(3)} · ${info.turns || '?'}턴` : '') + (info.warm ? ` · 켜 둔 창구(${info.warm === 'reused' ? '다시 씀' : '새로 켬'})` : '');
     if (!stillOpen) {
         st.tries.delete(order.id);
+        if (thrDone) threadSave(thrDone.tk, { sid: thrDone.sid, last: order.id, n: thrDone.n, cost: thrDone.cost, at: new Date(t0).toISOString() });   // #1334 at = 시작 시각(그 뒤 바뀐 기준 문서를 다시 읽게)
         st.lastDone = { id: order.id, at: new Date().toISOString(), sec, status: after.status, model: rt.lane === 'ai' ? rt.model : 'none' };
         log(`#${order.id} 끝 — ${after.status} (${sec}초${costNote})`);
     } else {
@@ -1118,4 +1234,4 @@ async function main() {
     }
 }
 if (require.main === module) main().catch(async e => { log('종료: ' + e.message); try { await pool.end(); } catch (_) { /* 무시 */ } process.exit(e.message === '이미 실행 중입니다' ? 0 : 1); });
-module.exports = { recoverOrphans, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)
+module.exports = { recoverOrphans, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)

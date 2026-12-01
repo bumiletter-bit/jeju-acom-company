@@ -16228,6 +16228,38 @@ app.post('/api/agent-office/desk/wake', authMiddleware, async (req, res) => {
     } catch (err) { handleAdminErr(res, err); }
 });
 
+// #1334-A2(대표 12/1) 창구 모델 고르기 — 대표 요금제 계정만 Opus ↔ Fable(설정 desk_model {계정 id: 'opus'|'fable'} · 창구 launcher 가 읽음 · 새 표 0)
+//   allowed = desk_fast.off 아님 · desk_fast.model_pick 이 false 아님 · desk_subscription_users.ids 에 내 id(목록이 없으면 username 'admin' 한 명 · launcher subscriptionUsers 와 같은 판정)
+async function deskModelState(user) {
+    const q = await pool.query(`SELECT key, value FROM agent_office_config WHERE key IN ('desk_fast', 'desk_subscription_users', 'desk_model')`);
+    const cfg = {}; for (const r of q.rows) cfg[r.key] = r.value;
+    const fast = cfg.desk_fast || {}, sub = cfg.desk_subscription_users, uid = Number(user.id);
+    if (user.id == null || !Number.isInteger(uid) || uid <= 0) return { allowed: false, model: 'opus' };   /* Number(null) = 0 이라 0 이하도 같이 막음 */
+    let ids;
+    if (sub && Array.isArray(sub.ids) && sub.ids.length) ids = sub.ids.map(Number);
+    else ids = (await pool.query(`SELECT id FROM users WHERE username = 'admin' AND deleted_at IS NULL`)).rows.map(r => Number(r.id));
+    const allowed = fast.off !== true && fast.model_pick !== false && ids.includes(uid);
+    const mine = cfg.desk_model && typeof cfg.desk_model === 'object' ? cfg.desk_model[String(uid)] : null;
+    return { allowed, model: mine === 'fable' ? 'fable' : 'opus' };
+}
+app.get('/api/agent-office/desk-model', authMiddleware, async (req, res) => {
+    try { res.json(await deskModelState(req.user)); } catch (err) { handleAdminErr(res, err); }
+});
+app.put('/api/agent-office/desk-model', authMiddleware, async (req, res) => {
+    try {
+        const st = await deskModelState(req.user);
+        if (!st.allowed) throw { status: 403, message: '모델 고르기는 대표 요금제 계정만 할 수 있습니다' };
+        const model = req.body && req.body.model;
+        if (model !== 'opus' && model !== 'fable') throw { status: 400, message: 'model 은 opus 또는 fable 입니다' };
+        await pool.query(
+            `INSERT INTO agent_office_config (key, value) VALUES ('desk_model', jsonb_build_object($1::text, $2::text))
+             ON CONFLICT (key) DO UPDATE SET value = (CASE WHEN jsonb_typeof(agent_office_config.value) = 'object' THEN agent_office_config.value ELSE '{}'::jsonb END) || EXCLUDED.value, updated_at = NOW()`, [String(req.user.id), model]);   /* 값이 객체가 아니면(배열·글) 이어 붙지 않게 빈 객체에서 시작 */
+        await writeAudit({ action: 'update', targetType: 'agent_office_config', targetId: null,
+            changes: { key: 'desk_model', before: st.model, after: model }, source: 'agent_office', actor: adminActor(req) });
+        res.json({ model });
+    } catch (err) { handleAdminErr(res, err); }
+});
+
 // 내 지시·전체 지시 목록 (창구 화면 — 이미지 원문 제외)
 app.get('/api/agent-office/desk/orders', authMiddleware, async (req, res) => {
     try {
@@ -18227,6 +18259,10 @@ const NPW_HIDDEN_AFTER = [
     [['smartstoreChannelProduct', 'channelProductDisplayStatusType'], 'SUSPENSION'],
     [['smartstoreChannelProduct', 'naverShoppingRegistration'], false],
 ];
+// #1334-C3 직영몰 등록에서 「내용 상품(스토어)」 값으로 덮을 칸(점 경로) — 문서로 확정 못 함(계정마다 다른 배송·주소·A/S·채널 칸은 일부러 틀 그대로 둠) → 첫 실제 등록 400 을 보고 설정 'naver_product_write'.create_overlay(배열)로 맞춤(재배포 없이)
+const NPW_CREATE_OVERLAY = ['originProduct.leafCategoryId', 'originProduct.detailContent', 'originProduct.images', 'originProduct.detailAttribute.productInfoProvidedNotice',
+    'originProduct.detailAttribute.originAreaInfo', 'originProduct.detailAttribute.taxType', 'originProduct.detailAttribute.optionInfo.optionCombinationGroupNames'];
+const NPW_OVERLAY_BAD = /(^|\.)(__proto__|constructor|prototype|customerBenefit|optionInfo|deliveryInfo)(\.|$)/;
 const NPW_CREATE_STOCK = 99999;   // 옵션 재고 기본(대표 관례)
 const NPW_IMG_HOST_RE = /^https:\/\/shop-phinf\.pstatic\.net\//;   // 대표 그림을 받아 다시 올릴 때 받을 수 있는 곳(우리 스토어 그림 CDN 만)
 const NPW_IMAGE_FIELD = 'imageFiles';   // multipart 칸 이름(중계 /naver 가 body.__multipart 를 FormData 로 바꿔 보냄)
@@ -18845,6 +18881,16 @@ async function naverProductWriteRun(req, deps) {
         }
         if (req.sale_price != null && (!Number.isInteger(req.sale_price) || req.sale_price <= 0)) return fail('판매가는 0 보다 큰 정수(원)');
         if (req.stock != null && (!Number.isInteger(req.stock) || req.stock < 0)) return fail('재고는 0 이상 정수');
+        // #1334-C3(대표 12/1) 직영몰 새 상품 = 「틀(from_product_no · 직영몰 상품 · 배송·반품 주소·A/S·채널 설정) + 내용(content_from_product_no · 스토어 상품 · 그림·상세·고시·분류·원산지·옵션 묶음 이름)」
+        //   content_from_product_no 가 없는 요청은 종전과 글자까지 같은 길(아래 contentFrom 갈래를 하나도 안 탐). 직영몰 가격은 스토어와 따로라 옵션·판매가를 요청이 직접 줘야 함(자동 계산 없음).
+        const contentFrom = req.content_from_product_no == null ? '' : String(req.content_from_product_no).replace(/\D/g, '');
+        if (req.content_from_product_no != null) {
+            if (!isBiz) return fail('content_from_product_no 는 직영몰 등록(store biz)에서만 써요');
+            if (!/^\d{6,}$/.test(contentFrom)) return fail('content_from_product_no(내용을 가져올 스토어 상품 번호)가 숫자가 아니에요');
+            if (contentFrom === from) return fail('틀 상품과 내용 상품 번호가 같아요');
+            if (!ops) return fail('직영몰 등록은 옵션(이름·추가금)을 직접 넣어야 해요 — 스토어 값을 그대로 복사하지 않아요');
+            if (req.sale_price == null) return fail('직영몰 등록은 판매가(sale_price)를 직접 넣어야 해요 — 스토어 값을 그대로 복사하지 않아요');
+        }
         // 비노출 = 기본 · 노출(hidden:false)은 설정 create_enabled 일 때만 · 시험 계정 지시와 이름에 「테스트」 있는 상품도 아닌 상품은 늘 비노출(오늘 규칙)
         const cfg = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'naver_product_write'`)).rows[0] || {}).value || {};
         const isTest = Number(ord.created_by_id) >= NPW_TEST_UID_MIN;
@@ -18865,6 +18911,16 @@ async function naverProductWriteRun(req, deps) {
             // 뺄 칸 = 설정 create_strip(점 경로 배열)이 있으면 그것 · 없으면 코드 기본(첫 등록 400 으로 확정해 가며 설정만 고침)
             const strip = Array.isArray(cfg.create_strip) ? cfg.create_strip.filter(x => typeof x === 'string' && x) : NPW_CREATE_STRIP;
             for (const p of strip) npwDel(body, p.split('.'));
+            // #1334-C3 내용 덮기 — 스토어 열쇠로(call 그대로 · store 안 붙임) 내용 상품을 읽어 정해 둔 칸만 틀 위에. 칸 목록 = 설정 create_overlay(점 경로 배열)가 있으면 그것(첫 등록 400 을 재배포 없이 맞춤)
+            let content = null, overlay = null;
+            if (contentFrom) {
+                const w = lastAt + gap - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w));
+                try { content = await call({ method: 'GET', path: NPW_PRODUCT_PATH(contentFrom) }); } catch (e) { return naverErr(e, '내용 상품(스토어) 조회'); } finally { lastAt = Date.now(); }
+                if (!content || !content.originProduct) return fail('내용 상품(스토어) 본문이 없어요');
+                // 설정으로 받는 경로는 좁게: originProduct. 아래 · 글자·숫자·밑줄 마디만 · 객체 원형 낱말(__proto__·constructor·prototype)과 계정·가격에 닿는 칸(할인 customerBenefit · 옵션 optionInfo · 배송 deliveryInfo)은 설정으로 못 덮음(기본 목록의 옵션 묶음 이름만 예외로 코드에 있음)
+                overlay = Array.isArray(cfg.create_overlay) ? cfg.create_overlay.filter(x => typeof x === 'string' && /^originProduct(\.[A-Za-z0-9_]+)+$/.test(x) && !NPW_OVERLAY_BAD.test(x)) : NPW_CREATE_OVERLAY;
+                for (const p of overlay) { const path = p.split('.'), v = npwGet(content, path); if (v === undefined) npwDel(body, path); else npwSet(body, path, npwClone(v)); }
+            }
             npwSet(body, NPW_FIELDS.name, name);
             if (npwGet(body, NPW_CH_NAME) != null) npwSet(body, NPW_CH_NAME, name);
             if (req.sale_price != null) npwSet(body, NPW_FIELDS.sale_price, req.sale_price);
@@ -18884,7 +18940,7 @@ async function naverProductWriteRun(req, deps) {
             const d = npwGet(body, NPW_FIELDS.detail_html);
             if (typeof deps.convertImageLinks === 'function' && typeof d === 'string') { const r = deps.convertImageLinks(d); if (r && r.converted > 0 && typeof r.html === 'string') { npwSet(body, NPW_FIELDS.detail_html, r.html); links_converted = r.converted; } }
             // 대표 그림 = 본뜬 상품 대표 그림을 받아 그림 올리기 API 로 다시 올린 새 주소(「upload API 로 반환된 URL 만」 #1964 · 그림 올리기 실검증 겸함)
-            const repUrl = npwGet(src, ['originProduct', 'images', 'representativeImage', 'url']);
+            const repUrl = npwGet(content || src, ['originProduct', 'images', 'representativeImage', 'url']);   /* #1334-C3 내용 상품이 있으면 그 대표 그림 */
             if (!repUrl || !NPW_IMG_HOST_RE.test(String(repUrl))) return fail('본뜰 상품의 대표 그림 주소가 우리 그림 CDN 이 아니에요');
             if (typeof deps.fetchImage !== 'function') return fail('대표 그림을 받을 수 없어요(fetchImage 없음)');
             let img;
@@ -18898,6 +18954,24 @@ async function naverProductWriteRun(req, deps) {
             const newRep = (Array.isArray(up && up.images) && up.images[0] && up.images[0].url) || '';
             if (!newRep) return fail('대표 그림을 올렸지만 주소를 못 받았어요');
             npwSet(body, ['originProduct', 'images', 'representativeImage', 'url'], newRep);
+            // #1334-C3 내용을 덮은 등록 = 추가 그림도 받아 직영몰 열쇠로 다시 올린 새 주소로(「upload API 로 반환된 URL 만」 · 대표 그림과 같은 길 · 하나라도 안 되면 등록 안 함)
+            if (contentFrom) {
+                const opt = npwGet(body, ['originProduct', 'images', 'optionalImages']);
+                if (Array.isArray(opt) && opt.length) {
+                    if (opt.length > NPW_MAX_IMAGES) return fail(`추가 그림이 ${opt.length}장이에요(${NPW_MAX_IMAGES}장까지)`);
+                    const fresh = [];
+                    for (const [i, o] of opt.entries()) {
+                        const u = o && o.url; if (!u || !NPW_IMG_HOST_RE.test(String(u))) return fail(`추가 그림 ${i + 1}: 주소가 우리 그림 CDN 이 아니에요`);
+                        let im; try { im = await deps.fetchImage(String(u)); } catch (e) { return fail(`추가 그림 ${i + 1}: 받기 실패`); }
+                        const mm = String(im && im.mime || '').toLowerCase();
+                        if (!/^image\/(jpeg|png|gif|bmp)$/.test(mm) || !im.b64 || im.b64.length * 3 / 4 > NPW_MAX_IMAGE_BYTES) return fail(`추가 그림 ${i + 1}: 꼴·크기가 맞지 않아요`);
+                        let u2; try { u2 = await callG({ method: 'POST', path: NPW_IMAGE_PATH, body: { __multipart: { field: NPW_IMAGE_FIELD, files: [{ name: `akkome-opt${i + 1}.${mm.split('/')[1].replace('jpeg', 'jpg')}`, mime: mm, b64: im.b64 }] } }, timeoutMs: 60000 }); } catch (e) { return naverErr(e, `추가 그림 ${i + 1} 올리기`); }
+                        const nu = (Array.isArray(u2 && u2.images) && u2.images[0] && u2.images[0].url) || ''; if (!nu) return fail(`추가 그림 ${i + 1}: 올렸지만 주소를 못 받았어요`);
+                        fresh.push({ ...o, url: nu });
+                    }
+                    npwSet(body, ['originProduct', 'images', 'optionalImages'], fresh);
+                }
+            }
             // 등록 — 1요청 1회(재시도 없음 · 400 칸 이름은 보관본 result_json 에 남겨 총괄이 create_strip 을 고쳐 다시 넣음)
             let res;
             try { res = await callG({ method: 'POST', path: NPW_CREATE_PATH, body }); }
@@ -18945,12 +19019,13 @@ async function naverProductWriteRun(req, deps) {
             const hiddenOk = hidden ? NPW_HIDDEN_AFTER.every(([p, v]) => now && JSON.stringify(npwGet(now, p)) === JSON.stringify(v)) : null;
             // 재조회 실패 = 등록은 됐을 수 있음 → op 'create_unknown' 행(before_json = 본뜬 상품 · 이 행으로 apply 안 됨)을 남겨 상한에 셈(중복 등록 방지)
             const ins = await db.query((isBiz ? `INSERT INTO naver_product_backups (product_no, origin_product_no, order_id, before_json, created_by, result_json, store) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, 'biz') RETURNING id` : `INSERT INTO naver_product_backups (product_no, origin_product_no, order_id, before_json, created_by, result_json) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb) RETURNING id`),
-                [newNo, newOrigin || null, orderId, JSON.stringify(now || src), by, JSON.stringify({ op: now ? 'create' : 'create_unknown', from_product_no: from, hidden, hidden_ok: hiddenOk, status_step, found_by, strip, rep_image: newRep, links_converted })]);
+                [newNo, newOrigin || null, orderId, JSON.stringify(now || src), by, JSON.stringify({ op: now ? 'create' : 'create_unknown', from_product_no: from, hidden, hidden_ok: hiddenOk, status_step, found_by, strip, rep_image: newRep, links_converted, ...(contentFrom ? { content_from_product_no: contentFrom, overlay } : {}) })]);
             const backup_id = now ? ins.rows[0].id : null, summary = npwSummary(now);
             await auditW('naver_product_create', { product_no: newNo, origin_product_no: newOrigin || null, from_product_no: from, order_id: orderId, backup_id, hidden, hidden_ok: hiddenOk, status_now, display, shopping, summary });
             return { ok: true, op, product_no: newNo, origin_product_no: newOrigin || null, from_product_no: from, backup_id, found_by,
                 hidden, hidden_forced, hidden_ok: hiddenOk, status_now, display, shopping, status_step, rep_image: newRep,
                 links_converted, links_after: now ? npwHrefCount(now) : null, summary, sale_ok: now ? npwSaleCheck(now, now) : null,
+                ...(contentFrom ? { content_from_product_no: contentFrom, overlay } : {}),
                 ...(now ? {} : { error_note: '등록은 됐지만 재조회 실패 — 보관본 없음(센터에서 확인)' }) };
         } finally { npwInFlight.delete('create'); }
     }

@@ -16,7 +16,8 @@
 //   node scripts/desk/coupang-item.js approval <상품 번호>                             승인 상태 · 반려 사유(읽기만)
 //   node scripts/desk/coupang-item.js create-saved <지시 id> --from <본뜰 상품 번호> --name "<새 이름>" [--item "<옵션명>=<가격>[=<재고>]" …] [--dry]   임시저장 등록(손님 노출 0 · 24시간 3개)
 //   node scripts/desk/coupang-item.js delete-saved <상품 번호> <지시 id>                 임시저장 상품만 지움(승인된 상품은 윙에서)
-//   🔴 승인 「요청」(임시저장 → 실제 판매 심사)은 도구에 없다 — 윙에서 사람이 올린다
+//   node scripts/desk/coupang-item.js approval-plan <backup_id>                        #1334 승인 「요청」 계획 카드(임시저장 상품만 · full 로 만든 보관본 · 지금 상태를 다시 읽음 · 보낸 것 없음)
+//   node scripts/desk/coupang-item.js approval-apply <backup_id> <지시 id>              그 상품을 쿠팡 심사에 올림(승인되면 바로 손님 노출) → approval 로 상태 확인 → 결과 카드 · 보관본 뒤 상품이 바뀌었으면 멈춤 · 인수인계 줄 자동
 //   ── #733 전체 가격 확인의 쿠팡 연결표(agent_office_config 'coupang_item_map' · 계약 docs/733-price-check-coupang.md)
 //   node scripts/desk/coupang-item.js map                                   지금 연결표
 //   node scripts/desk/coupang-item.js map --suggest [--live] [검색어]        쿠팡 옵션마다 자동 짝(판매현황·단가표 이름) 제안 · 판매 상태 — 쓰기 0 · --live = 지금 파는 옵션만
@@ -393,6 +394,28 @@ function failNote(res) {
     return '바꾸지 못했어요 — 위 error 그대로 전하기 · 다시 보내기 전에 show 로 지금 값 확인';
 }
 
+// #1334 승인 요청 카드 재료 — 옵션·가격·재고 + 빠진 칸 경고 · 멈출 것(옵션 0 · 가격 0)
+function approvalItems(j) {
+    const items = (j && Array.isArray(j.items)) ? j.items : [], lines = [], warns = [], stops = [];
+    if (!items.length) stops.push('옵션이 하나도 없어요 — 윙에서 확인');
+    for (const it of items) {
+        const price = Number(it.salePrice), stock = it.maximumBuyCount == null ? null : Number(it.maximumBuyCount), nm = it.itemName || '(이름 없음)';
+        lines.push(`· ${nm} · ${won(it.salePrice)}원 · 재고 ${won(it.maximumBuyCount)}`);
+        if (!(price > 0)) stops.push(`「${nm}」 판매가가 0원이거나 없어요`);
+        if (stock === 0) warns.push(`「${nm}」 재고 0`);
+        if (!(it.images || []).length) warns.push(`「${nm}」 그림 0장`);
+        const w = (it.attributes || []).find(x => String(x && x.attributeTypeName || '').replace(/\s/g, '') === '개당중량');
+        if (!w || !String(w.attributeValueName || '').trim()) warns.push(`「${nm}」 구매옵션 「개당 중량」이 비었어요(노출제한이 된 적 있음 #1326)`);
+    }
+    return { lines, warns, stops };
+}
+// 계획 때와 같은 상품인가(이름·옵션·가격·재고·상세·구매옵션·그림 · 번호·날짜·상태 칸은 안 봄)
+const approvalKey = j => JSON.stringify([j && j.sellerProductName, j && j.displayProductName, ((j && j.items) || []).map(it => [it.itemName, it.salePrice, it.originalPrice, it.maximumBuyCount, it.attributes || null, it.contents || null, it.images || null])]);
+// 인수인계 한 줄(#1334 handover.js) — 못 적어도 본 일은 성공
+async function handover(deps, orderId, item) {
+    try { const r = await (deps.handover || require('./handover.js').add)(deps.pool, orderId, item); return r && r.ref || null; } catch (e) { return '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); }
+}
+
 async function main(argv, deps) {
     const out = deps.out || (o => console.log(JSON.stringify(o, null, 1)));
     const R = makeRunner(deps);
@@ -591,6 +614,41 @@ async function main(argv, deps) {
         return out({ ok: true, status: res.status, denied: !!res.denied, deny_reason: res.deny_reason || null, card: L.join('\n'),
             note: res.denied ? '반려 사유를 그대로 전하고 고칠지 되묻기' : '상태 그대로 전하기' });
     }
+    if (cmd === 'approval-plan' || cmd === 'approval-apply') {   // #1334 임시저장 → 승인 요청(서버 op request_approval) · 임시저장만(승인반려는 윙에서 고친 뒤)
+        const row = await prodRow(rest[0]), spid = String(row.seller_product_id || ''), orderId = cmd === 'approval-apply' ? oid(rest[1]) : null;
+        if (row.reverted_at) throw new Error(`보관본 ${row.id} 는 되돌린 것이에요 — full 부터`);
+        if (!/^\d{1,15}$/.test(spid)) throw new Error(`보관본 ${row.id} 에 상품 번호가 없어요 — full 부터`);
+        if (orderId && busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        const stop = (stops, extra) => out(Object.assign({ ok: false, stopped: true, stops, can_apply: false, note: '승인 요청 보낸 것 없음 — 멈춘 문구 그대로 전하고 되묻기' }, extra || {}));
+        if (row.applied_at) return stop([`보관본 ${row.id} 뒤에 그 상품을 고쳤어요 — full 로 다시 보관한 뒤`]);
+        const P = approvalItems(row.before_json);
+        if (!isSavedJ(row.before_json)) P.stops.unshift(`임시저장 상품이 아니에요(보관 때 상태 = ${row.before_json.statusName || row.before_json.status || '모름'}) — 승인 요청은 임시저장 상품만`);
+        if (P.stops.length) return stop(P.stops);
+        const st = await R.send({ op: 'approval', seller_product_id: spid });
+        if (!st.ok) return out({ ok: false, error: st.error || '지금 상태 조회 실패', code: st.code || null, note: st.note || '승인 요청 보낸 것 없음' });
+        if (!['임시저장', 'SAVED'].includes(String(st.status || ''))) return stop([`지금 상태가 「${st.status || '모름'}」이에요 — 승인 요청은 임시저장 상품만(승인완료·판매중·심사 중·반려는 윙에서)`], { status: st.status || null });
+        const pname = row.before_json.sellerProductName || '';
+        if (cmd === 'approval-plan') return out({ ok: true, backup_id: row.id, seller_product_id: spid, status: st.status, warnings: P.warns, can_apply: true,
+            card: pcard('승인 요청 계획(아직 안 보냄)', pname, spid, null, P.lines.concat([`지금 상태: ${st.status}(손님 노출 0)`], P.warns.map(w => '⚠ ' + w), ['🔴 쿠팡이 승인하면 바로 손님에게 보이고 팔려요(기다림 없이 바로 될 수도 있음) · 임시저장으로 되돌리기는 없음 — 내리려면 옵션 판매중지', '이대로 승인 요청할까요?'])),
+            note: '카드 그대로 되묻기', next: `approval-apply ${row.id} <지시 id>` });
+        const by = await R.orderBy(orderId);
+        const g = await R.send({ op: 'get_full', order_id: orderId, seller_product_id: spid, created_by: by });   // 보내기 직전 모습(서버가 새로 보관) — 계획 때와 다르면 멈춤
+        if (!g.ok) return out({ ok: false, error: g.error || '보내기 직전 조회 실패', code: g.code || null, note: g.note || '승인 요청 보낸 것 없음' });
+        const now = await R.backupRow(g.backup_id);
+        if (approvalKey(now.before_json) !== approvalKey(row.before_json)) return stop([`되묻기 뒤에 쿠팡에서 상품이 바뀌었어요 — approval-plan ${g.backup_id} 부터 다시`], { backup_id: g.backup_id });
+        if (!isSavedJ(now.before_json)) return stop([`그 사이 상태가 「${now.before_json.statusName || now.before_json.status || '모름'}」로 바뀌었어요`]);
+        let res;
+        try { res = await R.send({ op: 'request_approval', order_id: orderId, seller_product_id: spid, created_by: by }); }
+        catch (e) { throw new Error(String(e.message) + ` · 승인 요청이 갔는지 모름 → 다시 보내지 말고 approval ${spid} 로 상태부터`); }
+        if (!res.ok) return out({ ok: false, error: res.error || '승인 요청 실패', code: res.code || null, coupang_message: res.coupang_message || undefined, status: res.status || undefined, note: (res.note ? res.note + ' — ' : '') + `다시 보내지 말고 approval ${spid} 로 상태부터 확인` });
+        let a = null; try { a = await R.send({ op: 'approval', seller_product_id: spid }); } catch (e) { a = null; }   // 이미 올린 뒤라 상태를 못 읽어도 성공
+        const status = (a && a.ok && a.status) || res.status_after || null, denied = !!(a && a.ok && a.denied);
+        const ho = await handover(deps, orderId, { what: `쿠팡 「${pname}」 승인 요청`, where: '쿠팡 상품 ' + spid, before: '임시저장(손님 노출 0)', after: '승인 요청함 · 상태 ' + (status || '모름'), backup: '쿠팡 보관본 ' + g.backup_id, revert: '임시저장으로 되돌리기 없음 — 승인 뒤 옵션마다 coupang-item.js show → plan --stop → apply', left: '승인 확인(approval) · 새 옵션 번호 연결(map) · 노출제한 확인(윙 가격관리)' });
+        return out({ ok: true, seller_product_id: spid, backup_id: g.backup_id, status_before: res.status_before || st.status, status_after: status, handover: ho,
+            card: pcard(denied ? '승인 요청 결과 — 🔴 반려' : '승인 요청 결과', pname, spid, null, P.lines.concat([denied ? `🔴 승인 반려 — 사유: ${a.deny_reason || '(윙에서 확인)'}` : '🟡 쿠팡 심사에 올렸어요 — 승인되면 손님 노출', `지금 상태: ${status || '(모름)'} · 확인: approval ${spid}`,
+                '승인 뒤 할 일: map --apply(새 옵션 번호 연결) · 노출제한 확인(윙 가격관리 · 손님 주소 옵션 목록) · 내리려면 옵션마다 plan --stop'])),
+            note: '「판매 시작됨」이라고 쓰지 않는다 — 카드 그대로 + approval 로 뒤에 확인' });
+    }
     if (cmd === 'create-saved') {
         const orderId = oid(rest[0]);
         const from = num(o.from, '--from 본뜰 상품 번호'), name = String(o.name || '').trim();
@@ -622,10 +680,10 @@ async function main(argv, deps) {
         return out({ ok: true, deleted: true, card: pcard('임시저장 삭제 결과', res.name || '', spid, null, ['지웠어요(임시저장 상품 · 손님 노출 없던 것)']), note: '카드 그대로' });
     }
     if (cmd === 'map') return mapCmd(o, rest, deps, R, out, oid);
-    throw new Error('명령: list · show · plan · apply · revert · full · plan-full · apply-full · revert-full · approval · create-saved · delete-saved · map');
+    throw new Error('명령: list · show · plan · apply · revert · full · plan-full · apply-full · revert-full · approval · approval-plan · approval-apply · create-saved · delete-saved · map');
 }
 
-module.exports = { main, makeRunner, parseOpts, planRows, norm, saleOkSelf, saleLine, expectBad, resultRows, card, busyWindow, failNote, planFull, parseItems, pcard, failFull, renderPng, REQ_KEY, RES_KEY };
+module.exports = { approvalItems, approvalKey, main, makeRunner, parseOpts, planRows, norm, saleOkSelf, saleLine, expectBad, resultRows, card, busyWindow, failNote, planFull, parseItems, pcard, failFull, renderPng, REQ_KEY, RES_KEY };
 
 if (require.main === module) {
     const { pool } = require('./_db');

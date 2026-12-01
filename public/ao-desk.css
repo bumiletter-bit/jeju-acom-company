@@ -236,6 +236,13 @@
 .desk-reply-in:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; border-color: transparent; }
 .desk-note { margin-top: 7px; color: var(--d-sub); font-size: 12.5px; }
 .desk-working { color: var(--d-accent); font-weight: 600; }
+.desk-model { flex: none; width: auto; min-height: 44px; max-width: 84px; padding: 0 6px; border: 1px solid var(--d-line); border-radius: 10px; background: #fff; color: var(--d-ink); font: inherit; font-size: 13px; cursor: pointer; }   /* #1334 모델 고르기 */
+.desk-model[hidden] { display: none; }
+.desk-model:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+:where(html[data-ao-theme="dark"]) .desk-model { background: var(--d-card); color: var(--d-ink); }
+.desk-move { display: block; margin-top: 2px; font-size: 13px; }   /* #1334 움직임 표시(글자색은 바깥 그대로) */
+.desk-move.warn { font-weight: 600; border-left: 3px solid var(--d-warn); padding-left: 8px; }
+.desk-list .desk-move[hidden] { display: none; }
 .desk-acts { display: flex; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
 .desk-link { color: var(--d-accent); font-size: 13px; font-weight: 600; }
 .desk-kv { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 13.5px; }

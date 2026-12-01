@@ -18,6 +18,9 @@
 //                                                                              place = replace(통째 새로 · 기본) | top(지금 상세 위에) | bottom(아래에) · 결과 html 파일로 apply <backup_id> <지시 id> --detail <그 파일>
 //   node scripts/desk/naver-detail.js create <지시 id> --from <본뜰 상품번호> --name "<새 이름>" [--opt-name1 "<이름1>[|<이름2>[|<이름3>]]=<추가금>" …] [--price <판매가>] [--stock <재고>] [--dry]
 //                                                                              #723 신규 등록(3차) — 기본 손님에게 안 보임(판매중지·전시중지·쇼핑 미노출) · 재고 기본 99999 · --dry = 카드만(보내지 않음)
+//   node scripts/desk/naver-detail.js create <지시 id> --store biz --from <직영몰 틀 상품번호> --content-from <스토어 상품번호> --name "<새 이름>" --price <판매가> --opt-name1 "<이름1>[|<이름2>]=<추가금>" … [--dry]
+//                                                                              #1334-C3 직영몰 새 상품 — 틀(배송·반품 주소·A/S·즉시할인) = 직영몰 상품 · 내용(그림·상세·고시·분류·원산지) = 스토어 상품 · 가격·옵션은 직접 넣은 값만
+//                                                                              먼저 두 상품을 show(틀은 --store biz)로 보관 · --dry 카드 = 「스토어 결제가 / 직영몰 결제가(안)」 나란히 → 확인 뒤 등록 · 🔴 첫 실제 등록은 미검증(400 이면 칸 이름을 총괄에게 → 설정 create_overlay)
 //   길 = 요청 줄 agent_office_config 'naver_product_write_request' → 실서버 20초 틱 → 'naver_product_write_result'(계약 docs/720-write-contract.md).
 //        이 도구는 토큰도 네이버 주소도 모른다 — 요청 줄 INSERT 와 결과 읽기, 보관본(naver_product_backups) 읽기뿐.
 //   #1195 apply … --owner-now = 대표가 발주 끝을 확인하고 「지금」 지시했을 때만 총괄·워커가 씀(창구 X) · 그 멈춤을 건너뛰고 audit_logs 'owner_now' 에 지시 id 기록
@@ -49,6 +52,7 @@ function parseOpts(args) {
         if (a === '--detail' || a === '--status' || a === '--stock' || a === '--name') o[a.slice(2)] = args[++i];
         else if (a === '--sale-price') o.sale_price = args[++i];
         else if (a === '--from' || a === '--price') o[a.slice(2)] = args[++i];
+        else if (a === '--content-from') o.contentFrom = args[++i];             // #1334-C3 직영몰 새 상품: 내용(그림·상세·고시·분류)을 가져올 스토어 상품번호(create --store biz 에서만)
         else if (a === '--opt-name1') (o.newOpt = o.newOpt || []).push(args[++i]);
         else if (a === '--add-opt') (o.addOpt = o.addOpt || []).push(args[++i]);
         else if (a === '--opt-order') o.optOrder = args[++i];                   // #1177 옵션 화면 순서 「id,+1,id,+2,…」(+n = n번째 --add-opt)
@@ -661,7 +665,8 @@ async function main(argv, deps) {
     const oid = n => { const v = parseInt(n, 10); if (!(v > 0)) throw new Error('지시 id 가 필요해요(누가 시켰는지 기록)'); return v; };
     // #1203-2 직영몰(store 'biz') — 요청 줄 맨 위에 store:'biz' 한 칸(없으면 종전 꼴 그대로 · 워커1 server.js 러너와 약속) · show 는 인자로 정하고 plan·apply·revert 는 보관본의 store 를 따른다(다른 값을 주면 멈춤)
     if (o.store !== undefined && o.store !== 'biz') throw new Error('--store 는 biz(직영몰)만 써요 — 스마트스토어는 --store 없이');
-    if (o.store === 'biz' && !['show', 'plan', 'apply', 'revert'].includes(cmd)) throw new Error('--store biz 는 show · plan · apply · revert 에서만 써요');
+    if (o.store === 'biz' && !['show', 'plan', 'apply', 'revert', 'create'].includes(cmd)) throw new Error('--store biz 는 show · plan · apply · revert · create 에서만 써요');
+    if (o.contentFrom !== undefined && !(cmd === 'create' && o.store === 'biz')) throw new Error('--content-from 은 create --store biz(직영몰 새 상품)에서만 써요');
     const stOf = row => { const rs = row && row.store === 'biz' ? 'biz' : null; if (o.store === 'biz' && rs !== 'biz') throw new Error('이 보관본은 직영몰 것이 아니에요(--store biz 를 빼거나 직영몰 보관본 번호로)'); return rs ? { store: 'biz' } : {}; };
 
     if (cmd === 'show') {
@@ -811,6 +816,33 @@ async function main(argv, deps) {
         if (P.opts.length) req.options = P.opts;
         if (sale_price != null) req.sale_price = sale_price;
         if (stock != null && !P.opts.length) req.stock = stock;
+        if (o.store === 'biz') {
+            // #1334-C3(대표 12/1) 직영몰 새 상품 = 틀(--from 직영몰 상품 · 배송·반품 주소·A/S·할인) + 내용(--content-from 스토어 상품 · 그림·상세·고시·분류·원산지·옵션 묶음 이름)
+            //   가격은 스토어와 따로(메모리 jeju-naver-biz-store = 직영몰 가격은 먼저 묻기) → 판매가·옵션 추가금을 사람이 넣은 값만 쓰고, 카드에 「스토어 결제가 / 직영몰 안」을 나란히 보여 준다(자동 계산 없음)
+            const cFrom = String(o.contentFrom || '').replace(/\D/g, '');
+            if (!/^\d{6,}$/.test(cFrom)) throw new Error('직영몰 새 상품은 --content-from <스토어 상품번호> 가 필요해요(그림·상세·고시·분류를 그 상품에서 가져와요)');
+            if (cFrom === from) throw new Error('--from(직영몰 틀 상품)과 --content-from(스토어 상품)이 같은 번호예요');
+            if (sale_price == null) throw new Error('직영몰 새 상품은 --price <판매가> 가 필요해요 — 스토어 값을 그대로 복사하지 않아요');
+            if (!P.opts.length) throw new Error('직영몰 새 상품은 옵션을 직접 넣어야 해요: --opt-name1 "<이름1>|<이름2>=<추가금>" 을 옵션마다 — 스토어 값을 그대로 복사하지 않아요');
+            const tpl = await R.backupRow(from), sto = await R.backupRow(cFrom);   // 둘 다 먼저 show 로 보관해 둔 것(읽기만)
+            if (tpl.store !== 'biz') throw new Error(`--from ${from} 의 보관본이 직영몰 것이 아니에요 — 먼저 「show ${from} <지시 id> --store biz」`);
+            if (sto.store === 'biz') throw new Error(`--content-from ${cFrom} 의 보관본이 직영몰 것이에요 — 스토어 상품번호를 주세요(먼저 「show ${cFrom} <지시 id>」)`);
+            const tDisc = discountOf(tpl.before_json), sRows = optionTable(sto.before_json).filter(x => x.usable);
+            const nm = x => [x.name1, x.name2, x.name3].filter(Boolean).join(' / ');
+            const Lb = [`틀(직영몰 상품) ${from}: 배송·반품 주소·A/S·즉시할인(${tDisc.unitType === 'PERCENT' ? tDisc.value + '%' : won(tDisc.value) + '원'})·채널 설정을 그대로`,
+                `내용(스토어 상품) ${cFrom}: 대표·추가 그림 · 상세 · 고시 · 분류 · 원산지 · 과세 구분 · 옵션 묶음 이름`, `새 이름: ${name}`, `판매가: ${won(sale_price)}원`, '옵션 | 스토어 결제가 | 직영몰 결제가(안) | 차이'];
+            const used = new Set();
+            for (const x of P.opts) { const s = sRows.find(r => r.name === nm(x)); if (s) used.add(s.name); const pay = payOf(sale_price, tDisc, x.price); Lb.push(`${nm(x)} | ${s ? won(s.pay) + '원' : '스토어에 없음'} | ${won(pay)}원 | ${s ? (pay - s.pay > 0 ? '+' : '') + won(pay - s.pay) : '—'}`); }
+            const left = sRows.filter(r => !used.has(r.name)); if (left.length) Lb.push(`스토어에는 있는데 안 넣는 옵션 ${left.length}개: ${left.slice(0, 6).map(r => r.name).join(' · ')}${left.length > 6 ? ' …' : ''}`);
+            // 카드의 스토어 값은 「show 때 보관한 값」 — 그 뒤 스토어 가격을 바꿨으면 낡았을 수 있어 보관 시각을 같이 보여 준다(못 읽으면 그렇게 적음)
+            let stoAt = null; try { stoAt = ((await deps.pool.query(`SELECT to_char(created_at + interval '9 hours', 'MM-DD HH24:MI') AS at FROM naver_product_backups WHERE id = $1`, [sto.id])).rows[0] || {}).at || null; } catch (_) { stoAt = null; }
+            Lb.push(`스토어 결제가는 보관본 ${sto.id}(${stoAt ? stoAt + ' 보관' : '보관 시각 모름'}) 기준 — 그 뒤 스토어 가격을 바꿨으면 show 부터 다시`,
+                '스토어에서 안 가져오는 칸: 태그·페이지 제목 = 비워서 등록(등록 뒤 plan --tags·--page-title --store biz) · 상품속성·무게·단위가격 = 틀 상품 것이 그대로(무게는 plan --weight · 상품속성은 센터)',
+                '상세 안 「다른 상품」 버튼은 스토어 상품으로 가요(직영몰 상품으로 바꾸려면 등록 뒤 상세를 따로 고치기)');
+            Lb.push('직영몰 결제가 = 판매가 − 틀 상품의 즉시할인 + 추가금(등록 뒤 즉시할인을 바꾸면 달라져요 · plan --discount --store biz)', HIDDEN_LINE, '🔴 직영몰 가격은 스토어와 따로예요 — 위 「직영몰 결제가(안)」이 맞는지 확인한 뒤 진행');
+            Object.assign(req, { store: 'biz', content_from_product_no: cFrom });
+            if (o.dry) return out({ ok: true, dry: true, store: 'biz', request: req, card: card('직영몰 새 상품 등록 계획(아직 안 보냄)', '새 번호는 등록 뒤', name, null, Lb.concat(['이대로 등록할까요?'])), note: '미리 보기 — 보낸 것 없음 · 첫 실제 직영몰 등록은 네이버가 받지 않는 칸이 있을 수 있어요(그때는 error 의 칸 이름을 총괄에게)' });
+        }
         const L = [`본뜰 상품: ${from}(배송·반품·A/S·원산지·고시·할인·상세를 그대로 복사)`, `새 이름: ${name}`];
         if (sale_price != null) L.push(`판매가: ${won(sale_price)}원(즉시할인은 본뜬 상품 그대로 · 결제가 = 판매가 − 할인 + 추가금)`);
         if (P.opts.length) for (const x of P.opts) L.push(`옵션: ${[x.name1, x.name2, x.name3].filter(Boolean).join(' / ')} · 추가금 ${won(x.price)}원 · 재고 ${won(x.stock != null ? x.stock : 99999)}`);

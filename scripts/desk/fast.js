@@ -5,13 +5,26 @@
 //   낱개로 끄기: {"route":false} 처럼 항목만 false (poll·stream·prefetch·route·direct·lean·warm)
 //   #598(대표 10/9): memo_reuse = 최종발주 메모 읽기에서 앞서 판정한 같은 메모는 다시 묻지 않기 · plan = 되묻기에 실어 둔 명령을 「[이대로 진행]」 답에 AI 없이 실행
 //   #580(대표 10/8): inline = 최종발주 규칙 문서·자료를 지시문에 미리 넣기 · settlepar = 같은 사람의 정산 이미지 여러 장을 동시에
-const DEFAULTS = { off: false, poll: true, stream: true, prefetch: true, route: true, direct: true, lean: true, warm: true, inline: true, settlepar: true, memo_reuse: true, plan: true };
-const KEYS = ['poll', 'stream', 'prefetch', 'route', 'direct', 'lean', 'warm', 'inline', 'settlepar', 'memo_reuse', 'plan'];
+//   #1334(대표 12/1 「총괄 창과 대화하는 느낌」): thread = 같은 탭은 한 대화로 이어 감 · livetext = 본문 글도 쓰는 대로 보이기 · owner_opus = 대표 지시는 Opus 고정
+//     🔴 이 셋은 thread_users 에 든 계정만(예 {"thread_users":[1]} · "all" = 전 계정 · 없음 = 꺼짐) · no_timeout = 총 시간 제한 없음 + 움직임 표시(전 계정) · quiet_min = 이 분 동안 움직임이 없으면 화면에 표시만(기본 20 · 저절로 끄지 않음)
+//     model_pick = 대표 요금제 계정이 화면에서 고른 모델(설정 desk_model {계정 id: 'opus'|'fable'})을 씀 · 안 골랐으면 Opus(조회도)
+const DEFAULTS = { off: false, poll: true, stream: true, prefetch: true, route: true, direct: true, lean: true, warm: true, inline: true, settlepar: true, memo_reuse: true, plan: true, thread: true, livetext: true, no_timeout: true, owner_opus: true, model_pick: true };
+const KEYS = ['poll', 'stream', 'prefetch', 'route', 'direct', 'lean', 'warm', 'inline', 'settlepar', 'memo_reuse', 'plan', 'thread', 'livetext', 'no_timeout', 'owner_opus', 'model_pick'];
+const QUIET_MIN = 20;   // 도구 하나(자사몰 반영 등)가 10분 넘게 조용할 수 있어 20분
+const FABLE = 'claude-fable-5-2';
+// 고른 값 → 쓸 모델(안 골랐으면 Opus = 화면에 보이는 글과 같게) · 다시 시도는 Opus 로
+const pickModel = (cfg, uid, retry) => { const v = cfg && typeof cfg === 'object' ? cfg[String(uid)] : null; return v === 'fable' && !retry ? FABLE : 'opus'; };
+// Fable 을 못 쓰는 오류(모델 거절·한도·과부하)인가 — 도구를 한 번도 안 쓴 실행만(이미 한 일을 두 번 하지 않게)
+const modelFail = i => !!(i && i.is_error && !i.tools && !i.no_session && ([400, 403, 404, 429, 500, 503, 529].includes(Number(i.api_status)) || /selected model|access to it|usage limit|limit reached|overloaded/i.test(i.result_text || '')));
+// 이 계정에 탭 대화·본문 글·Opus 고정을 켰나
+const threadOn = (f, uid) => !!f && (f.thread_users === 'all' || (Array.isArray(f.thread_users) && uid != null && f.thread_users.includes(Number(uid))));
 function settings(cfg) {
     const c = cfg && typeof cfg === 'object' ? cfg : {};
-    if (c.off === true) return { off: true, poll: false, stream: false, prefetch: false, route: false, direct: false, lean: false, warm: false, inline: false, settlepar: false, memo_reuse: false, plan: false };
+    if (c.off === true) return { off: true, poll: false, stream: false, prefetch: false, route: false, direct: false, lean: false, warm: false, inline: false, settlepar: false, memo_reuse: false, plan: false, thread: false, livetext: false, no_timeout: false, owner_opus: false, model_pick: false };
     const o = Object.assign({}, DEFAULTS);
     for (const k of KEYS) if (c[k] === false) o[k] = false;
+    o.quiet_min = Number.isFinite(c.quiet_min) && c.quiet_min >= 1 && c.quiet_min <= 600 ? c.quiet_min : QUIET_MIN;
+    o.thread_users = c.thread_users === 'all' ? 'all' : Array.isArray(c.thread_users) ? c.thread_users.map(Number).filter(n => n > 0) : [];
     if (['low', 'medium', 'high', 'xhigh'].includes(c.effort)) o.effort = c.effort;   // 생각 깊이를 따로 줄 때만(없으면 창구 기본값)
     return o;
 }
@@ -36,6 +49,7 @@ function route(o, forcedModel) {
     if (o.reply_to) return { lane: 'ai', model: 'opus', why: '이어서 지시·되묻기 답' };
     if (o.has_image && SETTLE_WORDS.test(text) && text.length <= 120) return { lane: 'ai', model: 'sonnet', why: '정산 이미지 판독' };
     if (o.has_image) return { lane: 'ai', model: 'opus', why: '이미지 + 정산 외 지시' };
+    if (o.owner) return { lane: 'ai', model: 'opus', why: '대표 지시' };   // #1334
     if (text.length <= 160 && LOOKUP_WORDS.test(text) && !OPUS_WORDS.test(text)) return { lane: 'ai', model: 'sonnet', why: '조회' };
     return { lane: 'ai', model: 'opus', why: parent ? '이어서' : '판단·창작·변경' };
 }
@@ -246,6 +260,7 @@ function stepText(name, input) {
     return null;
 }
 function streamWatcher(cb) {
+    let say = '', preview = false, tools = 0;   // #1334 본문 글(cb.text 일 때만) — 답 미리 보기가 한 번 뜨면 그 뒤 본문 글은 덮지 않는다
     const blocks = new Map();     // 쓰는 중인 도구 입력 조각(index → {name, json})
     let lastStep = '', lastLive = '', lastLiveAt = 0, pendingLive = null, liveTimer = null;
     const pushStep = t => { if (!t || t === lastStep) return; lastStep = t; try { cb.onStep && cb.onStep(t); } catch (e) { /* 무시 */ } };
@@ -263,21 +278,30 @@ function streamWatcher(cb) {
             const j = JSON.parse(s);
             if (j.type === 'stream_event' && j.event) {
                 const e = j.event;
+                if (cb.text && !preview && !j.parent_tool_use_id) {
+                    if (e.type === 'content_block_start' && e.content_block && e.content_block.type === 'text') { if (say) say += '\n\n'; }
+                    else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') {
+                        say += e.delta.text || '';
+                        if (say.length > 19000) say = '…' + say.slice(-12000);
+                        pushLive(say);
+                    }
+                }
                 if (e.type === 'content_block_start' && e.content_block && e.content_block.type === 'tool_use') blocks.set(e.index, { name: e.content_block.name, json: '' });
                 else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'input_json_delta') {
                     const b = blocks.get(e.index);
-                    if (b) { b.json += e.delta.partial_json || ''; if (b.name === 'Write' || b.name === 'Bash') pushLive(livePreview(b.json)); }
+                    if (b) { b.json += e.delta.partial_json || ''; if (b.name === 'Write' || b.name === 'Bash') { const lv = livePreview(b.json); if (lv != null && lv.length >= 8) preview = true; pushLive(lv); } }
                 } else if (e.type === 'content_block_stop') blocks.delete(e.index);
                 else if (e.type === 'message_start') blocks.clear();
                 return;
             }
+            if (j.type === 'system' && j.subtype === 'init' && j.session_id) { try { cb.onSession && cb.onSession(j.session_id); } catch (e) { /* 무시 */ } return; }   // #1334
             if (j.type === 'assistant' && j.message && Array.isArray(j.message.content)) {
-                for (const c of j.message.content) if (c.type === 'tool_use') pushStep(stepText(c.name, c.input));
+                for (const c of j.message.content) if (c.type === 'tool_use') { tools++; pushStep(stepText(c.name, c.input)); }
                 return;
             }
             if (j.type === 'result') {
                 // #798: error 열쇠(예 authentication_failed = 대표 요금제 로그인 만료)와 결과 글 앞부분도 넘긴다 — launcher 가 콘솔 키로 다시 돌릴지 판단
-                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '' }); } catch (e) { /* 무시 */ }
+                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, tools, api_status: j.api_error_status || null, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '', no_session: !!(j.is_error && Array.isArray(j.errors) && j.errors.some(x => /No conversation found/i.test(String(x)))) }); } catch (e) { /* 무시 */ }   // #1334 no_session = 이어 갈 세션이 사라짐
             }
         },
     };
@@ -299,4 +323,4 @@ function qtyAnswer(stdout) {
     return { title: '중간발주 집계 (' + String(meta.at || '').slice(5) + ')', answer: body + tail, attachments: files };
 }
 
-module.exports = { DEFAULTS, settings, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };
+module.exports = { DEFAULTS, settings, threadOn, FABLE, pickModel, modelFail, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };

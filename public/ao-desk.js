@@ -102,8 +102,19 @@
     const tms = t => { const v = new Date(/Z|[+-]\d\d:?\d\d$/.test(String(t)) ? t : String(t).replace(' ', 'T') + 'Z').getTime(); return Number.isFinite(v) ? v : NaN; };
     const agoText = since => { const d = Math.floor((Date.now() - tms(since)) / 1000); if (!Number.isFinite(d) || d < 1) return ''; return d < 90 ? d + '초' : Math.floor(d / 60) + '분 ' + (d % 60) + '초'; };
     const elapsedHtml = o => o.created_at ? `<span class="desk-elapsed" data-since="${esc(o.created_at)}">${agoText(o.created_at) ? ' · ' + agoText(o.created_at) : ''}</span>` : '';
+    // #1334(대표 12/1) 움직임 표시 — result.act {step, since, at, quiet}: 지금 단계가 몇 분째인지·마지막 움직임이 언제인지 · quiet 분 동안 움직임이 없으면 알림만(저절로 멈추지 않음 · 멈추는 것은 [채팅 종료])
+    function moveText(o) {
+        // 순서 대기: 같은 사람의 앞 지시가 움직임이 없어 기다리는 중이면 그 사실을(화면이 가진 목록 안에서만)
+        if (o && o.status === '대기') { const b = S.orders.find(x => x.id !== o.id && x.created_by_id === o.created_by_id && x.status === '처리중' && moveText(x).warn); return b ? { t: `⏳ 앞 지시(${b.id}번)가 ${Math.floor((Date.now() - tms(b.result.act.at)) / 60000)}분째 움직임이 없어 기다리는 중`, warn: true } : { t: '', warn: false }; }
+        const a = o && o.status === '처리중' && o.result && o.result.act;
+        if (!a || !a.at) return { t: '', warn: false };
+        const q = Math.floor((Date.now() - tms(a.at)) / 60000), step = Math.floor((Date.now() - tms(a.since)) / 60000);
+        if (q >= (Number(a.quiet) || 20)) return { t: `⏳ ${q}분째 움직임 없음 · 오래 걸리는 반영 중일 수 있어요 · 멈추려면 [채팅 종료]`, warn: true };
+        return { t: (a.step ? `${a.step} · ` : '') + (step >= 1 ? `${step}분째 · ` : '') + `마지막 움직임 ${agoText(a.at) || '방금'}${agoText(a.at) ? ' 전' : ''}`, warn: false };
+    }
+    const moveHtml = o => { const m = moveText(o); return `<span class="desk-move${m.warn ? ' warn' : ''}" data-move="${o.id}"${m.t ? '' : ' hidden'}>${esc(m.t)}</span>`; };
     // 1초마다 숫자만 바꾼다(목록을 다시 그리지 않는다)
-    function tickElapsed() { const list = $('desk-list'); if (!list) return; list.querySelectorAll('.desk-elapsed[data-since]').forEach(el => { const t = agoText(el.getAttribute('data-since')); const v = t ? ' · ' + t : ''; if (el.textContent !== v) el.textContent = v; }); }
+    function tickElapsed() { const list = $('desk-list'); if (!list) return; list.querySelectorAll('[data-move]').forEach(el => { const m = moveText(S.orders.find(x => x.id === Number(el.dataset.move))); if (el.textContent !== m.t) { el.textContent = m.t; el.hidden = !m.t; } el.classList.toggle('warn', m.warn); }); list.querySelectorAll('.desk-elapsed[data-since]').forEach(el => { const t = agoText(el.getAttribute('data-since')); const v = t ? ' · ' + t : ''; if (el.textContent !== v) el.textContent = v; }); }
     const isAdmin = () => (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin');
     // #561(대표 10/6 A안): 관리자 중 대표만 — 모두의 이력 보기 · 승인/반려(#566 에서 승인 결재함 탭은 없앰). 창구 깨우기 · [다시 맡기기]는 관리자(isAdmin) 그대로
     const isOwner = () => isAdmin() && currentUser.position === '대표';
@@ -212,6 +223,7 @@
                                 </div>
                             </div>
                             <span class="desk-count" id="desk-count" hidden>0 / 2000</span>
+                            <select class="desk-model" id="desk-model" aria-label="모델 고르기 — 다음 지시부터" title="모델 — 다음 지시부터" hidden><option value="opus">Opus</option><option value="fable">Fable</option></select>
                             <button type="submit" class="desk-cbtn primary" id="desk-send" disabled aria-label="지시 보내기" title="보내기 (Enter) · 줄바꿈은 Shift+Enter">${ICON_UP}</button>
                         </div>
                     </div>
@@ -2966,7 +2978,7 @@
             const msg = st === '대기' ? '순서를 기다리고 있어요' : st === '승인됨' ? '승인됐어요. 곧 실행합니다' : (last || '생각하고 있어요');   // #580: 아직 한 일이 없으면 「생각 중」
             const live = liveText(o);
             const trail = steps.slice(-4).filter(s => s && s.text);
-            return `<div class="desk-note"><span class="desk-working">${esc(live ? '답변을 쓰고 있어요' : msg)}</span>${elapsedHtml(o)}</div>`
+            return `<div class="desk-note"><span class="desk-working">${esc(live ? '답변을 쓰고 있어요' : msg)}</span>${elapsedHtml(o)}${st === '처리중' || st === '대기' ? moveHtml(o) : ''}</div>`
                 + (full && trail.length > 1 ? `<ul class="desk-steps">${trail.map(s => `<li>${esc(kst(s.t, { hour: '2-digit', minute: '2-digit' }))} ${esc(s.text)}</li>`).join('')}</ul>` : '')
                 + (live ? `<div class="desk-a answer draft live"><div class="desk-a-label">클코 답변 · 쓰는 중</div><div class="desk-live-scroll" data-live="${o.id}">${md(live)}<span class="desk-caret" aria-hidden="true"></span></div></div>` : '');
         }
@@ -3205,7 +3217,7 @@
             // #538 [채팅 종료] — 끝난 대화에만 · 카드 안에서 한 번 확인 · 이전 채팅 이력에서 다시 볼 수 있다
             // #541(대표 10/5): [채팅 종료]는 답 상자 안 「+」 옆에 담는다(상자가 틀 너비를 다 쓴다). 답 상자가 없는 대화(최종발주 기록 등)만 상자 밖
             // #559(대표 폰 실물 10/6): 종료 확인도 답 상자 안 같은 자리에서 — [채팅 종료]를 누른 그 자리에 [종료하기]가 나와 손이 안 움직인다
-            const stopNote = t.items.some(o => ENDABLE.includes(o.status)) ? `<span class="desk-h-note desk-end-stop">창구가 하던 일을 멈추고 다음 지시로 넘어가요</span>` : '';   // #799 처리 중·순서 대기를 끝낼 때 확인 자리에 한 줄
+            const stopNote = t.items.some(o => ENDABLE.includes(o.status)) ? `<span class="desk-h-note desk-end-stop">창구가 하던 일을 멈추고 다음 지시로 넘어가요${t.items.some(o => o.status === '처리중') ? ' · 반영 중이었다면 일부만 바뀌었을 수 있어요' : ''}</span>` : '';   // #799 처리 중·순서 대기를 끝낼 때 확인 자리에 한 줄
             const endIn = `<span class="desk-end-ask in" role="group" aria-label="채팅 종료 확인 — 이전 채팅 이력에서 다시 볼 수 있어요">${stopNote}<button type="button" class="desk-endbtn yes" data-act="hidethread" data-id="${t.id}">종료하기</button><button type="button" class="desk-endbtn no" data-act="endno" data-id="${t.id}">취소</button></span>`;
             // #571(대표 10/7 「PC 에서도 모바일처럼」): 답 상자가 없는 대화(최종발주 기록)도 같은 자리에서 — 종전 넓은 확인 칸은 PC 에서 [종료]가 오른쪽 끝(600px 넘게)으로 떨어졌다. 이제 [채팅 종료]가 있던 그 자리에 [종료하기]·[취소](.solo)
             const endBtn = canHide ? `<button type="button" class="desk-endbtn" data-act="endchat" data-id="${t.id}">채팅 종료</button>` : '';
@@ -3904,9 +3916,25 @@
         hbPush, hbDrop,   // #850 발주 메모함 창·카드·옵션 목록도 같은 기록(폰 뒤로가기 = 연 순서대로 닫힘)
         smsPutReply: (id, text) => { if (!SMS.open || String(SMS.open) !== String(id)) return false; const ta = $('sms-text'); if (!ta) return false; ta.value = String(text || ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; } };   // #850 손님께 물어볼 문자 초안 → 답 칸(보내기는 직원)   // openInbox = 알림 링크용(#658 · ch = talk|qna|inquiry)
 
+    // #1334(대표 12/1) 모델 고르기(Opus/Fable) — 대표 요금제 계정만 · 서버가 계정에 기억 · 길이 없거나(404) 허용이 아니면 칸을 안 보인다
+    let modelVal = '';
+    async function modelLoad() {
+        const el = $('desk-model'); if (!el) return;
+        if (!el.dataset.on) {
+            el.dataset.on = '1';
+            el.addEventListener('change', async () => {
+                const want = el.value; el.disabled = true;
+                try { const d = await api('/api/agent-office/desk-model', 'PUT', { model: want }); modelVal = d.model || want; showToast((modelVal === 'fable' ? 'Fable' : 'Opus') + ' — 다음 지시부터 써요'); }
+                catch (e) { showToast(e && e.message ? e.message : '바꾸지 못했어요'); }
+                el.value = modelVal; el.disabled = false;
+            });
+        }
+        try { const d = await api('/api/agent-office/desk-model'); if (el.disabled) return; el.hidden = !(d && d.allowed); if (d && d.allowed) { modelVal = d.model === 'fable' ? 'fable' : 'opus'; el.value = modelVal; } } catch (e) { el.hidden = true; }
+    }
     window.aoDeskEnter = async function () {
         mount();
         if (!S.mounted) return;
+        modelLoad();
         try { if (typeof aoBindEventsOnce === 'function') aoBindEventsOnce(); } catch (e) { console.error('보고서함 연결 실패:', e); }
         clock(); hbRestore();
         custMenu(); plusShorts(); inbSoon();   // #668

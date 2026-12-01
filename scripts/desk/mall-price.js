@@ -7,6 +7,7 @@
 //   node scripts/desk/mall-price.js restore <상품> <지시 id>       이 도구로 바꾸기 직전 값으로 되돌림
 //   node scripts/desk/mall-price.js checkout <상품> [옵션 글자]     실제 결제창(비회원 · 주문은 안 함)의 최종 금액 = 네이버 결제가인지
 //   node scripts/desk/mall-price.js hide <상품> "<옵션 글자>"… [지시 id]   네이버에서 내린 옵션을 카페24에서도 미노출(판매 F · 진열 F)로 — 지시 id 를 빼면 계획만(쓰기 0)
+//        --soldout = #1334 네이버에서 아직 파는(usable) 옵션이라도 재고가 0 이면 품절로 보고 미노출(hide 만 · 네이버 실시간으로 0 을 확인한 것만 · 되살리기 = 네이버 재고를 넣은 뒤 show · #1195)
 //   node scripts/desk/mall-price.js show <상품> "<옵션 글자>"… [지시 id]   미노출 옵션을 다시 노출(되돌리기용)
 //   <상품> = 네이버 상품번호 · c92 같은 카페24 번호 · 상품/옵션 이름의 낱말 하나(하나로 좁혀질 때만)
 //   규칙: 카페24 결제가 = 기본가 + 옵션 추가금. 기본가 = 네이버 결제가 + 가장 싼 옵션 증감(새벽 자동 동기화와 같은 식 — 다르면 다음 날 되돌아감).
@@ -231,12 +232,17 @@ async function checkout(nno, cases) {
         const picked = rows.slice(0, 6); const res = await checkout(P.nno, picked.map(r => ({ opt: r.opt, pay: r.naver })));
         console.log(JSON.stringify({ nno: P.nno, source: P.source, checked: res.length, skipped: rows.length - picked.length, all_ok: res.every(r => r.ok), results: res, note: '결제창(비회원 주문서)의 최종 결제 금액을 읽었어요 — 주문은 하지 않았고 장바구니는 비웠어요' + (rows.length > picked.length ? ' · 한 번에 6개까지라 나머지는 옵션 글자를 붙여 다시 실행' : '') }, null, 1));
     } else if (cmd === 'hide' || cmd === 'show') {
+        const si = args.indexOf('--soldout'), soldout = si >= 0; if (soldout) args.splice(si, 1);   // #1334
+        if (soldout && cmd === 'show') throw new Error('--soldout 은 hide 에서만 써요 — 되살리기는 show 그대로');
         // #588-f(대표 GO 10/8): 네이버에서 내린 옵션을 카페24에서도 미노출(selling F · display F)로 — show 는 그 반대(되돌리기). 지시 id 를 빼면 계획만 보여 준다(쓰기 0).
         const dry = !/^\d{1,9}$/.test(String(args[args.length - 1] || '')), orderId = dry ? null : parseInt(args[args.length - 1], 10), frags = (dry ? args.slice(1) : args.slice(1, -1)).map(nrm).filter(Boolean);
         if (!args[0] || !frags.length) throw new Error(`사용: mall-price.js ${cmd} <상품> "<옵션 글자>"… [지시 id]  (지시 id 를 빼면 계획만)`);
         const actor = dry ? null : await M.who(orderId);
         const { P, c, nv } = await plan(args[0], useSnap); const stops = [], picks = [];
         const naverHas = v => nv.opts.some(o => o.usable && noNum(nText(o)) === noNum(v.name));
+        const naverSame = v => nv.opts.filter(o => o.usable && noNum(nText(o)) === noNum(v.name)), sold = [];   // #1334 같은 글자 옵션이 여럿이면 전부 0 일 때만
+        const naverZero = v => P.source === '네이버 실시간' && naverSame(v).every(o => o.stock != null && o.stock !== '' && Number(o.stock) === 0);
+        const naverStock = v => P.source !== '네이버 실시간' ? '네이버 실시간 조회 안 됨' : '재고 ' + naverSame(v).map(o => o.stock == null ? '모름' : won(o.stock)).join(' · ');
         for (const f of frags) {
             const h = c.vars.filter(v => nrm(v.name).includes(f));
             if (!h.length) { stops.push(`카페24에 「${f}」가 든 옵션이 없어요`); continue; }
@@ -244,17 +250,23 @@ async function checkout(nno, cases) {
             const v = h[0], on = v.selling === 'T' && v.display === 'T';
             if (picks.some(p => p.code === v.code)) continue;
             if (cmd === 'hide') {
+                if (soldout && naverHas(v)) {
+                    if (!naverZero(v)) { stops.push(`「${v.name}」는 네이버 재고가 0 이 아니거나 확인할 수 없어요(${naverStock(v)}) — 네이버에서 먼저 품절(재고 0)로 바꾼 뒤 다시`); continue; }
+                    if (v.selling === 'F' && v.display === 'F') { stops.push(`「${v.name}」는 이미 미노출이에요`); continue; }
+                    sold.push(v.name); picks.push(v); continue;
+                }
                 if (naverHas(v)) { stops.push(`「${v.name}」는 네이버에서 아직 파는 옵션이에요 — 네이버에서 먼저 내린 뒤 다시 말씀해 주세요`); continue; }
                 if (v.selling === 'F' && v.display === 'F') { stops.push(`「${v.name}」는 이미 미노출이에요`); continue; }
             } else if (on) { stops.push(`「${v.name}」는 이미 판매 중이에요`); continue; }
             picks.push(v);
         }
         const liveNow = c.vars.filter(v => v.selling === 'T' && v.display === 'T');
-        if (cmd === 'hide' && picks.length && liveNow.filter(v => !picks.some(p => p.code === v.code)).length < 1) stops.push('그 상품의 마지막 판매 옵션이라 미노출로 바꾸지 않아요 — 상품 자체를 내리는 것은 총괄 창에서');
+        if (cmd === 'hide' && picks.length && liveNow.filter(v => !picks.some(p => p.code === v.code)).length < 1) { stops.push('그 상품의 마지막 판매 옵션이라 미노출로 바꾸지 않아요 — 상품 자체를 내리는 것은 총괄 창에서'); if (sold.length) stops.push(`상품 전체를 내리려면 node scripts/desk/mall-product.js close ${P.nno} <지시 id> (지시 id 를 빼면 계획만)`); }
         // 가격 쪽에 미치는 것: 기본가·minAdd 는 「네이버 판매 옵션」으로만 정해지므로 네이버에 없는 옵션을 내려도 달라지지 않는다. 다만 네이버가 가장 싼 옵션을 내려 기본가가 올라야 하는 상태면 hide 뒤 apply 가 이어져야 한다.
         const after = cmd === 'hide' ? { stops: P.stops.filter(s => !picks.some(p => s.includes(`「${p.name}」`))), base_change: P.base_change || null, minAdd_change: P.minAdd_change || null, price_changes: P.puts.filter(t => !picks.some(p => p.code === t.code)).length } : null;
         const priceNext = !!after && (!!after.base_change || !!after.minAdd_change || after.price_changes > 0);
         const notes = [];
+        if (sold.length) notes.push('네이버 재고 0(품절)이라 내려요: ' + sold.join(' · '), '네이버에 재고를 다시 넣은 뒤 show 로 되살리고 checkout·screen 으로 확인 · 내려 둔 동안 이 상품 가격 맞추기(apply)는 「미노출 상태」로 멈추고(필요하면 --with-hidden) screen 은 이 옵션을 「카페24 미노출」로 적어요(품절 동안은 정상)');
         if (cmd === 'hide') { notes.push('미노출로 바꾸면 그 옵션을 장바구니에 담아 둔 손님도 살 수 없어요'); if (priceNext) notes.push(`이 옵션을 내린 뒤 가격 맞추기(apply)가 이어져야 해요${after.base_change ? ` — 기본가 ${won(after.base_change.from)} → ${won(after.base_change.to)}원` : ''}${after.minAdd_change ? ` · 동기화 기준값 ${after.minAdd_change.from} → ${after.minAdd_change.to}` : ''}${after.price_changes ? ` · 옵션 ${after.price_changes}개 추가금` : ''}(안 하면 다음 새벽 자동 동기화 때 결제가가 어긋날 수 있어요)`); else notes.push('기본가·동기화 기준값은 네이버 판매 옵션으로 정해지므로 이 옵션을 내려도 그대로예요'); if (after.stops.length) notes.push('가격 맞추기 쪽에 따로 멈춤 사유가 있어요: ' + after.stops.join(' / ')); }
         else notes.push(...picks.filter(v => !naverHas(v)).map(v => `「${v.name}」는 네이버에 없는 옵션이에요 — 다시 노출하면 자사몰 결제창에서만 살 수 있는 옵션이 됩니다(화면에는 안 보일 수 있어요)`), '다시 노출한 뒤 preview 로 결제가가 맞는지 확인하세요(내려가 있던 동안 추가금은 안 바뀌었어요)');
         const planOut = { nno: P.nno, cno: P.cno, source: P.source, action: cmd === 'hide' ? '미노출로(판매 F · 진열 F)' : '다시 노출(판매 T · 진열 T)', targets: picks.map(v => ({ code: v.code, opt: v.name, pay: c.base + v.add, now: `${v.selling}/${v.display}` })), live_before: liveNow.length, live_after: cmd === 'hide' ? liveNow.length - picks.filter(p => p.selling === 'T' && p.display === 'T').length : liveNow.length + picks.length, stops, notes, price_follow_up: priceNext ? `node scripts/desk/mall-price.js apply ${P.nno} <지시 id>` : undefined };
@@ -269,7 +281,9 @@ async function checkout(nno, cases) {
         await M.audit('cafe24_variant_update', 'cafe24_product', orderId, { tool: 'mall-price', mode: cmd, order_id: orderId, naver_no: P.nno, cno: P.cno, before, want, results: res }, actor);
         await M.stepLog(orderId, '자사몰 옵션 노출: 카페24가 새 값을 보여 줄 때까지 90초 대기'); await M.sleep(90000);
         const aft = await M.c24Product(P.cno), bad = picks.filter(p => { const v = aft.vars.find(x => x.code === p.code); return !v || v.selling !== want || v.display !== want; }).map(p => p.name);
-        console.log(JSON.stringify({ ok: !bad.length && res.every(r => r.ok), changed: true, ...planOut, put_fail: res.filter(r => !r.ok), recheck_bad: bad, undo: `node scripts/desk/mall-price.js ${cmd === 'hide' ? 'show' : 'hide'} ${P.nno} ${picks.map(v => JSON.stringify(v.name)).join(' ')} <지시 id>`, note: bad.length ? '다시 읽은 값이 아직 달라요 — 카페24 조회는 몇 분 늦을 수 있어요. 3분 뒤 preview 로 확인하고 그래도 다르면 총괄에게' : (cmd === 'hide' ? '미노출로 바꿨어요' : '다시 노출했어요') + (priceNext ? ' — 이어서 가격 맞추기(apply)를 하세요' : '') }, null, 1));
-    } else throw new Error('사용: mall-price.js preview [상품] [--snapshot] | apply <상품> <지시 id> | screen <상품> [지시 id] | restore <상품> <지시 id> | checkout <상품> [옵션 글자] | hide <상품> "<옵션 글자>"… [지시 id] | show <상품> "<옵션 글자>"… [지시 id]');
+        let ho;   // #1334 --soldout 만 인수인계 한 줄 · 못 적어도 본 일은 그대로
+        if (sold.length) { try { ho = (await require('./handover.js').add(M.pool, orderId, { what: ('자사몰 옵션 품절 내림(네이버 재고 0): ' + sold.join(' · ')).slice(0, 380), where: `카페24 c${P.cno} · 네이버 ${P.nno}`, before: picks.map(v => `${v.name} ${v.selling}/${v.display}`).join(' · '), after: bad.length || res.some(r => !r.ok) ? '확인 필요(다시 읽은 값이 다름)' : 'F/F(미노출)', revert: `node scripts/desk/mall-price.js show ${P.nno} ${picks.map(v => JSON.stringify(v.name)).join(' ')} <지시 id>`, left: '네이버에 재고를 다시 넣으면 show' })).ref; } catch (e) { ho = '못 적음(직접 handover.js add): ' + String(e.message).slice(0, 120); } }
+        console.log(JSON.stringify({ ok: !bad.length && res.every(r => r.ok), changed: true, ...planOut, ...(ho ? { handover: ho } : {}), put_fail: res.filter(r => !r.ok), recheck_bad: bad, undo: `node scripts/desk/mall-price.js ${cmd === 'hide' ? 'show' : 'hide'} ${P.nno} ${picks.map(v => JSON.stringify(v.name)).join(' ')} <지시 id>`, note: bad.length ? '다시 읽은 값이 아직 달라요 — 카페24 조회는 몇 분 늦을 수 있어요. 3분 뒤 preview 로 확인하고 그래도 다르면 총괄에게' : (cmd === 'hide' ? '미노출로 바꿨어요' : '다시 노출했어요') + (priceNext ? ' — 이어서 가격 맞추기(apply)를 하세요' : '') }, null, 1));
+    } else throw new Error('사용: mall-price.js preview [상품] [--snapshot] | apply <상품> <지시 id> | screen <상품> [지시 id] | restore <상품> <지시 id> | checkout <상품> [옵션 글자] | hide <상품> "<옵션 글자>"… [--soldout] [지시 id] | show <상품> "<옵션 글자>"… [지시 id]');
     await M.pool.end();
 })().catch(async e => { console.log(JSON.stringify({ ok: false, error: e.message })); try { await M.pool.end(); } catch (_) { } process.exit(1); });
