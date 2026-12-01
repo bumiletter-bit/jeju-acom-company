@@ -61,6 +61,8 @@ async function makePlan(M, arg, texts, test) {
     if (!c.vars.length) stops.push('이 상품엔 품목이 없어요(옵션을 처음 만드는 것은 관리자 화면)');
     if (c.groups !== 1) stops.push(`옵션 묶음이 ${c.groups}개예요 — 묶음 하나짜리 상품만 돼요`);
     if (c.vars.length >= 100) stops.push('품목이 100개 넘어 다 못 읽었을 수 있어요 — 관리자 화면에서');
+    // #1334-D7 실측(c120): [상품수정]을 누르면 빈 설명 칸이 <p><br></p> 로 저장됨 → 모바일 칸이 빈 상품은 모바일 상세가 빈 화면이 될 수 있어 멈춤
+    for (const [k, n] of [['description', '상품 설명'], ['mobile_description', '모바일 상품 설명']]) if (!String(c.raw.product[k] == null ? '' : c.raw.product[k]).trim()) (test ? warns : stops).push(`${n}이 빈칸이에요 — 저장하면 카페24가 빈 줄을 넣어 바뀌어요(총괄에게)`);
     if (test && (c.display !== 'F' || c.selling !== 'F')) stops.push('시험 상품이 진열·판매 F 가 아니에요');
     const add = [], rows = [];
     let nv = null;
@@ -123,7 +125,7 @@ async function request(M, args, now, add) {
     let ho = null; try { ho = (await add(M.pool, orderId, { what: '자사몰 품목 추가를 VM 에 맡김(누르기 전 원문 보관)', where: `카페24 c${P.cno}${P.nno ? ' · 네이버 ' + P.nno : ''} · VM 지시 ${vm}`, before: `품목 ${P.plan.vars.length}개`, after: '더할 줄 ' + P.plan.add.map(a => a.text).join(' / '), backup: '~/.akkome/mall-option-backup/' + bf, revert: `node scripts/desk/mall-option-add.js restore ${vm} ${orderId} (보기) → --go`, left: `verify ${vm} ${orderId}` })).ref; } catch (e) { ho = '못 적음(직접 handover.js add): ' + String(e.message).slice(0, 120); }
     return { ok: true, vm_order: vm, backup: bf, handover: ho, card: P.card, next: `wait ${vm} → verify ${vm} ${orderId}`, note: '원 지시에는 「VM 이 카페24에 품목을 더하고 있어요(5~10분)」로 답하고 wait 로 기다리기' };
 }
-const vmRow = async (M, id) => { const r = (await M.pool.query(`SELECT id, status, result, payload, reply_to FROM pending_orders WHERE id = $1 AND is_deleted = false`, [id])).rows[0]; if (!r || !r.payload || r.payload.type !== 'vm_job' || r.payload.job !== 'c24_option_add') throw new Error('품목 추가 VM 지시가 아니에요: ' + id); return r; };
+const vmRow = async (M, id) => { const r = (await M.pool.query(`SELECT id, status, result, payload, reply_to, EXTRACT(EPOCH FROM (NOW() - processed_at)) AS age FROM pending_orders WHERE id = $1 AND is_deleted = false`, [id])).rows[0]; if (!r || !r.payload || r.payload.type !== 'vm_job' || r.payload.job !== 'c24_option_add') throw new Error('품목 추가 VM 지시가 아니에요: ' + id); return r; };
 async function wait(M, id, now) {
     const t0 = now();
     for (;;) {
@@ -151,12 +153,21 @@ function judge(pl, keep, c) {
     lines.push(...danger.map(x => '🔴 ' + x), ...okN.map(x => '✓ ' + x), ...badN.map(x => '✗ ' + x), ...notes.map(x => '· ' + x));
     return { state, lines, danger };
 }
+const VERIFY_SEC = 150;   // 카페24 조회는 품목이 먼저, 설명이 1~2분 뒤에 바뀌어 보임(12/1 D6 에서 25초 만에 「설명 같음」 오판) → 저장 150초 뒤 값으로만 「더해졌어요」
 async function verify(M, id, orderId, add) {
     const r = await vmRow(M, id), pl = r.payload.plan, keep = r.payload.keep;
     if (['대기', '처리중'].includes(r.status)) return { ok: false, vm_order: id, status: r.status, note: 'VM 이 아직 안 끝났어요 — wait 먼저' };
     const actor = await M.who(orderId);
     let v = null, c = null;
-    for (let i = 0; i < 4; i++) { c = await readProduct(M, pl.cno); if (c.head && c.head !== keep.head) { if (i === 3) throw new Error('카페24 품목 응답이 다른 상품이에요(다른 도구와 겹침) — 잠시 뒤 verify 다시'); await M.sleep(5000); continue; } v = judge(pl, keep, c); if (v.state === 'added' || v.state === 'danger') break; if (r.status !== '완료' && v.state === 'none' && i >= 2) break; await M.sleep(45000); }   // 카페24 조회는 1~1.5분 늦음
+    const notPressed = r.status !== '완료' && /저장은 누르지 않았어요/.test(String((r.result && r.result.error) || ''));
+    let age = Math.max(0, Number(r.age) || 0), mixed = 0;
+    for (;;) {
+        c = await readProduct(M, pl.cno);
+        if (c.head && c.head !== keep.head) { if (++mixed > 3) throw new Error('카페24 품목 응답이 다른 상품이에요(다른 도구와 겹침) — 잠시 뒤 verify 다시'); await M.sleep(5000); continue; }
+        v = judge(pl, keep, c);
+        if (v.state === 'danger' || (notPressed && v.state === 'none') || (age >= VERIFY_SEC && (v.state === 'added' || age >= VERIFY_SEC + 60))) break;
+        const z = age < VERIFY_SEC ? Math.max(10, Math.min(60, VERIFY_SEC - age)) : 30; await M.sleep(z * 1000); age += z;
+    }
     const KO = { added: '더해졌어요(새 줄 진열 F·판매 F)', none: '더해진 품목이 없어요', partial: '일부만 더해졌거나 값이 달라요', danger: '🔴 옛 값이 바뀌었어요 — 바로 총괄에게' };
     let ho = null;
     if (v.state !== 'none') { try { ho = (await add(M.pool, orderId, { what: `자사몰 품목 추가 ${KO[v.state]}`, where: `카페24 c${pl.cno}${r.payload.nno ? ' · 네이버 ' + r.payload.nno : ''} · VM 지시 ${id}`, before: `품목 ${pl.vars.length}개`, after: `품목 ${c.vars.length}개 · ` + pl.add.map(a => a.text).join(' / '), backup: r.payload.backup ? '~/.akkome/mall-option-backup/' + r.payload.backup : '', revert: v.state === 'danger' ? `node scripts/desk/mall-option-add.js restore ${id} ${orderId} (보기) → --go` : '새 줄은 진열 F·판매 F 그대로 둠(삭제 없음)', left: v.state === 'added' ? 'mall-product.js after-add 로 열기' : '총괄 확인 필요' })).ref; } catch (e) { ho = '못 적음(직접 handover.js add): ' + String(e.message).slice(0, 120); } }

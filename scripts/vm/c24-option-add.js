@@ -171,13 +171,13 @@ async function stPopupSave(env, A, G) {
 // ③-2 (다른 호출) 안 닫힌 옵션값 창 닫기 → 본 화면에 새 글자가 생겼나
 async function stPopupAfter(env, A, G) {
     /*LIB*/
-    const t = main();
+    const t = main(), popLeft = pops().length;   /* 0 = 저절로 닫힘 */
     for (const x of pops()) { try { await env.closeTab(x); } catch (e) { /* 이미 닫힘 */ } }
     S.asked = false; S.pop = null;
     const m = await readMain(t), want = S.boxes.concat(A.plan.add.map(a => a.text));
     const why = dlg() || (await newLayer(t)) || (JSON.stringify(m.boxes.map(b => b.v)) !== JSON.stringify(want) ? '본 화면 옵션값 목록이 기대와 달라요(' + m.boxes.length + '/' + want.length + ')' : '');
     if (why) { await closeMine(); return { ok: false, stop: why }; }
-    return { ok: true, values: m.boxes.length };
+    return { ok: true, values: m.boxes.length, popLeft };
 }
 // ④ 새 글자만 골라 「선택한 옵션 품목추가」 → 새 줄만 추가금·진열 F·판매 F → 옛 줄 그대로인지(저장 전)
 async function stItems(env, A, G) {
@@ -264,13 +264,14 @@ async function runJob(plan, dep) {
     pressed = 'popup';
     r = await guard('stPopupSave'); if (!r.ok) return end(r, 'popup_only');
     r = await guard('stPopupAfter'); if (!r.ok) return end(r, 'popup_only');
+    const popLeft = r.popLeft;
     r = await guard('stItems'); if (!r.ok) return end(r, 'popup_only');
     try { dep.markWrite('product'); } catch (e) { return end({ stop: '표식을 못 적어 [상품수정]을 누르지 않았어요: ' + e.message }, 'popup_only'); }
     pressed = 'product';
     r = await guard('stSave');
     if (!r.ok && r.pressed === false) return end(r, 'popup_only');
     if (!r.ok) return end(r, 'unknown');
-    return { ok: true, state: 'saved', pressed, login, at: r.at, log };
+    return { ok: true, state: 'saved', pressed, login, at: r.at, log, screen: { ...seeOpen, popLeft } };
 }
 function markFile(dir) {
     const f = path.join(dir, 'c24-pressed.json');
