@@ -455,7 +455,7 @@ async function doJob(db, o) {
     let stage = null; if (fs.existsSync(mark)) { try { stage = JSON.parse(fs.readFileSync(mark, 'utf8')).stage || 'product'; } catch (e) { stage = 'product'; } }
     const tail = !stage ? ' · 저장은 누르지 않았어요' : (stage === 'popup' ? ' · 🔴 옵션값 창 [저장]까지 눌렀을 수 있어요([상품수정]은 안 누름)' : ' · 🔴 [상품수정]을 눌렀을 수 있어요') + ' — 다시 누르지 않아요 · 됐는지는 창구가 확인(mall-option-add.js verify)';
     if (r.timeout || !j) return fail((r.timeout ? `${JOB_LIMIT_MS / 60000}분 넘어 끔` : '결과를 못 받음(exit ' + r.code + ')') + tail);
-    if (!j.ok) return fail('카페24 품목 추가 멈춤: ' + clean(j.stop, 200) + tail);
+    if (!j.ok) return fail('카페24 품목 추가 멈춤: ' + clean(j.stop, 200) + tail + (j.diag ? ' · 화면: ' + clean(JSON.stringify(j.diag), 600) : ''));
     return { ok: true, title: '카페24 품목 추가', files: [], answer: `카페24 c${p.plan.cno} 품목 ${p.plan.add.length}개 추가 — [상품수정]을 눌렀어요(진열 F · 판매 F 로). 아직 카페24에 반영됐는지 확인하기 전이에요 — 반영 확인은 verify: node scripts/desk/mall-option-add.js verify ${o.id} <지시 id>` };
 }
 // 한 건 처리(집기 → 갈래 → 올리기 · 실패 1회 = 대기로)

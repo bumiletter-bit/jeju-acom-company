@@ -24,7 +24,7 @@ function mainHtml(S, o) {
     return `<!doctype html><meta charset="utf-8"><body style="min-height:2400px"><input name="product_name" value="${esc(o.name || S.name)}">
 <input type="hidden" name="mp_option_value[]" value=""><input type="hidden" name="mp_prd_item_code[]" value="">
 <div id="layer" class="mLayer" style="display:none;width:200px;height:80px">설정한 옵션정보를 초기화합니다</div><div class="mLayer" style="width:100px;height:20px">늘 있는 안내</div>
-<div style="height:300px"></div><a href="#none" class="eOptionModify" onclick="X.log('modify');${o.noPopup ? '' : `window.open('/disp/admin/shop1/product/OptPop?product_no=${o.popNo || S.cno}','pop','width=700,height=600');${o.twoPop ? `window.open('/disp/admin/shop1/product/OptPop?product_no=${S.cno}&b=1','pop2','width=300,height=300');` : ''}`}return false">옵션값 수정</a>${o.twoModify ? '<a href="#none" class="eOptionModify">옵션값 수정</a>' : ''}
+<div style="height:300px"></div><a href="#none" class="eOptionModify" onclick="X.log('modify');${o.noPopup ? '' : o.otherPop ? `window.open('/disp/admin/product/Other','x');` : o.latePop ? `setTimeout(()=>{window.open('/disp/admin/product/ProductPopupOptionModify?product_no=${S.cno}','pop')},${o.latePop});` : `window.open('/disp/admin/product/ProductPopupOptionModify?product_no=${o.popNo || S.cno}','pop','width=700,height=600');${o.twoPop ? `window.open('/disp/admin/product/ProductPopupOptionModify?product_no=${S.cno}&b=1','pop2','width=300,height=300');` : ''}`}return false">옵션값 수정</a>${o.twoModify ? '<a href="#none" class="eOptionModify">옵션값 수정</a>' : ''}
 <div id="boxes"></div><a class="btnCtrl" href="#none" onclick="X.log('RESET');return false"><span>설정한 옵션정보 초기화</span></a><a class="btnCtrl" href="#none" onclick="X.log('ALL');return false"><span>모든 옵션 품목추가</span></a>
 <a class="btnCtrl" href="#none" onclick="X.items();return false"><span>선택한 옵션 품목추가</span></a>${o.twoItems ? '<a class="btnCtrl" href="#none"><span>선택한 옵션 품목추가</span></a>' : ''}
 <table><tbody class="center eEditOptionList">${S.vars.map(row).join('')}</tbody><tbody class="center" id="fresh"></tbody></table>
@@ -53,24 +53,25 @@ async function scene(br, o, plan) {
         if (u.pathname === '/log') { S.log.push(u.searchParams.get('k')); return r.fulfill({ body: '1', headers: { 'access-control-allow-origin': '*' } }); }
         if (u.pathname === '/in') { S.inn = true; return html('dash'); }
         if (u.pathname === '/save') { S.saves++; S.saved = JSON.parse(r.request().postData()); S.vars = S.saved.map((v, i) => ({ ...v, code: v.code || 'P00000EF00' + (20 + i) })); return r.fulfill({ body: '1' }); }
-        if (/OptPop$/.test(u.pathname)) return html(popHtml(S, o));
+        if (/ProductPopupOptionModify$/.test(u.pathname)) return html(popHtml(S, o));
         if (/ProductBlank$/.test(u.pathname)) return html('blank');
         if (/ProductRegister$/.test(u.pathname)) { if (!S.inn) return html('<script>location.replace("https://eclogin.cafe24.com/Shop/")</script>');   /* 302 는 안 씀 — Playwright 가 넘어간 요청을 안 가로채 실서버로 나감 */ return o.wrongPage ? html('없는 상품') : html(mainHtml(S, o)); }
         if (u.host === 'eclogin.cafe24.com') return html(loginHtml(o.login || {}));
         return r.fulfill({ status: 404, body: '' });
     });
     const keepTab = await ctx.newPage();   // 전부터 있던 남의 탭
+    const oldPop = o.oldPop ? await ctx.newPage() : null; if (oldPop) await oldPop.goto('https://akkome.cafe24.com/disp/admin/product/ProductPopupOptionModify?product_no=7');
     const env = { open: async u => { const p = await ctx.newPage(); try { await p.goto(u); } catch (e) { /* 가로챔 */ } return p; }, close: p => p.close() };
     let cuts = 0; const repls = [];
     const repl = async (name, code) => { repls.push(name); if (o.cutAt === name && !cuts++) { if (o.cutAfter) await exec(code); throw new Error('어사이드 응답 없음'); } return exec(code); };
-    const exec = async code => { let out = null; const tabs = ctx.pages(); const px = new Proxy([], { get: (a, k) => { const l = ctx.pages(); const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
+    const exec = async code => { let out = null; const tabs = ctx.pages(), px = o.lost ? tabs.filter(p => !/ProductPopupOptionModify/.test(p.url())) : tabs;   /* 실물(12/1 c120): tabs 는 호출이 시작될 때 것 · 그 호출 안에서 뜬 창은 안 보임 */
         await new AF('tabs', 'openTab', 'closeTab', 'console', code)(px, env.open, env.close, { log: s => { out = JSON.parse(s); } }); void tabs; return out; };
     let mark = o.mark || null; const marks = [];
     globalThis.__c24opt = undefined;
     const r = await C.runJob(clone(plan || PLAN), { k: 0.03, repl, markRead: () => mark, markWrite: s => { if (o.markFail === s) throw new Error('디스크'); mark = { stage: s, at: 't' }; marks.push([s, S.log.length, S.saves]); } });
     await new Promise(z => setTimeout(z, 120));
     const left = ctx.pages().length; const keptAlive = !keepTab.isClosed(); await ctx.close();
-    return { r, S, marks, repls, left, keptAlive };
+    return { r, S, marks, repls, left, keptAlive, oldAlive: oldPop ? left >= 2 : null };
 }
 const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k));
 (async () => {
@@ -97,6 +98,18 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
         console.log('④ 창 저장 뒤 멈춤(상품 저장 0)');
         for (const [n, o, re] of [['창 저장에 확인창', { popDialog: '옵션을 삭제하고 초기화합니다' }, /대화상자/], ['본 화면에 새 글자가 안 옴', { popLose: true }, /목록/], ['새 글자가 두 번', { popDup: true }, /목록/], ['품목추가 단추 둘', { twoItems: true }, /2개/], ['품목추가에 확인창', { itemDialog: '모든 품목이 초기화됩니다' }, /대화상자/], ['품목추가 뒤 새 판', { itemLayer: true }, /판/], ['전부 더해짐', { allItems: true }, /새 품목 줄/], ['옛 줄 추가금이 바뀜', { touchOld: true }, /옛 줄/], ['새 줄 판매가 다시 T', { resetF: true }, /새 줄/]]) { const x = await scene(br, o); ok(n, !x.r.ok && x.r.state === 'popup_only' && x.r.pressed === 'popup' && re.test(x.r.stop) && x.S.saves === 0 && !x.S.log.includes('save') && x.left === 1 && noForbidden(x), [x.r, x.S.log, x.left]); }
         { const x = await scene(br, { popDialog: '삭제' }); ok('확인창은 [취소]로 닫음', x.S.log.includes('CANCEL')); }
+        console.log('④-2 새 창은 다음 호출에서만 보임(#1334-D5)');
+        { const x = await scene(br, {}); ok('누르기 → 창 찾기 → 저장 → 창 닫기가 서로 다른 호출', x.r.ok && x.repls.join() === 'stOpen,stPopupOpen,stPopup,stPopupSave,stPopupAfter,stItems,stSave', x.repls); }
+        { const x = await scene(br, { latePop: 190 }); ok('창이 늦게 떠도 다시 찾음 · 누르기는 한 번', x.r.ok && x.S.log.filter(k => k === 'modify').length === 1 && x.S.saves === 1, [x.r, x.repls]); }
+        { const x = await scene(br, { noPopup: true }); ok('끝내 없으면 세 번 찾고 멈춤 · 누르기 한 번 · 화면 정보 남김', x.repls.filter(n => n === 'stPopup').length === 3 && x.S.log.join() === 'modify' && Array.isArray(x.r.diag.tabs) && Array.isArray(x.r.diag.after) && x.r.diag.vis === 'visible' && x.r.diag.open.front === 'bring' && x.r.diag.dialogs === 0, x.r); }
+        { const x = await scene(br, { twoPop: true }); ok('창이 둘이면 둘 다 내 것 = 닫고 멈춤', /2개/.test(x.r.stop) && x.left === 1, [x.r, x.left]); }
+        { const x = await scene(br, { popNo: 92 }); ok('창 상품 번호가 달라 멈춰도 창을 남기지 않음', x.r.state === 'stopped' && x.left === 1, x.left); }
+        { const x = await scene(br, { oldPop: true }); ok('전부터 열린 옵션값 창이 있으면 시작 안 함 · 그 창은 안 닫음', /이미 열려/.test(x.r.stop) && !x.S.log.length && x.left === 2, [x.r, x.left]); }
+        { const x = await scene(br, { otherPop: true }); ok('다른 주소 창은 옵션값 창으로 안 봄 · 남의 창이라 안 닫음', /0개/.test(x.r.stop) && x.left === 2 && x.r.diag.after.some(u => /Other$/.test(u)), [x.r, x.left]); }
+        { const x = await scene(br, { cutAt: 'stPopupOpen', cutAfter: true }); ok('누른 호출이 끊겨도 뒤 호출에서 창까지 닫음', x.r.state === 'stopped' && x.left === 1 && !x.marks.length, [x.r, x.left]); }
+        { const x = await scene(br, { cutAt: 'stPopupAfter', cutAfter: true }); ok('창 닫기 호출이 끊기면 popup_only · 상품 저장 0', x.r.state === 'popup_only' && x.S.saves === 0 && x.left === 1, [x.r, x.left]); }
+        { const x = await scene(br, { popDialog: '삭제' }); ok('멈출 때 대화상자 수·탭 주소가 남음', x.r.diag.dialogs === 1 && x.r.diag.tabs.length >= 2 && x.r.diag.tabs.every(u => !/[?=]/.test(u)), x.r.diag); }
+        { const x = await scene(br, { login: {} }); ok('로그인에서 멈춰도 화면 정보', x.r.diag && x.r.diag.after.some(u => /eclogin/.test(u)), x.r.diag); }
         console.log('⑤ [상품수정] 둘레');
         { const x = await scene(br, { saveDialog: '저장하면 초기화됩니다' }); ok('저장 확인창 = 취소 · 다시 안 누름 · 모름', !x.r.ok && x.r.state === 'unknown' && x.r.pressed === 'product' && x.S.saves === 0 && x.S.log.filter(k => k === 'save').length === 1, [x.r, x.S.log]); }
         { const x = await scene(br, { unload: true }); ok('나갈까요(beforeunload)는 확인으로 넘김 → 끝까지', x.r.ok && x.S.saves === 1, x.r); }
@@ -130,7 +143,7 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
       CREATE TABLE agents(id serial primary key, role text, is_deleted boolean default false); CREATE TABLE agent_runs(id serial primary key, agent_id int, steps jsonb, is_test boolean, status text, finished_at timestamp, result jsonb); CREATE TABLE notifications(id serial, user_id int, type text, title text, message text, link text, pushed_at timestamp); CREATE TABLE report_files(id serial primary key, filename text, run_id int, data bytea, size_bytes int, is_deleted boolean default false);`);
     const FAKE = path.join(T, 'fake-c24.js'), CALLS = path.join(T, 'calls.txt'), MODE = path.join(T, 'mode.txt'), FC = path.join(T, 'fake-claude.js');
     fs.writeFileSync(CALLS, '');
-    fs.writeFileSync(FAKE, `const fs=require('fs'),path=require('path');fs.appendFileSync(${JSON.stringify(CALLS)},'c24 '+fs.readFileSync(process.argv[2],'utf8')+'\\n');const m=fs.readFileSync(${JSON.stringify(MODE)},'utf8');const d=path.dirname(process.argv[2]);if(/mark/.test(m))fs.writeFileSync(path.join(d,'c24-pressed.json'),JSON.stringify({stage:/pop/.test(m)?'popup':'product'}));if(/ok/.test(m))console.log(JSON.stringify({ok:true,state:'saved',pressed:'product'}));else if(/stop/.test(m))console.log(JSON.stringify({ok:false,state:'stopped',stop:'이름이 달라요'}));else if(/crash/.test(m))process.exit(3);`);
+    fs.writeFileSync(FAKE, `const fs=require('fs'),path=require('path');fs.appendFileSync(${JSON.stringify(CALLS)},'c24 '+fs.readFileSync(process.argv[2],'utf8')+'\\n');const m=fs.readFileSync(${JSON.stringify(MODE)},'utf8');const d=path.dirname(process.argv[2]);if(/mark/.test(m))fs.writeFileSync(path.join(d,'c24-pressed.json'),JSON.stringify({stage:/pop/.test(m)?'popup':'product'}));if(/ok/.test(m))console.log(JSON.stringify({ok:true,state:'saved',pressed:'product'}));else if(/stop/.test(m))console.log(JSON.stringify({ok:false,state:'stopped',stop:'이름이 달라요',diag:{tabs:['a/b']}}));else if(/crash/.test(m))process.exit(3);`);
     fs.writeFileSync(FC, `require('fs').appendFileSync(${JSON.stringify(CALLS)},'claude\\n');process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'읽기만 했어요'})));`);
     process.env.VM_C24_SCRIPT = FAKE; process.env.VM_CLAUDE_BIN = FC;
     const W = require('./vm/vm-watch.js');
@@ -145,7 +158,7 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
     { const x = await go(JOB); ok('켜짐 = 정해진 스크립트만(claude 0) · plan 그대로 · 완료', x.calls.length === 1 && /^c24 /.test(x.calls[0]) && JSON.parse(x.calls[0].slice(4)).cno === 109 && x.row.status === '완료' && /verify/.test(x.row.result.answer) && /확인하기 전/.test(x.row.result.answer) && !/더했|더하고/.test(x.row.result.answer), x); }
     for (const [n, cfg] of [['꺼짐', { c24_option_add: false }], ['빈 설정', {}], ['글자 true', { c24_option_add: 'true' }], ['null', null]]) { const x = await go(JOB, 'ok', { cfg }); ok(n + ' = 누름 0 · 오류로 답(다시 안 함)', !x.calls.length && x.row.status === '오류' && /꺼져/.test(x.row.result.error), x); }
     await db.query(`DELETE FROM agent_office_config WHERE key='vm_jobs'`);
-    { const x = await go(JOB, 'stop'); ok('멈춤 = 오류 · 대기로 안 되돌림 · 「저장은 안 눌렀어요」', x.row.status === '오류' && /이름이 달라요/.test(x.row.result.error) && /누르지 않았어요/.test(x.row.result.error) && x.calls.length === 1, x.row); }
+    { const x = await go(JOB, 'stop'); ok('멈춤 = 오류 · 대기로 안 되돌림 · 「저장은 안 눌렀어요」', x.row.status === '오류' && /이름이 달라요/.test(x.row.result.error) && /누르지 않았어요/.test(x.row.result.error) && /화면: \{"tabs":\["a\/b"\]\}/.test(x.row.result.error) && x.calls.length === 1, x.row); }
     { const x = await go(JOB, 'mark stop'); ok('누른 뒤 멈춤 = 「눌렀을 수 있어요」 안내', /\[상품수정\]을 눌렀을 수 있어요/.test(x.row.result.error) && x.row.status === '오류', x.row); }
     { const x = await go(JOB, 'mark crash'); ok('자식이 죽음(누른 뒤) = 오류 · 1번만', x.row.status === '오류' && x.calls.length === 1 && /눌렀을 수 있어요/.test(x.row.result.error), x.row); }
     { const x = await go(JOB, 'popmark stop'); ok('옵션값 창까지만 = 「[상품수정]은 안 누름」', /옵션값 창 \[저장\]까지 눌렀을 수 있어요\(\[상품수정\]은 안 누름\)/.test(x.row.result.error), x.row); }

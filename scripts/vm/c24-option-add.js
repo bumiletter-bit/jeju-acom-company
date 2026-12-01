@@ -5,6 +5,8 @@
 //     「설정한 옵션정보 초기화」·「모든 옵션 품목추가」·삭제·결제·회원 화면은 누르지도 열지도 않음(글자가 정확히 같은 단추 · 1개일 때만 누름)
 //   멈춤 = 상품 이름·품목 코드·글자·추가금·진열/판매가 plan 과 다름 / 같은 글자 있음 / 새 칸이 빈칸 1개가 아님 / 단추 0·2개↑ / 대화상자가 하나라도 뜸(11/27 성공 2번 모두 0개 · 뜨면 [취소]로 닫고 글을 남기고 멈춤 · 「화면을 나갈까요」 beforeunload 만 확인으로 넘김) / 새로 뜬 판 / 3줄 초과 / 로그인 안 됨
 //   로그인 화면 = 아이디 칸 클릭 → 3초 → 금고 칩(ASIDE-INLINE-MENU)이 실제로 있을 때만 1번(값은 읽지도 치지도 않음 · 찼는지만 봄) · 2단계·인증 화면이면 멈춤
+//   🔴 #1334-D5 어사이드의 tabs 는 호출이 끝난 뒤에야 새 창을 싣는다(같은 호출 안에서 12초를 기다려도 0 · 12/1 c120 실측) → 누르기(stPopupOpen)와 창 찾기(stPopup)·창 닫기(stPopupAfter)를 서로 다른 호출로 · 창 = 주소 …/ProductPopupOptionModify
+//   멈추면 그 자리 화면 정보(탭 주소·판·대화상자 수·보임)를 diag 에 남김
 //   🔴 「저장 눌렀음」 표식 ~/.akkome/vm-out/<지시>/c24-pressed.json = 새 창 [저장] 직전(popup)·[상품수정] 직전(product)에 적음 → 다시 불리면 아무것도 누르지 않고 그 사실만 돌려줌(됐는지는 창구가 API 로 판정) · 재시도 0
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -63,7 +65,11 @@ const sameOld = (list, vars) => {
 const center = (p, sel, txt) => p.evaluate(([s, t]) => { const a = [...document.querySelectorAll(s)].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && (t == null || (e.innerText || e.value || '').trim() === t); }); if (a.length !== 1) return { n: a.length }; a[0].scrollIntoView({ block: 'center' }); const r = a[0].getBoundingClientRect(), x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2), top = document.elementFromPoint(x, y); return { n: 1, x, y, hit: !!top && (top === a[0] || a[0].contains(top) || top.contains(a[0])) }; }, [sel, txt]);
 /* 좌표 누르기 = 1개일 때만 · 스크롤 뒤 다시 재고 · 가려져 있으면 안 누름 → '' | 까닭 */
 const press = async (p, sel, txt, what) => { let b = await center(p, sel, txt); if (b.n !== 1) return what + ' 단추가 ' + b.n + '개예요'; await wait(600); b = await center(p, sel, txt); if (b.n !== 1) return what + ' 단추가 ' + b.n + '개예요'; if (!b.hit) return what + ' 단추가 다른 것에 가려져 있어요'; await p.mouse.click(b.x, b.y); return ''; };
-const closeMine = async () => { for (const x of S.mine.splice(0)) { try { await env.closeTab(x); } catch (e) {} } };
+S.diag = null;
+const isPop = x => /\\/product\\/ProductPopupOptionModify$/.test(at(x).pathname), pops = () => env.tabs().filter(isPop);
+const diag = async () => { const d = { tabs: env.tabs().slice(0, 12).map(x => at(x).host + at(x).pathname), dialogs: S.dl.length, front: S.front || '' }; try { if (S.main) { Object.assign(d, await S.main.evaluate(() => ({ vis: document.visibilityState, focus: document.hasFocus(), w: innerWidth }))); d.layers = (await layers(S.main)).slice(0, 4); } } catch (e) { d.err = String(e && e.message || e).slice(0, 60); } return d; };
+S.d = diag;
+const closeMine = async () => { if (!S.diag) S.diag = await diag(); for (const x of S.mine.splice(0)) { try { await env.closeTab(x); } catch (e) {} } };
 const main = () => S.main;
 `;
 // ① 열기 + (로그인) + 지금 화면 = plan 인가 — 누름 0(로그인 칩 제외)
@@ -103,6 +109,7 @@ async function stOpen(env, A, G) {
     u = at(t);
     if (u.host !== A.host || !/\/product\/ProductRegister$/.test(u.pathname) || u.searchParams.get('product_no') !== String(A.plan.cno)) { await closeMine(); return { ok: false, stop: '상품 수정 화면이 아니에요: ' + u.host + u.pathname, login }; }
     if (dlg()) { const s = dlg(); await closeMine(); return { ok: false, stop: s, login }; }
+    if (pops().length) { await closeMine(); return { ok: false, stop: '옵션값 창이 이미 열려 있어요 — 내 것이 아닐 수 있어 닫지 않아요', login }; }
     S0.layers = await layers(t);
     let m = null, r = null;
     for (let i = 0; i < 4; i++) { m = await readMain(t); r = rowsOf(m); if (!r.err) break; await wait(3000); }
@@ -111,16 +118,25 @@ async function stOpen(env, A, G) {
     S0.boxes = m.boxes.map(b => b.v);
     return { ok: true, login, rows: r.list.length };
 }
-// ② 옵션값 창 열고 새 글자 채우기(창 [저장] 전까지)
+// ② [옵션값 수정] 누르기까지만 — 새 창은 이 호출이 끝나야 tabs 에 실림(위 #1334-D5)
+async function stPopupOpen(env, A, G) {
+    /*LIB*/
+    const t = main();
+    try { if (typeof t.bringToFront === 'function') { await t.bringToFront(); S.front = 'bring'; await wait(500); } else S.front = 'none'; } catch (e) { S.front = 'err'; }   /* 뒤쪽 탭이면 팝업이 막힌 전례 — 앞으로 가져오는 호출이 있을 때만 */
+    if (pops().length) { await closeMine(); return { ok: false, stop: '옵션값 창이 이미 열려 있어요 — 내 것이 아닐 수 있어 닫지 않아요' }; }
+    const see = await t.evaluate(() => ({ vis: document.visibilityState, focus: document.hasFocus() }));
+    S.asked = true;   /* 여기부터 뜬 옵션값 창은 내 것(누르기 전 0개 확인) */
+    const e1 = await press(t, 'a.eOptionModify', null, '옵션값 수정'); if (e1) { S.asked = false; await closeMine(); return { ok: false, stop: e1 }; }
+    await wait(4000);
+    const s1 = dlg(); if (s1) { await closeMine(); return { ok: false, stop: s1 }; }
+    return { ok: true, front: S.front, ...see };
+}
+// ②-2 (다른 호출) 옵션값 창을 찾아 새 글자 채우기(창 [저장] 전까지) — 아직 0개면 again(부른 쪽이 2.5초 뒤 새 호출로 다시)
 async function stPopup(env, A, G) {
     /*LIB*/
-    const t = main(), pre = new Set(env.tabs());
-    const e1 = await press(t, 'a.eOptionModify', null, '옵션값 수정'); if (e1) { await closeMine(); return { ok: false, stop: e1 }; }
-    let pop = [];
-    for (let i = 0; i < 8; i++) { await wait(1500); pop = env.tabs().filter(x => !pre.has(x)); if (pop.length) break; }
-    const s1 = dlg() || (pop.length !== 1 ? '옵션값 창이 ' + pop.length + '개 떴어요' : '');
-    for (const x of pop) S.mine.push(x);
+    const pop = pops(), s1 = dlg() || (pop.length > 1 ? '옵션값 창이 ' + pop.length + '개 떴어요' : '');
     if (s1) { await closeMine(); return { ok: false, stop: s1 }; }
+    if (!pop.length) { S.diag = await diag(); return { ok: false, again: true, stop: '옵션값 창이 0개 떴어요', diag: S.diag }; }
     const p = S.pop = pop[0]; hook(p); await wait(2500);
     const vals = () => p.evaluate(() => [...document.querySelectorAll('input[type=text]')].filter(e => /^option_value\[\d+\]\[\d+\]$/.test(e.name || '')).map(e => ({ n: e.name, v: e.value })));
     const pno = await p.evaluate(() => (document.querySelector('input[name=product_no]') || {}).value || '');
@@ -141,16 +157,23 @@ async function stPopup(env, A, G) {
     if (why) { await closeMine(); return { ok: false, stop: why }; }
     return { ok: true, values: v.length };
 }
-// ③ 옵션값 창 [저장] → 본 화면에 새 글자가 생겼나(🔴 표식 popup 을 적은 뒤에만 부름)
+// ③ 옵션값 창 [저장](🔴 표식 popup 을 적은 뒤에만 부름) — 창이 닫혔는지·본 화면은 다음 호출에서
 async function stPopupSave(env, A, G) {
     /*LIB*/
-    const t = main(), p = S.pop;
+    const p = S.pop;
     /* 이 창은 #1307 에서 끝까지 간 그대로 스크립트 click(a.btnSubmit 「저장」 · 보이는 것 1개일 때만) — 좌표 누름은 본 화면 단추에만 · 누르자마자 창이 닫히면 evaluate 가 끊길 수 있음 = 아래 본 화면 목록으로 판정 */
     let e1 = ''; try { e1 = await p.evaluate(() => { const b = [...document.querySelectorAll('a.btnSubmit')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (e.innerText || '').trim() === '저장'; }); if (b.length !== 1) return '옵션값 창 저장 단추가 ' + b.length + '개예요'; b[0].click(); return ''; }); } catch (e) { e1 = ''; }
     if (e1) { await closeMine(); return { ok: false, stop: e1 }; }
     await wait(6000);
-    if (env.tabs().includes(p)) { try { await env.closeTab(p); } catch (e) { /* 이미 닫힘 */ } }
-    S.mine = S.mine.filter(x => x !== p);
+    const s1 = dlg(); if (s1) { await closeMine(); return { ok: false, stop: s1 }; }
+    return { ok: true };
+}
+// ③-2 (다른 호출) 안 닫힌 옵션값 창 닫기 → 본 화면에 새 글자가 생겼나
+async function stPopupAfter(env, A, G) {
+    /*LIB*/
+    const t = main();
+    for (const x of pops()) { try { await env.closeTab(x); } catch (e) { /* 이미 닫힘 */ } }
+    S.asked = false; S.pop = null;
     const m = await readMain(t), want = S.boxes.concat(A.plan.add.map(a => a.text));
     const why = dlg() || (await newLayer(t)) || (JSON.stringify(m.boxes.map(b => b.v)) !== JSON.stringify(want) ? '본 화면 옵션값 목록이 기대와 달라요(' + m.boxes.length + '/' + want.length + ')' : '');
     if (why) { await closeMine(); return { ok: false, stop: why }; }
@@ -205,12 +228,18 @@ async function stSave(env, A, G) {
     if (d || lay) return { ok: false, pressed: true, stop: d || lay, at: u ? u.pathname : '' };
     return { ok: /ProductBlank$/.test((u && u.pathname) || ''), pressed: true, at: u ? u.pathname : '', ...(/ProductBlank$/.test((u && u.pathname) || '') ? {} : { stop: '[상품수정]을 눌렀을 수 있어요 — 40초 안에 끝 화면이 안 보였어요' }) };
 }
-async function stClose(env, A, G) { /*LIB*/ if (!S.keep) await closeMine(); return { ok: true, kept: !!S.keep }; }
-const STAGES = { stOpen, stPopup, stPopupSave, stItems, stSave, stClose };
+async function stClose(env, A, G) {   // 다른 호출이라 새 창이 tabs 에 보임 — 내가 누른 뒤 뜬 옵션값 창까지 닫음
+    /*LIB*/
+    const after = env.tabs().slice(0, 12).map(x => at(x).host + at(x).pathname);
+    if (S.asked) for (const x of pops()) { try { await env.closeTab(x); } catch (e) { /* 이미 닫힘 */ } }
+    if (!S.keep) await closeMine();
+    return { ok: true, kept: !!S.keep, after };
+}
+const STAGES = { stOpen, stPopupOpen, stPopup, stPopupSave, stPopupAfter, stItems, stSave, stClose };
 // 단계 함수 → repl 코드(글자) · env.tabs() = 그때의 탭 목록
 function codeOf(fn, A) {
     const body = fn.toString().replace('/*LIB*/', () => LIB);
-    return `{ const __r = await (${body})({ tabs: () => [...tabs], openTab: u => openTab(u), closeTab: t => closeTab(t) }, ${JSON.stringify(A)}, globalThis);\nconsole.log(JSON.stringify(__r)); }`;
+    return `{ const __r = await (${body})({ tabs: () => [...tabs], openTab: u => openTab(u), closeTab: t => closeTab(t) }, ${JSON.stringify(A)}, globalThis);\nif (__r && __r.ok === false && !__r.diag && globalThis.__c24opt) { const g = globalThis.__c24opt; try { __r.diag = g.diag || (g.d ? await g.d() : null); } catch (e) { __r.diag = null; } }\nconsole.log(JSON.stringify(__r)); }`;
 }
 
 // ───── 순서(어사이드·표식은 갈아끼울 수 있음 · 검증이 그대로 부름)
@@ -221,14 +250,20 @@ async function runJob(plan, dep) {
     const A = { plan, url: URL_OF(plan.cno), host: HOST, ...(dep.k ? { k: dep.k } : {}) }, log = [];
     let pressed = null;
     const step = async (name) => { const r = await dep.repl(name, codeOf(STAGES[name], A)); log.push(name + (r && r.ok ? '' : ' ✗ ' + String(r && r.stop).slice(0, 60))); return r || { ok: false, stop: '단계 결과가 없어요' }; };
-    const end = async (r, state) => { try { await dep.repl('stClose', codeOf(stClose, A)); } catch (e) { /* 이미 끊김 */ } return { ok: false, state, pressed, stop: r.stop || '알 수 없는 멈춤', ...(r.login ? { login: r.login } : {}), log }; };
+    const nap = dep.sleep || (ms => new Promise(z => setTimeout(z, Math.max(5, ms * (dep.k || 1)))));
+    const end = async (r, state) => { let c = null; try { c = await dep.repl('stClose', codeOf(stClose, A)); } catch (e) { /* 이미 끊김 */ } const diag = { ...(r.diag || {}), ...(c && c.after ? { after: c.after } : {}), ...(seeOpen ? { open: seeOpen } : {}) }; return { ok: false, state, pressed, stop: r.stop || '알 수 없는 멈춤', ...(r.login ? { login: r.login } : {}), log, diag }; };
+    let seeOpen = null;
     const guard = async (name) => { try { return await step(name); } catch (e) { log.push(name + ' 끊김'); return { ok: false, cut: true, stop: '어사이드가 끊겼어요: ' + String(e && e.message || e).slice(0, 120) }; } };
     let r = await guard('stOpen'); if (!r.ok) return end(r, 'stopped');
     const login = r.login || '';
-    r = await guard('stPopup'); if (!r.ok) return end(r, 'stopped');
+    r = await guard('stPopupOpen'); if (!r.ok) return end(r, 'stopped');
+    seeOpen = { front: r.front, vis: r.vis, focus: r.focus };
+    for (let i = 0; i < 3; i++) { if (i) await nap(2500); r = await guard('stPopup'); if (r.ok || !r.again) break; }   // 창 찾기 = 호출마다 tabs 가 새로 실림(세 번까지 · 누르기는 한 번뿐)
+    if (!r.ok) return end(r, 'stopped');
     try { dep.markWrite('popup'); } catch (e) { return end({ stop: '표식을 못 적어 누르지 않았어요: ' + e.message }, 'stopped'); }
     pressed = 'popup';
     r = await guard('stPopupSave'); if (!r.ok) return end(r, 'popup_only');
+    r = await guard('stPopupAfter'); if (!r.ok) return end(r, 'popup_only');
     r = await guard('stItems'); if (!r.ok) return end(r, 'popup_only');
     try { dep.markWrite('product'); } catch (e) { return end({ stop: '표식을 못 적어 [상품수정]을 누르지 않았어요: ' + e.message }, 'popup_only'); }
     pressed = 'product';
