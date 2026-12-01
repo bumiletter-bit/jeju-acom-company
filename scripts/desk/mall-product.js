@@ -6,6 +6,8 @@
 //   node scripts/desk/mall-product.js revert <상품> [지시 id --of <되돌릴 기록의 지시 번호>] [--force]   이 도구로 바꾼 마지막 것을 되돌림(after-add · open · close) · 지시 id 를 빼면 계획만
 //        그 뒤 값이 또 바뀌었으면 멈춤(--force 는 되묻기 뒤) · 다시 여는 되돌리기는 open 과 같은 가격 대조 · after-add 되돌리기는 판매·진열만(추가금·minAdd 는 안 건드림)
 //   🔴 평일 08:30~10:30(발송 직전)에는 실행 갈래(after-add·open·close·revert·create)가 멈춘다 — 계획은 됨
+//   node scripts/desk/mall-product.js category <상품> [지시 id] [--add <분류번호,…>] [--like c109] [--remove <분류번호,…>]   #1335-A 카페24 분류 보기(인자 없으면 지금 분류 + 고를 수 있는 목록)·넣기·빼기
+//        <상품> = 연결된 상품 · 이 도구로 만든 상품(c번호) · 시험 상품 · 되돌리기 = revert <상품> <지시 id> --of <번호> · 홈 카테고리 화면(스킨 낱말)과는 별개
 //   node scripts/desk/mall-product.js create <네이버 상품번호> [지시 id] --name "<자사몰 상품 이름>" [--group "<옵션 묶음 이름>"]
 //        네이버 상품을 본떠 카페24 「새 상품」을 만듦 = 진열 F·판매 F(손님에게 안 보임) · 면세(tax_type B) · 옵션 = 네이버에서 지금 파는 옵션 글자 그대로(묶음 하나) · 품목 추가금까지.
 //        지시 id 를 빼면 계획만. 만든 뒤 = mall-link.js link <네이버> <c번호> <지시> --then(연결·대표그림·상세) → open. 하루 2개까지 · 같은 이름 상품이 있으면 멈춤.
@@ -37,6 +39,7 @@ function guard(req, ctx) {
     const m = String(req && req.method || '').toUpperCase(), p = String(req && req.path || '');
     if (!req || req.action !== 'raw') throw new Error('가드: action 은 raw 만');
     if (m === 'GET') {
+        if (p === '/api/v2/admin/categories') { if (!only(req.query, ['offset', 'limit']) || !Number.isInteger(req.query.limit) || req.query.limit > 100 || !Number.isInteger(req.query.offset) || req.query.offset < 0) throw new Error('가드: 분류 목록은 offset·limit 으로만'); return req; }   // #1335-A 분류 목록 읽기
         if (p === P_PRODUCTS) { if (!only(req.query, ['product_name', 'fields', 'limit']) || typeof req.query.product_name !== 'string' || !req.query.product_name) throw new Error('가드: 상품 찾기는 이름으로만'); return req; }
         if (!(P_PRODUCT.test(p) || P_VARIANTS.test(p))) throw new Error('가드: 읽기는 상품·품목 목록만 — ' + p); return req;
     }
@@ -66,6 +69,14 @@ function guard(req, ctx) {
     const b = req.body, r = b && b.request;
     if (!b || b.shop_no !== 1 || !r || typeof r !== 'object' || Object.keys(b).some(k => k !== 'shop_no' && k !== 'request')) throw new Error('가드: 본문 꼴이 { shop_no:1, request:{…} } 가 아니에요');
     const keys = Object.keys(r);
+    if (P_PRODUCT.test(p) && keys.length && keys.every(k => k === 'add_category_no' || k === 'delete_category_no')) {   // #1335-A 분류 넣기·빼기 = 그 두 칸만 · 번호는 ctx 가 읽어 둔 것만
+        const okNo = n => Number.isInteger(n) && n > 0, a = r.add_category_no, d = r.delete_category_no;
+        if (!ctx || !(ctx.cats instanceof Set) || !(ctx.current instanceof Set)) throw new Error('가드: 분류 변경은 분류 목록·지금 분류를 읽은 뒤에만');
+        if (a !== undefined && (!Array.isArray(a) || !a.length || a.length > 5 || a.some(x => !only(x, ['category_no', 'recommend', 'new']) || !okNo(x.category_no) || x.recommend !== 'F' || x.new !== 'F' || !ctx.cats.has(x.category_no) || ctx.current.has(x.category_no)))) throw new Error('가드: 넣을 분류는 1~5개 · 분류 목록에 있고 지금 안 들어 있는 번호만 · 추천·신상품 표시는 F');
+        if (d !== undefined && (!Array.isArray(d) || !d.length || d.length > 5 || d.some(n => !okNo(n) || !ctx.current.has(n)))) throw new Error('가드: 뺄 분류는 1~5개 · 지금 들어 있는 번호만');
+        if (a && d && a.some(x => d.includes(x.category_no))) throw new Error('가드: 같은 분류를 넣으면서 뺄 수 없어요');
+        return req;
+    }
     if (P_PRODUCT.test(p)) {   // 상품 열기·닫기 = display + selling 둘 다 · 같은 값
         if (keys.length !== 2 || !TF(r.display) || !TF(r.selling) || r.display !== r.selling) throw new Error('가드: 상품 PUT 은 display·selling 두 칸을 같은 값(T/T · F/F)으로만');
         return req;
@@ -239,6 +250,10 @@ async function openClose(M, cmd, arg, orderId) {
 // 되돌리기 — 지시 id 를 빼면 계획만. 실행은 --of <되돌릴 기록의 지시 번호> 를 같이(엉뚱한 기록을 되돌리지 않게) · 기록의 「바꾼 뒤 값」과 지금 값이 다르면 멈춤(--force 는 되묻기 뒤)
 //   상품을 다시 여는(T/T) 되돌리기는 open 과 같은 가격 대조를 거친다(--force 로도 못 넘김). after-add 되돌리기는 판매·진열만 앞 상태로 — 추가금·minAdd 는 그 뒤 mall-price 가 맞췄을 수 있어 건드리지 않는다
 async function revert(M, arg, orderId, opts) {
+    {   // #1335-A 마지막 기록이 분류 변경이면 그 갈래로(연결 안 된 상품 c120 도 됨 · 기록 열쇠 = 네이버 번호 또는 c번호)
+        let RC = null; try { RC = await resolveC(M, arg); } catch (e) { RC = null; }
+        if (RC) { const k = RC.nno || 'c' + RC.cno, l = (((await M.cfgGet(PREV_KEY)) || {})[k]) || []; if (l.length && l[l.length - 1].mode === 'category') return revertCategory(M, RC, k, orderId, opts || {}); }
+    }
     const R = await load(M, arg), o = opts || {};
     const prev = (await M.cfgGet(PREV_KEY)) || {}, list = prev[R.nno] || [], last = list[list.length - 1];
     if (!last) throw new Error('되돌릴 기록이 없어요(이 도구로 바꾼 적이 없는 상품)');
@@ -314,7 +329,7 @@ function planCreate({ nv, name, group, map, nno }) {
     P.rows = P.values.map(v => `${won(v.pay)}원 | 추가금 ${won(v.add)} | ${v.text}`);
     const off = nv.opts.length - sell.length; if (off) P.notes.push(`네이버 옵션 ${off}개(판매 안 함·재고 0)는 만들지 않아요 — 나중에 열면 관리자 화면 품목추가 → after-add`);
     if (nv.statusType && nv.statusType !== 'SALE') P.notes.push(`네이버 상품 상태 = ${nv.statusType}(판매 중 아님)`);
-    P.notes.push('면세(농산물)로 만들어요 · 과세 품목이면 만들지 말고 총괄에게', '분류(카테고리)·대표 그림·상세는 이 명령이 넣지 않아요 — 대표 그림·상세는 mall-link link --then · 분류는 관리자 화면');
+    P.notes.push('면세(농산물)로 만들어요 · 과세 품목이면 만들지 말고 총괄에게', '분류(카테고리)·대표 그림·상세는 이 명령이 넣지 않아요 — 대표 그림·상세는 mall-link link --then · 분류는 mall-product.js category');
     P.can_apply = !P.stops.length;
     return P;
 }
@@ -388,7 +403,7 @@ async function create(M, nnoArg, orderId, opts) {
     if (why.length) { await M.audit('cafe24_product_create', 'cafe24_product', null, { tool: 'mall-product', order_id: orderId, naver_no: nno, ok: false, stopped_at: '방금 만든 상품 확인', cno, why }, actor); return { ok: false, stopped_at: '②-2 방금 만든 상품 확인', why: `c${cno} 가 방금 만든 상품인지 확인하지 못했어요(${why.join(' · ')}) — 옵션은 넣지 않았어요`, ...head, note: '🔴 같은 이름 상품이 생겼는지 관리자 화면에서 확인하고 총괄에게 — 다시 실행하지 마세요(같은 네이버 상품은 24시간 멈춥니다 · 다른 창이 카페24 일을 같이 하고 있었을 수 있어요)' }; }
     ctx.created.add(cno);
     await saveLog(l => l.map(x => (x.attempt && x.at === stamp && String(x.nno) === nno) ? { at: x.at, order_id: orderId, by: actor, nno, cno, name: P.name } : x));   // 시도 줄 → 만든 줄(번호 채움)
-    const fin = async (o) => { await M.audit('cafe24_product_create', 'cafe24_product', cno, { tool: 'mall-product', order_id: orderId, naver_no: nno, name: P.name, base: P.base, values: P.values, ...o.audit }, actor); const ho = await handover(M, orderId, { what: `자사몰 새 상품 「${P.name}」 만듦(안 보이게 · 면세 · 옵션 ${P.values.length}개)`, where: `카페24 c${cno} · 네이버 ${nno}`, before: '없던 상품', after: o.out.ok ? `진열 F · 판매 F · 기본가 ${P.base}원` : '만들다 멈춤 — ' + String(o.out.stopped_at || '다시 읽은 값이 다름'), revert: '지우기는 관리자 화면에서만(진열·판매 F 로 남음)', left: 'mall-link link --then(연결·대표그림·상세) → open · 분류는 관리자 화면 · 홈 카드는 터미널' }); return { ...o.out, cno, handover: ho, ...head, cleanup: `c${cno} 는 진열·판매 F 로 남아 있어요(손님에게 안 보임) — 지우는 것은 관리자 화면에서만` }; };
+    const fin = async (o) => { await M.audit('cafe24_product_create', 'cafe24_product', cno, { tool: 'mall-product', order_id: orderId, naver_no: nno, name: P.name, base: P.base, values: P.values, ...o.audit }, actor); const ho = await handover(M, orderId, { what: `자사몰 새 상품 「${P.name}」 만듦(안 보이게 · 면세 · 옵션 ${P.values.length}개)`, where: `카페24 c${cno} · 네이버 ${nno}`, before: '없던 상품', after: o.out.ok ? `진열 F · 판매 F · 기본가 ${P.base}원` : '만들다 멈춤 — ' + String(o.out.stopped_at || '다시 읽은 값이 다름'), revert: '지우기는 관리자 화면에서만(진열·판매 F 로 남음)', left: 'mall-link link --then(연결·대표그림·상세) → category(분류) → open · 홈 카드는 터미널' }); return { ...o.out, cno, handover: ho, ...head, cleanup: `c${cno} 는 진열·판매 F 로 남아 있어요(손님에게 안 보임) — 지우는 것은 관리자 화면에서만` }; };
     // ③ 옵션 한 묶음 → 품목 자동 생성
     await M.stepLog(orderId, '자사몰 새 상품 2/3: 옵션 넣는 중');
     const op = await send(M, { action: 'raw', method: 'POST', path: `/api/v2/admin/products/${cno}/options`, body: { shop_no: 1, request: { has_option: 'T', option_type: 'T', option_list_type: 'S', options: [{ option_name: P.group, option_value: P.values.map(v => ({ option_text: v.text })) }] } } }, ctx);
@@ -405,17 +420,115 @@ async function create(M, nnoArg, orderId, opts) {
     for (const v of P.values) { const x = aft.vars.find(y => noNum(y.name) === noNum(v.text)); if (!x || aft.base + x.add !== v.pay) bad.push(`${v.text.slice(-24)} ${x ? aft.base + x.add : '없음'} ≠ ${v.pay}`); }
     const okAll = res.every(r => r.ok) && !bad.length;
     return fin({ audit: { ok: okAll, puts: res, recheck_bad: bad }, out: { ok: okAll, created: true, put_fail: res.filter(r => !r.ok), recheck_bad: bad,
-        next: [`node scripts/desk/mall-link.js preview ${nno} ${cno}  (옵션 짝·빠진 것)`, `node scripts/desk/mall-link.js link ${nno} ${cno} <지시 id> --then  (연결 · 대표그림 · 상세)`, `node scripts/desk/mall-product.js open c${cno} <지시 id>  (연결한 뒤 · 손님에게 엶)`, '분류(카테고리) = 카페24 관리자 화면 · 홈 화면 카드 = 홈 자료에 없던 새 상품이면 총괄(터미널) 몫'],
+        next: [`node scripts/desk/mall-link.js preview ${nno} ${cno}  (옵션 짝·빠진 것)`, `node scripts/desk/mall-link.js link ${nno} ${cno} <지시 id> --then  (연결 · 대표그림 · 상세)`, `node scripts/desk/mall-product.js open c${cno} <지시 id>  (연결한 뒤 · 손님에게 엶)`, `node scripts/desk/mall-product.js category c${cno} --like <비슷한 상품 c번호>  (분류 넣기 · 계획 → 되묻기 → 지시 id)`, '홈 화면 카드 = 홈 자료에 없던 새 상품이면 총괄(터미널) 몫'],
         note: okAll ? `카페24 c${cno} 를 만들었어요(안 보이게 · 면세 · 옵션 ${P.values.length}개 · 결제가 = 네이버)` : '만들었지만 다시 읽은 값이 달라요 — 3분 뒤 다시 확인하고 그래도 다르면 총괄에게' } });
 }
 
-module.exports = { guard, planAfterAdd, planCreate, resolveIn, afterAdd, openClose, revert, create, send, busyWindow, priceGate };
+// ── category(#1335-A · 대표 12/1 「디자인 층 말고는 다 되게」): 카페24 상품의 분류(카테고리) 보기·넣기·빼기
+//   길 = 상품 수정 PUT 의 add_category_no · delete_category_no(카페24 공식 문서 2026-09-01 판 put-products-by-product-no: 「상품분류 번호를 입력하여 해당 상품에 특정 상품분류를 추가 등록 / 삭제」)
+//   분류 목록 = GET /categories(읽기) · 지금 분류 = GET /products/{번호} 의 category. 문서의 꼴 설명이 엇갈려(add_category_no = 객체/배열 · category = 글자 배열/객체 배열) 읽을 때는 두 꼴을 다 받고, 보낼 때는 문서 예시 꼴(객체 배열)
+//   🔴 자사몰(skin6) 홈의 카테고리 화면은 스킨이 상품 이름 낱말로 그림 = 카페24 분류와 별개(홈 카테고리에 뜨게 하는 것은 터미널 몫). 카페24 분류는 카페24 기본 목록·검색·앱 쪽에 쓰임
+//   🔴 실제 카페24 쓰기는 미검증(#1335 시공 = 가짜 러너 검증까지) — 첫 실측은 시험 상품 c120 으로
+const catNos = v => { const out = []; for (const x of (Array.isArray(v) ? v : [])) { const n = Number(x && typeof x === 'object' ? x.category_no : x); if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n); } return out; };
+async function readCats(M) {
+    const all = [];
+    for (let off = 0; off <= 400; off += 100) {
+        const r = await send(M, { action: 'raw', method: 'GET', path: '/api/v2/admin/categories', query: { offset: off, limit: 100 } });
+        const list = M.c24Ok(r) && r.raw.data && r.raw.data.categories;
+        if (!Array.isArray(list)) throw new Error('분류 목록을 못 읽었어요(서버가 분류 읽기를 아직 모르거나 권한 없음): ' + JSON.stringify(r).slice(0, 160));
+        for (const c of list) { const n = Number(c.category_no); if (Number.isInteger(n) && n > 0) all.push({ no: n, name: String(c.full_category_name && typeof c.full_category_name === 'object' ? Object.values(c.full_category_name).filter(Boolean).join(' > ') : (c.full_category_name || c.category_name || '')).slice(0, 80) || String(c.category_name || ''), depth: c.category_depth, show: c.use_display }); }
+        if (list.length < 100) break;
+    }
+    return all;
+}
+async function readProdCats(M, cno) {
+    const r = await send(M, { action: 'raw', method: 'GET', path: `${P_PRODUCTS}/${cno}`, query: { fields: 'product_no,product_name,category,selling,display' } });
+    const p = M.c24Ok(r) && r.raw.data && r.raw.data.product;
+    if (!p || Number(p.product_no) !== Number(cno)) throw new Error(`카페24 c${cno} 조회 실패(또는 다른 상품의 답): ` + JSON.stringify(r).slice(0, 160));
+    if (p.category !== undefined && p.category !== null && !Array.isArray(p.category)) throw new Error('상품의 분류 칸이 아는 꼴이 아니에요 — 총괄에게');
+    return { name: String(p.product_name || ''), state: `판매 ${p.selling} · 진열 ${p.display}`, cats: catNos(p.category), shape: Array.isArray(p.category) && p.category.length ? typeof p.category[0] : 'empty' };
+}
+// 대상 = 연결표 상품 · 이 도구가 만든 상품(mall_product_created) · 시험 상품(cafe24_test_products)
+async function resolveC(M, arg) {
+    const s = String(arg || '').trim(), map = ((await M.cfgGet('cafe24_sync_map')) || {}).map || {};
+    if (/^\d{9,}$/.test(s)) { if (!map[s]) throw new Error('자사몰과 연결된 상품이 아니에요: ' + s); return { cno: Number(map[s].c24), nno: s }; }
+    if (!/^c\d{1,7}$/i.test(s)) throw new Error('상품은 네이버 상품번호 또는 c109 같은 카페24 번호로 알려 주세요');
+    const cno = Number(s.slice(1)), nno = (Object.entries(map).find(([, m]) => Number(m.c24) === cno) || [])[0] || null;
+    if (nno) return { cno, nno };
+    const made = (((await M.cfgGet(CREATED_KEY)) || {}).list || []).some(x => Number(x.cno) === cno), test = ((((await M.cfgGet('cafe24_test_products')) || {}).products) || []).some(x => Number(x.product_no) === cno);
+    if (!made && !test) throw new Error(`c${cno} 는 연결표에도, 이 도구가 만든 상품·시험 상품 목록에도 없어요 — 총괄에게`);
+    return { cno, nno: null, test };
+}
+const nums = v => String(v == null ? '' : v).split(',').map(x => x.trim()).filter(Boolean);
+async function category(M, arg, orderId, opts) {
+    const o = opts || {}, R = await resolveC(M, arg), key = R.nno || 'c' + R.cno;
+    const cats = await readCats(M), byNo = new Map(cats.map(c => [c.no, c])), cur = await readProdCats(M, R.cno);
+    const nm = n => `${n}${byNo.has(n) ? ' ' + byNo.get(n).name : ' (목록에 없음)'}`;
+    const head = { cno: R.cno, nno: R.nno, name: cur.name.slice(0, 30), state: cur.state, now: cur.cats.map(nm) };
+    const wantAdd = [], wantDel = [], stops = [], notes = [];
+    for (const t of nums(o.add)) { if (!/^\d{1,7}$/.test(t)) stops.push('--add 는 분류 번호(숫자)로: ' + t); else wantAdd.push(Number(t)); }
+    for (const t of nums(o.remove)) { if (!/^\d{1,7}$/.test(t)) stops.push('--remove 는 분류 번호(숫자)로: ' + t); else wantDel.push(Number(t)); }
+    if (o.like != null) { const L = await resolveC(M, o.like), lc = await readProdCats(M, L.cno); if (!lc.cats.length) stops.push(`본뜰 상품 c${L.cno} 에 분류가 없어요`); for (const n of lc.cats) wantAdd.push(n); notes.push(`c${L.cno}(${lc.name.slice(0, 20)}) 의 분류를 본떠요: ${lc.cats.map(nm).join(' · ') || '없음'}`); }
+    if (!wantAdd.length && !wantDel.length && !stops.length) return { ...head, categories: cats.map(c => `${c.no} ${c.name}${c.show === 'F' ? ' (안 보이는 분류)' : ''}`), note: '지금 분류와 고를 수 있는 분류 목록이에요 — 넣기 = --add <번호,…> 또는 --like c109 · 빼기 = --remove <번호,…>' };
+    const add = [...new Set(wantAdd)].filter(n => !cur.cats.includes(n)), del = [...new Set(wantDel)];
+    for (const n of [...new Set(wantAdd)]) if (!byNo.has(n)) stops.push(`분류 ${n} 는 분류 목록에 없어요`);
+    for (const n of del) if (!cur.cats.includes(n)) stops.push(`분류 ${n} 는 지금 이 상품에 안 들어 있어요`);
+    if (add.some(n => del.includes(n))) stops.push('같은 분류를 넣으면서 뺄 수 없어요');
+    if (add.length > 5 || del.length > 5) stops.push('한 번에 5개까지예요');
+    if (!add.length && !del.length && !stops.length) stops.push('이미 그 분류에 들어 있어요 — 바꿀 것 없음');
+    for (const n of add) if (byNo.has(n) && byNo.get(n).show === 'F') notes.push(`분류 ${nm(n)} 는 「표시 안 함」 분류예요 — 넣어도 손님에게 안 보일 수 있어요`);
+    if (del.length && cur.cats.length - del.length + add.length === 0) notes.push('빼고 나면 분류가 하나도 없어요');
+    notes.push('자사몰 홈의 카테고리 화면은 상품 이름 낱말로 그려져요 — 카페24 분류를 바꿔도 홈 카테고리에는 영향이 없어요(그쪽은 터미널 몫)');
+    const after = cur.cats.filter(n => !del.includes(n)).concat(add);
+    const plan = { ...head, add: add.map(nm), remove: del.map(nm), after: after.map(nm), stops, notes };
+    if (!orderId) return { ...plan, can_apply: !stops.length, note: '계획만 — 아직 아무것도 바꾸지 않았어요(실행하려면 지시 id)' };
+    if (stops.length) return { ok: false, stopped: true, ...plan, note: '멈췄어요 — 바꾼 것 없음' };
+    if (isBusy(M)) return { ...BUSY, ...plan };
+    const actor = await M.who(orderId), request = {};
+    if (add.length) request.add_category_no = add.map(n => ({ category_no: n, recommend: 'F', new: 'F' }));
+    if (del.length) request.delete_category_no = del;
+    await saveBefore(M, key, { at: new Date().toISOString(), order_id: orderId, by: actor, mode: 'category', cno: R.cno, before: cur.cats, added: add, removed: del, after });
+    const r = resOf(M, `상품 c${R.cno} 분류`, await send(M, { action: 'raw', method: 'PUT', path: `${P_PRODUCTS}/${R.cno}`, body: { shop_no: 1, request } }, { cats: new Set(cats.map(c => c.no)), current: new Set(cur.cats) }));
+    await M.audit('cafe24_product_update', 'cafe24_product', R.cno, { tool: 'mall-product', mode: 'category', order_id: orderId, naver_no: R.nno, before: cur.cats, added: add, removed: del, result: r }, actor);
+    await M.stepLog(orderId, '자사몰 분류: 카페24가 새 값을 보여 줄 때까지 90초 대기'); await M.sleep(90000);
+    const aft = await readProdCats(M, R.cno), same = JSON.stringify(aft.cats.slice().sort((a, b) => a - b)) === JSON.stringify(after.slice().sort((a, b) => a - b));
+    const ho = await handover(M, orderId, { what: `자사몰 상품 「${cur.name.slice(0, 40)}」 분류 ${add.length ? '넣음 ' + add.map(nm).join(' · ') : ''}${add.length && del.length ? ' / ' : ''}${del.length ? '뺌 ' + del.map(nm).join(' · ') : ''}`.slice(0, 380), where: `카페24 c${R.cno}${R.nno ? ' · 네이버 ' + R.nno : ''}`, before: cur.cats.map(nm).join(' · ') || '(분류 없음)', after: (aft.cats.map(nm).join(' · ') || '(분류 없음)') + (same ? '' : ' (기대와 다름 · 확인 필요)'), revert: `node scripts/desk/mall-product.js revert ${key} <지시 id> --of ${orderId}`, left: '홈 카테고리 화면은 스킨 낱말(터미널 몫)' });
+    return { ok: r.ok && same, changed: true, ...plan, put: r, now_after: aft.cats.map(nm), handover: ho, undo: `node scripts/desk/mall-product.js revert ${key} <지시 id> --of ${orderId}`,
+        note: !r.ok ? '카페24가 받지 않았어요 — put 의 err 를 그대로 총괄에게(분류 칸 꼴이 문서와 다를 수 있음)' : same ? '분류를 바꿨어요(다시 읽어 확인)' : '보냈지만 다시 읽은 분류가 기대와 달라요 — 3분 뒤 category 로 다시 보고 그래도 다르면 총괄에게' };
+}
+
+// 분류 변경 되돌리기 — 넣은 것은 빼고 뺀 것은 다시 넣음 · 지금 분류가 「바꾼 뒤 값」과 다르면 멈춤(--force 는 되묻기 뒤) · 다시 읽어 같을 때만 기록 지움
+async function revertCategory(M, R, key, orderId, o) {
+    const prev = (await M.cfgGet(PREV_KEY)) || {}, list = prev[key] || [], last = list[list.length - 1];
+    const cats = await readCats(M), byNo = new Map(cats.map(c => [c.no, c])), cur = await readProdCats(M, R.cno), nm = n => `${n}${byNo.has(n) ? ' ' + byNo.get(n).name : ''}`;
+    const sortS = a => JSON.stringify(a.slice().sort((x, y) => x - y)), stops = [];
+    if (sortS(cur.cats) !== sortS(last.after || []) && !o.force) stops.push(`분류가 그 뒤 또 바뀌었어요(지금 ${cur.cats.join(',') || '없음'} · 이 도구가 바꾼 뒤 ${(last.after || []).join(',') || '없음'}) — 되돌리지 않아요`);
+    const del = (last.added || []).filter(n => cur.cats.includes(n)), add = (last.removed || []).filter(n => !cur.cats.includes(n));
+    for (const n of add) if (!byNo.has(n)) stops.push(`다시 넣을 분류 ${n} 가 분류 목록에 없어요(분류가 지워졌을 수 있음)`);
+    const head = { cno: R.cno, nno: R.nno, record: { mode: 'category', at: last.at, order_id: last.order_id, by: last.by }, will: [].concat(del.map(n => '뺌 ' + nm(n)), add.map(n => '다시 넣음 ' + nm(n))), stops, notes: [] };
+    if (!orderId) return { ...head, can_apply: !stops.length, note: `계획만 — 아직 아무것도 바꾸지 않았어요(실행 = revert ${key} <지시 id> --of ${last.order_id})` };
+    if (o.of == null || Number(o.of) !== Number(last.order_id)) return { ok: false, stopped: true, ...head, stops: [`가장 최근 기록은 지시 ${last.order_id} 의 분류 변경이에요 — 그것을 되돌리려면 --of ${last.order_id} 를 붙여 주세요`], note: '멈췄어요 — 바꾼 것 없음' };
+    if (stops.length) return { ok: false, stopped: true, ...head, note: '멈췄어요 — 바꾼 것 없음' };
+    if (isBusy(M)) return { ...BUSY, ...head };
+    const actor = await M.who(orderId), request = {}, res = [];
+    if (add.length) request.add_category_no = add.map(n => ({ category_no: n, recommend: 'F', new: 'F' }));
+    if (del.length) request.delete_category_no = del;
+    if (add.length || del.length) res.push(resOf(M, `상품 c${R.cno} 분류 되돌림`, await send(M, { action: 'raw', method: 'PUT', path: `${P_PRODUCTS}/${R.cno}`, body: { shop_no: 1, request } }, { cats: new Set(cats.map(c => c.no)), current: new Set(cur.cats) })));
+    const allOk = res.every(r => r.ok); let same = true, aft = cur;
+    if (allOk && res.length) { await M.sleep(90000); aft = await readProdCats(M, R.cno); same = sortS(aft.cats) === sortS(last.before || []); }
+    if (allOk && same) { const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = p2[key] || []; if (l2.length && l2[l2.length - 1].at === last.at) { p2[key] = l2.slice(0, -1); await M.cfgSet(PREV_KEY, p2); } }
+    await M.audit('cafe24_product_update', 'cafe24_product', R.cno, { tool: 'mall-product', mode: 'revert-category', order_id: orderId, restored_to: last, forced: !!o.force, results: res }, actor);
+    const ho = await handover(M, orderId, { what: `자사몰 분류 되돌림(지시 ${last.order_id} 의 분류 변경)`, where: `카페24 c${R.cno}`, before: cur.cats.map(nm).join(' · ') || '(분류 없음)', after: aft.cats.map(nm).join(' · ') || '(분류 없음)' });
+    return { ok: allOk && same, ...head, reverted: head.record, handover: ho, put: res, note: !allOk ? '카페24가 받지 않았어요 — put 을 그대로 총괄에게' : same ? (res.length ? '분류를 되돌렸어요(다시 읽어 확인)' : '이미 앞 상태와 같아요 — 보낸 것 없음') : '보냈지만 다시 읽은 분류가 앞 상태와 달라요 — 기록은 남겨 뒀어요 · 3분 뒤 다시' };
+}
+
+module.exports = { guard, planAfterAdd, planCreate, resolveIn, resolveC, afterAdd, openClose, revert, create, category, readCats, readProdCats, send, busyWindow, priceGate };
 
 if (require.main === module) (async () => {
     const M = require('./_mall'), PC = require(path.join(M.ROOT, 'price-check.js'));
     const args = process.argv.slice(2), cmd = args.shift(), flags = {};
     const fi = args.indexOf('--force'), force = fi >= 0; if (force) args.splice(fi, 1);
-    for (const k of ['name', 'group', 'of']) { const i = args.indexOf('--' + k); if (i >= 0) { flags[k] = args[i + 1] || ''; args.splice(i, 2); } }
+    for (const k of ['name', 'group', 'of', 'add', 'remove', 'like']) { const i = args.indexOf('--' + k); if (i >= 0) { flags[k] = args[i + 1] || ''; args.splice(i, 2); } }
     const last = args[args.length - 1], orderId = args.length > 1 && /^\d{1,9}$/.test(String(last || '')) ? parseInt(last, 10) : null;
     try {
         let out;
@@ -423,7 +536,8 @@ if (require.main === module) (async () => {
         else if ((cmd === 'open' || cmd === 'close') && args[0]) out = await openClose(M, cmd, args[0], orderId);
         else if (cmd === 'revert' && args[0]) out = await revert(M, args[0], orderId, { of: flags.of, force });
         else if (cmd === 'create' && args[0]) out = await create(M, args[0], orderId, flags);
-        else throw new Error('사용: mall-product.js after-add <상품> [지시 id] | open <상품> [지시 id] | close <상품> [지시 id] | revert <상품> [지시 id --of <되돌릴 기록의 지시 번호>] [--force] | create <네이버 상품번호> [지시 id] --name "<이름>" [--group "<옵션 묶음 이름>"]  (지시 id 를 빼면 계획만)');
+        else if (cmd === 'category' && args[0]) out = await category(M, args[0], orderId, flags);
+        else throw new Error('사용: mall-product.js after-add <상품> [지시 id] | open <상품> [지시 id] | close <상품> [지시 id] | revert <상품> [지시 id --of <되돌릴 기록의 지시 번호>] [--force] | create <네이버 상품번호> [지시 id] --name "<이름>" [--group "<옵션 묶음 이름>"] | category <상품> [지시 id] [--add <분류번호,…>] [--like c109] [--remove <분류번호,…>]  (지시 id 를 빼면 계획만)');
         console.log(JSON.stringify(out, null, 1));
     } catch (e) { console.log(JSON.stringify({ ok: false, error: e.message })); process.exitCode = 1; }
     try { await M.pool.end(); } catch (_) { }

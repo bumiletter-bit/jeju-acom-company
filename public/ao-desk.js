@@ -3954,7 +3954,7 @@
                 S.modelSaved = (d && d.model) === 'fable' ? 'fable' : 'opus';
                 if (S.model === w) S.model = S.modelSaved;
             }
-            showToast((S.model === 'fable' ? 'Fable' : 'Opus') + ' — 다음 지시부터 써요');
+            showToast('모델이 ' + (S.model === 'fable' ? 'Fable' : 'Opus') + '로 변경되었습니다');
         } catch (e) { S.model = S.modelSaved; showToast(e && e.message ? e.message : '바꾸지 못했어요'); }
         S.modelBusy = false; modelPaint();
     }

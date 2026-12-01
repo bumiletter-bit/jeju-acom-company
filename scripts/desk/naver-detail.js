@@ -18,6 +18,9 @@
 //                                                                              place = replace(통째 새로 · 기본) | top(지금 상세 위에) | bottom(아래에) · 결과 html 파일로 apply <backup_id> <지시 id> --detail <그 파일>
 //   node scripts/desk/naver-detail.js create <지시 id> --from <본뜰 상품번호> --name "<새 이름>" [--opt-name1 "<이름1>[|<이름2>[|<이름3>]]=<추가금>" …] [--price <판매가>] [--stock <재고>] [--dry]
 //                                                                              #723 신규 등록(3차) — 기본 손님에게 안 보임(판매중지·전시중지·쇼핑 미노출) · 재고 기본 99999 · --dry = 카드만(보내지 않음)
+//   node scripts/desk/naver-detail.js plan|apply <backup_id> [지시 id] --open | --close | --display 켬|끔 | --shopping 켬|끔 [--store 는 보관본을 따름]
+//                                                                              #1335-A 손님에게 보이게(전시) — --open = 전시 켬 + 판매중지면 판매중 + 쇼핑 노출(스토어 = 켬 · 직영몰 = 지금 값 그대로) · --close = 전시만 끔
+//                                                                              계획 카드에 「열기 전 점검」(판매 옵션·재고·결제가·상세·태그) · 재고 0·상세 없음이면 멈춤 · 결과 카드에 다시 읽은 세 칸 + 손님 주소(화면은 사람이 직접 확인) · 인수인계 자동
 //   node scripts/desk/naver-detail.js create <지시 id> --store biz --from <직영몰 틀 상품번호> --content-from <스토어 상품번호> --name "<새 이름>" --price <판매가> --opt-name1 "<이름1>[|<이름2>]=<추가금>" … [--dry]
 //                                                                              #1334-C3 직영몰 새 상품 — 틀(배송·반품 주소·A/S·즉시할인) = 직영몰 상품 · 내용(그림·상세·고시·분류·원산지) = 스토어 상품 · 가격·옵션은 직접 넣은 값만
 //                                                                              먼저 두 상품을 show(틀은 --store biz)로 보관 · --dry 카드 = 「스토어 결제가 / 직영몰 결제가(안)」 나란히 → 확인 뒤 등록 · 🔴 첫 실제 등록은 미검증(400 이면 칸 이름을 총괄에게 → 설정 create_overlay)
@@ -52,6 +55,10 @@ function parseOpts(args) {
         if (a === '--detail' || a === '--status' || a === '--stock' || a === '--name') o[a.slice(2)] = args[++i];
         else if (a === '--sale-price') o.sale_price = args[++i];
         else if (a === '--from' || a === '--price') o[a.slice(2)] = args[++i];
+        else if (a === '--display') o.display = args[++i];                      // #1335-A 전시 상태 켬|끔(손님에게 보이게 · 통째 저장)
+        else if (a === '--shopping') o.shopping = args[++i];                    // #1335-A 네이버쇼핑 노출 켬|끔
+        else if (a === '--open') o.open = true;                                 // #1335-A 여는 묶음 = 전시 켬 + (판매중지면) 판매중 + 쇼핑(스토어 켬 · 직영몰 그대로)
+        else if (a === '--close') o.close = true;                               // #1335-A 닫기 = 전시 끔(판매 상태·쇼핑은 그대로)
         else if (a === '--content-from') o.contentFrom = args[++i];             // #1334-C3 직영몰 새 상품: 내용(그림·상세·고시·분류)을 가져올 스토어 상품번호(create --store biz 에서만)
         else if (a === '--opt-name1') (o.newOpt = o.newOpt || []).push(args[++i]);
         else if (a === '--add-opt') (o.addOpt = o.addOpt || []).push(args[++i]);
@@ -170,6 +177,12 @@ function buildPatch(o) {
         for (const raw of o.customName) { const m = /^\s*(\d+)\s*=([\s\S]*)$/.exec(String(raw == null ? '' : raw)); const nm = m ? m[2].trim() : ''; if (!m || !nm) errs.push(`--custom-name 「${raw}」: "<id>=<새 이름>" 꼴로(id 는 show 의 입력형 옵션 표)`); else if (nm.length > 50) errs.push(`입력형 옵션 이름은 50자까지예요(${nm.length}자)`); else list.push({ id: Number(m[1]), name: nm }); }
         if (list.length) patch.custom_options = list;
     }
+    // #1335-A 전시·쇼핑 노출 낱개 칸(--open·--close 묶음은 보관본을 봐야 해서 main 의 openPatch 가 채움)
+    const onOff = (v, what) => { const s = String(v == null ? '' : v).trim().toLowerCase(); if (['켬', '켜기', 'on', 'true'].includes(s)) return true; if (['끔', '끄기', 'off', 'false', 'suspension'].includes(s)) return false; errs.push(`${what} 은 켬/끔으로 주세요`); return null; };
+    if (o.display != null) { const v = onOff(o.display, '--display'); if (v !== null) patch.display = v ? 'ON' : 'SUSPENSION'; }
+    if (o.shopping != null) { const v = onOff(o.shopping, '--shopping'); if (v !== null) patch.shopping = v; }
+    if (o.open && o.close) errs.push('--open 과 --close 를 같이 줄 수 없어요');
+    if ((o.open || o.close) && o.display != null) errs.push('--open·--close 는 --display 와 같이 쓰지 않아요');
     if (o.asGuide != null) {   // #1203-2 A/S 안내 글만(전화 칸 afterServiceTelephoneNumber 는 안 건드림) · 러너 patch 이름 after_service_guide(워커1 server.js)
         const t = String(o.asGuide).replace(/\\n/g, '\n').replace(/\r/g, '').trim();
         if (!t) errs.push('--as-guide 가 비었어요'); else if (t.length > 200) errs.push(`A/S 안내 글은 200자까지예요(${t.length}자)`); else patch.after_service_guide = t;
@@ -192,7 +205,7 @@ function buildPatch(o) {
         else patch.weight = { value: t, value_seq: seq, total: Math.round(Number(t) * 1000) };
     }
     if (o.name != null) { const t = String(o.name).trim(); if (!t) errs.push('상품명이 비었어요'); else if (t.length > NAME_MAX) errs.push(`상품명은 ${NAME_MAX}자까지예요(${t.length}자)`); else patch.name = t; }
-    if (!errs.length && !Object.keys(patch).length) errs.push('바꿀 것을 주세요: --status <판매중|판매중지|품절> · --opt <옵션 id> <칸>=<값> · --add-opt "<이름1>|<이름2>=<추가금>=<재고>" · --sale-price <원> · --name "<글>" · --detail <html파일> · --group-name1 "<묶음 이름>" · --discount <원|n%> · --custom-name <id>=<새 이름> · --weight <kg> · --page-title "<글>" · --tags "<글#번호,글,…>"');
+    if (!errs.length && !Object.keys(patch).length && !o.open && !o.close) errs.push('바꿀 것을 주세요: --status <판매중|판매중지|품절> · --opt <옵션 id> <칸>=<값> · --add-opt "<이름1>|<이름2>=<추가금>=<재고>" · --sale-price <원> · --name "<글>" · --detail <html파일> · --group-name1 "<묶음 이름>" · --discount <원|n%> · --custom-name <id>=<새 이름> · --weight <kg> · --page-title "<글>" · --tags "<글#번호,글,…>"');
     return { patch, errs };
 }
 
@@ -400,6 +413,36 @@ function planRows(before, patch, opt) {
         if (fi.length) warns.push(`상세 HTML 에 네이버 주소가 아닌 그림 ${fi.length}개 — upload 로 받은 주소로 바꾸세요: ` + fi.slice(0, 3).join(' · '));
         if (d && d.imgs_after < d.imgs_before) warns.push(`그림이 ${d.imgs_before}장 → ${d.imgs_after}장으로 줄어요 — 일부러 뺀 것인지 확인`);
     }
+    // #1335-A 전시 상태 · 네이버쇼핑 노출(서버 npwCheckPatch 와 같은 거절을 먼저) + 여는 쪽이면 「열기 전 점검」
+    const ch0 = (before && before.smartstoreChannelProduct) || {}, dispKo = v => v === 'ON' ? '전시 중' : v === 'SUSPENSION' ? '전시 중지' : v == null ? '(없음)' : String(v);
+    if ('display' in patch) {
+        const cur = ch0.channelProductDisplayStatusType;
+        if (!['ON', 'SUSPENSION'].includes(cur)) stops.push(`지금 전시 상태가 ${dispKo(cur)} 라 여기서 못 바꿔요 — 스마트스토어센터에서`);
+        else if (cur === patch.display) stops.push(`이미 ${dispKo(cur)} 이에요`);
+        else rows.push({ field: '전시 상태', before: dispKo(cur), after: dispKo(patch.display) });
+    }
+    if ('shopping' in patch) {
+        const cur = ch0.naverShoppingRegistration;
+        if (typeof cur !== 'boolean') stops.push('이 상품엔 네이버쇼핑 노출 칸이 없어요 — 스마트스토어센터에서');
+        else if (cur === patch.shopping) stops.push(`네이버쇼핑 노출이 이미 ${cur ? '켜져' : '꺼져'} 있어요`);
+        else { rows.push({ field: '네이버쇼핑 노출', before: cur ? '켬' : '끔', after: patch.shopping ? '켬' : '끔' }); if (patch.shopping && opt && opt.biz) warns.push('직영몰 상품은 지금 전부 네이버쇼핑 노출이 꺼져 있어요 — 켜는 것이 맞는지 요청자에게 확인'); }
+    }
+    if (patch.display === 'ON' || patch.status === 'SALE' && op.statusType === 'SUSPENSION') {   // 손님에게 보이게 되는 변경 = 열기 전 점검(멈출 것 · 알릴 것)
+        const oc = combos(before), sell = oc.filter(c => c.usable !== false), disc = discountOf(before), det = String(op.detailContent || '');
+        const stockSum = oc.length ? sell.reduce((s, c) => s + (Number(c.stockQuantity) || 0), 0) : (Number(op.stockQuantity) || 0), seo = ((op.detailAttribute || {}).seoInfo) || {};
+        const pays = sell.map(c => payOf(op.salePrice, disc, c.price)).filter(n => Number.isFinite(n));
+        const willSale = (('status' in patch) ? patch.status : op.statusType) === 'SALE', willShow = (('display' in patch) ? patch.display : ch0.channelProductDisplayStatusType) === 'ON';
+        if (oc.length && !sell.length) stops.push('판매하는 옵션이 하나도 없어요 — 옵션부터(--opt <id> usable=true)');
+        if (!(stockSum > 0)) stops.push('재고 합이 0 이에요 — 열어도 품절로 보여요 · 재고부터 넣기(--opt <id> stock=<수>)');
+        if (det.replace(/<[^>]*>/g, '').trim().length < 10 && !/<img\b/i.test(det)) stops.push('상세가 비어 있어요 — 상세부터 넣기(draft·--detail)');
+        if (!(((op.images || {}).representativeImage || {}).url)) stops.push('대표 그림이 없어요 — 스마트스토어센터에서');
+        if (pays.some(n => n <= 0)) stops.push('결제가가 0원 이하인 옵션이 있어요 — 가격부터 확인');
+        warns.push(`열기 전 점검: 옵션 ${oc.length}개 중 판매 ${sell.length}개 · 재고 합 ${won(stockSum)} · 결제가 ${pays.length ? won(Math.min(...pays)) + '~' + won(Math.max(...pays)) + '원' : won(payOf(op.salePrice, disc, 0)) + '원'} · 상세 ${won(det.length)}자·그림 ${(det.match(/<img\b/gi) || []).length}장 · 태그 ${(seo.sellerTags || []).length}개 · 페이지 제목 ${seo.pageTitle ? '있음' : '없음'}`);
+        if (!(seo.sellerTags || []).length || !seo.pageTitle) warns.push('태그·페이지 제목이 비어 있어요(새로 등록한 상품은 비어서 등록돼요) — 넣고 여는 것을 권해요(--tags·--page-title)');
+        if (willShow && !willSale) warns.push(`전시는 켜지만 판매 상태가 ${stKo(('status' in patch) ? patch.status : op.statusType)} 예요 — 손님이 살 수 있게 하려면 판매중도 같이(--open)`);
+        if (willSale && !willShow) warns.push('판매중이 되지만 전시가 꺼져 있어 손님에게는 안 보여요 — 보이게 하려면 --open');
+        if (willShow && willSale) warns.push('🔴 적용하면 손님에게 바로 보이고 주문이 들어올 수 있어요 — 가격·옵션·상세가 맞는지 위 표로 확인한 뒤 진행');
+    }
     if ('status' in patch) {
         const cur = op.statusType;
         if (patch.status === cur) stops.push(`이미 ${stKo(cur)} 상태예요`);
@@ -448,7 +491,7 @@ function planRows(before, patch, opt) {
     return { rows: stops.length ? [] : rows, warns, stops };
 }
 // 통째 PUT 을 타는 patch(서버 usesPut 과 같음) — 설정 'naver_product_write'.put_enabled 가 true 일 때만 서버가 받음(#721-B · 판매중지·재개는 늘 열림)
-const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842)
+const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842)
 const PUT_LOCK_TEXT = '통째 수정은 대표 확정 대기 — 지금은 판매중지/재개만';
 function usesPut(before, patch) {
     const st = (((before || {}).originProduct) || {}).statusType;
@@ -697,8 +740,18 @@ async function main(argv, deps) {
         if (errs.length) throw new Error(errs.join(' · '));
         const op = row.before_json.originProduct || {};
         const stTag = stOf(row);   // #1203-2 직영몰 보관본이면 { store: 'biz' }(plan 에서도 같은 검사)
+        if (o.open || o.close) {   // #1335-A 여는·닫는 묶음 = 보관본의 지금 값을 보고 필요한 칸만 채움(이미 그 값인 칸은 안 넣음 → 「이미 …」 멈춤이 아니라 남은 칸만 바꿈)
+            const ch = row.before_json.smartstoreChannelProduct || {}, isBiz = stTag.store === 'biz';
+            if (o.close) { if (ch.channelProductDisplayStatusType === 'ON') patch.display = 'SUSPENSION'; }
+            else {
+                if (ch.channelProductDisplayStatusType !== 'ON') patch.display = 'ON';
+                if (op.statusType === 'SUSPENSION' && !('status' in patch)) patch.status = 'SALE';
+                if (!('shopping' in patch) && !isBiz && ch.naverShoppingRegistration === false) patch.shopping = true;   // 스토어 = 쇼핑 노출 켬(지금 파는 상품 전부 켬) · 직영몰 = 지금 값 그대로(전부 끔)
+            }
+            if (!Object.keys(patch).length) return out({ ok: true, changed: false, product_no: row.product_no, backup_id: row.id, note: o.close ? '이미 전시가 꺼져 있어요 — 바꿀 것 없음' : '이미 열려 있어요(전시 중 · 판매 상태 ' + stKo(op.statusType) + ') — 바꿀 것 없음' });
+        }
         const discMax = await R.discMaxOf(row.product_no);   /* #1260 */
-        const P = planRows(row.before_json, patch, { discMax });
+        const P = planRows(row.before_json, patch, { discMax, biz: stTag.store === 'biz' });
         if (discMax > 0.5 && ('discount' in patch || 'sale_price' in patch)) P.warns.push(`이 상품은 할인 상한이 ${Math.round(discMax * 100)}% 로 올려져 있어요(대표 승인 · 설정 naver_discount_over)`);
         const locked = usesPut(row.before_json, patch) && (await R.writeCfg()).put_enabled !== true;
         if (locked) P.warns.unshift(PUT_LOCK_TEXT + '(apply 가 거절해요 · 옵션·가격·상품명·품절·상세는 스마트스토어센터에서)');
@@ -766,9 +819,20 @@ async function main(argv, deps) {
         const sb = saleOkSelf(row.before_json), sa = res.sale_ok || null, sold = !!(sa && sb.ok && (sa.bad || []).filter(b => !eb.includes(b)).length);
         extra.push(saleLine('건들기 전 판매 정상', sb), saleLine('건든 뒤 판매 정상', sa, eb));
         if (sold) extra.push('🔴 건들기 전엔 정상으로 팔리던 상품이 지금은 아니에요 — 되돌리기를 권합니다');
+        let ho1335;   // #1335-A 전시·쇼핑을 바꾼 apply 만: 다시 읽은 세 칸 · 손님 주소 · 인수인계 한 줄(못 적어도 본 일은 그대로)
+        if ('display' in patch || 'shopping' in patch) {
+            const sh = res.shown || {}, isBiz = stTag.store === 'biz', url = isBiz ? `https://product.shopping.naver.com/biz/${row.product_no}` : `https://smartstore.naver.com/jejuakkome/products/${row.product_no}`;
+            const open = sh.display === 'ON' && sh.status === 'SALE';
+            extra.push(`다시 읽은 값: 판매 상태 ${stKo(sh.status)} · 전시 ${sh.display === 'ON' ? '전시 중' : sh.display === 'SUSPENSION' ? '전시 중지' : '(모름)'} · 네이버쇼핑 노출 ${sh.shopping === true ? '켬' : sh.shopping === false ? '끔' : '(모름)'}`);
+            if (miss.includes('display')) extra.push('🔴 전시 상태가 요청대로 안 바뀌었어요 — show 로 다시 보고 총괄에게');
+            if (miss.includes('shopping')) extra.push('⚠ 네이버쇼핑 노출이 요청대로 안 바뀌었어요(네이버가 광고주가 아니면 끔으로 저장) — 센터에서 확인');
+            extra.push(open ? `손님 화면 주소: ${url} — 🔴 도구는 손님 화면을 못 봐요(네이버가 자동 접속을 막음) · 직접 열어 보이는지·가격·옵션을 확인해 주세요` : `손님에게 ${sh.display === 'ON' ? '보이지만 판매 상태가 ' + stKo(sh.status) : '안 보이는 상태'}예요 · 주소: ${url}`);
+            try { ho1335 = (await (deps.handover || require('./handover.js').add)(deps.pool, orderId, { what: `네이버${isBiz ? ' 직영몰' : ''} 상품 「${String(op.name || '').slice(0, 40)}」 ${open ? '엶(손님에게 보임)' : sh.display === 'SUSPENSION' ? '전시 끔' : '전시·쇼핑 노출 바꿈'}`, where: `${isBiz ? '직영몰' : '스토어'} ${row.product_no}`, before: P.rows.filter(r => /전시 상태|네이버쇼핑 노출|판매 상태/.test(r.field)).map(r => `${r.field} ${r.before}`).join(' · '), after: `판매 상태 ${stKo(sh.status)} · 전시 ${sh.display || '모름'} · 쇼핑 ${sh.shopping === true ? '켬' : sh.shopping === false ? '끔' : '모름'}`, backup: '네이버 보관본 ' + row.id, revert: `node scripts/desk/naver-detail.js revert ${row.id} <지시 id>`, left: open ? '손님 화면 직접 확인 · 쿠팡·자사몰도 같이 여는지' : '' })).ref; }
+            catch (e) { ho1335 = '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); }
+        }
         extra.push(undo);
-        const red = bad.length || sold || ('options_add' in patch && !(res.new_options || []).length) || miss.includes('stay_outofstock');
-        return out({ ok: true, changed: true, product_no: row.product_no, backup_id: row.id, changed_paths: res.changed_paths || [], unexpected_paths: bad, not_applied: miss,
+        const red = bad.length || sold || ('options_add' in patch && !(res.new_options || []).length) || miss.includes('stay_outofstock') || miss.includes('display');
+        return out({ ok: true, changed: true, product_no: row.product_no, backup_id: row.id, ...(ho1335 ? { handover: ho1335, shown: res.shown || null } : {}), changed_paths: res.changed_paths || [], unexpected_paths: bad, not_applied: miss,
             options_table: res.options_table || undefined, price_basis: res.price_basis || undefined, option_ids_kept: res.option_ids_kept,
             sale_ok_before: sb, sale_ok_after: sa,
             before_summary: res.before_summary, after_summary: res.after_summary, recommend_revert: !!red,

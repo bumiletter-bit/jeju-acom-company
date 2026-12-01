@@ -17923,6 +17923,7 @@ setInterval(async () => {
                 // #246 오픈 전환: 분류 배정 = categories/{no}/products · 메인 진열 = mains(대표 지시 8/7) — 공식 문서 확인분만 추가 허용
                 const rp = String(req.path);
                 const okPath = /^\/api\/v2\/admin\/products/.test(rp) || /^\/api\/v2\/admin\/categories\/\d+\/products$/.test(rp) || /^\/api\/v2\/admin\/mains/.test(rp)
+                    || (method === 'GET' && /^\/api\/v2\/admin\/categories$/.test(rp))   // #1335-A 분류 목록 읽기(창구 mall-product.js category 가 분류 번호·이름을 보여 줌) — 읽기 전용 · 분류 자체를 만들거나 고치는 길은 안 엶
                     || (method === 'GET' && /^\/api\/v2\/admin\/boards/.test(rp))   // 8/7: 후기 검증(#259) 스코프 실측용 — 게시판은 읽기 전용만
                     || (method === 'GET' && /^\/api\/v2\/admin\/orders/.test(rp))   // #341: 룰렛 티켓 근거(배송완료 주문) 추적 — 읽기 전용. 🔴 호출 시 fields로 PII 제외할 것
                     || (method === 'GET' && /^\/api\/v2\/admin\/customers/.test(rp))   // #401: 가입 환영 — customers API 스펙 실측용(read_customer 재동의 8/24). 읽기 전용·결과는 확인 후 즉시 삭제
@@ -18379,7 +18380,9 @@ function npwFixCards(html) {
     }
     return { ok: true, html: s, n, cards: cards.map(c => ({ kind: c.kind, title: c.title, link: c.link, broken: c.broken })) };
 }
-const NPW_PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide'];   // 통째 PUT 을 타는 patch 칸(#773 묶음 이름·즉시할인·입력형 옵션 추가)
+// #1335-A(대표 12/1 「디자인 층 말고는 다 되게」) 전시 상태·네이버쇼핑 노출 두 칸 — 공식 구조체 「ON, SUSPENSION만 입력 가능」(WAIT 은 읽기 전용) · 전용 길이 없어 통째 PUT 으로만(판매 상태는 종전 change-status)
+const NPW_DISP_PATH = ['smartstoreChannelProduct', 'channelProductDisplayStatusType'], NPW_SHOP_PATH = ['smartstoreChannelProduct', 'naverShoppingRegistration'], NPW_DISP_OK = ['ON', 'SUSPENSION'];
+const NPW_PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping'];   // 통째 PUT 을 타는 patch 칸(#773 묶음 이름·즉시할인·입력형 옵션 추가)
 const NPW_TEST_UID_MIN = 990000;   // = DESK_TEST_UID_MIN(시험 번호 계정 · 라이브 창구는 그 계정 지시를 안 집음)
 const npwInFlight = new Set();
 
@@ -18521,6 +18524,8 @@ function npwApplyPatch(j, patch) {
         }
     }
     if ('after_service_guide' in patch) { const as = npwGet(j, NPW_AS_PATH); if (as && typeof as === 'object') as.afterServiceGuideContent = patch.after_service_guide; }   // #1203-2 그 한 칸만
+    if ('display' in patch) npwSet(j, NPW_DISP_PATH, patch.display);     // #1335-A 전시 상태 한 칸
+    if ('shopping' in patch) npwSet(j, NPW_SHOP_PATH, patch.shopping);   // #1335-A 네이버쇼핑 노출 한 칸
     return j;
 }
 // 결제가 = 판매가 − 즉시할인 + 옵션 추가금 · 즉시할인 PERCENT = floor(판매가 × 값 / 100) · 그 밖 = 값(원) — PERCENT 끝자리는 실조회로 확정 예정(문서 2차-2)
@@ -18558,7 +18563,19 @@ function npwCheckPatch(patch, before, opt) {
     const keys = Object.keys(patch);
     if (!keys.length) return 'patch 가 비었어요';
     if (keys.includes('stock')) return NPW_STOCK_MSG;
-    const allowed = [...Object.keys(NPW_FIELDS), 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide'];
+    const allowed = [...Object.keys(NPW_FIELDS), 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping'];
+    if ('display' in patch) {   // #1335-A 전시 상태 — ON·SUSPENSION 만 · 지금 값도 그 둘 중 하나일 때만(WAIT 등 모르는 값이면 센터에서) · 지금과 같으면 거절
+        const cur = npwGet(before, NPW_DISP_PATH);
+        if (!NPW_DISP_OK.includes(patch.display)) return '전시 상태는 ' + NPW_DISP_OK.join('/') + ' 중 하나';
+        if (!NPW_DISP_OK.includes(cur)) return '지금 전시 상태가 ' + (cur == null ? '없음' : cur) + ' 라 여기서 못 바꿔요 — 스마트스토어센터에서';
+        if (cur === patch.display) return '이미 전시 ' + cur + ' 상태예요';
+    }
+    if ('shopping' in patch) {   // #1335-A 네이버쇼핑 노출 — 참/거짓만 · 지금 값이 참/거짓일 때만 · 지금과 같으면 거절
+        const cur = npwGet(before, NPW_SHOP_PATH);
+        if (typeof patch.shopping !== 'boolean') return '네이버쇼핑 노출은 true/false';
+        if (typeof cur !== 'boolean') return '이 상품엔 네이버쇼핑 노출 칸이 없어요 — 스마트스토어센터에서';
+        if (cur === patch.shopping) return '네이버쇼핑 노출이 이미 ' + (cur ? '켜져' : '꺼져') + ' 있어요';
+    }
     if ('after_service_guide' in patch) {   // #1203-2 A/S 안내 글 — 지금 afterServiceInfo 가 있는 상품만 · 1~200자 · 앞뒤 빈칸 없이 · 지금과 같으면 거절
         const v = patch.after_service_guide, cur = npwGet(before, NPW_AS_PATH);
         if (typeof v !== 'string' || !v.trim() || v !== v.trim() || v.length > NPW_MAX_AS_GUIDE) return `A/S 안내 글은 앞뒤 빈칸 없는 1~${NPW_MAX_AS_GUIDE}자 글`;
@@ -18766,6 +18783,8 @@ function npwExpected(patch, base, allStock) {
     for (const k of Object.keys((patch.group_names && typeof patch.group_names === 'object') ? patch.group_names : {})) exp.push(npwPathStr(NPW_GROUP_PATH) + '.optionGroupName' + k.slice(4));
     if ('discount' in patch) exp.push(npwPathStr(NPW_DISC_PATH));
     if ('after_service_guide' in patch) exp.push(npwPathStr(NPW_AS_PATH) + '.afterServiceGuideContent');   // #1203-2
+    if ('display' in patch) exp.push(npwPathStr(NPW_DISP_PATH));     // #1335-A
+    if ('shopping' in patch) exp.push(npwPathStr(NPW_SHOP_PATH));    // #1335-A
     if (patch.seo && typeof patch.seo === 'object') { if ('page_title' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.pageTitle'); if ('seller_tags' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.sellerTags'); }   // #842
     if ('weight' in patch) { const i = npwKgAttrIdx(base || {}); if (i >= 0) exp.push(`${npwPathStr(NPW_ATTR_PATH)}[${i}]`); exp.push(npwPathStr(NPW_UCAP_PATH) + '.totalCapacityValue'); }   // #842
     const cu = npwCustoms(base || {});
@@ -19268,6 +19287,8 @@ async function naverProductWriteRun(req, deps) {
                 if ('page_title' in patch.seo && so.pageTitle !== patch.seo.page_title) not_applied.push('seo.page_title');
                 if ('seller_tags' in patch.seo && JSON.stringify((so.sellerTags || []).map(t => t.text)) !== JSON.stringify(patch.seo.seller_tags.map(t => t.text))) not_applied.push('seo.seller_tags'); }
             if ('after_service_guide' in patch && (npwGet(after, NPW_AS_PATH) || {}).afterServiceGuideContent !== patch.after_service_guide) not_applied.push('after_service_guide');   // #1203-2
+            if ('display' in patch && npwGet(after, NPW_DISP_PATH) !== patch.display) not_applied.push('display');       // #1335-A
+            if ('shopping' in patch && npwGet(after, NPW_SHOP_PATH) !== patch.shopping) not_applied.push('shopping');   // #1335-A(광고주가 아니면 네이버가 false 로 저장 = 여기 걸림)
             if (patch.weight) { const i = npwKgAttrIdx(after), a = i >= 0 ? npwGet(after, NPW_ATTR_PATH)[i] : null, u = npwGet(after, NPW_UCAP_PATH) || {};   // #842
                 if (!a || String(a.attributeRealValue) !== patch.weight.value || a.attributeValueSeq !== patch.weight.value_seq) not_applied.push('weight.value'); if (u.totalCapacityValue !== patch.weight.total) not_applied.push('weight.total'); }
             for (const p of (Array.isArray(patch.custom_options) ? patch.custom_options : [])) { const c = npwCustoms(after).find(x => String(x.id) === String(p.id)); if (!c || c.groupName !== p.name) not_applied.push('custom_options.' + p.id); }
@@ -19297,7 +19318,8 @@ async function naverProductWriteRun(req, deps) {
                 [row.id, JSON.stringify(after), JSON.stringify({ steps, auto_sale, changed_paths: changed, unexpected_paths: unexpected, not_applied, stock_paths, sale_ok, option_ids_kept, price_basis, links_converted, links_after: npwHrefCount(after), detail_filtered, ...(adds.length ? { new_options } : {}), ...(stayOut ? { stay_out: true } : {}), ...x773 })]);
             await auditW('naver_product_apply', { product_no: pno, order_id: orderId, backup_id: row.id, patch_keys: Object.keys(patch), steps, auto_sale, changed_paths: changed, unexpected_paths: unexpected, not_applied, sale_ok, price_basis });
             return { ok: true, op, product_no: pno, backup_id: row.id, steps, auto_sale, changed_paths: changed, unexpected_paths: unexpected, not_applied, stock_paths, sale_ok, sale_attempts,
-                options_table, price_basis, option_ids_kept, links_converted, links_after: npwHrefCount(after), detail_filtered, before_summary: npwSummary(before), after_summary: npwSummary(after), ...(adds.length ? { new_options } : {}), ...(stayOut ? { stay_out: true } : {}), ...x773 };
+                options_table, price_basis, option_ids_kept, links_converted, links_after: npwHrefCount(after), detail_filtered, before_summary: npwSummary(before), after_summary: npwSummary(after), ...(adds.length ? { new_options } : {}), ...(stayOut ? { stay_out: true } : {}), ...x773,
+                ...(('display' in patch || 'shopping' in patch) ? { shown: { status: npwGet(after, NPW_FIELDS.status) ?? null, display: npwGet(after, NPW_DISP_PATH) ?? null, shopping: npwGet(after, NPW_SHOP_PATH) ?? null } } : {}) };   /* #1335-A 전시·쇼핑을 바꾼 apply 만 지금 값 세 칸을 따로 실음(그 밖 apply 결과는 글자 그대로) */
         }
         // revert — 적용한 보관본만 · 적용 뒤 또 바뀌었으면 force 없이는 안 덮음(재고 칸은 판매로 움직이니 제외)
         if (!row.applied_at) return fail('아직 적용하지 않은 보관본이에요');
@@ -19328,6 +19350,8 @@ async function naverProductWriteRun(req, deps) {
         }
         if (patch.discount) { const d = npwGet(body, NPW_DISC_PATH), bd = npwGet(before, NPW_DISC_PATH); if (d && bd) { d.value = bd.value; d.unitType = bd.unitType; needPut = true; } }
         if ('after_service_guide' in patch) { const as = npwGet(body, NPW_AS_PATH), bas = npwGet(before, NPW_AS_PATH); if (as && bas) { as.afterServiceGuideContent = bas.afterServiceGuideContent; needPut = true; } }   // #1203-2 A/S 안내 글 = 보관본 값으로
+        if ('display' in patch) { const bv = npwGet(before, NPW_DISP_PATH); if (NPW_DISP_OK.includes(bv) && npwGet(body, NPW_DISP_PATH) !== bv) { npwSet(body, NPW_DISP_PATH, bv); needPut = true; } }           // #1335-A 전시 상태 = 보관본 값으로
+        if ('shopping' in patch) { const bv = npwGet(before, NPW_SHOP_PATH); if (typeof bv === 'boolean' && npwGet(body, NPW_SHOP_PATH) !== bv) { npwSet(body, NPW_SHOP_PATH, bv); needPut = true; } }          // #1335-A 네이버쇼핑 노출 = 보관본 값으로
         if (patch.seo) {   // #842 검색 설정 = 준 칸만 보관본 값으로
             const so = npwGet(body, NPW_SEO_PATH), bs = npwGet(before, NPW_SEO_PATH);
             if (so && bs) { if ('page_title' in patch.seo) { so.pageTitle = bs.pageTitle; needPut = true; } if ('seller_tags' in patch.seo) { so.sellerTags = npwClone(bs.sellerTags || []); needPut = true; } }
