@@ -11,13 +11,24 @@
 #   마지막 줄은 항상 JSON(창구가 읽기 쉽게). 열쇠·값은 찍지 않는다.
 #   #918 상태는 실DB agent_office_config 'nas_terminal' = {on, windows, idle_min, rss_mb, at, host, refused?, models} 에도 적는다(on/off 끝·status·watch 60초마다 · 화면 머리 카드 터미널 칩 몫 = 워커1 · DB 오류는 조용히)
 #   #919 창마다 모델(대표 10/29 「워커3만 페블 · 이 틀 그대로 · 사용량에 따라 바꿀 수 있게」) — 기본 틀 = chief fable · worker1 opus · worker2 opus · worker3 fable(노트북 창 구성과 같음)
-#          표 = ~/.akkome/sessions.json {"models":{"chief":"fable",…}}(idle_hours 열쇠와 같은 파일 · 없으면 기본 틀) · 값은 fable|opus|sonnet 세 낱말만 → 안에서 실제 ID(claude-fable-5-1 · claude-opus-5-5 · claude-sonnet-5-5 · 10/29 컨테이너 claude 2.1.312 --output-format json modelUsage 실측)
+#          표 = ~/.akkome/sessions.json {"models":{"chief":"fable",…}}(idle_hours 열쇠와 같은 파일 · 없으면 기본 틀) · 값은 fable|opus|sonnet 세 낱말만 → 안에서 실제 ID(claude-fable-5-2 · claude-opus-5-5 · claude-sonnet-5-5 · 10/29 컨테이너 claude 2.1.312 --output-format json modelUsage 실측)
 #          on = 워커 창 `claude --model <ID>` · chief 창은 remote-control 에 --model 이 없어(--help 실측) `ANTHROPIC_MODEL=<ID>` 환경으로(spawn 되는 세션이 물려받음 · -p 실측 = 그 모델)
 #          bash sessions.sh model <all|chief|worker1|worker2|worker3> <fable|opus|sonnet>  → 표 갱신 + 켜져 있으면 워커 창에 `/model <ID>` 를 보내 바로 바뀜 · chief 는 창을 다시 띄움(remote-control 서버라 /model 을 받을 곳이 없음 · 폰 대화 중이면 끊김) · 안 켜져 있으면 다음 on 부터
 #          bash sessions.sh model reset  → 기본 틀로(「모델 원래대로」)
 set -u
 export LANG=${LANG:-ko_KR.UTF-8} TZ=${TZ:-Asia/Seoul}
 S=akm
+# #1334-H 코딩용 사본 = 창구(/work)와 따로 — 고치는 중인 코드를 창구가 실행하지 않게(창구는 커밋·배포된 것만 /work 로 받음). 사본이 없으면 켜지 않는다.
+DEV="${AKM_DEV:-$HOME/dev/jeju}"
+proj_dir() { printf '%s/.claude/projects/%s' "$HOME" "$(printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g')"; }   # Claude 프로젝트 폴더 이름(영문·숫자 밖 = -)
+MARK="$HOME/.akkome/deploy-running.json"
+deploy_busy() {   # 배포 중 표시(deploy.js)가 살아 있나 — 30분 넘었거나 그 pid 가 deploy.js 가 아니면 낡은 것
+    [ -f "$MARK" ] || return 1
+    local t p; t=$(stat -c %Y "$MARK" 2>/dev/null) || return 1
+    [ $(( $(date +%s) - t )) -lt 1800 ] || return 1
+    p=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$MARK"); [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] || return 1
+    tr '\000' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'deploy[.]js'
+}
 AK="$HOME/.akkome"; mkdir -p "$AK"
 LOG="$AK/launcher.log"                      # 창구 로그에 한 줄(append 만)
 WPID="$AK/sessions-watch.pid"
@@ -37,7 +48,7 @@ idle_limit_h() {
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%S.000Z) [나스 터미널] $*" >> "$LOG" 2>/dev/null; echo "[sessions] $*"; }
 # #919 모델 틀 — 표 = $CFG {"models":{창:낱말}} · 낱말 fable|opus|sonnet 만(그 밖·빈칸 = 기본 틀) · 실제 ID 는 model_id
 MODEL_DEFAULT='{"chief":"fable","worker1":"opus","worker2":"opus","worker3":"fable"}'
-model_id() { case "$1" in fable) echo claude-fable-5-1 ;; opus) echo claude-opus-5-5 ;; sonnet) echo claude-sonnet-5-5 ;; *) echo "" ;; esac; }
+model_id() { case "$1" in fable) echo claude-fable-5-2 ;; opus) echo claude-opus-5-5 ;; sonnet) echo claude-sonnet-5-5 ;; *) echo "" ;; esac; }
 models_json() {   # 기본 틀 위에 표 파일 값을 얹어 {"chief":"fable",…} 한 줄
     node -e 'const d=JSON.parse(process.argv[2]);let j={};try{j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch(e){}const m=(j&&j.models)||{};for(const k of Object.keys(d)){if(["fable","opus","sonnet"].includes(m[k]))d[k]=m[k]}console.log(JSON.stringify(d))' "$CFG" "$MODEL_DEFAULT" 2>/dev/null || echo "$MODEL_DEFAULT"
 }
@@ -62,12 +73,12 @@ rss_mb() {   # 세션 안 프로세스(tmux 서버 자식 전부) RSS 합
     for p in $pids; do for c in $p $(pgrep -P "$p" 2>/dev/null) $(for q in $(pgrep -P "$p" 2>/dev/null); do pgrep -P "$q"; done 2>/dev/null); do sum=$((sum + $(awk '/VmRSS/{print $2}' /proc/$c/status 2>/dev/null || echo 0))); done; done
     echo $((sum / 1024))
 }
-idle_min() {   # 마지막 활동 뒤 지난 분 = max(① ~/.claude/projects/-work/*.jsonl mtime = 사람 입력·AI 답(리모트 컨트롤로 시킨 일도 여기 적힘) · ② 워커 창 window_activity) 기준
+idle_min() {   # 마지막 활동 뒤 지난 분 = max(① 코딩용 사본의 ~/.claude/projects/<사본>/*.jsonl mtime = 사람 입력·AI 답(리모트 컨트롤로 시킨 일도 여기 적힘) · ② 워커 창 window_activity) 기준
                # 🔴 session_activity 는 붙은 클라이언트가 없으면(send-keys·리모트 컨트롤) 안 갱신되고, chief 창은 remote-control 이 50초마다 출력해 늘 새로움 → 둘 다 안 씀(10/29 실측)
     has || { echo -1; return; }
     local now last=0 t
     now=$(date +%s)
-    t=$(ls -t --time-style=+%s -l "$HOME"/.claude/projects/-work/*.jsonl 2>/dev/null | awk 'NR==1{print $6}'); [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$last" ] && last=$t
+    t=$(ls -t --time-style=+%s -l "$(proj_dir "$DEV")"/*.jsonl 2>/dev/null | awk 'NR==1{print $6}'); [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$last" ] && last=$t
     for t in $(tmux list-windows -t "=$S" -F '#W #{window_activity}' 2>/dev/null | awk '$1!="chief"{print $2}'); do [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$last" ] && last=$t; done
     [ "$last" -gt 0 ] || last=$(tmux display -p -t "=$S" '#{session_created}' 2>/dev/null || echo "$now")
     echo $(( (now - last) / 60 ))
@@ -90,14 +101,24 @@ status_json() {   # 화면용 JSON 한 줄 + DB nas_terminal 갱신(DB_EXTRA = �
 }
 start_win() {
     local name="$1" cmd; cmd="$(win_cmd "${2:-$1}")"   # $2 = 역할(chief2 창을 chief 명령으로 띄울 때)
-    if has; then tmux new-window -t "=$S" -n "$name" -c /work "bash -lc 'cd /work; $cmd'"
-    else tmux new-session -d -s "$S" -n "$name" -c /work -x 200 -y 50 "bash -lc 'cd /work; $cmd'"; fi
+    if has; then tmux new-window -t "=$S" -n "$name" -c "$DEV" "bash -lc 'cd \"$DEV\"; $cmd'"
+    else tmux new-session -d -s "$S" -n "$name" -c "$DEV" -x 200 -y 50 "bash -lc 'cd \"$DEV\"; $cmd'"; fi
 }
-ensure_trust() {   # /work 폴더 신뢰 표시(없으면 창마다 「Trust /work? [y/N]」에서 멈춤 · 10/29 실측) — ~/.claude.json projects["/work"].hasTrustDialogAccepted
+ensure_trust() {   # 코딩용 사본 폴더 신뢰 표시(없으면 창마다 「Trust …? [y/N]」에서 멈춤 · /work 에서 10/29 실측 · 사본은 같은 꼴로 넣음) — ~/.claude.json projects[$DEV].hasTrustDialogAccepted
+    # 창구(claude)도 같은 파일을 쓴다 → 있는데 못 읽으면 쓰지 않고 1 · 쓸 때는 임시 파일에 쓰고 바꿔 끼움
     node -e '
-const fs=require("fs"),p=process.env.HOME+"/.claude.json";let j={};try{j=JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){}
-j.projects=j.projects||{};const w=j.projects["/work"]||{};
-if(!w.hasTrustDialogAccepted){w.hasTrustDialogAccepted=true;w.allowedTools=w.allowedTools||[];w.mcpContextUris=w.mcpContextUris||[];w.enabledMcpjsonServers=w.enabledMcpjsonServers||[];w.disabledMcpjsonServers=w.disabledMcpjsonServers||[];w.hasCompletedProjectOnboarding=true;j.projects["/work"]=w;fs.writeFileSync(p,JSON.stringify(j,null,2));console.log("[sessions] /work 신뢰 표시 넣음")}' 2>/dev/null || true
+const fs=require("fs"),p=process.env.HOME+"/.claude.json",D=process.argv[1];let j={},st=null;
+try{st=fs.statSync(p)}catch(e){if(e.code!=="ENOENT"){process.exit(1)}}
+if(st){try{j=JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){process.exit(1)}if(!j||typeof j!=="object"||Array.isArray(j))process.exit(1)}
+j.projects=j.projects||{};const w=j.projects[D]||{};
+if(!w.hasTrustDialogAccepted){w.hasTrustDialogAccepted=true;w.allowedTools=w.allowedTools||[];w.mcpContextUris=w.mcpContextUris||[];w.enabledMcpjsonServers=w.enabledMcpjsonServers||[];w.disabledMcpjsonServers=w.disabledMcpjsonServers||[];w.hasCompletedProjectOnboarding=true;j.projects[D]=w;const t=p+".akm-"+process.pid;fs.writeFileSync(t,JSON.stringify(j,null,2),{mode:st?st.mode&511:384});fs.renameSync(t,p);console.log("[sessions] "+D+" 신뢰 표시 넣음")}' "$DEV" 2>/dev/null
+}
+ensure_memory() {   # 사본에서도 같은 메모리를 읽게 = 프로젝트 폴더의 memory → ../-work/memory 링크 · 이미 맞으면 그대로 · 링크가 아닌 것이 있거나 다른 곳을 가리키면 덮지 않고 1
+    local pd; pd="$(proj_dir "$DEV")"
+    [ -d "$HOME/.claude/projects/-work/memory" ] || return 1
+    if [ -L "$pd/memory" ]; then [ "$(readlink -f "$pd/memory")" = "$(readlink -f "$HOME/.claude/projects/-work/memory")" ]; return; fi
+    [ -e "$pd/memory" ] && return 1
+    mkdir -p "$pd" && ln -s ../-work/memory "$pd/memory" && log "메모리 링크 만듦: $pd/memory"
 }
 FORCE=0; [ "${2:-}" = "--force" ] && FORCE=1    # on --force = 노트북 신호 무시(총괄 시험 전용 · 업무지식엔 안 적음 · 그 실행의 감시도 노트북 조건 끔 · 6시간 무입력 off 는 그대로)
 do_on() {
@@ -109,7 +130,13 @@ do_on() {
         DB_EXTRA=',"refused":"notebook"' status_json; exit 2
     fi
     [[ "$nb" == ERR* ]] && log "노트북 신호를 못 읽음(DB) → 그래도 켬: ${nb#ERR }"
-    ensure_trust
+    if [ ! -f "$DEV/package.json" ] || [ ! -d "$DEV/node_modules" ] || [ ! -f "$DEV/.env" ]; then
+        log "켜지 않음 · 코딩용 사본 없음($DEV)"; echo "코딩용 사본($DEV)이 없어 나스 터미널을 켜지 않아요 — 총괄에게"; DB_EXTRA=',"refused":"nodev"' status_json; exit 3
+    fi
+    if [ -z "$(git -C "$DEV" status --porcelain -uno 2>/dev/null)" ] && ! has; then timeout 60 git -C "$DEV" pull --ff-only > /dev/null 2>&1 </dev/null && log "코딩용 사본 최신으로: $(git -C "$DEV" log -1 --format=%h)" || log "코딩용 사본을 못 당김(그대로 켬)"
+    else log "코딩용 사본에 커밋 안 한 것이 있거나 이미 켜져 있어 당기지 않음: $(git -C "$DEV" log -1 --format=%h 2>/dev/null)"; fi
+    ensure_memory || { log "켜지 않음 · 메모리 링크 확인 필요($(proj_dir "$DEV")/memory)"; echo "메모리 폴더 연결이 맞지 않아 나스 터미널을 켜지 않아요 — 총괄에게"; DB_EXTRA=',"refused":"memory"' status_json; exit 4; }
+    ensure_trust || { log "켜지 않음 · ~/.claude.json 을 못 읽음(쓰지 않음)"; echo "Claude 설정 파일(~/.claude.json)을 못 읽어 나스 터미널을 켜지 않아요 — 총괄에게"; DB_EXTRA=',"refused":"claudejson"' status_json; exit 5; }
     if has; then
         local missing=0
         for w in $WINS; do wins_now | tr ' ' '\n' | grep -qx "$w" || { start_win "$w"; missing=$((missing+1)); sleep 3; }; done
@@ -141,13 +168,17 @@ do_off() {
 }
 do_watch() {   # 60초마다 · ①노트북이 살아 있으면(5분 안) off ②쉰 시간이 한도 넘으면 off · DB 못 읽으면 끄지 않음(로그만 · 상태 바뀔 때 한 번)
     echo $$ > "$WPID"   # 스스로 적기(setsid 가 fork 하는 경우에도 pid 파일이 맞게)
-    local n=0 errLogged=0
+    local n=0 errLogged=0 depLogged=0
     while :; do
         sleep 60; n=$((n+1))
         has || { db_state '{"on":false,"windows":"","idle_min":-1,"rss_mb":0}'; log "세션이 밖에서 끝나 감시 종료(DB nas_terminal off 로)"; rm -f "$WPID"; exit 0; }   # 창을 손으로 닫아 tmux 가 저절로 끝난 경우 on:true 로 굳지 않게(#918 교차 점검)
         db_state "$(printf '{"on":true,"windows":"%s","idle_min":%s,"rss_mb":%s,"models":%s}' "$(wins_now | sed 's/ $//')" "$(idle_min)" "$(rss_mb)" "$(models_json)")"   # #918 60초마다 상태(#919 models)
         local nb=NONE; [ "${AKM_FORCE:-0}" = 1 ] || nb=$(notebook_alive_min); local nbm=${nb%% *}
         if [[ "$nbm" =~ ^-?[0-9]+$ ]] && [ "$nbm" -lt "-10" ]; then [ "$errLogged" = 0 ] && log "노트북 신호 시각이 ${nbm}분 미래(시계 틀림) → 없음 취급"; nbm=NONE; fi
+        if deploy_busy; then   # #1334-H 배포 중에는 저절로 끄지 않음(노트북 신호·쉰 시간 둘 다)
+            [ "$depLogged" = 0 ] && { log "배포 중이라 저절로 끄기를 미룸"; depLogged=1; }; continue
+        fi
+        depLogged=0
         if [[ "$nbm" =~ ^-?[0-9]+$ ]] && [ "$nbm" -le "$NOTEBOOK_FRESH_MIN" ]; then
             log "노트북 켜짐(${nb#* } · ${nbm}분 전 신호) → 나스 터미널 끔"
             rm -f "$WPID"; bash "$0" off > /dev/null 2>&1; exit 0
@@ -186,7 +217,7 @@ chief_restart() {   # 새 창(chief2)을 먼저 띄워 세션이 비는 틈을 �
                     # 🔴 remote-control 은 같은 폴더에 둘이 못 뜬다(10/29 실측 · 옛 창이 살아 있을 때 새 것을 띄우면 바로 꺼져 창이 사라짐) → 새 창은 3초 기다린 뒤 claude 를 켜고 그 사이에 옛 창을 끔
     local cmd; cmd="$(win_cmd chief)"
     tmux kill-window -t "=$S:chief2" 2>/dev/null
-    tmux new-window -t "=$S" -n chief2 -c /work "bash -lc 'cd /work; sleep 3; $cmd'"
+    tmux new-window -t "=$S" -n chief2 -c "$DEV" "bash -lc 'cd \"$DEV\"; sleep 3; $cmd'"
     sleep 0.5; tmux kill-window -t "=$S:chief" 2>/dev/null; sleep 1
     tmux rename-window -t "=$S:chief2" chief 2>/dev/null
 }

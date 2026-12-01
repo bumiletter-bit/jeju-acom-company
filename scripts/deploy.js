@@ -9,6 +9,7 @@
 //   망 밖·nas.txt 없음 = 건너뜀 한 줄 · 작업 폴더가 더러워 못 받음 = 큰 경고(exit 1 아님) · 배포 없이 창구만 = node scripts/deploy.js --desk-only
 const { execSync } = require('child_process');
 const path = require('path');
+const NAS = require('./nas/nas-env.js');   // #1334-H 나스 컨테이너 안에서만 쓰는 갈래(노트북 = isNas() 거짓 → 종전 그대로)
 
 const ROOT = path.join(__dirname, '..');
 const LIVE_URL = process.env.DEPLOY_LIVE_URL || 'https://jeju-acom-company.onrender.com';
@@ -65,6 +66,10 @@ function bigWarn(lines) {
 async function main() {
     const { VERSION } = require('../version.js');
     console.log(`\n🚀 배포 시작 — 버전: ${VERSION}\n`);
+    if (NAS.isNas()) {
+        if (path.resolve(ROOT) === NAS.DESK) { bigWarn(['여기(/work)는 창구가 도는 사본이라 배포하지 않아요', '코딩용 사본(~/dev/jeju)에서 npm run deploy']); process.exit(1); }
+        NAS.markOn();   // 배포 중 표시(노트북이 켜져도 나스 터미널을 끄지 않게 · 끝나면 지움)
+    }
 
     // ⓪ 직전 배포가 실서버에 반영됐는지(#1310)
     if (process.env.DEPLOY_SKIP_LIVE_CHECK === '1') console.log('⓪ 직전 배포 반영 확인 건너뜀(DEPLOY_SKIP_LIVE_CHECK=1)');
@@ -90,6 +95,7 @@ async function main() {
     // ② DB 백업 — 실패하면 여기서 즉시 중단 (execSync가 throw)
     console.log('② DB 백업 실행...');
     run(`node "${path.join(__dirname, 'db-backup.js')}" ${VERSION}`);
+    if (NAS.isNas() && !process.env.BACKUP_DIR) { console.log('   💾 ' + NAS.freeLine(NAS.nasBackupDir())); const gone = NAS.pruneBackups(NAS.nasBackupDir()); if (gone.length) console.log(`   🧹 오래된 배포 백업 ${gone.length}개 지움(최근 ${NAS.KEEP}개만)`); }
 
     // ③ 버전 태그 (-dev 버전은 태그 생략, 정식 버전만)
     if (!VERSION.includes('-dev')) {
@@ -125,6 +131,7 @@ async function main() {
 
 // #1317 나스 창구 pull — scripts/nas-desk-pull.py(paramiko · 접속 정보는 이 PC ~/.akkome/nas.txt 에서만) 의 마지막 줄 JSON → 한 줄 · 결과 dict 돌려줌(검증용 runner 주입)
 function deskPull(runner) {
+    if (!runner && NAS.isNas()) return nasDeskPull();
     const helper = path.join(__dirname, 'nas-desk-pull.py');
     let res = null;
     try {
@@ -144,6 +151,17 @@ function deskPull(runner) {
     return res;
 }
 
+// #1334-H 나스 안 = SSH 없이 /work 를 당김 · 대기 프로그램에 올라가 있는 파일이 바뀌었으면 다시 켜는 법을 크게(자동으로 켜지 않음)
+function nasDeskPull(runner) {
+    const res = NAS.pullDesk(runner || (cmd => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 })));
+    if (res.status !== 'ok') { bigWarn([`창구(/work) pull 실패 — 손으로 확인(${res.msg})`, '/work 에 손으로 고친 파일이 있으면 그것부터(창구 새 문서·도구가 안 들어간 상태)']); return res; }
+    console.log(`⑥ ✅ 창구(/work) = ${res.commit} · ${res.msg}`);
+    const n = NAS.restartNeed(res.files);
+    if (n.live.length) bigWarn(['창구 다시 켜기 필요 — 바뀐 파일: ' + n.live.join(' · '), ...NAS.RESTART_LINES]);
+    if (n.guard) bigWarn(['launcher-guard.js 가 바뀌었어요 — 감시자는 컨테이너를 다시 켜야 바뀝니다(나스 터미널도 같이 꺼짐 · 나스 관리 화면에서)']);
+    return res;
+}
+
 if (require.main === module && process.argv.includes('--desk-only')) {   // #1317 배포 없이 창구 pull 만(문서만 고쳐 이미 푸시된 뒤 등)
     console.log('🖥️ 나스 창구 반영만(배포 0)');
     deskPull();
@@ -154,4 +172,4 @@ if (require.main === module && process.argv.includes('--desk-only')) {   // #131
         process.exit(1);
     });
 }
-module.exports = { liveVersion, waitLive, checkPrevLive, deskPull };
+module.exports = { liveVersion, waitLive, checkPrevLive, deskPull, nasDeskPull };

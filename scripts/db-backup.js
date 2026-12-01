@@ -75,7 +75,8 @@ async function main() {
     const version = process.argv[2] || require('../version.js').VERSION;
     const today = new Date();
     const ymd = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
-    const backupDir = process.env.BACKUP_DIR || path.join(__dirname, '..', '..', '제주아꼼이네_DB백업');
+    const nasEnv = require('./nas/nas-env.js');   // #1334-H 나스 컨테이너 안이면 ~/db-backup(노트북은 종전 자리)
+    const backupDir = process.env.BACKUP_DIR || (nasEnv.isNas() ? nasEnv.nasBackupDir() : path.join(__dirname, '..', '..', '제주아꼼이네_DB백업'));
     fs.mkdirSync(backupDir, { recursive: true });
     const outFile = path.join(backupDir, `backup_${version}_${ymd}.sql`);
     const tmpFile = outFile + '.table.tmp';
