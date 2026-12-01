@@ -236,7 +236,13 @@
 .desk-reply-in:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; border-color: transparent; }
 .desk-note { margin-top: 7px; color: var(--d-sub); font-size: 12.5px; }
 .desk-working { color: var(--d-accent); font-weight: 600; }
-.desk-model { flex: none; width: auto; min-height: 44px; max-width: 84px; padding: 0 6px; border: 1px solid var(--d-line); border-radius: 10px; background: #fff; color: var(--d-ink); font: inherit; font-size: 13px; cursor: pointer; }   /* #1334 모델 고르기 */
+/* #1334-A4 모델 고르기 = 「Opus | Fable」 두 칸 누름 단추(보이는 칸 36 · 누름 44) · 폰 폭은 고른 것 한 칸(누를 때마다 바뀜) */
+.desk-model { flex: none; display: inline-flex; align-items: center; height: 44px; padding: 3px; box-sizing: border-box; border: 1px solid var(--d-line); border-radius: 999px; background: var(--d-soft); }
+.desk-model button { position: relative; height: 36px; min-width: 50px; padding: 0 6px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--d-sub); font: inherit; font-size: 13px; font-weight: 500; letter-spacing: -.01em; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .16s var(--d-ease), border-color .16s var(--d-ease), color .16s var(--d-ease), transform .12s var(--d-ease); }
+.desk-model button::before { content: ""; position: absolute; inset: -5.5px 0; }
+.desk-model button:active { transform: scale(.97); }
+.desk-model button:hover { color: var(--d-ink); }
+.desk-model button[aria-pressed="true"] { border-color: var(--d-accent); background: var(--d-card); color: var(--d-accent); font-weight: 700; }
 .desk-model[hidden] { display: none; }
 /* #1334-A3 탭 안 이어 묻기 줄 — 보내기 왼쪽에 붙임 · 종료 확인 중에는 자리를 내줌 */
 #desk-list .desk-cbox-row .desk-model { margin-left: auto; margin-right: 6px; }
@@ -244,8 +250,19 @@
 #desk-list .desk-cbox-row:has(.desk-end-ask) .desk-model { display: none; }
 #desk-list .desk-cbox-row:has(.desk-end-ask) .desk-cbtn.primary { margin-left: auto; }
 .desk-mtag { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--d-line); border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--d-sub); }
-.desk-model:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
-:where(html[data-ao-theme="dark"]) .desk-model { background: var(--d-card); color: var(--d-ink); }
+.desk-model button:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+:where(html[data-ao-theme="dark"]) .desk-model button[aria-pressed="true"] { background: var(--d-accent-soft); color: var(--d-lime); }
+@media (prefers-reduced-motion: reduce) { .desk-model button { transition: none; } }
+.desk-model svg, .desk-model-h { display: none; flex: none; }
+@media (max-width: 640px) {
+    .desk-model { padding: 0; border: 0; background: none; }
+    .desk-model button[aria-pressed="false"] { display: none; }
+    .desk-model button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 72px; height: 44px; padding: 0; }
+    .desk-model button::before { display: none; }
+    .desk-model svg { display: block; }
+    .desk-model-h { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: pre; }   /* 화면 읽기용 「지금 Opus · 누르면 Fable」 */
+    #desk-list .desk-cbox-row .desk-model { margin-right: 5px; }
+}
 .desk-move { display: block; margin-top: 2px; font-size: 13px; }   /* #1334 움직임 표시(글자색은 바깥 그대로) */
 .desk-move.warn { font-weight: 600; border-left: 3px solid var(--d-warn); padding-left: 8px; }
 .desk-list .desk-move[hidden] { display: none; }
