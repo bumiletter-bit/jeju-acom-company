@@ -135,6 +135,17 @@ function diffPaths(a, b, p, out) {   // 달라진 자리 목록(최대 30)
     if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) diffPaths(a[k], b[k], p + '/' + k, out); return out; }
     out.push(`${p}: ${JSON.stringify(a === undefined ? null : a).slice(0, 80)} → ${JSON.stringify(b === undefined ? null : b).slice(0, 80)}`); return out;
 }
+// 네이버가 저장하며 위젯 순번의 빈 번호를 당김(12/1 무변경 저장 실측: 19·20·21 → 18·19·20 · 앞뒤 차례는 같음) — 위젯 이름이 같고 차례가 그대로이며 order 숫자만 다를 때만 알림으로 · 그 밖은 그대로 차이로 봄
+function renumber(a, b) {
+    const wa = (a && a.widgets) || {}, wb = (b && b.widgets) || {}, ks = Object.keys(wa).sort(), num = v => v && Number.isInteger(v.order);
+    if (ks.join() !== Object.keys(wb).sort().join()) return { cur: b, notes: [] };
+    const has = ks.filter(k => num(wa[k]) || num(wb[k])); if (has.some(k => !num(wa[k]) || !num(wb[k]))) return { cur: b, notes: [] };
+    const seq = w => has.slice().sort((x, y) => w[x].order - w[y].order), uniq = w => new Set(has.map(k => w[k].order)).size === has.length;
+    if (!uniq(wa) || !uniq(wb) || seq(wa).join() !== seq(wb).join()) return { cur: b, notes: [] };
+    const ch = has.filter(k => wa[k].order !== wb[k].order); if (!ch.length) return { cur: b, notes: [] };
+    const cur = JSON.parse(JSON.stringify(b)); for (const k of ch) cur.widgets[k].order = wa[k].order;
+    return { cur, notes: ['네이버가 순번을 다시 매겼어요(앞뒤 차례는 같음): ' + ch.sort((x, y) => wa[x].order - wa[y].order).map(k => `${k} ${wa[k].order}→${wb[k].order}`).join(' · ')] };
+}
 async function verify(M, id, orderId, rid, add, now) {
     const r = await vmRow(M, id), p = r.payload.plan, op = r.payload.op, actor = await M.who(orderId);
     if (['대기', '처리중'].includes(r.status)) return { ok: false, note: 'VM 이 아직 안 끝났어요 — wait 먼저' };
@@ -150,9 +161,9 @@ async function verify(M, id, orderId, rid, add, now) {
         const cur = late || a, again = `read banner <지시> → verify ${id} <지시> <읽은 VM id>(VM 이 끝나고 2분 30초 뒤)`;
         if (!cur) { state = 'unknown'; lines = ['눌렀을 수 있는데 뒤 값을 못 읽었어요 — ' + again]; }
         else {
-            const want = V.expectOf(b.setting, p), gap = diffPaths(V.strip(want), V.strip(cur.setting)), moved = diffPaths(V.strip(b.setting), V.strip(cur.setting));
+            const want = V.expectOf(b.setting, p), rn = renumber(want, cur.setting), gap = diffPaths(V.strip(want), V.strip(rn.cur)), moved = diffPaths(V.strip(b.setting), V.strip(rn.cur));
             if (gap.length && moved.length) { state = 'danger'; lines = ['계획과 다른 자리:', ...gap]; }
-            else if (!gap.length) { state = late ? 'applied' : 'checking'; lines = op === 'noop' ? ['설정 전체가 글자까지 그대로'] : moved.slice(); if (!late) lines.push('확정 = ' + again); }
+            else if (!gap.length) { state = late ? 'applied' : 'checking'; lines = op === 'noop' ? [rn.notes.length ? '순번 말고는 글자까지 그대로' : '설정 전체가 글자까지 그대로'] : moved.slice(); lines.push(...rn.notes); if (!late) lines.push('확정 = ' + again); }
             else { state = late ? 'nochange' : 'unknown'; lines = [late ? '눌렀는데 바뀌지 않았어요' : '아직 안 보여요(늦게 보일 수 있음) — ' + again]; }
         }
     } else {
@@ -170,7 +181,7 @@ async function verify(M, id, orderId, rid, add, now) {
     try { await M.audit('store_home_change', 'pending_order', id, { tool: 'store-home', order_id: orderId, job: r.payload.job, op, state, ...(r.payload.owner_order ? { owner_order: true } : {}), lines: lines.slice(0, 20) }, actor); } catch (e) { /* 기록 실패 무시 */ }
     return { ok: state === 'applied' || state === 'reserved' || state === 'checking', confirmed: state === 'applied', state, vm_status: r.status, backup, handover: ho, card: `━━━ ${r.payload.job === 'store_banner' ? '스토어 홈 배너' : '쇼핑 스토리'} 결과 ━━━\n${KO[state]}\n${lines.join('\n')}` };
 }
-module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, busy, view };
+module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, renumber, busy, view };
 
 if (require.main === module) (async () => {
     const M = require('./_mall'), [cmd, ...a] = process.argv.slice(2), n = s => /^\d{1,9}$/.test(s || '');
