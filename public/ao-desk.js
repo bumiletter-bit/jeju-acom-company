@@ -87,16 +87,28 @@
     const sameHead = (title, text) => plainHead(title) === plainHead(String(text || '').split('\n').find(l => l.trim()) || '');
     // 화면에 보일 진행 단계(처리 길 표시는 답변 옆 작은 표시로만 쓴다)
     const visSteps = o => (Array.isArray(o.steps) ? o.steps : []).filter(x => x && x.kind !== 'lane');
+    // #1334-A3 모델을 고르는 계정에는 「깊은 답」 대신 실제 모델 이름(Fable 을 못 써서 Opus 로 돈 것까지) — 단계 글에서만 읽는다
+    function laneText(o, st) {
+        if (!S.model) return st.text;
+        // 다시 돈 지시 = 마지막으로 돈 길과 그 뒤 단계만 본다(🔑 요금 표시 줄은 길이 아님)
+        const all = Array.isArray(o.steps) ? o.steps : []; let i = all.length - 1;
+        while (i >= 0 && !(all[i] && all[i].kind === 'lane' && !/^🔑/.test(all[i].text || ''))) i--;
+        if (i >= 0) st = all[i];
+        if (st.text === '🧠 Fable' && i >= 0 && all.slice(i + 1).some(x => x && (/Fable 사용 불가 → Opus/.test(x.text || '') || (x.kind === 'lane' && /^🔑/.test(x.text || ''))))) return '🧠 Opus';
+        return st.text === '🧠 깊은 답' ? '🧠 Opus' : st.text === '⚡ 빠른 답' ? '⚡ Sonnet' : st.text;
+    }
+    const laneOf = o => (Array.isArray(o.steps) ? o.steps : []).find(s => s && s.kind === 'lane');
+    const modelTag = o => { const st = S.model && o.status === '처리중' ? laneOf(o) : null; return st ? `<span class="desk-mtag">${esc(laneText(o, st))}</span>` : ''; };
     // 어느 길로 처리했는지(대기 프로그램이 단계에 남긴다) + 걸린 시간
     function laneChip(o) {
-        const st = (Array.isArray(o.steps) ? o.steps : []).find(s => s && s.kind === 'lane');
+        const st = laneOf(o);
         if (!st) return '';
         let sec = '';
         // #580: 걸린 시간은 「보낸 때」부터 잰다 — 종전엔 창구가 집은 뒤(길 표시)부터 재서, 기다린 시간이 빠져 실제보다 짧게 나왔다
         const t0 = o.created_at || st.t;
         if (o.processed_at && t0) { const d = Math.round((tms(o.processed_at) - tms(t0)) / 1000); if (d > 0 && d < 7200) sec = d < 90 ? d + '초' : Math.round(d / 60) + '분'; }
         const done = !ACTIVE.includes(o.status) && o.status !== '판독완료' && o.status !== '확인표작성';
-        return `<span class="desk-lane" data-lane="${esc(st.lane || '')}">${esc(st.text)}${done && sec ? ' · ' + sec : ''}</span>`;
+        return `<span class="desk-lane" data-lane="${esc(st.lane || '')}">${esc(laneText(o, st))}${done && sec ? ' · ' + sec : ''}</span>`;
     }
     // #580: 서버 시각(시간대 표시 없는 UTC 글자)을 밀리초로 · 지난 시간을 「N초」「M분 S초」로
     const tms = t => { const v = new Date(/Z|[+-]\d\d:?\d\d$/.test(String(t)) ? t : String(t).replace(' ', 'T') + 'Z').getTime(); return Number.isFinite(v) ? v : NaN; };
@@ -2937,12 +2949,13 @@
     // #538(대표 10/5 캡처): 채팅 탭의 답 칸 = 둥근 상자 하나 — 글 칸(위) + 아래 줄 왼쪽 「+」(이미지 첨부) · 오른쪽 화살표(보내기). 글자 버튼 없음(이름은 aria-label)
     const ICON_PLUS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     const ICON_UP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+    const modelSel = () => S.model ? `<select class="desk-model" aria-label="모델 고르기 — 다음 지시부터" title="모델 — 다음 지시부터"${S.modelBusy ? ' disabled' : ''}><option value="opus"${S.model === 'opus' ? ' selected' : ''}>Opus</option><option value="fable"${S.model === 'fable' ? ' selected' : ''}>Fable</option></select>` : '';   // #1334-A3
     function composeBox(o, sendLabel, hint) {
         return `<div class="desk-reply desk-cbox" data-cbox="${o.id}">
                 ${replyImgHtml(o.id)}<label class="desk-sr" for="reply-${o.id}">${esc(sendLabel === '답 보내기' ? '답 적기' : '이어서 보낼 글')}</label>
                 <textarea class="desk-reply-in" id="reply-${o.id}" rows="1" maxlength="2000" placeholder="${esc(hint)}"></textarea>
                 <div class="desk-cbox-row">
-                    <button type="button" class="desk-cbtn" data-act="replyimg" data-id="${o.id}" aria-label="이미지·파일 첨부" title="이미지·파일 첨부 (붙여넣기도 돼요)">${ICON_PLUS}</button><!--endslot-->
+                    <button type="button" class="desk-cbtn" data-act="replyimg" data-id="${o.id}" aria-label="이미지·파일 첨부" title="이미지·파일 첨부 (붙여넣기도 돼요)">${ICON_PLUS}</button><!--endslot-->${modelSel()}
                     <button type="button" class="desk-cbtn primary" data-act="sendreply" data-id="${o.id}" aria-label="${esc(sendLabel)}" title="${esc(sendLabel)} (Enter)" disabled>${ICON_UP}</button>
                 </div>
             </div>`;
@@ -2978,7 +2991,7 @@
             const msg = st === '대기' ? '순서를 기다리고 있어요' : st === '승인됨' ? '승인됐어요. 곧 실행합니다' : (last || '생각하고 있어요');   // #580: 아직 한 일이 없으면 「생각 중」
             const live = liveText(o);
             const trail = steps.slice(-4).filter(s => s && s.text);
-            return `<div class="desk-note"><span class="desk-working">${esc(live ? '답변을 쓰고 있어요' : msg)}</span>${elapsedHtml(o)}${st === '처리중' || st === '대기' ? moveHtml(o) : ''}</div>`
+            return `<div class="desk-note"><span class="desk-working">${esc(live ? '답변을 쓰고 있어요' : msg)}</span>${elapsedHtml(o)}${modelTag(o)}${st === '처리중' || st === '대기' ? moveHtml(o) : ''}</div>`
                 + (full && trail.length > 1 ? `<ul class="desk-steps">${trail.map(s => `<li>${esc(kst(s.t, { hour: '2-digit', minute: '2-digit' }))} ${esc(s.text)}</li>`).join('')}</ul>` : '')
                 + (live ? `<div class="desk-a answer draft live"><div class="desk-a-label">클코 답변 · 쓰는 중</div><div class="desk-live-scroll" data-live="${o.id}">${md(live)}<span class="desk-caret" aria-hidden="true"></span></div></div>` : '');
         }
@@ -3099,7 +3112,14 @@
     }
     // 답 칸은 한 줄로 시작해 적는 만큼 늘어난다(최대 220px)
     function fitReply(t) { if (!t.value) { t.style.height = ''; return; } t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 220) + 'px'; }
-    function renderList() { if (selectingInList()) { S.sig = ''; return; } keepReplies(renderListNow); highlight(); fillMedia(); }
+    const pickingModel = () => Date.now() - (S.modelAt || 0) < 8000 && !!document.activeElement && !!document.activeElement.closest && !!document.activeElement.closest('#desk-list .desk-model');   // 모델 목록을 펼친 동안(8초까지) 다시 그리지 않음
+    function renderList() {
+        if (selectingInList() || pickingModel()) { S.sig = ''; return; }
+        const ae = document.activeElement, fm = ae && ae.closest && ae.closest('#desk-list .desk-model'), fid = fm ? (fm.closest('[data-cbox]') || { dataset: {} }).dataset.cbox : '', at = S.modelAt;
+        S.modelDraw = true; try { keepReplies(renderListNow); } finally { S.modelDraw = false; }
+        if (fid) { const el = document.querySelector('#desk-list [data-cbox="' + fid + '"] .desk-model'); if (el) { el.focus({ preventScroll: true }); S.modelAt = at; } }   // 칸에 머물던 초점을 되돌림(보호 시간은 안 늘림)
+        highlight(); fillMedia();
+    }
     // #543 검색 — 지시 글·답 글·보낸 사람에서 찾는다(대화는 한 차례라도 맞으면 통째로)
     const qNow = () => String(S.q[S.tab] || '').trim().toLowerCase();
     const hayOf = o => { const r = o.result || {}; return [o.content, o.created_by, o.file_name, r.answer, r.text, r.title, r.question, r.summary, r.notice].filter(Boolean).join('\n').toLowerCase(); };
@@ -3917,19 +3937,27 @@
         smsPutReply: (id, text) => { if (!SMS.open || String(SMS.open) !== String(id)) return false; const ta = $('sms-text'); if (!ta) return false; ta.value = String(text || ''); ta.dispatchEvent(new Event('input', { bubbles: true })); return true; } };   // #850 손님께 물어볼 문자 초안 → 답 칸(보내기는 직원)   // openInbox = 알림 링크용(#658 · ch = talk|qna|inquiry)
 
     // #1334(대표 12/1) 모델 고르기(Opus/Fable) — 대표 요금제 계정만 · 서버가 계정에 기억 · 길이 없거나(404) 허용이 아니면 칸을 안 보인다
-    let modelVal = '';
+    //   #1334-A3(대표 12/1) 탭 안 이어 묻기 줄에도 같은 칸 — 값은 계정 하나(S.model · 빈 글 = 허용 아님) · 어느 칸에서 바꿔도 전부 같이 바뀐다
+    function modelPaint() { document.querySelectorAll('.desk-model').forEach(el => { el.hidden = !S.model; if (S.model) el.value = S.model; el.disabled = !!S.modelBusy; }); }
+    async function modelPick(want) {
+        S.modelBusy = true; modelPaint();
+        try { const d = await api('/api/agent-office/desk-model', 'PUT', { model: want }); S.model = (d && d.model) === 'fable' ? 'fable' : 'opus'; showToast((S.model === 'fable' ? 'Fable' : 'Opus') + ' — 다음 지시부터 써요'); }
+        catch (e) { showToast(e && e.message ? e.message : '바꾸지 못했어요'); }
+        S.modelBusy = false; modelPaint();
+    }
     async function modelLoad() {
-        const el = $('desk-model'); if (!el) return;
-        if (!el.dataset.on) {
-            el.dataset.on = '1';
-            el.addEventListener('change', async () => {
-                const want = el.value; el.disabled = true;
-                try { const d = await api('/api/agent-office/desk-model', 'PUT', { model: want }); modelVal = d.model || want; showToast((modelVal === 'fable' ? 'Fable' : 'Opus') + ' — 다음 지시부터 써요'); }
-                catch (e) { showToast(e && e.message ? e.message : '바꾸지 못했어요'); }
-                el.value = modelVal; el.disabled = false;
-            });
+        if (!S.modelOn) {
+            S.modelOn = true;
+            document.addEventListener('change', e => { const el = e.target.closest && e.target.closest('.desk-model'); if (!el) return; S.modelAt = 0; el.blur(); modelPick(el.value); });
+            const touch = e => { if (e.target.closest && e.target.closest('#desk-list .desk-model')) S.modelAt = Date.now(); };
+            ['focusin', 'pointerdown', 'keydown'].forEach(t => document.addEventListener(t, touch, true));   // 닫았다 다시 펼칠 때도 8초를 새로 잰다
+            document.addEventListener('focusout', e => { if (S.modelDraw || !(e.target.closest && e.target.closest('#desk-list .desk-model'))) return; S.modelAt = 0; setTimeout(() => { if (S.sig === '' && S.mounted) renderList(); }, 0); });   // 미뤄 둔 다시 그리기(그 사이 끝난 답)를 바로
         }
-        try { const d = await api('/api/agent-office/desk-model'); if (el.disabled) return; el.hidden = !(d && d.allowed); if (d && d.allowed) { modelVal = d.model === 'fable' ? 'fable' : 'opus'; el.value = modelVal; } } catch (e) { el.hidden = true; }
+        if (S.modelBusy) return;
+        const was = S.model || '';
+        try { const d = await api('/api/agent-office/desk-model'); if (S.modelBusy) return; S.model = d && d.allowed ? (d.model === 'fable' ? 'fable' : 'opus') : ''; } catch (e) { S.model = ''; }
+        modelPaint();
+        if (!!was !== !!S.model && S.mounted && S.orders) { S.sig = ''; renderList(); }
     }
     window.aoDeskEnter = async function () {
         mount();
