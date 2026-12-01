@@ -444,6 +444,7 @@ const isJob = o => !!(o && o.payload && typeof o.payload === 'object' && o.paylo
 const jobBusy = k => { const d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes(); return d >= 1 && d <= 5 && m >= 510 && m < 630; };   // 평일 08:30~10:30(KST) · k = kstNow() 꼴
 async function doJob(db, o) {
     const p = o.payload, fail = why => ({ ok: false, noRetry: true, why });
+    if (STORE_JOBS[p.job]) return doStore(db, o);
     if (p.job !== 'c24_option_add') return fail('모르는 정해진 일: ' + clean(p.job, 40));
     let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v.c24_option_add === true); } catch (e) { on = false; }
     if (!on) return fail('카페24 품목 추가가 꺼져 있어요(설정 vm_jobs) — 누른 것 없음');
@@ -457,6 +458,31 @@ async function doJob(db, o) {
     if (r.timeout || !j) return fail((r.timeout ? `${JOB_LIMIT_MS / 60000}분 넘어 끔` : '결과를 못 받음(exit ' + r.code + ')') + tail);
     if (!j.ok) return fail('카페24 품목 추가 멈춤: ' + clean(j.stop, 200) + tail + (j.diag ? ' · 화면: ' + clean(JSON.stringify(j.diag), 600) : ''));
     return { ok: true, title: '카페24 품목 추가', files: [], answer: `카페24 c${p.plan.cno} 품목 ${p.plan.add.length}개 추가 — [상품수정]을 눌렀어요(진열 F · 판매 F 로). 아직 카페24에 반영됐는지 확인하기 전이에요 — 반영 확인은 verify: node scripts/desk/mall-option-add.js verify ${o.id} ${Number.isInteger(p.order_id) ? p.order_id : '<지시 id>'}${j.screen ? '\n화면: 로그인 ' + (j.login === 'vault' ? '금고 칩 1번' : '돼 있음') + ' · 옵션값 창 ' + (j.screen.popLeft ? '닫아 줌' : '저절로 닫힘') + ' · 탭 ' + clean(j.screen.vis, 20) : ''}` };
+}
+// #1335-B 스토어 홈 배너·쇼핑 스토리(scripts/vm/store-home.js · 만드는 곳 scripts/desk/store-home.js) — 스위치 vm_jobs.store_banner · vm_jobs.store_story(기본 꺼짐)
+//   배너 저장 = ①읽기 → 원문 전체를 audit_logs 에 보관(못 남기면 안 누름) → ②누르기 → ③1분 뒤 다시 읽어 보관(판정은 창구 verify)
+const STORE_JOBS = { store_banner: '스토어 홈 배너', store_story: '쇼핑 스토리' };
+async function storeSnap(db, id, phase, j) { return (await db.query(`INSERT INTO audit_logs (action, target_type, target_id, changes, source, actor_name) VALUES ('store_home_snapshot', 'pending_order', $1, $2, 'vm', '클코(나스 VM)') RETURNING id`, [id, JSON.stringify(Object.assign({ phase }, j.setting ? { sha: j.sha, setting: j.setting } : { list: j.list }))])).rows[0].id; }
+async function doStore(db, o) {
+    const p = o.payload, name = STORE_JOBS[p.job], fail = why => ({ ok: false, noRetry: true, why }), dir = claudeCwd(o.id), mark = path.join(dir, 'store-pressed.json');
+    let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v[p.job] === true); } catch (e) { on = false; }
+    if (!on) return fail(name + ' 일이 꺼져 있어요(설정 vm_jobs) — 저장은 누르지 않았어요');
+    if (p.op !== 'read' && jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('평일 08:30~10:30(발송 직전)엔 하지 않아요 — 저장은 누르지 않았어요');
+    const go = async (op, plan) => { const f = path.join(dir, 'store-' + op + '.json'); fs.writeFileSync(f, JSON.stringify({ job: p.job, op, plan })); const r = await run(process.env.VM_NODE_BIN || process.execPath, [process.env.VM_STORE_SCRIPT || path.join(ROOT, 'scripts', 'vm', 'store-home.js'), f], { limitMs: JOB_LIMIT_MS, cwd: dir, onTick: () => heartbeat(db, 'busy', o.id) }); let j = null; try { j = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch (e) { j = null; } return j || { ok: false, stop: r.timeout ? '시간이 넘어 끔' : '결과를 못 받음(exit ' + r.code + ')' }; };
+    const scr = j => (j.diag ? ' · 화면: ' + clean(JSON.stringify(j.diag), 500) : '');
+    if (fs.existsSync(mark)) return fail(name + ': 앞 시도가 이미 눌렀을 수 있어요 — 다시 누르지 않아요 · 됐는지는 창구가 확인(store-home.js verify)');
+    if (p.op === 'read') { const j = await go('read'); if (!j.ok) return fail(name + ' 읽기 멈춤: ' + clean(j.stop, 200) + ' · 저장은 누르지 않았어요' + scr(j)); const id = await storeSnap(db, o.id, 'read', j); return { ok: true, title: name + ' 읽기', files: [], answer: `지금 값을 읽었어요(저장 0 · 기록 a${id}).` }; }
+    let ids = [];
+    if (p.job === 'store_banner') {
+        const b = await go('read'); if (!b.ok) return fail(name + ' 멈춤(누르기 전 읽기): ' + clean(b.stop, 200) + ' · 저장은 누르지 않았어요' + scr(b));
+        if (!p.plan || b.sha !== p.plan.base_sha) return fail('홈 설정이 계획 때와 달라요 — 저장은 누르지 않았어요');
+        try { ids.push('a' + await storeSnap(db, o.id, 'before', b)); } catch (e) { return fail('누르기 전 원문을 보관하지 못했어요 — 저장은 누르지 않았어요'); }
+    }
+    const j = await go(p.op, p.plan), pressed = fs.existsSync(mark);
+    if (pressed && p.job === 'store_banner') { await new Promise(r => setTimeout(r, Number(process.env.VM_STORE_WAIT_MS) || 60000)); const a = await go('read'); if (a.ok) { try { ids.push('a' + await storeSnap(db, o.id, 'after', a)); } catch (e) { /* 창구가 「뒤 값 없음」으로 봄 */ } } }
+    if (!j.ok) return fail(name + ' 멈춤: ' + clean(j.stop, 200) + (pressed ? ' · 🔴 저장을 눌렀을 수 있어요 — 다시 누르지 않아요 · 됐는지는 창구가 확인(store-home.js verify)' : ' · 저장은 누르지 않았어요') + (ids.length ? ' · 기록 ' + ids.join('→') : '') + scr(j));
+    if (p.op === 'dry') return { ok: true, title: name + ' 연습', files: [], answer: `값까지 넣고 대조한 뒤 적용 없이 닫았어요(저장 0 · 기록 ${ids.join('→')}).` };
+    return { ok: true, title: name, files: [], answer: `${name} 저장을 눌렀어요(센터 글: ${clean(j.msg, 60)}). 아직 반영됐는지 확인하기 전이에요 — 확인: node scripts/desk/store-home.js verify ${o.id} ${Number.isInteger(p.order_id) ? p.order_id : '<지시 id>'}${ids.length ? ' · 기록 ' + ids.join('→') : ''}` };
 }
 // 한 건 처리(집기 → 갈래 → 올리기 · 실패 1회 = 대기로)
 async function handle(db, id) {
@@ -728,4 +754,4 @@ async function main() {
     return 0;
 }
 if (require.main === module) main().then(c => process.exit(c), e => { log('러너 오류: ' + (e && e.stack || e)); lockFree(); process.exit(1); });
-module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
+module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, doStore, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
