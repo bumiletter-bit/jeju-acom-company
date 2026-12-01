@@ -44,12 +44,24 @@ function world(o = {}) {
             if (req.method === 'POST' && req.path === '/api/v2/admin/products') {
                 if (o.createFail) return { ok: true, raw: { ok: false, status: 422 } };
                 st.newProduct = { ...req.body.request, product_no: 130 }; st.newVars = [];
-                return { ok: true, raw: { ok: true, data: { product: { product_no: 130 } } } };
+                return { ok: true, raw: { ok: true, data: { product: o.noNameInResp ? { product_no: 130 } : { product_no: 130, product_name: req.body.request.product_name } } } };
             }
             if (req.method === 'POST' && /\/products\/130\/options$/.test(req.path)) {
                 if (o.optFail) return { ok: true, raw: { ok: false, status: 422 } };
                 st.newVars = req.body.request.options[0].option_value.slice(0, o.varsShort ? 1 : 99).map((v, i) => ({ code: 'P00000FA000' + 'ABCDEFGH'[i], name: (o.numbered ? '1. ' : '') + v.option_text, add: 0, selling: 'T', display: 'T' }));
                 return { ok: true, raw: { ok: true, data: {} } };
+            }
+            // 점검5: create 가 방금 만든 상품을 「직접」 다시 읽는 GET 두 개(상품 · 품목)
+            const gm = req.method === 'GET' && /^\/api\/v2\/admin\/products\/(\d+)(\/variants)?$/.exec(req.path);
+            if (gm) {
+                const no = Number(gm[1]), echo = o.echo ? { raw_req: o.echoWrong ? { method: 'GET', path: '/api/v2/admin/products/92', tag: 'zz' } : { method: req.method, path: req.path, tag: req.tag } } : {};
+                if (no === 130 && o.lagReads && (st.lag = (st.lag || 0) + 1) <= o.lagReads) return { ok: true, raw: { ok: false, status: 404 }, ...echo };
+                const isNew = no === 130 && st.newProduct, prod = isNew ? { product_no: o.freshNo || 130, product_name: st.newProduct.product_name, price: String(o.freshBase || st.newProduct.price), selling: st.newProduct.selling, display: st.newProduct.display } : no === 109 ? { product_no: 109, product_name: st.product.name, price: String(st.product.base), selling: st.product.selling, display: st.product.display } : null;
+                if (!prod) return { ok: true, raw: { ok: false, status: 404 }, ...echo };
+                if (!gm[2]) return { ok: true, raw: { ok: true, data: { product: prod } }, ...echo };
+                if (o.noVariantsKey) return { ok: true, raw: { ok: true, data: {} }, ...echo };
+                const vs = isNew ? (st.newVars.length ? st.newVars.map(v => ({ variant_code: v.code, options: [{ name: 'g', value: v.name }] })) : [{ variant_code: 'P00000FA000Z', options: null }]) : st.vars.map(v => ({ variant_code: v.code, options: [{ name: 'g', value: v.name }] }));
+                return { ok: true, raw: { ok: true, data: { variants: vs } }, ...echo };
             }
             if (req.method !== 'PUT') throw new Error('가짜 러너: 모르는 요청 ' + req.method + ' ' + req.path);
             if (/\/products\/130\/variants\//.test(req.path)) { const v = st.newVars.find(x => req.path.endsWith(x.code)); if (!o.ignorePut) v.add = Number(req.body.request.additional_amount); return { ok: true, raw: { ok: true, data: {} } }; }
@@ -237,7 +249,9 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         await rejects('create: 번호 꼴 아님', T.create(w.M, 'c109', null, { name: 'x' }), /네이버 상품번호/);
     }
     {
-        const w = newWorld(); const r = await T.create(w.M, w.NNO, 3001, { name: '제주 새귤', group: '상품 선택' }); const s = w.st.sent;
+        const w = newWorld(); const r = await T.create(w.M, w.NNO, 3001, { name: '제주 새귤', group: '상품 선택' }); const s = w.st.sent.filter(x => !(x.method === 'GET' && /\/products\/\d+/.test(x.path)));
+        ok('create: 등록 뒤 그 번호를 직접 다시 읽음(상품·품목 GET) — 옵션 POST 앞', w.st.sent.map(x => x.method + ' ' + x.path.replace('/api/v2/admin', '')).slice(1, 5).join(' | ') === 'POST /products | GET /products/130 | GET /products/130/variants | POST /products/130/options');
+        ok('create: 요청마다 표식(tag)을 실어 보냄', w.st.sent.every(x => /^mp[a-z0-9]+$/.test(x.tag)) && new Set(w.st.sent.map(x => x.tag)).size === w.st.sent.length);
         ok('create: 순서 = 찾기 GET → 상품 POST → 옵션 POST → 품목 PUT', s.map(x => x.method + ' ' + x.path.replace('/api/v2/admin', '')).join(' | ') === 'GET /products | POST /products | POST /products/130/options | PUT /products/130/variants/P00000FA000B');
         ok('create: 상품 본문 글자 단언', JSON.stringify(s[1].body) === '{"shop_no":1,"request":{"product_name":"제주 새귤","price":"24800","supply_price":"24800","display":"F","selling":"F","tax_type":"B"}}');
         ok('create: 옵션 본문 글자 단언', JSON.stringify(s[2].body) === '{"shop_no":1,"request":{"has_option":"T","option_type":"T","option_list_type":"S","options":[{"option_name":"상품 선택","option_value":[{"option_text":"새귤 · 로얄과 - 3kg"},{"option_text":"새귤 · 로얄과 - 5kg"}]}]}}');
@@ -251,9 +265,9 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         const w = newWorld({ existing: [{ product_no: 77, product_name: '제주 새귤', selling: 'F', display: 'F' }] }); const r = await T.create(w.M, w.NNO, 3001, { name: '제주 새귤' });
         ok('create: 같은 이름 상품이 있으면 멈춤 · POST 0', r.stopped === true && w.st.sent.every(x => x.method === 'GET') && r.stops.some(s => /c77/.test(s)));
         const w2 = newWorld({ createFail: true }); const r2 = await T.create(w2.M, w2.NNO, 3001, { name: '제주 새귤' });
-        ok('create: 상품 등록 실패 = 옵션 안 보냄', r2.ok === false && /상품 등록/.test(r2.stopped_at) && w2.st.sent.length === 2 && !w2.st.cfg.mall_product_created);
+        ok('create: 상품 등록 실패 = 옵션 안 보냄', r2.ok === false && /상품 등록/.test(r2.stopped_at) && w2.st.sent.length === 2 && w2.st.cfg.mall_product_created.list.length === 0 && /받지 않았어요/.test(r2.why));
         const w3 = newWorld({ optFail: true }); const r3 = await T.create(w3.M, w3.NNO, 3001, { name: '제주 새귤' });
-        ok('create: 옵션 실패 = 번호 남김 · 품목 PUT 0', r3.ok === false && r3.cno === 130 && /옵션 등록/.test(r3.stopped_at) && w3.st.sent.length === 3 && w3.st.cfg.mall_product_created.list.length === 1);
+        ok('create: 옵션 실패 = 번호 남김 · 품목 PUT 0', r3.ok === false && r3.cno === 130 && /옵션 등록/.test(r3.stopped_at) && w3.st.sent.length === 5 && w3.st.sent.every(x => x.method !== 'PUT') && w3.st.cfg.mall_product_created.list.length === 1 && w3.st.cfg.mall_product_created.list[0].cno === 130 && !w3.st.cfg.mall_product_created.list[0].attempt);
         const w4 = newWorld({ varsShort: true }); const r4 = await T.create(w4.M, w4.NNO, 3001, { name: '제주 새귤' });
         ok('create: 품목 수가 모자라면 멈춤(추가금 안 넣음)', r4.ok === false && /품목 확인/.test(r4.stopped_at) && w4.st.sent.filter(x => x.method === 'PUT').length === 0);
         const w5 = newWorld({ ignorePut: true }); const r5 = await T.create(w5.M, w5.NNO, 3001, { name: '제주 새귤' });
@@ -271,21 +285,21 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         const mixed = (w, data) => { const orig = w.M.c24; w.M.c24 = async req => { if (req.method === 'POST' && req.path === '/api/v2/admin/products') { w.st.sent.push(JSON.parse(JSON.stringify(req))); return { ok: true, raw: { ok: true, data } }; } return orig(req); }; };
         const w = newWorld({ cfg: { cafe24_sync_map: { map: { 111: { c24: 109, minAdd: 0 } } } } }); mixed(w, { product: { product_no: 109, product_name: '제주 홍귤 산하홍', price: '27800', selling: 'T', display: 'T' } });
         const r = await T.create(w.M, w.NNO, 3001, { name: '제주 새귤' });
-        ok('🔴1 응답에 기존 상품(연결표 번호) = 멈춤 · 옵션 POST 0', r.ok === false && /방금 만든 상품 확인/.test(r.stopped_at) && w.st.sent.every(x => !/\/options$/.test(x.path)) && !w.st.cfg.mall_product_created, r.why);
-        const w2 = newWorld(); mixed(w2, { product: { product_no: 109 } });   // 번호만 온 꼴 · 연결표에 없는 기존 상품(이름·옵션이 다름)
+        ok('🔴1 응답에 기존 상품(연결표 번호) = 멈춤 · 옵션 POST 0', r.ok === false && /방금 만든 상품 확인/.test(r.stopped_at) && w.st.sent.every(x => !/\/options$/.test(x.path)) && w.st.cfg.mall_product_created.list.length === 1 && w.st.cfg.mall_product_created.list[0].attempt === true && !w.st.cfg.mall_product_created.list[0].cno, r.why);
+        const w2 = newWorld(); mixed(w2, { product: { product_no: 109, product_name: '제주 새귤' } });   // 이름까지 맞춰 섞여 온 꼴 · 연결표에 없는 기존 상품(다시 읽으면 이름·옵션이 다름)
         const r2 = await T.create(w2.M, w2.NNO, 3001, { name: '제주 새귤' });
         ok('🔴1 번호만 섞여 와도 다시 읽어 이름·판매·옵션이 다르면 멈춤', r2.ok === false && /이름이 달라요/.test(r2.why) && /옵션 품목이 4개/.test(r2.why) && w2.st.sent.every(x => !/\/options$/.test(x.path)), r2.why);
         const w3 = newWorld({ cfg: { cafe24_sync_map: { map: {} }, mall_product_created: { list: [{ at: '2026-11-01T00:00:00Z', cno: 130 }] } } });
         const r3 = await T.create(w3.M, w3.NNO, 3001, { name: '제주 새귤' });
         ok('🔴1 전에 이 도구가 만든 번호가 다시 오면 멈춤', r3.ok === false && /전부터 있던/.test(r3.why) && w3.st.sent.every(x => !/\/options$/.test(x.path)), r3.why);
-        const w4 = newWorld(); const o4 = w4.M.c24Product; w4.M.c24Product = async cno => { const c = await o4(cno); return cno === 130 && !w4.st.newVars.length ? { ...c, base: 99999 } : c; };
+        const w4 = newWorld({ freshBase: 99999 });
         const r4 = await T.create(w4.M, w4.NNO, 3001, { name: '제주 새귤' });
         ok('🔴1 다시 읽은 기본가가 다르면 멈춤', r4.ok === false && /기본가 99999/.test(r4.why) && w4.st.sent.every(x => !/\/options$/.test(x.path)));
         // 🔴2 네이버 옵션 글자에 앞 번호
         const NV3 = [{ n1: '1. 새귤', n2: '로얄과 - 3kg', price: 0, usable: true, stock: 9 }, { n1: '2. 새귤', n2: '로얄과 - 5kg', price: 5000, usable: true, stock: 9 }];
         const w5 = newWorld({ nvOpts: NV3 }); const r5 = await T.create(w5.M, w5.NNO, 3001, { name: '제주 새귤' });
         ok('🔴2 네이버 옵션에 앞 번호가 있어도 짝을 찾음', r5.ok === true && w5.st.sent.filter(x => x.method === 'PUT').length === 1, r5);
-        ok('🔴2 옵션 POST 글자는 네이버 글자 그대로(앞 번호 포함)', w5.st.sent[2].body.request.options[0].option_value[0].option_text === '1. 새귤 · 로얄과 - 3kg');
+        ok('🔴2 옵션 POST 글자는 네이버 글자 그대로(앞 번호 포함)', w5.st.sent.find(x => /\/options$/.test(x.path)).body.request.options[0].option_value[0].option_text === '1. 새귤 · 로얄과 - 3kg');
         const w7 = newWorld({ nvOpts: [{ n1: '1. 새귤', n2: 'a', price: 0, usable: true, stock: 9 }, { n1: '2. 새귤', n2: 'a', price: 100, usable: true, stock: 9 }] });
         ok('🔴2 앞 번호만 다른 같은 글자 = 계획에서 멈춤', (await T.create(w7.M, w7.NNO, null, { name: '제주 새귤' })).can_apply === false);
     }
@@ -348,6 +362,73 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         const xp = world({ rush: true }); ok('⑦ 평일 09시에도 계획은 됨', (await T.afterAdd(xp.M, xp.NNO, null, K)).can_apply === true && (await T.openClose(xp.M, 'close', xp.NNO, null)).can_apply === true);
         const xr = world(); await T.openClose(xr.M, 'close', xr.NNO, 3001); xr.M.now = () => Date.parse('2026-12-01T09:00:00+09:00');
         ok('⑦ 평일 09시 revert = 멈춤', (await T.revert(xr.M, xr.NNO, 3002, { of: 3001 })).stopped === true && xr.st.product.selling === 'F');
+    }
+    // ── 점검5 반영(워커1)
+    {
+        const mk = o => newWorld(o), go = w => T.create(w.M, w.NNO, 3001, { name: '제주 새귤' }), noOpt = w => w.st.sent.every(x => !/\/options$/.test(x.path));
+        const a = mk({ freshNo: 109 }); const ra = await go(a);
+        ok('① 다시 읽은 응답의 상품 번호가 다르면 멈춤 · 옵션 POST 0', ra.ok === false && /상품 번호가 달라요/.test(ra.why) && noOpt(a), ra.why);
+        const b = mk({ noVariantsKey: true }); const rb = await go(b);
+        ok('① 품목 응답에 variants 목록이 없으면 통과시키지 않음', rb.ok === false && /목록 꼴이 아님/.test(rb.why) && noOpt(b), rb.why);
+        const c = mk({ noNameInResp: true }); const rc = await go(c);
+        ok('① 등록 응답에 상품 이름이 없으면 멈춤', rc.ok === false && /상품 이름이 없어요/.test(rc.why) && noOpt(c), rc.why);
+        const d = mk(); const od = d.M.c24; d.M.c24 = async req => (req.method === 'GET' && req.path === '/api/v2/admin/products') ? { ok: true, raw: { ok: true, data: { product: { product_no: 92 } } } } : od(req);
+        const rd = await go(d);
+        ok('① 이름 찾기 응답이 목록 꼴이 아니면 멈춤 · 등록 POST 0', rd.ok === false && /같은 이름 찾기/.test(rd.stopped_at) && d.st.sent.length === 0 && !d.st.cfg.mall_product_created, rd);
+        const e = mk({ lagReads: 2 }); const s0 = e.st.sleeps; const re = await go(e);
+        ok('② 등록 직후 못 읽으면 기다렸다 다시 읽음(세 번째에 성공)', re.ok === true && e.st.sent.filter(x => x.method === 'GET' && x.path.endsWith('/products/130')).length === 3 && e.st.sleeps - s0 >= 2, re.why || re.note);
+        const f = mk({ lagReads: 9 }); const rf = await go(f);
+        ok('② 세 번 다 못 읽으면 멈춤 · 옵션 POST 0', rf.ok === false && /다시 못 읽었어요/.test(rf.why) && noOpt(f) && f.st.sent.filter(x => x.method === 'GET' && x.path.endsWith('/products/130')).length === 3);
+        // ③ 시도 기록
+        const g = mk(); const og = g.M.c24; let seen = null; g.M.c24 = async req => { if (req.method === 'POST' && req.path === '/api/v2/admin/products') { seen = JSON.parse(JSON.stringify(g.st.cfg.mall_product_created || null)); throw new Error('카페24 러너 응답 없음(2분 30초)'); } return og(req); };
+        await rejects('③ 등록 요청이 시간 초과 = 오류로 끝남', go(g), /응답 없음/);
+        ok('③ 보내기 전에 시도가 적혀 있었음(이름·네이버 번호)', seen && seen.list.length === 1 && seen.list[0].attempt === true && seen.list[0].nno === g.NNO && seen.list[0].name === '제주 새귤');
+        g.M.c24 = og; const calls = g.st.c24calls; const rg = await go(g);
+        ok('③ 같은 네이버 상품으로 다시 실행 = 멈춤 · 요청 0', rg.stopped === true && /끝을 확인 못 한 시도/.test(rg.stops[0]) && g.st.c24calls === calls, rg.stops);
+        const h = mk({ cfg: { cafe24_sync_map: { map: {} }, mall_product_created: { list: [{ at: new Date(Date.parse('2026-12-01T15:00:00+09:00') - 3600e3).toISOString(), nno: '999', name: 'x', attempt: true }, { at: new Date(Date.parse('2026-12-01T15:00:00+09:00') - 7200e3).toISOString(), nno: '998', cno: 5, name: 'y' }] } } });
+        ok('③ 끝을 못 본 시도도 하루 상한에 셈', (await go(h)).stopped === true && h.st.c24calls === 0);
+        const i = mk({ cfg: { cafe24_sync_map: { map: {} }, mall_product_created: { list: [{ at: '2026-11-20T00:00:00Z', nno: '4773814370', cno: 7, name: '옛 것' }] } } });
+        ok('③ 24시간 지난 같은 번호 기록은 안 막음', (await go(i)).ok === true);
+        const j = mk({ createFail: true }); await go(j); const rj = await go(j);
+        ok('③ 카페24가 분명히 거절(4xx)한 시도는 지워 다시 할 수 있음', j.st.cfg.mall_product_created.list.length === 0 && /상품 등록/.test(rj.stopped_at));
+        // 응답 짝 표식(서버가 raw_req 를 실어 줄 때)
+        const k = mk({ echo: true }); const rk = await go(k);
+        ok('표식: 서버가 제 요청의 답이라고 알려 주면 통과', rk.ok === true, rk.why || rk.note);
+        const l = mk({ echo: true, echoWrong: true }); const rl = await go(l);
+        ok('표식: 남의 답이 섞여 오면 멈춤 · 옵션 POST 0', rl.ok === false && /다른 요청의 답이 섞여/.test(rl.why) && noOpt(l), rl.why);
+        const m = world({ product: { selling: 'T', display: 'T' } }); const om = m.M.c24; m.M.c24 = async req => ({ ...(await om(req)), raw_req: { method: 'GET', path: '/api/v2/admin/products/92' } });
+        await rejects('표식: 쓰기 요청에 남의 답이 오면 오류(성공으로 안 침)', T.openClose(m.M, 'close', m.NNO, 3001), /다른 요청의 답이 섞여/);
+        ok('가드: tag 가 붙어도 통과(칸 검사는 본문만)', !!T.guard({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/109', tag: 'mpabc', body: { shop_no: 1, request: { display: 'F', selling: 'F' } } }));
+    }
+    {   // ④ priceGate
+        const base = { product: { selling: 'F', display: 'F' } };
+        const w = world({ ...base, vars: [{ code: 'P00000EF000A', name: '1. 산하홍 · 로얄과 - 3kg', add: 0, selling: 'T', display: 'T' }, { code: 'P00000EF000Q', name: '자사몰 전용 대용량', add: 9000, selling: 'T', display: 'T' }], nvOpts: [{ n1: '산하홍', n2: '로얄과 - 3kg', price: 0, usable: true, stock: 9 }] });
+        const r = await T.openClose(w.M, 'open', w.NNO, null);
+        ok('④ 짝 없는 파는 품목은 이름을 알림 줄에(멈추지는 않음)', r.can_apply === true && r.notes.some(n => /자사몰 전용 대용량/.test(n)), r.notes);
+        const w2 = world({ ...base, vars: [{ code: 'P00000EF000A', name: '1. 산하홍 · 로얄과 - 3kg', add: 0, selling: 'T', display: 'T' }], nvOpts: [{ n1: '1. 산하홍', n2: '로얄과 - 3kg', price: 0, usable: true, stock: 9 }, { n1: '2. 산하홍', n2: '로얄과 - 3kg', price: 4000, usable: true, stock: 9 }] });
+        const r2 = await T.openClose(w2.M, 'open', w2.NNO, null);
+        ok('④ 앞 번호만 다른 네이버 옵션 둘 = 글자까지 같은 것과 대조(통과)', r2.can_apply === true, r2.stops);
+        const w3 = world({ ...base, vars: [{ code: 'P00000EF000A', name: '산하홍 · 로얄과 - 3kg', add: 0, selling: 'T', display: 'T' }], nvOpts: [{ n1: '1. 산하홍', n2: '로얄과 - 3kg', price: 0, usable: true, stock: 9 }, { n1: '2. 산하홍', n2: '로얄과 - 3kg', price: 4000, usable: true, stock: 9 }] });
+        const r3 = await T.openClose(w3.M, 'open', w3.NNO, 3001);
+        ok('④ 글자까지 같은 것이 없고 후보가 둘 = 멈춤 · 요청 0', r3.stopped === true && r3.stops.some(s => /2개예요/.test(s)) && w3.st.c24calls === 0, r3.stops);
+    }
+    {   // ⑤ revert: 다시 읽어 같을 때만 기록 지움
+        const w = world(); await T.openClose(w.M, 'close', w.NNO, 3001); w.st.ignorePut = true;   // 받았다 하고 안 바뀜
+        const r = await T.revert(w.M, w.NNO, 3002, { of: 3001 });
+        ok('⑤ 받았다 하고 안 바뀌면 ok false · 기록 남김', r.ok === false && r.recheck_bad.length === 1 && w.st.cfg.mall_product_prev[w.NNO].length === 1, r);
+        w.st.ignorePut = false; const r2 = await T.revert(w.M, w.NNO, 3003, { of: 3001 });
+        ok('⑤ 다시 되돌리면 됨 · 그때 기록 지움', r2.ok === true && w.st.product.selling === 'T' && w.st.cfg.mall_product_prev[w.NNO].length === 0, r2);
+        const w2 = world(); await T.afterAdd(w2.M, w2.NNO, 3001, K); w2.st.ignorePut = true;
+        const r3 = await T.revert(w2.M, w2.NNO, 3002, { of: 3001 });
+        ok('⑤ after-add 되돌리기도 같음(품목이 안 바뀌면 기록 남김)', r3.ok === false && r3.recheck_bad.length === 2 && w2.st.cfg.mall_product_prev[w2.NNO].length === 1);
+    }
+    {   // 서버 러너가 결과에 요청 표식을 실어 주는 줄(server.js raw 갈래 · 칸만 더함) — 그 한 줄을 떼어 실행
+        const sv = require('fs').readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
+        const i0 = sv.indexOf("} else if (req.action === 'raw' && req.path) {"), seg = sv.slice(i0, i0 + 1400), m = /\n\s*(out\.raw_req = \{[^\n]+\};)\n/.exec(seg);
+        ok('서버: raw 갈래 맨 앞에 out.raw_req 줄이 한 번', i0 > 0 && !!m && sv.split('out.raw_req = ').length === 2 && seg.indexOf('out.raw_req') < seg.indexOf('const okPath'));
+        const run = req => { const out = {}; new Function('out', 'req', m[1])(out, req); return out.raw_req; };
+        ok('서버: method 대문자 · path · tag 를 그대로', JSON.stringify(run({ method: 'put', path: '/api/v2/admin/products/1', tag: 'mpabc12' })) === '{"method":"PUT","path":"/api/v2/admin/products/1","tag":"mpabc12"}');
+        ok('서버: tag 없음·이상한 tag = tag 칸 없음(종전 도구 요청 그대로)', JSON.stringify(run({ path: '/x' })) === '{"method":"GET","path":"/x"}' && !('tag' in run({ path: '/x', tag: 'a b<script>' })) && !('tag' in run({ path: '/x', tag: { a: 1 } })));
     }
     console.log(`#1334-C3 mall-product: 통과 ${pass} · 실패 ${fail}`);
     process.exit(fail ? 1 : 0);

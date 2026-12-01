@@ -196,7 +196,7 @@ async function pick(db) {
 }
 async function claim(db, id) {
     const c = await db.query(`UPDATE pending_orders o SET status = '처리중' WHERE o.id = $1 AND o.is_deleted = false AND o.status = '대기' AND o.content LIKE '[VM]%'
-        RETURNING o.id, o.content, o.run_id, o.created_by, o.created_by_id, (o.image_data IS NOT NULL) AS has_image`, [id]);
+        RETURNING o.id, o.content, o.run_id, o.created_by, o.created_by_id, (o.image_data IS NOT NULL) AS has_image, to_jsonb(o)->'payload' AS payload`, [id]);   // #1334 payload = 창구 도구가 만든 정해진 일(vm_job) · 칸이 없는 DB 에서도 안 죽게 to_jsonb
     if (!c.rows.length) return null;
     const o = c.rows[0];
     if (!o.run_id) {
@@ -437,14 +437,35 @@ async function doRank(db, o) {
     lines.push('순위표 텔레그램은 서버 틱이 종전대로 보냄(같은 날 앞 회차에 실패·막힘이 있었을 때만 다시 감)');
     return { ok: !!rows.length || !!last.blocked, title: `키워드 순위 ${rows.length}개`, answer: lines.join('\n'), files: [], why: rows.length ? '' : '수집 0개' };
 }
+// #1334-D2 정해진 일(payload {type:'vm_job'}) — 글이 아니라 창구 도구(scripts/desk/mall-option-add.js request)가 넣은 payload 로만 고름 · 설정 vm_jobs {c24_option_add:true} 일 때만 · claude 0 · 다시 시도 0(noRetry)
+//   화면의 지시 저장은 payload 를 넣지 않음 = 사람이 「[VM] …」 로 쳐도 종전 길(읽기만)
+const JOB_LIMIT_MS = 10 * 60000;
+const isJob = o => !!(o && o.payload && typeof o.payload === 'object' && o.payload.type === 'vm_job');
+const jobBusy = k => { const d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes(); return d >= 1 && d <= 5 && m >= 510 && m < 630; };   // 평일 08:30~10:30(KST) · k = kstNow() 꼴
+async function doJob(db, o) {
+    const p = o.payload, fail = why => ({ ok: false, noRetry: true, why });
+    if (p.job !== 'c24_option_add') return fail('모르는 정해진 일: ' + clean(p.job, 40));
+    let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v.c24_option_add === true); } catch (e) { on = false; }
+    if (!on) return fail('카페24 품목 추가가 꺼져 있어요(설정 vm_jobs) — 누른 것 없음');
+    const dir = claudeCwd(o.id), mark = path.join(dir, 'c24-pressed.json');
+    if (jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('평일 08:30~10:30(발송 직전)엔 하지 않아요 — 누른 것 없음 · 10:30 뒤에 다시');
+    const pf = path.join(dir, 'plan.json'); fs.writeFileSync(pf, JSON.stringify(p.plan || null));
+    const r = await run(process.env.VM_NODE_BIN || process.execPath, [process.env.VM_C24_SCRIPT || path.join(ROOT, 'scripts', 'vm', 'c24-option-add.js'), pf], { limitMs: JOB_LIMIT_MS, cwd: dir, onTick: () => heartbeat(db, 'busy', o.id) });
+    let j = null; try { j = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch (e) { j = null; }
+    let stage = null; if (fs.existsSync(mark)) { try { stage = JSON.parse(fs.readFileSync(mark, 'utf8')).stage || 'product'; } catch (e) { stage = 'product'; } }
+    const tail = !stage ? ' · 저장은 누르지 않았어요' : (stage === 'popup' ? ' · 🔴 옵션값 창 [저장]까지 눌렀을 수 있어요([상품수정]은 안 누름)' : ' · 🔴 [상품수정]을 눌렀을 수 있어요') + ' — 다시 누르지 않아요 · 됐는지는 창구가 확인(mall-option-add.js verify)';
+    if (r.timeout || !j) return fail((r.timeout ? `${JOB_LIMIT_MS / 60000}분 넘어 끔` : '결과를 못 받음(exit ' + r.code + ')') + tail);
+    if (!j.ok) return fail('카페24 품목 추가 멈춤: ' + clean(j.stop, 200) + tail);
+    return { ok: true, title: '카페24 품목 추가', files: [], answer: `카페24 c${p.plan.cno} 품목 ${p.plan.add.length}개 추가 — [상품수정]을 눌렀어요(진열 F · 판매 F 로). 아직 카페24에 반영됐는지 확인하기 전이에요 — 반영 확인은 verify: node scripts/desk/mall-option-add.js verify ${o.id} <지시 id>` };
+}
 // 한 건 처리(집기 → 갈래 → 올리기 · 실패 1회 = 대기로)
 async function handle(db, id) {
     const o = await claim(db, id); if (!o) return { id, did: false };
-    const tries = triesBump(o.id), rank = isRank(o.content); o.tries = tries;
-    log(`#${o.id} 집음(${rank ? '순위 갈래' : isPoint(o.content) ? 'claude · 포인트 지급' : isAddr(o.content) ? 'claude · 배송지 변경' : 'claude'} · ${tries}번째) :: ${head60(o.content)}`);
+    const tries = triesBump(o.id), job = isJob(o), rank = !job && isRank(o.content); o.tries = tries;
+    log(`#${o.id} 집음(${job ? '정해진 일 ' + clean(o.payload.job, 30) : rank ? '순위 갈래' : isPoint(o.content) ? 'claude · 포인트 지급' : isAddr(o.content) ? 'claude · 배송지 변경' : 'claude'} · ${tries}번째) :: ${head60(o.content)}`);
     await heartbeat(db, 'busy', o.id);
     let res;
-    try { res = o.has_image ? { ok: false, why: '그림 첨부 지시는 VM 길에서 안 받음(글로만)' } : rank ? await doRank(db, o) : await doClaude(db, o); }
+    try { res = o.has_image ? { ok: false, why: '그림 첨부 지시는 VM 길에서 안 받음(글로만)' } : job ? await doJob(db, o) : rank ? await doRank(db, o) : await doClaude(db, o); }
     catch (e) { res = { ok: false, why: '러너 오류: ' + e.message }; }
     let out;
     if (res.ok) { out = await respond(db, o, { kind: 'answer', answer: res.answer, title: res.title || '', attachments: res.files || [] }); triesClear(o.id); }
@@ -707,4 +728,4 @@ async function main() {
     return 0;
 }
 if (require.main === module) main().then(c => process.exit(c), e => { log('러너 오류: ' + (e && e.stack || e)); lockFree(); process.exit(1); });
-module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
+module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };

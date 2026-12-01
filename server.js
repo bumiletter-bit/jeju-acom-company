@@ -17915,6 +17915,8 @@ setInterval(async () => {
                 out.sync = { summary: await collectCafe24Sync(req.mode, { quiet: req.telegram !== 'yes' }), detail: await naverCfgGet('cafe24_sync_last') };
             } catch (e) { out.sync = { ok: false, reason: String(e.reason || e.message).slice(0, 200) }; }
         } else if (req.action === 'raw' && req.path) {
+            // #1334-C3 결과에 「어느 요청의 답인지」를 실어 준다(칸만 더함 · 종전 칸 그대로) — 요청 줄이 한 칸이라 두 도구가 겹치면 남의 답을 집을 수 있어, 부른 쪽이 method·path·tag 로 제 답인지 대조
+            out.raw_req = { method: String(req.method || 'GET').toUpperCase(), path: String(req.path).slice(0, 200), ...(typeof req.tag === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(req.tag) ? { tag: req.tag } : {}) };
             // 스키마 실험용(#248-③ — 옵션 API 문서 불충분) — 안전 가드: products 경로 한정·DELETE 금지·진열안함 원칙은 호출 측 준수
             try {
                 const method = String(req.method || 'GET').toUpperCase();

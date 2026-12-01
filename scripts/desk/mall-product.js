@@ -83,7 +83,13 @@ function guard(req, ctx) {
 async function send(M, req, ctx) {
     guard(req, ctx);
     for (let i = 0; i < 36; i++) { const cur = await M.cfgGet(REQ_KEY); if (!cur) break; if (i === 35) throw new Error('카페24 러너가 다른 요청을 3분째 들고 있어요 — 잠시 뒤 다시(다른 창이 카페24 일을 하는 중일 수 있어요)'); await M.sleep(5000); }
-    return M.c24(req);
+    // 응답 짝 맞추기(#1334-C3): 서버가 결과에 raw_req{method,path,tag}를 실어 주면(v5.9.870 뒤) 내 요청의 답인지 대조한다. 그 칸이 없는 옛 서버면 종전 방식(대조 없음 · create 는 따로 다시 읽어 확인)
+    const tag = 'mp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), r = await M.c24({ ...req, tag });
+    const q = r && r.raw_req;
+    if (q && (String(q.method) !== String(req.method).toUpperCase() || String(q.path) !== String(req.path) || q.tag !== tag)) {
+        const e = new Error(`카페24 러너에서 다른 요청의 답이 섞여 왔어요(${q.method} ${String(q.path).slice(0, 60)}) — 내 요청(${req.method} ${req.path})이 실행됐는지 모릅니다 · 다시 실행하지 말고 총괄에게`); e.mixed = true; throw e;
+    }
+    return r;
 }
 const putVar = (M, cno, code, request) => send(M, { action: 'raw', method: 'PUT', path: `/api/v2/admin/products/${cno}/variants/${code}`, body: { shop_no: 1, request } });
 const putProd = (M, cno, v) => send(M, { action: 'raw', method: 'PUT', path: `/api/v2/admin/products/${cno}`, body: { shop_no: 1, request: { display: v, selling: v } } });
@@ -158,7 +164,15 @@ async function priceGate(M, R, c) {
     else {
         const base = nv.discPrice + Math.min(...usable.map(o => o.price)); let paired = 0;
         if (base !== c.base) bad.push(`기본가 ${won(c.base)} ≠ ${won(base)}`);
-        for (const v of liveVars) { const o = usable.find(x => noNum(nText(x)) === noNum(v.name)); if (!o) continue; paired++; if (c.base + v.add !== nv.discPrice + o.price) bad.push(`${String(v.name).slice(-20)} ${won(c.base + v.add)} ≠ ${won(nv.discPrice + o.price)}`); }
+        const lone = [];
+        for (const v of liveVars) {
+            // 네이버 쪽 짝 = 글자까지 같은 것 먼저 · 없으면 앞 번호를 뺀 글자 · 그래도 둘 이상이면 어느 값과 견줄지 몰라 멈춤
+            let cand = usable.filter(x => nrm(nText(x)) === nrm(v.name)); if (!cand.length) cand = usable.filter(x => noNum(nText(x)) === noNum(v.name));
+            if (cand.length > 1) { stops.push(`「${String(v.name).slice(-30)}」와 글자가 같은 네이버 판매 옵션이 ${cand.length}개예요 — 어느 가격과 맞출지 정할 수 없어 열지 않아요`); paired++; continue; }
+            if (!cand.length) { lone.push(String(v.name).slice(-30)); continue; }
+            paired++; if (c.base + v.add !== nv.discPrice + cand[0].price) bad.push(`${String(v.name).slice(-20)} ${won(c.base + v.add)} ≠ ${won(nv.discPrice + cand[0].price)}`);
+        }
+        if (lone.length && paired) notes.push(`네이버 판매 옵션에 짝이 없는 자사몰 품목 ${lone.length}개는 가격을 대조하지 못했어요(자사몰 전용이면 그대로): ${lone.slice(0, 5).join(' · ')}${lone.length > 5 ? ' …' : ''}`);
         if (liveVars.length && !paired) stops.push('카페24에서 파는 품목 가운데 네이버 판매 옵션과 글자가 같은 것이 하나도 없어요 — 가격이 맞는지 확인할 수 없어 열지 않아요(옵션 글자부터 맞추기)');
     }
     if (bad.length) stops.push('결제가가 네이버와 달라요 — 먼저 「mall-price.js apply」 로 맞춘 뒤 여세요: ' + bad.slice(0, 4).join(' · ') + (bad.length > 4 ? ` 외 ${bad.length - 4}` : ''));
@@ -262,10 +276,21 @@ async function revert(M, arg, orderId, opts) {
         for (const k of last.ignore_removed) if (!keys.includes(k)) { keys.push(k); ch = true; }
         if (ch) await M.cfgSet('cafe24_sync_ignore_opts', { ...ig, keys });
     }
-    if (allOk) { const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = p2[R.nno] || []; if (l2.length && l2[l2.length - 1].at === last.at) { p2[R.nno] = l2.slice(0, -1); await M.cfgSet(PREV_KEY, p2); } }
+    // 바꾼 뒤 다시 읽어 실제로 되돌아갔을 때만 기록을 지운다(받았다 하고 안 바뀌는 꼴이면 기록을 남겨 다시 되돌릴 수 있게)
+    const bad = [];
+    if (allOk && todo.length) {
+        await M.stepLog(orderId, '자사몰 되돌리기: 카페24가 새 값을 보여 줄 때까지 90초 대기'); await M.sleep(90000);
+        const aft = await M.c24Product(R.cno);
+        for (const t of todo) {
+            if (t.kind === 'prod') { if (aft.selling !== t.to || aft.display !== t.to) bad.push(`상품 판매 ${aft.selling} · 진열 ${aft.display} ≠ ${t.to}/${t.to}`); }
+            else { const x = aft.vars.find(y => y.code === t.code); if (!x || x.selling !== t.request.selling || x.display !== t.request.display) bad.push(`${t.code} ${x ? x.selling + '/' + x.display : '없음'} ≠ ${t.request.selling}/${t.request.display}`); }
+        }
+    }
+    if (allOk && !bad.length) { const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = p2[R.nno] || []; if (l2.length && l2[l2.length - 1].at === last.at) { p2[R.nno] = l2.slice(0, -1); await M.cfgSet(PREV_KEY, p2); } }
     await M.audit(last.mode === 'after-add' ? 'cafe24_variant_update' : 'cafe24_product_update', 'cafe24_product', R.cno, { tool: 'mall-product', mode: 'revert', order_id: orderId, naver_no: R.nno, restored_to: last, forced: !!o.force, results: res }, actor);
     const ho = await handover(M, orderId, { what: `자사몰 되돌림(지시 ${last.order_id} 의 ${last.mode})`, where: `카페24 c${R.cno} · 네이버 ${R.nno}`, before: todo.map(t => t.from).join(' · ') || '(바꿀 것 없음)', after: head.will.join(' · ') || '(이미 앞 상태)', left: last.mode === 'after-add' ? '추가금·minAdd 는 안 되돌림 → mall-price preview' : '' });
-    return { ok: allOk, ...head, reverted: head.record, handover: ho, put: res, note: allOk ? (res.length ? '되돌렸어요 — 카페24 조회는 몇 분 늦게 바뀝니다' : '이미 앞 상태와 같아요 — 보낸 것 없음') : '일부를 못 되돌렸어요 — put 을 그대로 총괄에게' };
+    return { ok: allOk && !bad.length, ...head, reverted: head.record, handover: ho, put: res, recheck_bad: bad,
+        note: !allOk ? '일부를 못 되돌렸어요 — put 을 그대로 총괄에게' : bad.length ? '보냈지만 다시 읽은 값이 아직 달라요 — 기록은 남겨 뒀어요 · 3분 뒤 revert 계획(지시 id 없이)으로 다시 보고, 그래도 다르면 총괄에게' : (res.length ? '되돌렸어요(다시 읽어 확인)' : '이미 앞 상태와 같아요 — 보낸 것 없음') };
 }
 
 // ── create: 네이버 상품을 본떠 카페24 새 상품(안 보이게) + 옵션 한 묶음 + 품목 추가금
@@ -303,37 +328,66 @@ async function create(M, nnoArg, orderId, opts) {
     if (P.stops.length) return { ok: false, stopped: true, ...head, note: '멈췄어요 — 만든 것 없음' };
     if (isBusy(M)) return { ...BUSY, ...head };
     const actor = await M.who(orderId);
-    const log = (await M.cfgGet(CREATED_KEY)) || { list: [] }, day = Date.now() - 24 * 3600e3;
-    if ((log.list || []).filter(x => Date.parse(x.at) > day).length >= CREATE_DAILY_MAX) return { ok: false, stopped: true, ...head, stops: [`새 상품 만들기는 24시간에 ${CREATE_DAILY_MAX}개까지예요`], note: '멈췄어요 — 만든 것 없음' };
+    const log = (await M.cfgGet(CREATED_KEY)) || { list: [] }, nowMs = M.now ? M.now() : Date.now(), day = nowMs - 24 * 3600e3;
+    const recent = (log.list || []).filter(x => Date.parse(x.at) > day);
+    if (recent.length >= CREATE_DAILY_MAX) return { ok: false, stopped: true, ...head, stops: [`새 상품 만들기는 24시간에 ${CREATE_DAILY_MAX}개까지예요(끝까지 못 간 시도도 셉니다)`], note: '멈췄어요 — 만든 것 없음' };
+    // 같은 네이버 상품으로 최근에 시도한 적이 있으면 멈춤 — 앞 시도가 시간 초과로 끝났어도 카페24에는 상품이 생겼을 수 있어, 다시 보내면 같은 이름 상품이 둘이 된다
+    const prior = recent.filter(x => String(x.nno) === nno);
+    if (prior.length) return { ok: false, stopped: true, ...head, stops: [`이 네이버 상품으로 24시간 안에 만든(또는 만들다 만) 기록이 있어요: ${prior.map(x => (x.cno ? 'c' + x.cno : '번호 모름') + ' 「' + String(x.name).slice(0, 20) + '」' + (x.attempt ? '(끝을 확인 못 한 시도)' : '')).join(' · ')} — 관리자 화면에서 그 상품을 확인하고 총괄에게`], note: '멈췄어요 — 만든 것 없음' };
     const ctx = { created: new Set() };
     // ① 같은 이름 상품이 이미 있나(앞 시도가 반쯤 됐을 수 있음)
     const dup = await send(M, { action: 'raw', method: 'GET', path: P_PRODUCTS, query: { product_name: P.name, fields: 'product_no,product_name,display,selling', limit: 10 } }, ctx);
-    if (!M.c24Ok(dup)) return { ok: false, stopped_at: '① 같은 이름 찾기', why: JSON.stringify(dup).slice(0, 160), ...head };
-    const hit = ((dup.raw.data && dup.raw.data.products) || []).filter(p => nrm(p.product_name) === P.name);
+    if (!M.c24Ok(dup) || !dup.raw.data || !Array.isArray(dup.raw.data.products)) return { ok: false, stopped_at: '① 같은 이름 찾기', why: '상품 목록 응답 꼴이 아니에요(다른 요청의 답이 섞였을 수 있음): ' + JSON.stringify(dup).slice(0, 160), ...head, note: '만든 것 없음' };
+    const hit = dup.raw.data.products.filter(p => nrm(p.product_name) === P.name);
     if (hit.length) return { ok: false, stopped: true, ...head, stops: [`같은 이름의 카페24 상품이 이미 있어요: ${hit.map(p => 'c' + p.product_no + '(' + p.selling + '/' + p.display + ')').join(' · ')} — 앞 시도가 만든 것이면 관리자 화면에서 옵션을 확인하고, 다른 이름으로 만들려면 --name 을 바꾸세요`], note: '멈췄어요 — 만든 것 없음' };
-    // ② 상품(안 보이게 · 면세)
+    // ② 상품(안 보이게 · 면세) — 보내기 「전」에 시도를 적는다(응답을 못 받아도 흔적이 남게)
+    const stamp = new Date(nowMs).toISOString();
+    const saveLog = async fn => { const cur = (await M.cfgGet(CREATED_KEY)) || { list: [] }; cur.list = fn(Array.isArray(cur.list) ? cur.list : []).slice(-30); await M.cfgSet(CREATED_KEY, cur); return cur; };
+    await saveLog(l => l.concat([{ at: stamp, order_id: orderId, by: actor, nno, name: P.name, attempt: true }]));
     await M.stepLog(orderId, '자사몰 새 상품 1/3: 상품 만드는 중(안 보이게)');
     const cr = await send(M, { action: 'raw', method: 'POST', path: P_PRODUCTS, body: { shop_no: 1, request: { product_name: P.name, price: String(P.base), supply_price: String(P.base), display: 'F', selling: 'F', tax_type: 'B' } } }, ctx);
     const cno = M.c24Ok(cr) && cr.raw.data && cr.raw.data.product ? Number(cr.raw.data.product.product_no) : null;
-    if (!cno) { await M.audit('cafe24_product_create', 'cafe24_product', null, { tool: 'mall-product', order_id: orderId, naver_no: nno, ok: false, result: JSON.stringify(cr).slice(0, 300) }, actor); return { ok: false, stopped_at: '② 상품 등록', why: '카페24가 상품을 만들지 않았어요(또는 번호를 안 줌): ' + JSON.stringify(cr).slice(0, 160), ...head, note: '관리자 화면에서 같은 이름 상품이 생겼는지 확인해 주세요' }; }
-    // 🔴 「방금 만든 상품」 확인 — 러너 응답에는 요청 번호가 없어 다른 도구의 응답(기존 상품 조회)이 섞여 올 수 있다. 그 번호를 그대로 믿고 옵션을 POST 하면 기존 상품의 품목이 사라질 수 있으므로
-    //   번호를 다시 읽어 「이름·안 보임·기본가·옵션 없음·전에 없던 번호」가 전부 맞을 때만 옵션 등록을 연다. 하나라도 다르면 여기서 멈춤(POST 0)
-    const known = new Set(Object.values(map).map(m => Number(m && m.c24)).concat(((dup.raw.data && dup.raw.data.products) || []).map(p => Number(p.product_no))).concat((log.list || []).map(x => Number(x.cno))));
-    const why = [];
-    if (cr.raw.data.product.product_name != null && nrm(cr.raw.data.product.product_name) !== P.name) why.push('등록 응답의 상품 이름이 달라요');
-    if (known.has(cno)) why.push(`c${cno} 는 전부터 있던 상품 번호예요`);
-    let fresh = null;
-    if (!why.length) { try { fresh = await M.c24Product(cno); } catch (e) { why.push('방금 만든 상품을 다시 못 읽었어요: ' + String(e.message).slice(0, 80)); } }
-    if (fresh) {
-        if (Number(fresh.cno) !== cno) why.push('다시 읽은 번호가 달라요');
-        if (nrm(fresh.name) !== P.name) why.push(`이름이 달라요(「${String(fresh.name).slice(0, 30)}」)`);
-        if (fresh.selling !== 'F' || fresh.display !== 'F') why.push(`판매 ${fresh.selling} · 진열 ${fresh.display}(안 보임이 아님)`);
-        if (fresh.base !== P.base) why.push(`기본가 ${fresh.base} ≠ ${P.base}`);
-        if (fresh.vars.some(v => v.name)) why.push(`이미 옵션 품목이 ${fresh.vars.filter(v => v.name).length}개 있어요`);
+    if (!cno) {
+        const refused = !!(cr && cr.raw && cr.raw.ok === false && Number(cr.raw.status) >= 400 && Number(cr.raw.status) < 500);   // 카페24가 분명히 거절(4xx) = 안 만들어짐 → 시도 기록을 지워 다시 할 수 있게
+        if (refused) await saveLog(l => l.filter(x => !(x.attempt && x.at === stamp && String(x.nno) === nno)));
+        await M.audit('cafe24_product_create', 'cafe24_product', null, { tool: 'mall-product', order_id: orderId, naver_no: nno, ok: false, refused, result: JSON.stringify(cr).slice(0, 300) }, actor);
+        return { ok: false, stopped_at: '② 상품 등록', why: (refused ? '카페24가 상품 등록을 받지 않았어요: ' : '상품이 만들어졌는지 모릅니다(번호를 못 받음): ') + JSON.stringify(cr).slice(0, 160), ...head, note: refused ? '만든 것 없음 — 사유를 보고 다시' : '🔴 관리자 화면에서 같은 이름 상품이 생겼는지 확인하고 총괄에게 — 다시 실행하지 마세요(같은 네이버 상품은 24시간 멈춥니다)' };
     }
-    if (why.length) { await M.audit('cafe24_product_create', 'cafe24_product', null, { tool: 'mall-product', order_id: orderId, naver_no: nno, ok: false, stopped_at: '방금 만든 상품 확인', cno, why }, actor); return { ok: false, stopped_at: '②-2 방금 만든 상품 확인', why: `c${cno} 가 방금 만든 상품인지 확인하지 못했어요(${why.join(' · ')}) — 옵션은 넣지 않았어요`, ...head, note: '🔴 같은 이름 상품이 생겼는지 관리자 화면에서 확인하고 총괄에게 — 다시 실행하지 마세요(다른 창이 카페24 일을 같이 하고 있었을 수 있어요)' }; }
+    // 🔴 「방금 만든 상품」 확인 — 요청 줄이 한 칸이라 다른 도구의 응답(기존 상품 조회)이 섞여 올 수 있다. 그 번호를 그대로 믿고 옵션을 POST 하면 기존 상품의 품목이 사라질 수 있으므로
+    //   그 번호를 「직접」 다시 읽어(응답의 product_no 가 그 번호 · variants 가 목록 꼴) 이름·안 보임·기본가·옵션 없음·전에 없던 번호가 전부 맞을 때만 옵션 등록을 연다. 하나라도 다르면 여기서 멈춤(POST 0)
+    //   (_mall.c24Product 는 넘긴 번호를 그대로 돌려주고 품목 칸이 없어도 빈 목록으로 읽어 이 확인에 못 쓴다)
+    const known = new Set(Object.values(map).map(m => Number(m && m.c24)).concat(dup.raw.data.products.map(p => Number(p.product_no))).concat((log.list || []).map(x => Number(x.cno)).filter(n => n > 0)));
+    const why = [], rp = cr.raw.data.product;
+    if (rp.product_name == null) why.push('등록 응답에 상품 이름이 없어요');
+    else if (nrm(rp.product_name) !== P.name) why.push('등록 응답의 상품 이름이 달라요');
+    if (known.has(cno)) why.push(`c${cno} 는 전부터 있던 상품 번호예요`);
+    const readFresh = async () => {   // 카페24 읽기는 등록 직후 늦을 수 있어 60초 간격으로 세 번까지 — 「못 읽음·아직 없음」만 다시 읽고, 읽혔는데 값이 다르면 바로 멈춤
+        let last = '못 읽음';
+        for (let i = 0; i < 3; i++) {
+            if (i) { await M.stepLog(orderId, '자사몰 새 상품: 방금 만든 상품이 보일 때까지 기다리는 중'); await M.sleep(60000); }
+            let pr, vr;
+            try { pr = await send(M, { action: 'raw', method: 'GET', path: `${P_PRODUCTS}/${cno}`, query: { fields: 'product_no,product_name,price,selling,display' } }, ctx); } catch (e) { if (e.mixed) throw e; last = String(e.message).slice(0, 80); continue; }
+            const p = M.c24Ok(pr) && pr.raw.data && pr.raw.data.product; if (!p) { last = '상품 응답 없음'; continue; }
+            if (Number(p.product_no) !== cno) return { bad: `다시 읽은 응답의 상품 번호가 달라요(${p.product_no})` };
+            try { vr = await send(M, { action: 'raw', method: 'GET', path: `${P_PRODUCTS}/${cno}/variants`, query: { limit: 100 } }, ctx); } catch (e) { if (e.mixed) throw e; last = String(e.message).slice(0, 80); continue; }
+            const vs = M.c24Ok(vr) && vr.raw.data && vr.raw.data.variants; if (!Array.isArray(vs)) { last = '품목 응답이 목록 꼴이 아님'; continue; }
+            return { name: p.product_name, base: Math.round(Number(p.price)), selling: p.selling, display: p.display, optVars: vs.filter(v => Array.isArray(v.options) && v.options.length).length };
+        }
+        return { bad: '방금 만든 상품을 다시 못 읽었어요(' + last + ')' };
+    };
+    if (!why.length) {
+        let fresh; try { fresh = await readFresh(); } catch (e) { fresh = { bad: String(e.message).slice(0, 160) }; }
+        if (fresh.bad) why.push(fresh.bad);
+        else {
+            if (nrm(fresh.name) !== P.name) why.push(`이름이 달라요(「${String(fresh.name).slice(0, 30)}」)`);
+            if (fresh.selling !== 'F' || fresh.display !== 'F') why.push(`판매 ${fresh.selling} · 진열 ${fresh.display}(안 보임이 아님)`);
+            if (fresh.base !== P.base) why.push(`기본가 ${fresh.base} ≠ ${P.base}`);
+            if (fresh.optVars) why.push(`이미 옵션 품목이 ${fresh.optVars}개 있어요`);
+        }
+    }
+    if (why.length) { await M.audit('cafe24_product_create', 'cafe24_product', null, { tool: 'mall-product', order_id: orderId, naver_no: nno, ok: false, stopped_at: '방금 만든 상품 확인', cno, why }, actor); return { ok: false, stopped_at: '②-2 방금 만든 상품 확인', why: `c${cno} 가 방금 만든 상품인지 확인하지 못했어요(${why.join(' · ')}) — 옵션은 넣지 않았어요`, ...head, note: '🔴 같은 이름 상품이 생겼는지 관리자 화면에서 확인하고 총괄에게 — 다시 실행하지 마세요(같은 네이버 상품은 24시간 멈춥니다 · 다른 창이 카페24 일을 같이 하고 있었을 수 있어요)' }; }
     ctx.created.add(cno);
-    log.list = (log.list || []).concat([{ at: new Date().toISOString(), order_id: orderId, by: actor, nno, cno, name: P.name }]).slice(-30); await M.cfgSet(CREATED_KEY, log);
+    await saveLog(l => l.map(x => (x.attempt && x.at === stamp && String(x.nno) === nno) ? { at: x.at, order_id: orderId, by: actor, nno, cno, name: P.name } : x));   // 시도 줄 → 만든 줄(번호 채움)
     const fin = async (o) => { await M.audit('cafe24_product_create', 'cafe24_product', cno, { tool: 'mall-product', order_id: orderId, naver_no: nno, name: P.name, base: P.base, values: P.values, ...o.audit }, actor); const ho = await handover(M, orderId, { what: `자사몰 새 상품 「${P.name}」 만듦(안 보이게 · 면세 · 옵션 ${P.values.length}개)`, where: `카페24 c${cno} · 네이버 ${nno}`, before: '없던 상품', after: o.out.ok ? `진열 F · 판매 F · 기본가 ${P.base}원` : '만들다 멈춤 — ' + String(o.out.stopped_at || '다시 읽은 값이 다름'), revert: '지우기는 관리자 화면에서만(진열·판매 F 로 남음)', left: 'mall-link link --then(연결·대표그림·상세) → open · 분류는 관리자 화면 · 홈 카드는 터미널' }); return { ...o.out, cno, handover: ho, ...head, cleanup: `c${cno} 는 진열·판매 F 로 남아 있어요(손님에게 안 보임) — 지우는 것은 관리자 화면에서만` }; };
     // ③ 옵션 한 묶음 → 품목 자동 생성
     await M.stepLog(orderId, '자사몰 새 상품 2/3: 옵션 넣는 중');
