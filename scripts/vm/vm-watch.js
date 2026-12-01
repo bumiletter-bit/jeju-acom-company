@@ -80,6 +80,11 @@ function inRecycleWindow(a, t) {
     const k = new Date(t + 9 * 3600e3), now = k.getUTCHours() * 60 + k.getUTCMinutes(), start = a.h * 60 + a.m;
     return now >= start && now < start + 60;
 }
+// #1335-D(대표 12/1 「많이 쓰면 다음 날 재시작 전에 메모리가 찰 수 있으니」) 지시를 하나 끝낼 때마다 메모리를 다시 재고(5분 안 중복은 건너뜀), 여유 기준을 2단으로 — 3GB 아래 = 종전 · 5GB 아래 = 러너가 10분 쉬었을 때 미리
+//   횟수로 세어 끄지는 않음 = 11/22 실측(한가할 때 시간당 0.49GB 직선 · 프로세스 수 일정)과 11/23(08:02 10,116 → 14:03 7,071MB = 시간당 0.51GB) 둘 다 켜 둔 시간에 비례 · 끄기 = VM_ASIDE_RECYCLE_SOFT_MB=0(미리만) · VM_ASIDE_RECYCLE_MB=0(여유 갈래 둘 다)
+const ASIDE_SOFT_MB = process.env.VM_ASIDE_RECYCLE_SOFT_MB != null && process.env.VM_ASIDE_RECYCLE_SOFT_MB !== '' ? Number(process.env.VM_ASIDE_RECYCLE_SOFT_MB) : 5120;
+const ASIDE_SOFT_IDLE_MS = (Number(process.env.VM_ASIDE_SOFT_IDLE_MIN) || 10) * 60000, MEM_AFTER_MS = Number(process.env.VM_MEM_AFTER_MS) || 5 * 60000;
+const RUN = { done_at: 0 };   // 마지막으로 지시를 끝낸 때(러너가 켜진 때부터)
 const ASIDE_RECYCLE_GAP_MS = 2 * 3600e3;   // 여유가 낮아 끈 뒤 2시간은 같은 까닭으로 또 끄지 않음(껐는데도 안 돌아오면 = 주인이 다른 것 → 메모리 알림이 맡음)
 const ALLOWED = 'mcp__aside__repl,mcp__aside__exec';   // 어사이드만(교차 점검 2 · 파일 읽기 도구는 .env 유출 길이라 막음)
 const DENIED = 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Read,Grep,Glob';
@@ -163,7 +168,7 @@ async function audit(db, action, id, after) {
 async function heartbeat(db, state, orderId) {
     try {
         await db.query(`INSERT INTO agent_office_config (key, value) VALUES ('vm_heartbeat', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-            [JSON.stringify({ at: new Date().toISOString(), state, order_id: orderId || null, host: os.hostname(), pid: process.pid, ...(MEM.free_mb != null ? { commit_free_mb: MEM.free_mb, commit_total_mb: MEM.total_mb, mem_at: new Date(MEM.at).toISOString() } : {}), ...hbCenter() })]);   // #1242 커밋 여유(마지막으로 잰 값) · #1266 센터 로그인 유지의 마지막 결과
+            [JSON.stringify({ at: new Date().toISOString(), state, order_id: orderId || null, host: os.hostname(), pid: process.pid, ...(MEM.free_mb != null ? { commit_free_mb: MEM.free_mb, commit_total_mb: MEM.total_mb, mem_at: new Date(MEM.at).toISOString() } : {}), ...hbCenter(), ...hbRecycle() })]);   // #1242 커밋 여유(마지막으로 잰 값) · #1266 센터 로그인 유지의 마지막 결과
     } catch (e) { log('heartbeat 실패(무시): ' + e.message); }
 }
 const pidAlive = pid => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
@@ -445,6 +450,7 @@ const jobBusy = k => { const d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.get
 async function doJob(db, o) {
     const p = o.payload, fail = why => ({ ok: false, noRetry: true, why });
     if (STORE_JOBS[p.job]) return doStore(db, o);
+    if (p.job === 'kanana') return require('./kanana-edit.js').vmJob(db, o, { run, claudeCwd, heartbeat, clean });   // #1335-C
     if (p.job !== 'c24_option_add') return fail('모르는 정해진 일: ' + clean(p.job, 40));
     let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v.c24_option_add === true); } catch (e) { on = false; }
     if (!on) return fail('카페24 품목 추가가 꺼져 있어요(설정 vm_jobs) — 누른 것 없음');
@@ -460,7 +466,7 @@ async function doJob(db, o) {
     return { ok: true, title: '카페24 품목 추가', files: [], answer: `카페24 c${p.plan.cno} 품목 ${p.plan.add.length}개 추가 — [상품수정]을 눌렀어요(진열 F · 판매 F 로). 아직 카페24에 반영됐는지 확인하기 전이에요 — 반영 확인은 verify: node scripts/desk/mall-option-add.js verify ${o.id} ${Number.isInteger(p.order_id) ? p.order_id : '<지시 id>'}${j.screen ? '\n화면: 로그인 ' + (j.login === 'vault' ? '금고 칩 1번' : '돼 있음') + ' · 옵션값 창 ' + (j.screen.popLeft ? '닫아 줌' : '저절로 닫힘') + ' · 탭 ' + clean(j.screen.vis, 20) : ''}` };
 }
 // #1335-B 스토어 홈 배너·쇼핑 스토리(scripts/vm/store-home.js · 만드는 곳 scripts/desk/store-home.js) — 스위치 vm_jobs.store_banner · vm_jobs.store_story(기본 꺼짐)
-//   배너 저장 = ①읽기 → 원문 전체를 audit_logs 에 보관(못 남기면 안 누름) → ②누르기 → ③1분 뒤 다시 읽어 보관(판정은 창구 verify)
+//   스토리도 누르기 전 목록(전시기간)을 같은 자리에 보관 · 배너 저장 = ①읽기 → 원문 전체를 audit_logs 에 보관(못 남기면 안 누름) → ②누르기 → ③1분 뒤 다시 읽어 보관(판정은 창구 verify)
 const STORE_JOBS = { store_banner: '스토어 홈 배너', store_story: '쇼핑 스토리' };
 async function storeSnap(db, id, phase, j) { return (await db.query(`INSERT INTO audit_logs (action, target_type, target_id, changes, source, actor_name) VALUES ('store_home_snapshot', 'pending_order', $1, $2, 'vm', '클코(나스 VM)') RETURNING id`, [id, JSON.stringify(Object.assign({ phase }, j.setting ? { sha: j.sha, setting: j.setting } : { list: j.list }))])).rows[0].id; }
 async function doStore(db, o) {
@@ -473,9 +479,9 @@ async function doStore(db, o) {
     if (fs.existsSync(mark)) return fail(name + ': 앞 시도가 이미 눌렀을 수 있어요 — 다시 누르지 않아요 · 됐는지는 창구가 확인(store-home.js verify)');
     if (p.op === 'read') { const j = await go('read'); if (!j.ok) return fail(name + ' 읽기 멈춤: ' + clean(j.stop, 200) + ' · 저장은 누르지 않았어요' + scr(j)); const id = await storeSnap(db, o.id, 'read', j); return { ok: true, title: name + ' 읽기', files: [], answer: `지금 값을 읽었어요(저장 0 · 기록 a${id}).` }; }
     let ids = [];
-    if (p.job === 'store_banner') {
+    {
         const b = await go('read'); if (!b.ok) return fail(name + ' 멈춤(누르기 전 읽기): ' + clean(b.stop, 200) + ' · 저장은 누르지 않았어요' + scr(b));
-        if (!p.plan || b.sha !== p.plan.base_sha) return fail('홈 설정이 계획 때와 달라요 — 저장은 누르지 않았어요');
+        if (p.job === 'store_banner' && (!p.plan || b.sha !== p.plan.base_sha)) return fail('홈 설정이 계획 때와 달라요 — 저장은 누르지 않았어요');
         try { ids.push('a' + await storeSnap(db, o.id, 'before', b)); } catch (e) { return fail('누르기 전 원문을 보관하지 못했어요 — 저장은 누르지 않았어요'); }
     }
     const j = await go(p.op, p.plan), pressed = fs.existsSync(mark);
@@ -646,11 +652,13 @@ function asideKill() {
     } catch (e) { return false; }
 }
 const ASIDE_KILL_PS = "$n = 0; Get-CimInstance Win32_Process | ? { ($_.Name -ieq 'aside-daemon.exe') -or (($_.Name -ieq 'Aside.exe') -and ($_.ExecutablePath -notmatch '\\\\CLI\\\\')) } | % { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $n++ } catch { } }; $n";
-async function asideRecycleMaybe(now) {
+async function asideRecycleMaybe(now, opt) {   // opt.idle === false = 방금 본 대기 줄에 [VM] 지시가 있음 → 여유 갈래는 그 지시부터(여유가 바닥 2배 아래면 그래도 끔)
     const t = now || Date.now(), st = keepRead(), day = kstDay();
     let why = '';
-    if (ASIDE_RECYCLE_MB > 0 && MEM.free_mb != null && MEM.free_mb < ASIDE_RECYCLE_MB && !(st.aside_recycle_low_at && t - Date.parse(st.aside_recycle_low_at) < ASIDE_RECYCLE_GAP_MS)) why = 'low';
+    const free = !(opt && opt.idle === false), gap = k => st[k] && t - Date.parse(st[k]) < ASIDE_RECYCLE_GAP_MS;
+    if (ASIDE_RECYCLE_MB > 0 && MEM.free_mb != null && MEM.free_mb < ASIDE_RECYCLE_MB && (free || MEM.free_mb < MEM_LOW_MB * 2) && !(st.aside_recycle_low_at && t - Date.parse(st.aside_recycle_low_at) < ASIDE_RECYCLE_GAP_MS)) why = 'low';
     else if (inRecycleWindow(ASIDE_RECYCLE_AT, t) && st.aside_recycle_day !== day) why = 'daily';
+    else if (ASIDE_RECYCLE_MB > 0 && ASIDE_SOFT_MB > ASIDE_RECYCLE_MB && MEM.free_mb != null && MEM.free_mb >= ASIDE_RECYCLE_MB && MEM.free_mb < ASIDE_SOFT_MB && free && t - RUN.done_at >= ASIDE_SOFT_IDLE_MS && !gap('aside_recycle_at')) why = 'soft';   // 어떤 까닭으로든 다시 연 뒤 2시간은 미리 끄지 않음
     if (!why) return null;
     if (busyWhy()) return null;   // 키워드 순위·체험 번호 틱이 어사이드를 쓰는 중 = 다음 주기에
     if (!asideKiller && process.platform !== 'win32') return null;
@@ -660,11 +668,20 @@ async function asideRecycleMaybe(now) {
     const at = new Date(t).toISOString();
     // 끈 뒤 첫 로그인 유지 = 약 75초 뒤(바로 돌면 어사이드가 켜지는 중이라 「Tab … is no longer available」 = 11/22 13:49 실례) · 그 틱이 error 면 90초 뒤 1번 더(keep_retry) · 그래도 error 면 종전 30분
     //   여유가 낮아 끈 것이 마침 하루 1번 시각대면 그날 치도 한 것으로 침(같은 시간대에 두 번 끄지 않게)
-    keepWrite({ aside_recycle_at: at, aside_recycle_why: why, ...(why === 'low' ? { aside_recycle_low_at: at } : {}), ...(why === 'daily' || inRecycleWindow(ASIDE_RECYCLE_AT, t) ? { aside_recycle_day: day } : {}), ...(KEEP_MS > 0 ? { at: new Date(t - KEEP_MS + 75000).toISOString(), keep_retry: 1 } : {}) });
+    keepWrite({ aside_recycle_at: at, aside_recycle_why: why, aside_since_n: 0, ...(why === 'low' ? { aside_recycle_low_at: at } : {}), ...(why === 'daily' || inRecycleWindow(ASIDE_RECYCLE_AT, t) ? { aside_recycle_day: day } : {}), ...(KEEP_MS > 0 ? { at: new Date(t - KEEP_MS + 75000).toISOString(), keep_retry: 1 } : {}) });
     MEM.at = 0;   // 다음 주기에 메모리를 다시 잼(돌아온 양이 로그에 남음)
-    log(`어사이드 다시 열기 · ${why === 'low' ? '커밋 여유 ' + before + 'MB < ' + ASIDE_RECYCLE_MB + 'MB' : '하루 1번(' + recycleLabel(ASIDE_RECYCLE_AT) + ')'} · ${killed ? '앱 끔(다음에 쓸 때 저절로 켜짐)' : '끌 앱 없음'}`);
+    log(`어사이드 다시 열기 · ${why === 'low' ? '커밋 여유 ' + before + 'MB < ' + ASIDE_RECYCLE_MB + 'MB' : why === 'soft' ? '미리(커밋 여유 ' + before + 'MB < ' + ASIDE_SOFT_MB + 'MB · 쉬는 중)' : '하루 1번(' + recycleLabel(ASIDE_RECYCLE_AT) + ')'} · ${killed ? '앱 끔(다음에 쓸 때 저절로 켜짐)' : '끌 앱 없음'}`);
     return { why, killed, before };
 }
+// #1335-D 지시 하나를 끝낸 뒤 — 처리 수 1 올림 + 메모리 바로 재기(5분 안에 쟀으면 건너뜀 · 감시를 끈 VM_MEM_MS=0 이면 안 잼)
+async function afterOrder(now) {
+    const t = now || Date.now(); RUN.done_at = t;
+    keepWrite({ aside_since_n: (Number(keepRead().aside_since_n) || 0) + 1 });
+    if (MEM_MS && (!MEM.at || t - MEM.at >= MEM_AFTER_MS)) return memMaybe(true);
+    return null;
+}
+// 총괄이 읽는 칸(vm_heartbeat.recycle) — 마지막 다시 열기 시각·까닭(low · soft · daily)·그 뒤 처리한 지시 수
+function hbRecycle() { const k = keepRead(); return k.aside_recycle_at || k.aside_since_n ? { recycle: { at: k.aside_recycle_at || null, why: k.aside_recycle_why || '', since_n: Number(k.aside_since_n) || 0 } } : {}; }
 async function keepMaybe(force) {
     if (!KEEP_MS && !force) return null;
     const st = keepRead(), now = Date.now();
@@ -738,13 +755,14 @@ async function main() {
     let stop = false; for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { stop = true; lockFree(); log('신호로 끝냄'); process.exit(0); });
     try { await recoverOwn(pool); } catch (e) { log('기동 복구 실패(무시): ' + e.message); }
     log(`VM 러너 시작 · ${os.hostname()} · 모델 ${MODEL} · ${POLL_MS / 1000}초마다 · 어사이드 하루 1번 = ${recycleLabel(ASIDE_RECYCLE_AT)}${process.env.VM_ASIDE_RECYCLE_HOUR != null ? ` (VM_ASIDE_RECYCLE_HOUR=「${process.env.VM_ASIDE_RECYCLE_HOUR}」)` : ""}`);   // #1314 워커2 점검 = 꼴 틀림으로 꺼진 것·환경 변수가 덮은 것을 시작 로그로 보이게
-    let lastBeat = 0;
+    let lastBeat = 0, idle = true;   // idle = 바로 앞 보기에서 집을 [VM] 지시가 없었음
     for (;;) {
         try {
-            try { await memMaybe(); await asideRecycleMaybe(); } catch (e) { /* #1242 메모리 재기·어사이드 다시 열기 실패는 무시 */ }
+            try { await memMaybe(); await asideRecycleMaybe(undefined, { idle }); } catch (e) { /* #1242 메모리 재기·어사이드 다시 열기 실패는 무시 */ }
             if (Date.now() - lastBeat >= BEAT_MS) { await heartbeat(pool, 'idle'); lastBeat = Date.now(); }
             const r = await pollOnce(pool);
-            if (r.did) lastBeat = Date.now();
+            if (r.did) { lastBeat = Date.now(); try { await afterOrder(); } catch (e) { /* 재기 실패는 무시 */ } }
+            idle = r.idle === true;
             if (arg === '--once') { console.log(JSON.stringify(r)); break; }
         } catch (e) { log('주기 오류(다음 주기에 다시): ' + e.message); if (arg === '--once') break; }
         if (stop) break;
@@ -754,4 +772,4 @@ async function main() {
     return 0;
 }
 if (require.main === module) main().then(c => process.exit(c), e => { log('러너 오류: ' + (e && e.stack || e)); lockFree(); process.exit(1); });
-module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, doStore, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
+module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, doStore, afterOrder, hbRecycle, RUN, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };

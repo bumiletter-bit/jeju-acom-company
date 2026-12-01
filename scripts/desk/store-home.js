@@ -1,0 +1,189 @@
+// #1335-B(대표 12/1) 창구용 — 스마트스토어 홈 큰 배너(프로모션 관리)·쇼핑 스토리 · 센터 화면 누름은 나스 VM(scripts/vm/store-home.js)이 함
+//   node scripts/desk/store-home.js read banner|story <지시 id>                        VM 에 「지금 값 읽기」(저장 0) → wait
+//   node scripts/desk/store-home.js wait <VM 지시 id>                                  끝날 때까지(15분까지) · 읽기면 지금 값 표
+//   node scripts/desk/store-home.js banner-plan <읽기 VM id> <칸 번호> show|hide       보이기/숨기기
+//                                   banner-plan <읽기 VM id> <칸 번호> text [--title "첫줄\n둘째줄"] [--desc "…"]
+//                                   banner-plan <읽기 VM id> restore <되돌릴 VM id>     그 일이 바꾼 값을 그 전 값으로 · banner-plan <읽기 VM id> noop(무변경 저장 · 총괄 시험)
+//   node scripts/desk/store-home.js story-plan <읽기 VM id> <글 번호> hide|show        내리기(지금 시가 지나면 내려감)/다시 올리기
+//   node scripts/desk/store-home.js request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>   VM 지시 만들기(평일 08:30~10:30 안 함 · --dry = 적용 없이 연습)
+//   node scripts/desk/store-home.js verify <VM 지시 id> <지시 id> [새로 읽은 VM id]              설정 전체를 글자까지 대조 → 인수인계 · 배너 확정 = VM 이 끝난 뒤 2분 30초 지나 read 한 번호로(센터 값은 늦게 보일 수 있음) · 스토리는 늘 새 번호
+//   읽은 값은 15분 안에만 · 한 번에 칸 하나 · 원문(설정 전체)은 VM 이 누르기 전에 audit_logs(store_home_snapshot · 안 지워짐)에 남김
+//   순서 규칙(대표) = 타이벡 → 황금향 → 감귤체험장 → 노지감귤 → 산하홍 → 레몬 → 선물세트 → 당일발송 · 보이는 1번이 타이벡이 아니게 되면 멈춤(대표 계정 지시이고 그 글에 순서를 직접 적은 때만 되묻기 뒤 --owner-order)
+//   🔴 배너 일을 맡긴 동안 사람은 센터 「브랜드스토어 관리 › 홈」 을 만지지 않는다([적용하기]가 홈 전체를 저장)
+'use strict';
+const crypto = require('crypto');
+const V = require('../vm/store-home.js');
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const one = s => String(s || '').replace(/\n/g, ' / ') || '(제목 없음)';
+const busy = now => { const d = new Date(now + 9 * 3600e3), m = d.getUTCHours() * 60 + d.getUTCMinutes(), w = d.getUTCDay(); return w >= 1 && w <= 5 && m >= 510 && m < 630; };
+const OWNER_ID = 1, SETTLE_SEC = 150;   // 대표 계정 · 저장 뒤 이만큼 지나 읽은 값으로만 확정(#1334-D6 에서 25초 만에 「같음」 오판)
+const ORDER = ['타이벡', '황금향', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송'];
+const kindOf = x => { const t = String(x.title || ''), p = String(x.productNo || ''); return /타이벡/.test(t) ? 0 : /황금향/.test(t) ? 1 : /체험/.test(t) || p === '7673020911' ? 2 : /노지/.test(t) ? 3 : /산하홍|홍귤/.test(t) ? 4 : /레몬/.test(t) ? 5 : /선물/.test(t) ? 6 : x.id === 4 && !t ? 7 : -1; };
+function orderCheck(setting) {   // 보이는 칸만
+    const vis = V.itemsOf(setting).filter(x => x.visible), k = vis.map(kindOf).filter(i => i >= 0), warns = [];
+    const bad = k.findIndex((x, i) => i && x < k[i - 1]); if (bad > 0) warns.push(`순서가 대표 지정과 달라요: 「${ORDER[k[bad - 1]]}」 다음에 「${ORDER[k[bad]]}」`);
+    return { first: !vis.length || kindOf(vis[0]) !== 0, warns };
+}
+const view = setting => V.itemsOf(setting).map((x, i) => `${i + 1}. ${x.visible ? '보임' : '숨김'} · ${one(x.title)} · ${one(x.description).slice(0, 60)}`).join('\n');
+async function vmRow(M, id) {
+    const r = (await M.pool.query(`SELECT id, status, result, payload, EXTRACT(EPOCH FROM (NOW() - processed_at)) AS age FROM pending_orders WHERE id = $1 AND is_deleted = false`, [id])).rows[0];
+    if (!r || !r.payload || r.payload.type !== 'vm_job' || !['store_banner', 'store_story'].includes(r.payload.job)) throw new Error('스토어 홈 VM 지시가 아니에요: ' + id); return r;
+}
+const snaps = async (M, id) => (await M.pool.query(`SELECT id, changes, EXTRACT(EPOCH FROM (NOW() - created_at)) AS age FROM audit_logs WHERE action = 'store_home_snapshot' AND target_id = $1::int ORDER BY id`, [id])).rows;
+async function snapOf(M, id, phase) { const r = (await snaps(M, id)).filter(x => x.changes && x.changes.phase === phase).pop(); return r ? { ref: 'a' + r.id, age: Number(r.age), setting: r.changes.setting, list: r.changes.list, sha: r.changes.sha } : null; }
+async function readSnap(M, id, job) {
+    const r = await vmRow(M, id); if (r.payload.job !== job || r.payload.op !== 'read') throw new Error('읽기 지시 번호가 아니에요(read 부터)');
+    const s = await snapOf(M, id, 'read'); if (!s) throw new Error('읽은 값이 없어요 — read 부터 다시');
+    if (!(s.age <= 900)) throw new Error('읽은 지 15분이 넘었어요 — read 부터 다시'); return s;
+}
+const argN = (a, n) => { const i = a.indexOf(n); if (i < 0) return undefined; const v = a[i + 1]; if (v === undefined || /^--/.test(v)) throw new Error(n + ' 값이 없어요'); a.splice(i, 2); return v; };
+const flag = (a, n) => { const i = a.indexOf(n); if (i < 0) return false; a.splice(i, 1); return true; };
+const nl = s => String(s).replace(/\\n/g, '\n').replace(/\r/g, '').normalize('NFC');
+
+async function makeBanner(M, args0) {
+    const a = args0.slice(), owner = flag(a, '--owner-order'), title = argN(a, '--title'), desc = argN(a, '--desc'), [rid, x, act] = a;
+    const s = await readSnap(M, Number(rid), 'store_banner'), base = s.setting, its = V.itemsOf(base), stops = [], warns = [];
+    if (V.shaOf(base) !== s.sha) throw new Error('보관한 읽기 값이 깨졌어요 — read 부터 다시');
+    let item = null, set = null, what = '';
+    if (x === 'noop') what = '아무것도 안 고치고 [적용하기] 1번(무변경 저장 시험)';
+    else if (x === 'restore') {
+        const r = await vmRow(M, Number(act)), p = r.payload.plan, b = await snapOf(M, Number(act), 'before');
+        if (r.payload.op !== 'apply' || !p || !p.item || !b) throw new Error('되돌릴 수 있는 배너 일이 아니에요: ' + act);
+        const was = V.itemsOf(b.setting).find(y => y.id === p.item.id), i = its.findIndex(y => y.id === p.item.id); if (!was || i < 0) throw new Error('그 칸이 지금은 없어요 — 총괄에게');
+        const nv = (y, k) => k === 'visible' ? !!y[k] : String(y[k] == null ? '' : y[k]);
+        if (Object.keys(p.set).some(k => nv(its[i], k) !== p.set[k] && nv(its[i], k) !== nv(was, k))) stops.push('지금 값이 그 일이 넣은 값이 아니에요(그 뒤 누가 다시 고침) — 되돌리면 그 글을 덮어요 · 총괄에게');
+        set = {}; for (const k of Object.keys(p.set)) if (nv(its[i], k) !== nv(was, k)) set[k] = nv(was, k);
+        if (!Object.keys(set).length) stops.push('이미 그 전 값이에요'); item = { id: its[i].id, index: i, title: String(its[i].title || '') }; what = `VM ${act} 전 값으로 되돌리기`;
+    } else {
+        const i = Number(x) - 1; if (!/^\d{1,2}$/.test(String(x)) || !its[i]) throw new Error(`칸 번호는 1~${its.length}`);
+        item = { id: its[i].id, index: i, title: String(its[i].title || '') };
+        if (act === 'show' || act === 'hide') { set = { visible: act === 'show' }; what = act === 'show' ? '보이기' : '숨기기'; if (its[i].visible === set.visible) stops.push('이미 ' + (set.visible ? '보이는' : '숨긴') + ' 칸이에요'); if (title !== undefined || desc !== undefined) throw new Error('문구는 text 로 따로'); }
+        else if (act === 'text') { set = {}; if (title !== undefined) set.title = nl(title); if (desc !== undefined) set.description = nl(desc); if (!Object.keys(set).length) throw new Error('--title 이나 --desc 를 주세요'); for (const k of Object.keys(set)) if (String(its[i][k] || '') === set[k]) delete set[k]; if (!Object.keys(set).length) stops.push('지금 글과 같아요'); what = '문구 바꾸기'; }
+        else throw new Error('show · hide · text · restore · noop 중 하나');
+    }
+    if (set) {
+        stops.push(...(x === 'restore' ? [] : V.textBad(set)));
+        const big = /(\d)$/.exec((its[item.index] || {}).titleTextSize || ''); if (set.title && big && Number(big[1]) >= 4 && set.title.split('\n').some(l => [...l].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.55 : 1), 0) > 7)) warns.push(`제목 크기 ${big[1]}단계에서 한 줄이 길면 폰에서 꺾일 수 있어요(한 줄 7자 안쪽 권함)`);
+    }
+    const plan = { base_sha: s.sha, ...(item && set ? { item, set } : {}), ...(x === 'restore' ? { restore: true } : {}) };
+    if (!stops.length && item) { const w = V.expectOf(base, plan), o = orderCheck(w), o0 = orderCheck(base); if (o.first && !o0.first && !owner && x !== 'restore') stops.push('보이는 첫 칸이 타이벡이 아니게 돼요 — 대표가 그 지시 글에 순서를 직접 적은 때만(되묻기 뒤 --owner-order)'); if (o.first && (owner || o0.first || x === 'restore')) warns.push('🔴 보이는 첫 칸이 타이벡이 아니에요' + (o0.first ? '(지금도 그래요)' : owner ? '(대표 지시로 진행)' : '')); for (const t of o.warns) if (!o0.warns.includes(t)) warns.push('🔴 ' + t); if (V.itemsOf(w).filter(y => y.visible).length === 0) stops.push('보이는 칸이 0개가 돼요'); }
+    const op = x === 'noop' ? 'noop' : 'apply', chk = V.checkReq({ job: 'store_banner', op, plan }); if (!stops.length) stops.push(...chk.filter(z => !stops.includes(z)));
+    const lines = item && set ? Object.keys(set).map(k => `${{ visible: '보이기', title: '제목', description: '내용' }[k]}: ${k === 'visible' ? (its[item.index].visible ? '보임' : '숨김') : one(its[item.index][k])} → ${k === 'visible' ? (set[k] ? '보임' : '숨김') : one(set[k])}`) : [];
+    const ownerUsed = !!(owner && item && !stops.length && orderCheck(V.expectOf(base, plan)).first && !orderCheck(base).first);
+    return { job: 'store_banner', op, plan, ownerUsed, stops, warns, check: sha(JSON.stringify(['b', op, plan])).slice(0, 10), card: `━━━ 스토어 홈 배너 계획(아직 안 누름) ━━━\n${item ? `${item.index + 1}번 칸 「${one(item.title)}」 · ` : ''}${what}\n${lines.join('\n')}${warns.length ? '\n' + warns.map(w => '⚠ ' + w).join('\n') : ''}\n다른 칸·다른 홈 설정은 그대로 · 나스 VM 이 [적용하기]를 한 번 눌러요(4~6분) · 그동안 센터 「홈」 화면은 만지지 않기\n이대로 할까요?` };
+}
+async function makeStory(M, args0, now) {
+    const [rid, id, act] = args0, s = await readSnap(M, Number(rid), 'store_story'), stops = [];
+    const x = (s.list || []).filter(y => y.id === String(id)); if (x.length !== 1) throw new Error('그 글 번호가 목록에 없어요: ' + id);
+    if (act !== 'hide' && act !== 'show') throw new Error('hide(내리기) 또는 show(다시 올리기)');
+    const p = x[0], kst = new Date(now + 9 * 3600e3).toISOString(), plan = { id: p.id, title: p.t, ...(act === 'hide' ? { hour: kst.slice(0, 13).replace('T', ' ') } : {}) };
+    if (act === 'hide' && p.st !== 'ON') stops.push('이미 내려간 글이에요(' + p.st + ')'); if (act === 'show' && p.st === 'ON' && !p.ds && !p.de) stops.push('이미 올라가 있는 글이에요');
+    if (act === 'hide' && Number(kst.slice(14, 16)) >= 45) stops.push('시가 바뀌기 15분 전이라 — 정각 뒤에 다시');
+    if (!stops.length) stops.push(...V.checkReq({ job: 'store_story', op: act, plan }));
+    return { job: 'store_story', op: act, plan, stops, warns: [], check: sha(JSON.stringify(['s', act, plan])).slice(0, 10), card: `━━━ 쇼핑 스토리 계획(아직 안 누름) ━━━\n「${p.t}」(${p.id} · ${p.reg} · 지금 ${p.st === 'ON' ? '전시중' : '전시중지'}${p.de ? ' · 기간 있음' : ''})\n${act === 'hide' ? `내리기 = 전시기간을 오늘 ${plan.hour.slice(11)}:00~${plan.hour.slice(11)}:59 로 → ${Number(plan.hour.slice(11)) + 1}시에 내려감(글은 안 지움)` : '다시 올리기 = 전시기간 「설정안함」'}\n글·그림·관련상품은 그대로\n이대로 할까요?` };
+}
+async function plan(M, kind, args, now) {
+    const P = kind === 'banner' ? await makeBanner(M, args) : await makeStory(M, args, now);
+    if (P.stops.length) return { ok: false, stopped: true, stops: P.stops, warnings: P.warns, note: '누른 것 없음 — 멈춘 글 그대로 전하기' };
+    const on = ((await M.cfgGet('vm_jobs')) || {})[P.job] === true;
+    return { ok: true, check: P.check, card: P.card, warnings: P.warns, ...(on ? {} : { off: `VM 스위치가 꺼져 있어요(설정 vm_jobs.${P.job}) — 총괄에게` }), next: `되묻기 → request <지시 id> --check ${P.check} ${kind} (plan 과 같은 인자)` };
+}
+// VM 지시 한 줄(같은 종류가 대기·처리 중이면 안 만듦)
+async function enqueue(M, orderId, body, text) {
+    const od = (await M.pool.query(`SELECT id, created_by_id FROM pending_orders WHERE id = $1 AND is_deleted = false`, [orderId])).rows[0]; if (!od) throw new Error('없는 지시입니다: ' + orderId);
+    const ins = await M.pool.query(`INSERT INTO pending_orders (content, created_by, created_by_id, status, reply_to, payload)
+        SELECT $1::text, '창구 → VM', $2::int, '대기', $3::int, $4::jsonb WHERE pg_try_advisory_xact_lock(1335, 1) AND NOT EXISTS (SELECT 1 FROM pending_orders x WHERE x.is_deleted = false AND x.status IN ('대기', '처리중') AND x.content LIKE '[VM]%' AND x.payload->>'type' = 'vm_job' AND x.payload->>'job' IN ('store_banner', 'store_story')) RETURNING id`,
+        [('[VM] ' + text).slice(0, 400), od.created_by_id, orderId, JSON.stringify({ type: 'vm_job', order_id: orderId, ...body })]);
+    if (!ins.rows.length) return null;
+    await M.audit('desk_order_create', 'pending_order', ins.rows[0].id, { from: orderId, to: 'vm', job: body.job, op: body.op, ...(body.owner_order ? { owner_order: true } : {}) }, await M.who(orderId));
+    return ins.rows[0].id;
+}
+const no = stops => ({ ok: false, stopped: true, stops, note: 'VM 지시를 만들지 않았어요 — 누른 것 없음' });
+async function read(M, kind, orderId) {
+    const job = kind === 'banner' ? 'store_banner' : kind === 'story' ? 'store_story' : null; if (!job) throw new Error('read banner|story <지시 id>');
+    if (((await M.cfgGet('vm_jobs')) || {})[job] !== true) return no([`VM 스위치가 꺼져 있어요(설정 vm_jobs.${job}) — 총괄에게`]);
+    const vm = await enqueue(M, orderId, { job, op: 'read' }, kind === 'banner' ? '스토어 홈 배너 · 지금 값 읽기(저장 0)' : '쇼핑 스토리 · 목록 읽기(저장 0)'); if (!vm) return no(['스토어 홈 일이 이미 대기·처리 중이에요 — 그것부터 wait']);
+    return { ok: true, vm_order: vm, next: 'wait ' + vm };
+}
+async function request(M, args0, now) {
+    const a = args0.slice(), chk = argN(a, '--check'), dry = flag(a, '--dry'), orderId = /^\d{1,9}$/.test(a[0] || '') ? Number(a[0]) : 0, kind = a[1];
+    if (!orderId || !['banner', 'story'].includes(kind) || !/^[0-9a-f]{10}$/.test(String(chk || ''))) throw new Error('사용: request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>');
+    if (busy(now)) return no(['평일 08:30~10:30(발송 직전)엔 하지 않아요 — 10:30 뒤에']);
+    const P = kind === 'banner' ? await makeBanner(M, a.slice(2)) : await makeStory(M, a.slice(2), now);
+    if (P.stops.length) return no(P.stops); if (P.check !== chk) return no(['plan 때와 지금이 달라요 — plan 부터 다시']);
+    if (dry && (kind !== 'banner' || P.op !== 'apply')) return no(['--dry 는 배너 칸 바꾸기에만']);
+    if (((await M.cfgGet('vm_jobs')) || {})[P.job] !== true) return no([`VM 스위치가 꺼져 있어요(설정 vm_jobs.${P.job}) — 총괄에게`]);
+    const od = (await M.pool.query(`SELECT id, created_by, created_by_id FROM pending_orders WHERE id = $1 AND is_deleted = false`, [orderId])).rows[0]; if (!od) throw new Error('없는 지시입니다: ' + orderId);
+    if (P.ownerUsed && Number(od.created_by_id) !== OWNER_ID) return no(['--owner-order 는 대표 계정이 보낸 지시에서만 — 그 지시 번호로']);
+    if (P.op === 'noop' && !(Number(od.created_by_id) >= 990000 || /^클코\(/.test(String(od.created_by || '')))) return no(['무변경 저장(noop)은 총괄 시험에만']);
+    const op = dry ? 'dry' : P.op, vm = await enqueue(M, orderId, { job: P.job, op, plan: P.plan, ...(P.ownerUsed ? { owner_order: true } : {}) }, kind === 'banner' ? `스토어 홈 배너 · ${{ apply: '칸 바꾸기', noop: '무변경 저장', dry: '연습(적용 안 함)' }[op]}${P.plan.item ? ' · ' + one(P.plan.item.title) : ''}` : `쇼핑 스토리 ${op === 'hide' ? '내리기' : '다시 올리기'} · ${P.plan.title}`);
+    if (!vm) return no(['스토어 홈 일이 이미 대기·처리 중이에요 — 그것부터 wait']);
+    return { ok: true, vm_order: vm, card: P.card, warnings: P.warns, next: `wait ${vm} → ` + (op === 'dry' ? '연습 결과 확인' : kind === 'banner' ? `verify ${vm} <지시 id> → 2분 30초 뒤 read banner → verify ${vm} <지시 id> <읽은 VM id>` : `read story <지시 id> → verify ${vm} <지시 id> <읽은 VM id>`) };
+}
+async function wait(M, id, now) {
+    const t0 = now();
+    for (;;) {
+        const r = await vmRow(M, id);
+        if (!['대기', '처리중'].includes(r.status)) { const out = { ok: r.status === '완료', vm_order: id, status: r.status, vm_says: String((r.result && (r.result.answer || r.result.error)) || '').slice(0, 900) }; if (r.payload.op === 'read' && r.status === '완료') { const s = await snapOf(M, id, 'read'); if (s && s.setting) out.now = view(s.setting); if (s && s.list) out.now = s.list.map(x => `${x.id} · ${x.st === 'ON' ? '전시중' : '전시중지'}${x.de ? '(기간)' : ''} · ${x.reg} · ${x.t}`).join('\n'); } return out; }
+        if (now() - t0 > 15 * 60e3) return { ok: false, vm_order: id, status: r.status, note: 'VM 이 15분 안에 안 끝났어요 — 새 지시를 만들지 말고 나중에 다시 wait' };
+        await M.sleep(10000);
+    }
+}
+function diffPaths(a, b, p, out) {   // 달라진 자리 목록(최대 30)
+    out = out || []; p = p || ''; if (out.length >= 30) return out;
+    if (V.canon(a) === V.canon(b)) return out;
+    if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) diffPaths(a[k], b[k], p + '/' + k, out); return out; }
+    out.push(`${p}: ${JSON.stringify(a === undefined ? null : a).slice(0, 80)} → ${JSON.stringify(b === undefined ? null : b).slice(0, 80)}`); return out;
+}
+async function verify(M, id, orderId, rid, add, now) {
+    const r = await vmRow(M, id), p = r.payload.plan, op = r.payload.op, actor = await M.who(orderId);
+    if (['대기', '처리중'].includes(r.status)) return { ok: false, note: 'VM 이 아직 안 끝났어요 — wait 먼저' };
+    if (op === 'read' || op === 'dry') throw new Error('읽기·연습은 verify 대상이 아니에요');
+    let state, lines = [], backup = '', before = '';
+    if (r.payload.job === 'store_banner') {
+        const b = await snapOf(M, id, 'before'), a = await snapOf(M, id, 'after');
+        if (!b) return { ok: false, state: 'none', note: '누르기 전 원문이 없어요 = 누르지 않고 멈춘 것(VM 글 확인)' };
+        backup = `audit ${b.ref}${a ? ' → ' + a.ref : ''}`;
+        const notPressed = r.status !== '완료' && /저장은 누르지 않았어요/.test(String((r.result && r.result.error) || ''));
+        if (notPressed && !a) return { ok: false, state: 'none', backup, note: '누르지 않고 멈췄어요 — 바뀐 것 없음' };
+        let late = null; if (rid !== undefined && rid !== '') { if (!(Number(rid) > id)) throw new Error('VM 이 끝난 뒤에 새로 읽은 번호를 주세요(read banner)'); late = await readSnap(M, Number(rid), 'store_banner'); backup += ' → ' + late.ref; if (Number(r.age) - Number(late.age) < SETTLE_SEC) throw new Error('저장이 끝나고 2분 30초 지난 뒤에 읽은 번호로(센터 값이 늦게 보일 수 있음) — 조금 뒤 read banner 다시'); }
+        const cur = late || a, again = `read banner <지시> → verify ${id} <지시> <읽은 VM id>(VM 이 끝나고 2분 30초 뒤)`;
+        if (!cur) { state = 'unknown'; lines = ['눌렀을 수 있는데 뒤 값을 못 읽었어요 — ' + again]; }
+        else {
+            const want = V.expectOf(b.setting, p), gap = diffPaths(V.strip(want), V.strip(cur.setting)), moved = diffPaths(V.strip(b.setting), V.strip(cur.setting));
+            if (gap.length && moved.length) { state = 'danger'; lines = ['계획과 다른 자리:', ...gap]; }
+            else if (!gap.length) { state = late ? 'applied' : 'checking'; lines = op === 'noop' ? ['설정 전체가 글자까지 그대로'] : moved.slice(); if (!late) lines.push('확정 = ' + again); }
+            else { state = late ? 'nochange' : 'unknown'; lines = [late ? '눌렀는데 바뀌지 않았어요' : '아직 안 보여요(늦게 보일 수 있음) — ' + again]; }
+        }
+    } else {
+        const s = await readSnap(M, Number(rid), 'store_story'), r0 = await vmRow(M, Number(rid)); if (!(Number(rid) > id)) throw new Error('VM 이 끝난 뒤에 새로 읽은 번호를 주세요(read story)'); void r0;
+        const x = (s.list || []).find(y => y.id === p.id), h = op === 'hide' ? [`${p.hour.slice(0, 10)}T${p.hour.slice(11)}:00:00.000+09:00`, `${p.hour.slice(0, 10)}T${p.hour.slice(11)}:59:59.999+09:00`].map(Date.parse) : null;
+        if (!x || x.t !== p.title) { state = 'danger'; lines = ['글이 목록에 없거나 제목이 달라요']; }
+        else if (op === 'show') { state = x.st === 'ON' && !x.ds && !x.de ? 'applied' : 'none'; lines = [`지금 ${x.st}${x.de ? ' · 기간 있음' : ''}`]; }
+        else if (Date.parse(x.ds) === h[0] && Date.parse(x.de) === h[1]) { const over = now > h[1]; state = over ? (x.st !== 'ON' ? 'applied' : 'waiting') : 'reserved'; lines = [over ? `지금 ${x.st}` : `${Number(p.hour.slice(11)) + 1}시에 내려가요(지금은 아직 보임) — 그 뒤 read story → verify 한 번 더`]; }
+        else { state = 'none'; lines = [`지금 ${x.st} · 기간 ${x.ds || '-'} ~ ${x.de || '-'}`]; }
+        const b = await snapOf(M, id, 'before'), bx = b && (b.list || []).find(y => y.id === p.id); before = bx ? `${bx.st} · 전시기간 ${bx.ds || '없음'} ~ ${bx.de || '없음'}` : '';
+        backup = `audit ${b ? b.ref + ' → ' : ''}${s.ref}`;
+    }
+    const KO = { applied: '됐어요', checking: '보기엔 됐어요 — 확정 전', unknown: '아직 몰라요 — 다시 request 하지 말고 새로 읽어 확인', nochange: '눌렀는데 바뀌지 않았어요 — 총괄에게', reserved: '기간이 들어갔어요(아직 안 내려감)', waiting: '시가 지났는데 아직 전시중이에요 — 몇 분 뒤 다시', none: '바뀐 것이 없어요', danger: '🔴 계획과 다른 것이 바뀌었어요 — 바로 총괄에게(되돌리기는 묻기)' };
+    let ho = null; if (state !== 'none') { try { ho = (await add(M.pool, orderId, { what: `${r.payload.job === 'store_banner' ? '스토어 홈 배너' : '쇼핑 스토리'} ${KO[state]}`, where: `${r.payload.owner_order ? '[대표 지시 순서] ' : ''}${p.item ? p.item.index + 1 + '번 칸 ' + one(p.item.title) : p.title || '무변경 저장'} · VM 지시 ${id}`, before, after: lines.join(' | ').slice(0, 2500), backup, revert: r.payload.job === 'store_banner' ? `read banner → banner-plan <읽기> restore ${id}` : op === 'hide' ? `story-plan <읽기> ${p.id} show(전시기간 「설정안함」으로 · 원래 기간이 있었으면 그 기간으로는 안 돌아감 = before 칸)` : `story-plan <읽기> ${p.id} hide(지금 시로 · 원래 기간 그대로는 안 돌아감 = before 칸)`, left: state === 'applied' ? '' : KO[state] })).ref; } catch (e) { ho = '못 적음(직접 handover.js add): ' + String(e.message).slice(0, 120); } }
+    try { await M.audit('store_home_change', 'pending_order', id, { tool: 'store-home', order_id: orderId, job: r.payload.job, op, state, ...(r.payload.owner_order ? { owner_order: true } : {}), lines: lines.slice(0, 20) }, actor); } catch (e) { /* 기록 실패 무시 */ }
+    return { ok: state === 'applied' || state === 'reserved' || state === 'checking', confirmed: state === 'applied', state, vm_status: r.status, backup, handover: ho, card: `━━━ ${r.payload.job === 'store_banner' ? '스토어 홈 배너' : '쇼핑 스토리'} 결과 ━━━\n${KO[state]}\n${lines.join('\n')}` };
+}
+module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, busy, view };
+
+if (require.main === module) (async () => {
+    const M = require('./_mall'), [cmd, ...a] = process.argv.slice(2), n = s => /^\d{1,9}$/.test(s || '');
+    try {
+        let out;
+        if (cmd === 'read' && n(a[1])) out = await read(M, a[0], Number(a[1]));
+        else if (cmd === 'wait' && n(a[0])) out = await wait(M, Number(a[0]), () => Date.now());
+        else if (cmd === 'banner-plan' && n(a[0])) out = await plan(M, 'banner', a, Date.now());
+        else if (cmd === 'story-plan' && n(a[0])) out = await plan(M, 'story', a, Date.now());
+        else if (cmd === 'request') out = await request(M, a, Date.now());
+        else if (cmd === 'verify' && n(a[0]) && n(a[1])) out = await verify(M, Number(a[0]), Number(a[1]), a[2], require('./handover.js').add, Date.now());
+        else throw new Error('사용: store-home.js read banner|story <지시> | wait <VM> | banner-plan <읽기> <칸> show|hide|text… | story-plan <읽기> <글> hide|show | request <지시> --check <값> banner|story … | verify <VM> <지시>');
+        console.log(JSON.stringify(out, null, 1)); if (out.ok === false) process.exitCode = 1;
+    } catch (e) { console.log(JSON.stringify({ ok: false, error: e.message })); process.exitCode = 1; }
+    try { await M.pool.end(); } catch (_) { /* 무시 */ }
+})();
