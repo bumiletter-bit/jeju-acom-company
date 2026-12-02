@@ -136,6 +136,10 @@ function matchNotifyProduct(optionText, botProducts) {
 //   (오매칭>미매칭 원칙 #350 — 일부 일치로 단정 금지). 후보 여러 개면 이름이 긴(구체적인) 쪽.
 //   🔴 네이버 경로는 종전 matchNotifyProduct 그대로 사용 — 이 함수는 새 채널 전용(무회귀).
 function matchNotifyProductLoose(optionText, botProducts) {
+    // #1357(12/2) 쿠팡 옵션 글 = 「<상품 제목(3kg 5kg 10kg …)>, 1박스, <실제 옵션 이름>」 꼴 → 제목의 무게들 때문에 같은 등급 다른 무게 줄이 후보가 돼 긴 이름(10kg)이 이겼음
+    //   마지막 쉼표 뒤 칸(실제 옵션 이름)으로 먼저 맞추고, 못 맞추면(쉼표 없음·「1박스」처럼 품목이 아닌 칸) 종전처럼 전체 글로(규칙을 좁히기만)
+    const s = String(optionText || ''), i = s.lastIndexOf(',');
+    if (i >= 0) { const seg = s.slice(i + 1).trim(); if (seg) { const r = matchNotifyProductExact(seg, botProducts) || matchNotifyProductTokens(seg, botProducts, false); if (r) return r; } }
     return matchNotifyProductExact(optionText, botProducts) || matchNotifyProductTokens(optionText, botProducts, false);   // 자사몰·쿠팡 = 종전(#401) 그대로
 }
 // #696(대표 10/14): 자사몰·쿠팡 발송안내 연결표 — 위 두 규칙이 못 잡은 옵션만, 설정 notify_opt_alias {map:{"옵션 글": 판매현황 id}} 과
