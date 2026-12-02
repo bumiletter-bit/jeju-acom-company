@@ -1,4 +1,4 @@
-// #720 창구용 — 네이버 상품 상세 문구·그림 · 판매 상태 고치기(1차 · 대표 확정 10/17) + #721 2차 = 옵션명·옵션 추가금·옵션 재고·판매 여부·판매가·상품명
+// #720 창구용 — 네이버 상품 상세 문구·그림 · 판매 상태 고치기(1차 · 대표 확정 10/17) + #721 2차 = 옵션명·옵션 추가금·옵션 재고·판매 여부·네이버 기준가(센터의 판매가)·상품명
 //   node scripts/desk/naver-detail.js show <상품번호> <지시 id>                  상품 통째 보관(backup) → 요약 + 옵션 표 + 지금 상세 HTML 을 임시 파일로(경로 출력)
 //   node scripts/desk/naver-detail.js plan <backup_id|상품번호> --detail <html> | --status <값>
 //                                       | --opt <옵션 id> name1=…|price=…|stock=…|usable=… (옵션마다 한 번씩) | --sale-price <원> | --name "<글>"
@@ -19,14 +19,14 @@
 //                                                                              #736 상세 초안 — 재료를 적은 순서대로(그림 · 글) HTML 로 · 그림은 네이버에 올림(쓰기 = 그림 올리기뿐 · 같은 파일은 다시 안 올림) · 바로 plan 과 같은 카드 + 미리보기
 //                                                                              --ref <공유폴더 폴더>(참고 사진 목록 · 번호 · 올리기 없음) → --img ref:<번호> 로 골라 씀 · --img 없이 --ref 만 주면 목록만 보여 주고 멈춤
 //                                                                              place = replace(통째 새로 · 기본) | top(지금 상세 위에) | bottom(아래에) · 결과 html 파일로 apply <backup_id> <지시 id> --detail <그 파일>
-//   node scripts/desk/naver-detail.js create <지시 id> --from <본뜰 상품번호> --name "<새 이름>" [--opt-name1 "<이름1>[|<이름2>[|<이름3>]]=<추가금>" …] [--price <판매가>] [--stock <재고>] [--dry]
+//   node scripts/desk/naver-detail.js create <지시 id> --from <본뜰 상품번호> --name "<새 이름>" [--opt-name1 "<이름1>[|<이름2>[|<이름3>]]=<추가금>" …] [--price <네이버 기준가(센터의 판매가)>] [--stock <재고>] [--dry]
 //                                                                              #723 신규 등록(3차) — 기본 손님에게 안 보임(판매중지·전시중지·쇼핑 미노출) · 재고 기본 99999 · --dry = 카드만(보내지 않음)
 //   node scripts/desk/naver-detail.js plan|apply <backup_id> [지시 id] --open | --close | --display 켬|끔 | --shopping 켬|끔 [--store 는 보관본을 따름]
 //                                                                              #1335-A 손님에게 보이게(전시) — --open = 전시 켬 + 판매중지면 판매중 + 쇼핑 노출(스토어 = 켬 · 직영몰 = 지금 값 그대로) · --close = 전시만 끔
-//                                                                              계획 카드에 「열기 전 점검」(판매 옵션·재고·결제가·상세·태그) · 재고 0·상세 없음이면 멈춤 · 결과 카드에 다시 읽은 세 칸 + 손님 주소(화면은 사람이 직접 확인) · 인수인계 자동
-//   node scripts/desk/naver-detail.js create <지시 id> --store biz --from <직영몰 틀 상품번호> --content-from <스토어 상품번호> --name "<새 이름>" --price <판매가> --opt-name1 "<이름1>[|<이름2>]=<추가금>" … [--dry]
+//                                                                              계획 카드에 「열기 전 점검」(판매 옵션·재고·고객 판매가·상세·태그) · 재고 0·상세 없음이면 멈춤 · 결과 카드에 다시 읽은 세 칸 + 손님 주소(화면은 사람이 직접 확인) · 인수인계 자동
+//   node scripts/desk/naver-detail.js create <지시 id> --store biz --from <직영몰 틀 상품번호> --content-from <스토어 상품번호> --name "<새 이름>" --price <네이버 기준가> --opt-name1 "<이름1>[|<이름2>]=<추가금>" … [--dry]
 //                                                                              #1334-C3 직영몰 새 상품 — 틀(배송·반품 주소·A/S·즉시할인) = 직영몰 상품 · 내용(그림·상세·고시·분류·원산지) = 스토어 상품 · 가격·옵션은 직접 넣은 값만
-//                                                                              먼저 두 상품을 show(틀은 --store biz)로 보관 · --dry 카드 = 「스토어 결제가 / 직영몰 결제가(안)」 나란히 → 확인 뒤 등록 · 🔴 첫 실제 등록은 미검증(400 이면 칸 이름을 총괄에게 → 설정 create_overlay)
+//                                                                              먼저 두 상품을 show(틀은 --store biz)로 보관 · --dry 카드 = 「스토어 고객 판매가 / 직영몰 고객 판매가(안)」 나란히 → 확인 뒤 등록 · 🔴 첫 실제 등록은 미검증(400 이면 칸 이름을 총괄에게 → 설정 create_overlay)
 //   길 = 요청 줄 agent_office_config 'naver_product_write_request' → 실서버 20초 틱 → 'naver_product_write_result'(계약 docs/720-write-contract.md).
 //        이 도구는 토큰도 네이버 주소도 모른다 — 요청 줄 INSERT 와 결과 읽기, 보관본(naver_product_backups) 읽기뿐.
 //   #1195 apply … --owner-now = 대표가 발주 끝을 확인하고 「지금」 지시했을 때만 총괄·워커가 씀(창구 X) · 그 멈춤을 건너뛰고 audit_logs 'owner_now' 에 지시 id 기록
@@ -41,7 +41,7 @@ const STATUS_KO = { SALE: '판매중', SUSPENSION: '판매중지', OUTOFSTOCK: '
 const STATUS_MOVES = { SALE: ['OUTOFSTOCK', 'SUSPENSION'], OUTOFSTOCK: ['SALE'], SUSPENSION: ['SALE'], WAIT: ['SUSPENSION'] };   // WAIT = create 뒤 판매중지 전환이 실패한 새 상품(#723)
 const OPT_MAX = 20, NAME_MAX = 100;   // 서버 상한과 같게(계약 #721-B 3)
 const OPT_KEYS = ['name1', 'name2', 'name3', 'price', 'stock', 'usable'];
-const BAD_KO = { status: '판매 상태', options_usable: '판매 안 함 옵션', stock: '재고 0', sale_price: '판매가', option_price: '옵션 추가금', detail: '상세', rep_image: '대표 그림', discount: '즉시할인' };
+const BAD_KO = { status: '판매 상태', options_usable: '판매 안 함 옵션', stock: '재고 0', sale_price: '네이버 기준가(센터의 『판매가』)', option_price: '옵션 추가금', detail: '상세', rep_image: '대표 그림', discount: '즉시할인' };
 const STATUS_IN = { '판매중': 'SALE', '판매': 'SALE', 'sale': 'SALE', '판매중지': 'SUSPENSION', '중지': 'SUSPENSION', 'suspension': 'SUSPENSION', '품절': 'OUTOFSTOCK', 'outofstock': 'OUTOFSTOCK' };
 const won = n => n == null ? '(없음)' : Number(n).toLocaleString('ko-KR');
 const stKo = s => s == null ? '(없음)' : (STATUS_KO[s] ? `${STATUS_KO[s]}(${s})` : String(s));
@@ -172,7 +172,7 @@ function buildPatch(o) {
             if (out.length) patch.options_order = out;
         }
     }
-    if (o.sale_price != null) { const n = toInt(o.sale_price); if (n == null || n <= 0) errs.push('판매가는 1원 이상 정수예요'); else patch.sale_price = n; }
+    if (o.sale_price != null) { const n = toInt(o.sale_price); if (n == null || n <= 0) errs.push('네이버 기준가(센터의 『판매가』)는 1원 이상 정수예요'); else patch.sale_price = n; }
     if (o.groupName) {   // #773 묶음 이름 — 주문서 옵션 글 「묶음: 값」 앞부분(송장 매칭·발송안내가 읽음)
         const g = {}; for (const [k, v] of Object.entries(o.groupName)) { const t = String(v == null ? '' : v).trim(); if (!t) errs.push(`--group-name${k.slice(4)} 이 비었어요`); else if (t.length > 50) errs.push(`묶음 이름은 50자까지예요(${t.length}자)`); else g[k] = t; }
         if (Object.keys(g).length) patch.group_names = g;
@@ -261,7 +261,7 @@ function foreignImages(html) {
     return out;
 }
 
-// ── 옵션 · 결제가 (계약 #721-B 3: pay = salePrice − 즉시할인(WON value · PERCENT floor(salePrice×value/100)) + 옵션 price)
+// ── 옵션 · 고객 판매가(손님이 내는 값 · 칸 이름은 pay) (계약 #721-B 3: pay = salePrice − 즉시할인(WON value · PERCENT floor(salePrice×value/100)) + 옵션 price)
 const combos = j => (((((j || {}).originProduct || {}).detailAttribute || {}).optionInfo || {}).optionCombinations) || [];
 const optName = c => [c.optionName1, c.optionName2, c.optionName3, c.optionName4].filter(x => x != null && x !== '').join(' / ') || '(이름 없음)';
 function discountOf(j) {
@@ -305,7 +305,7 @@ function planRows(before, patch, opt) {
     const discMax = opt && Number.isFinite(opt.discMax) && opt.discMax > 0.5 ? Math.min(opt.discMax, 0.7) : 0.5;   /* #1260 상품별 할인 상한(설정 naver_discount_over · 없으면 종전 50% · 서버 npwCheckPatch 와 같은 판정) */
     const op = (before && before.originProduct) || {};
     const rows = [], warns = [], stops = [];
-    // 옵션·판매가·상품명(#721 2차) — 바뀐 칸만 · 결제가가 10배 넘게 움직이면 멈춤(0 하나 더·덜 의심)
+    // 옵션·네이버 기준가·상품명(#721 2차) — 바뀐 칸만 · 고객 판매가가 10배 넘게 움직이면 멈춤(0 하나 더·덜 의심)
     if ('options' in patch || 'sale_price' in patch) {
         const disc = discountOf(before), sp0 = op.salePrice, sp1 = 'sale_price' in patch ? patch.sale_price : sp0;
         const byId = new Map(combos(before).map(c => [String(c.id), c])), given = new Map((patch.options || []).map(x => [String(x.id), x]));
@@ -321,20 +321,20 @@ function planRows(before, patch, opt) {
             for (const [f, b, a] of ch) rows.push({ field: `옵션 「${nm}」(${c.id}) ${f}`, before: b, after: a });
         }
         if ('sale_price' in patch) {
-            if (patch.sale_price === sp0) stops.push(`판매가가 이미 ${won(sp0)}원이에요`);
-            else { rows.push({ field: '판매가', before: won(sp0) + '원', after: won(patch.sale_price) + '원' }); warns.push('판매가를 바꾸면 모든 옵션 결제가가 같이 움직여요(옵션 추가금·할인은 그대로)'); }
+            if (patch.sale_price === sp0) stops.push(`네이버 기준가(센터의 『판매가』)가 이미 ${won(sp0)}원이에요`);
+            else { rows.push({ field: '네이버 기준가(센터의 『판매가』)', before: won(sp0) + '원', after: won(patch.sale_price) + '원' }); warns.push('네이버 기준가를 바꾸면 모든 옵션의 고객 판매가가 같이 움직여요(옵션 추가금·할인은 그대로)'); }
         }
-        // 결제가 = 옵션마다(판매가만 바꿔도 전부) · 손님이 내는 돈 기준으로 10배·0원 이하 멈춤
+        // 고객 판매가 = 옵션마다(네이버 기준가만 바꿔도 전부) · 손님이 내는 돈 기준으로 10배·0원 이하 멈춤
         const payRows = [];
         for (const c of combos(before)) {
             const x = given.get(String(c.id)) || {}, p0 = payOf(sp0, disc, c.price), p1 = payOf(sp1, patch.discount || disc, 'price' in x ? x.price : c.price);   // #773 할인을 같이 바꾸면 새 할인으로
             if (p0 === p1) continue;
-            if (p1 <= 0) stops.push(`옵션 「${optName(c)}」 결제가가 ${won(p1)}원이 돼요 — 숫자를 다시 확인해 주세요`);
-            else if (tenX(p0, p1)) stops.push(`옵션 「${optName(c)}」 결제가 ${won(p0)} → ${won(p1)}원 = 10배 넘게 바뀌어요 — 숫자를 다시 확인해 주세요`);
-            payRows.push({ field: `옵션 「${optName(c)}」 결제가`, before: won(p0) + '원', after: won(p1) + '원' });
+            if (p1 <= 0) stops.push(`옵션 「${optName(c)}」 고객 판매가가 ${won(p1)}원이 돼요 — 숫자를 다시 확인해 주세요`);
+            else if (tenX(p0, p1)) stops.push(`옵션 「${optName(c)}」 고객 판매가 ${won(p0)} → ${won(p1)}원 = 10배 넘게 바뀌어요 — 숫자를 다시 확인해 주세요`);
+            payRows.push({ field: `옵션 「${optName(c)}」 고객 판매가`, before: won(p0) + '원', after: won(p1) + '원' });
         }
         rows.push(...payRows);
-        if (disc.unitType && !('discount' in patch)) warns.push(`즉시할인(${disc.unitType === 'PERCENT' ? disc.value + '%' : won(disc.value) + '원'})은 그대로 둬요 — 결제가 = 판매가 − 할인 + 옵션 추가금${disc.unitType === 'PERCENT' ? '(% 할인의 원 단위 끝자리는 결과 카드의 네이버 값이 정답)' : ''}`);
+        if (disc.unitType && !('discount' in patch)) warns.push(`즉시할인(${disc.unitType === 'PERCENT' ? disc.value + '%' : won(disc.value) + '원'})은 그대로 둬요 — 고객 판매가 = 네이버 기준가 − 즉시할인 + 옵션 추가금${disc.unitType === 'PERCENT' ? '(% 할인의 원 단위 끝자리는 결과 카드의 네이버 값이 정답)' : ''}`);
         if (op.statusType === 'OUTOFSTOCK' && !('status' in patch) && (patch.options || []).some(x => x.stock > 0)) warns.push('지금 품절 상태예요 — 재고를 넣으면 서버가 판매중으로도 같이 돌려요(재고만 넣어 판매 복귀) · 결과 카드의 「건든 뒤 판매 정상」 줄로 확인');
         if ((patch.options || []).some(x => 'name1' in x || 'name2' in x || 'name3' in x)) warns.push('옵션 이름을 바꾸면 자사몰·송장변환 품목 연결이 옛 이름을 찾을 수 있어요 — 자사몰도 맞출 땐 네이버 먼저 → mall-price → mall-sync');
     }
@@ -351,9 +351,9 @@ function planRows(before, patch, opt) {
             if (seen.has(nm)) { stops.push(`새 옵션 「${nm}」 을 두 번 줬어요`); continue; }
             seen.add(nm);
             const pay = payOf(sp1, disc, x.price);
-            if (pay <= 0) { stops.push(`새 옵션 「${nm}」 결제가가 ${won(pay)}원이 돼요 — 추가금을 다시 확인해 주세요`); continue; }
-            if (tenX(base, pay)) { stops.push(`새 옵션 「${nm}」 결제가 ${won(pay)}원 = 기본 결제가 ${won(base)}원의 10배 넘게 달라요 — 숫자를 다시 확인해 주세요`); continue; }
-            rows.push({ field: `새 옵션 「${nm}」`, before: '(없음)', after: `추가금 ${won(x.price)}원 · 결제가 ${won(pay)}원 · 재고 ${won(x.stock)}` });
+            if (pay <= 0) { stops.push(`새 옵션 「${nm}」 고객 판매가가 ${won(pay)}원이 돼요 — 추가금을 다시 확인해 주세요`); continue; }
+            if (tenX(base, pay)) { stops.push(`새 옵션 「${nm}」 고객 판매가 ${won(pay)}원 = 기본 고객 판매가 ${won(base)}원의 10배 넘게 달라요 — 숫자를 다시 확인해 주세요`); continue; }
+            rows.push({ field: `새 옵션 「${nm}」`, before: '(없음)', after: `추가금 ${won(x.price)}원 · 고객 판매가 ${won(pay)}원 · 재고 ${won(x.stock)}` });
         }
         if ('options_order' in patch) {   // #1177 옵션 순서 — 서버 npwCheckPatch 와 같은 거절 · 전/후 줄
             const want = [...oc.map(c => String(c.id)), ...patch.options_add.map((_, i) => 'add:' + i)], got = patch.options_order.map(String);
@@ -394,7 +394,7 @@ function planRows(before, patch, opt) {
         }
         warns.push('묶음 이름은 주문서 옵션 글 「묶음: 값 / 묶음: 값」 의 앞부분이에요 — 송장변환 매칭·발송안내 연결이 이 글자를 읽어서, 아래 영향 점검을 「바꾼 뒤 이름」으로 봤어요 · 바꾼 뒤 들어오는 주문부터 새 글자');
     }
-    if ('discount' in patch) {   // #773 즉시할인 — 결제가 줄을 꼭 보여 줌 · 판매가 대비 50% 넘으면 멈춤(대표 기준 · 서버도 거절)
+    if ('discount' in patch) {   // #773 즉시할인 — 고객 판매가 줄을 꼭 보여 줌 · 네이버 기준가 대비 50% 넘으면 멈춤(대표 기준 · 서버도 거절)
         const d0 = discountOf(before), d1 = patch.discount, sp1 = 'sale_price' in patch ? patch.sale_price : op.salePrice;
         const txt = d => !d.unitType ? '(없음)' : d.unitType === 'PERCENT' ? `${d.value}%` : `${won(d.value)}원`;
         const off = d1.unitType === 'PERCENT' ? Math.floor((Number(sp1) || 0) * d1.value / 100) : d1.value, rate = Number(sp1) > 0 ? off / Number(sp1) : 1;
@@ -402,21 +402,21 @@ function planRows(before, patch, opt) {
         if (!d0.unitType && pol0 != null) stops.push('즉시할인 칸이 있는데 할인 값이 없어요(모바일 할인만 등) — 스마트스토어센터에서');
         else if (d0.unitType && d0.unitType === d1.unitType && d0.value === d1.value) stops.push(`즉시할인이 이미 ${txt(d1)} 예요`);
         else if (d1.unitType === 'PERCENT' && d1.value > 99) stops.push('할인 % 는 99 까지예요');
-        else if (rate > discMax) stops.push(`할인이 판매가 ${won(sp1)}원의 ${Math.round(rate * 1000) / 10}% 예요 — ${Math.round(discMax * 100)}% 넘는 할인은 안 받아요(대표 기준${discMax > 0.5 ? ' · 이 상품만 올려 둔 상한' : ''})`);
+        else if (rate > discMax) stops.push(`할인이 네이버 기준가(센터의 『판매가』) ${won(sp1)}원의 ${Math.round(rate * 1000) / 10}% 예요 — ${Math.round(discMax * 100)}% 넘는 할인은 안 받아요(대표 기준${discMax > 0.5 ? ' · 이 상품만 올려 둔 상한' : ''})`);
         else {
-            rows.push({ field: '즉시할인', before: txt(d0), after: `${txt(d1)}(판매가의 ${Math.round(rate * 1000) / 10}%)` });
+            rows.push({ field: '즉시할인', before: txt(d0), after: `${txt(d1)}(네이버 기준가의 ${Math.round(rate * 1000) / 10}%)` });
             if (!d0.unitType) warns.push('지금 즉시할인이 없는 상품에 처음 걸어요 — 기간 없이(끝날 때까지 계속) · 되돌리기 = revert(할인 칸째 뺌)');
-            if (!('options' in patch) && !('sale_price' in patch)) {   // 옵션·판매가 블록이 안 돌았으면 결제가 줄은 여기서(모든 옵션)
+            if (!('options' in patch) && !('sale_price' in patch)) {   // 옵션·기준가 블록이 안 돌았으면 고객 판매가 줄은 여기서(모든 옵션)
                 const oc = combos(before);
                 for (const c of (oc.length ? oc : [{ price: 0, _one: true }])) {
                     const p0 = payOf(op.salePrice, d0, c.price), p1 = payOf(sp1, d1, c.price);
                     if (p0 === p1) continue;
-                    if (p1 <= 0) stops.push(`${c._one ? '상품' : '옵션 「' + optName(c) + '」'} 결제가가 ${won(p1)}원이 돼요`);
-                    rows.push({ field: `${c._one ? '상품' : '옵션 「' + optName(c) + '」'} 결제가`, before: won(p0) + '원', after: won(p1) + '원' });
+                    if (p1 <= 0) stops.push(`${c._one ? '상품' : '옵션 「' + optName(c) + '」'} 고객 판매가가 ${won(p1)}원이 돼요`);
+                    rows.push({ field: `${c._one ? '상품' : '옵션 「' + optName(c) + '」'} 고객 판매가`, before: won(p0) + '원', after: won(p1) + '원' });
                 }
             }
             if (d1.unitType === 'PERCENT') warns.push('% 할인의 원 단위 끝자리는 결과 카드의 네이버 값이 정답이에요');
-            warns.push('즉시할인을 바꾸면 모든 옵션 결제가가 같이 움직여요 — 자사몰(카페24 결제가)·쿠팡은 따로 맞춰야 해요(mall-price · coupang-item)');
+            warns.push('즉시할인을 바꾸면 모든 옵션의 고객 판매가가 같이 움직여요 — 자사몰(카페24 고객 판매가)·쿠팡은 따로 맞춰야 해요(mall-price · coupang-item)');
         }
     }
     if ('custom_options' in patch) {   // #773 입력형 옵션(손님이 직접 적는 칸 · optionCustom) 이름
@@ -458,7 +458,7 @@ function planRows(before, patch, opt) {
         else { rows.push({ field: '네이버쇼핑 노출', before: cur ? '켬' : '끔', after: patch.shopping ? '켬' : '끔' }); if (patch.shopping && opt && opt.biz) warns.push('직영몰 상품은 지금 전부 네이버쇼핑 노출이 꺼져 있어요 — 켜는 것이 맞는지 요청자에게 확인'); }
     }
     if (patch.display === 'ON' || patch.status === 'SALE' && op.statusType === 'SUSPENSION') {   // 손님에게 보이게 되는 변경 = 열기 전 점검(멈출 것 · 알릴 것)
-        // 점검은 「이 apply 가 끝난 뒤 모습」으로 센다 = 보관본 위에 같은 patch 의 옵션(재고·판매·추가금)·새 옵션·판매가·할인·상세·태그를 얹은 값(재고를 넣으며 여는 것은 통과 · 재고를 0 으로 만들며 여는 것은 멈춤)
+        // 점검은 「이 apply 가 끝난 뒤 모습」으로 센다 = 보관본 위에 같은 patch 의 옵션(재고·판매·추가금)·새 옵션·네이버 기준가·할인·상세·태그를 얹은 값(재고를 넣으며 여는 것은 통과 · 재고를 0 으로 만들며 여는 것은 멈춤)
         const given = new Map((patch.options || []).map(x => [String(x.id), x]));
         const oc = combos(before).map(c => { const x = given.get(String(c.id)) || {}; return { usable: 'usable' in x ? x.usable !== false : c.usable !== false, stockQuantity: 'stock' in x ? x.stock : c.stockQuantity, price: 'price' in x ? x.price : c.price }; })
             .concat((patch.options_add || []).map(x => ({ usable: true, stockQuantity: x.stock == null ? 99999 : x.stock, price: x.price })));
@@ -471,8 +471,8 @@ function planRows(before, patch, opt) {
         if (!(stockSum > 0)) stops.push('재고 합이 0 이에요 — 열어도 품절로 보여요 · 재고부터 넣기(--opt <id> stock=<수>)');
         if (det.replace(/<[^>]*>/g, '').trim().length < 10 && !/<img\b/i.test(det)) stops.push('상세가 비어 있어요 — 상세부터 넣기(draft·--detail)');
         if (!(((op.images || {}).representativeImage || {}).url)) stops.push('대표 그림이 없어요 — 스마트스토어센터에서');
-        if (pays.some(n => n <= 0)) stops.push('결제가가 0원 이하인 옵션이 있어요 — 가격부터 확인');
-        warns.push(`열기 전 점검: 옵션 ${oc.length}개 중 판매 ${sell.length}개 · 재고 합 ${won(stockSum)} · 결제가 ${pays.length ? won(Math.min(...pays)) + '~' + won(Math.max(...pays)) + '원' : won(payOf(sp1, disc, 0)) + '원'} · 상세 ${won(det.length)}자·그림 ${(det.match(/<img\b/gi) || []).length}장 · 태그 ${(seo.sellerTags || []).length}개 · 페이지 제목 ${seo.pageTitle ? '있음' : '없음'}`);
+        if (pays.some(n => n <= 0)) stops.push('고객 판매가가 0원 이하인 옵션이 있어요 — 가격부터 확인');
+        warns.push(`열기 전 점검: 옵션 ${oc.length}개 중 판매 ${sell.length}개 · 재고 합 ${won(stockSum)} · 고객 판매가 ${pays.length ? won(Math.min(...pays)) + '~' + won(Math.max(...pays)) + '원' : won(payOf(sp1, disc, 0)) + '원'} · 상세 ${won(det.length)}자·그림 ${(det.match(/<img\b/gi) || []).length}장 · 태그 ${(seo.sellerTags || []).length}개 · 페이지 제목 ${seo.pageTitle ? '있음' : '없음'}`);
         if (!(seo.sellerTags || []).length || !seo.pageTitle) warns.push('태그·페이지 제목이 비어 있어요(새로 등록한 상품은 비어서 등록돼요) — 넣고 여는 것을 권해요(--tags·--page-title)');
         if (willShow && !willSale) warns.push(`전시는 켜지만 판매 상태가 ${stKo(('status' in patch) ? patch.status : op.statusType)} 예요 — 손님이 살 수 있게 하려면 판매중도 같이(--open)`);
         if (willSale && !willShow) warns.push('판매중이 되지만 전시가 꺼져 있어 손님에게는 안 보여요 — 보이게 하려면 --open');
@@ -536,7 +536,7 @@ function planRows(before, patch, opt) {
         else {
             rows.push({ field: '상품 무게(상품 속성)', before: at[0].attributeRealValue + 'kg', after: w.value + 'kg' });
             rows.push({ field: '단위가격 총용량', before: u.totalCapacityValue + 'g', after: w.total + 'g' });
-            warns.push(`무게는 기준 옵션(추가금 0) 무게와 같게 · 단위가격(${u.unitCapacity || 100}g당)은 네이버가 결제가 ÷ 총용량으로 다시 셈`);
+            warns.push(`무게는 기준 옵션(추가금 0) 무게와 같게 · 단위가격(${u.unitCapacity || 100}g당)은 네이버가 고객 판매가 ÷ 총용량으로 다시 셈`);
         }
     }
     // #1179 품절 유지 저장 — 지금 품절 · 상태 안 바꿈 · 통째 저장 칸 있음 · 저장 뒤 재고 합 0(서버 stayOut 과 같은 조건)
@@ -584,9 +584,9 @@ function parseNewOpts(list, stock) {
     return { opts, errs };
 }
 const HIDDEN_LINE = '손님에게 안 보임(판매중지·전시중지·쇼핑 미노출) — 열기는 센터에서';
-// 서버 options_table → 카드 줄(바뀐 칸만 · 결제가 포함)
+// 서버 options_table → 카드 줄(바뀐 칸만 · 고객 판매가 포함)
 function optionRows(table) {
-    const F = { name: '이름', price: '추가금', stock: '재고', usable: '판매', pay: '결제가' };
+    const F = { name: '이름', price: '추가금', stock: '재고', usable: '판매', pay: '고객 판매가' };
     const fmt = (k, v) => v == null ? '(없음)' : k === 'usable' ? (v ? '판매함' : '안 함') : (k === 'price' || k === 'pay') ? won(v) + '원' : k === 'stock' ? won(v) : String(v);
     const rows = [];
     for (const t of (table || [])) for (const k of (t.changed || [])) rows.push({ field: `옵션 「${(t.before || {}).name || t.id}」(${t.id}) ${F[k] || k}`, before: fmt(k, (t.before || {})[k]), after: fmt(k, (t.after || {})[k]) });
@@ -784,10 +784,10 @@ async function main(argv, deps) {
             sale_price: op.salePrice, discount: disc.unitType ? disc : null, options,
             group_names: (((op.detailAttribute || {}).optionInfo || {}).optionCombinationGroupNames) || null,   // #773 묶음 이름(--group-name1~3)
             custom_options: ((((op.detailAttribute || {}).optionInfo || {}).optionCustom) || []).map(c => ({ id: c.id, name: c.groupName, usable: c.usable !== false })),   // #773 입력형 옵션(--custom-name <id>=…)
-            options_text: options.map(x => `${x.id} · ${x.name} · 추가금 ${won(x.price)} · 결제가 ${won(x.pay)} · 재고 ${won(x.stock)} · ${x.usable ? '판매함' : '안 함'}`),
+            options_text: options.map(x => `${x.id} · ${x.name} · 추가금 ${won(x.price)} · 고객 판매가 ${won(x.pay)} · 재고 ${won(x.stock)} · ${x.usable ? '판매함' : '안 함'}`),
             sale_ok_before: res.sale_ok || saleOkSelf(row.before_json),
             sale_line: saleLine('건들기 전 판매 정상', res.sale_ok || saleOkSelf(row.before_json)),
-            next: `옵션: plan ${res.backup_id} --opt <옵션 id> name1=…|price=…|stock=…|usable=… · 판매가 --sale-price <원> · 상품명 --name "<글>" · 상태 --status <값>`,
+            next: `옵션: plan ${res.backup_id} --opt <옵션 id> name1=…|price=…|stock=…|usable=… · 네이버 기준가(센터의 판매가) --sale-price <원> · 상품명 --name "<글>" · 상태 --status <값>`,
             note: '네이버 상품 전체를 보관했어요(쓰기 0) — 옵션은 이름이 아니라 위 표의 id 로 고른다 · 이 backup_id 로 plan → apply' });
     }
     if (cmd === 'plan' || cmd === 'apply') {
@@ -887,7 +887,7 @@ async function main(argv, deps) {
         if (bad.length) extra.push(`🔴 예상 밖으로 바뀐 칸 ${bad.length}곳: ${bad.slice(0, 5).join(' · ')}${bad.length > 5 ? ' …' : ''} — 되돌리기를 권합니다`);
         if (linkLine(res)) extra.push(linkLine(res));
         if (res.option_ids_kept === false) extra.push('⚠ 네이버가 옵션을 새로 만들었어요(옵션 id 가 바뀜) — 주문 연결은 판매자 관리코드라 큰 해는 없지만 총괄에게 알려 주세요');
-        for (const n of (res.new_options || [])) extra.push(`새 옵션 「${n.name}」(${n.id}) · 추가금 ${won(n.price)}원 · 결제가 ${won(n.pay)}원 · 재고 ${won(n.stock)} · ${n.usable === false ? '판매 안 함' : '판매함'}`);
+        for (const n of (res.new_options || [])) extra.push(`새 옵션 「${n.name}」(${n.id}) · 추가금 ${won(n.price)}원 · 고객 판매가 ${won(n.pay)}원 · 재고 ${won(n.stock)} · ${n.usable === false ? '판매 안 함' : '판매함'}`);
         // #773 묶음 이름 · 즉시할인 · 입력형 옵션 · 글 링크로 바꾼 카드(다시 읽은 값)
         if (res.group_names_after) for (const k of Object.keys(patch.group_names || {})) { const n = k.slice(4); extra.push('옵션 묶음 이름 ' + n + '번: ' + ((res.group_names_before || {})['optionGroupName' + n] || '(없음)') + ' → ' + (res.group_names_after['optionGroupName' + n] || '(없음)')); }
         if (res.discount_after) { const t = d => !d || !d.unitType ? '(없음)' : d.unitType === 'PERCENT' ? d.value + '%' : won(d.value) + '원'; extra.push('즉시할인: ' + t(res.discount_before) + ' → ' + t(res.discount_after) + '(다시 읽은 값)'); }
@@ -895,7 +895,7 @@ async function main(argv, deps) {
         if (res.cards_fixed) extra.push('링크 카드 ' + res.cards_fixed + '개를 글 링크로 바꿔 보냈어요: ' + (res.cards_fixed_list || []).map(c => c.title || c.kind).slice(0, 4).join(' · '));
         if ('options_add' in patch && !(res.new_options || []).length) extra.push('🔴 새 옵션이 다시 읽은 상품에 안 보여요 — show 로 확인 · 다시 보내지 말고 총괄에게');
         if (res.stay_out) extra.push(miss.includes('stay_outofstock') ? '🔴 품절 유지 저장: 다시 읽으니 품절(OUTOFSTOCK)이 아니에요 — 옵션 재고가 0 이라 살 수는 없지만 show 로 확인하고 총괄에게(#1179)' : '품절 유지 저장 ✓ = 재고 0 그대로 저장 · 다시 읽어도 품절(OUTOFSTOCK) · 손님은 계속 품절(#1179)');
-        if (miss.length) extra.push(`⚠ 요청했는데 그대로인 칸: ${miss.map(k => ({ stay_outofstock: '품절 유지', options_order: '옵션 화면 순서', detail_html: '상세', status: '판매 상태', stock: '재고', options: '옵션', sale_price: '판매가', name: '상품명', discount: '즉시할인', 'weight.value': '무게', 'weight.total': '단위가격 총용량', 'seo.page_title': '검색 페이지 제목', 'seo.seller_tags': '판매자 태그' })[k] || (/^group_names\./.test(k) ? '묶음 이름 ' + k.slice(-1) + '번' : /^custom_options\./.test(k) ? '입력형 옵션 ' + k.split('.')[1] : null) || (/^options_add\./.test(k) ? '새 옵션 ' + (Number(k.split('.')[1]) + 1) + '번째' + (k.split('.')[2] ? ' ' + ({ price: '추가금', stock: '재고', usable: '판매' })[k.split('.')[2]] : '') : k)).join(' · ')}`);
+        if (miss.length) extra.push(`⚠ 요청했는데 그대로인 칸: ${miss.map(k => ({ stay_outofstock: '품절 유지', options_order: '옵션 화면 순서', detail_html: '상세', status: '판매 상태', stock: '재고', options: '옵션', sale_price: '네이버 기준가', name: '상품명', discount: '즉시할인', 'weight.value': '무게', 'weight.total': '단위가격 총용량', 'seo.page_title': '검색 페이지 제목', 'seo.seller_tags': '판매자 태그' })[k] || (/^group_names\./.test(k) ? '묶음 이름 ' + k.slice(-1) + '번' : /^custom_options\./.test(k) ? '입력형 옵션 ' + k.split('.')[1] : null) || (/^options_add\./.test(k) ? '새 옵션 ' + (Number(k.split('.')[1]) + 1) + '번째' + (k.split('.')[2] ? ' ' + ({ price: '추가금', stock: '재고', usable: '판매' })[k.split('.')[2]] : '') : k)).join(' · ')}`);
         const rowsAfter = res.options_table ? P.rows.filter(r => !/^옵션 「/.test(r.field)).concat(optionRows(res.options_table)) : P.rows;
         const eb = expectBad(patch).concat(res.detail_filtered === true ? ['detail'] : []);
         const sb = saleOkSelf(row.before_json), sa = res.sale_ok || null, sold = !!(sa && sb.ok && (sa.bad || []).filter(b => !eb.includes(b)).length);
@@ -955,7 +955,7 @@ async function main(argv, deps) {
         if (!name) throw new Error('--name "<새 상품 이름>" 이 필요해요');
         if (name.length > NAME_MAX) throw new Error(`상품 이름은 ${NAME_MAX}자까지예요(${name.length}자)`);
         let stock = null; if (o.stock != null) { stock = toInt(o.stock); if (stock == null || stock < 0) throw new Error('--stock 은 0 이상 정수예요'); }
-        let sale_price = null; if (o.price != null) { sale_price = toInt(o.price); if (sale_price == null || sale_price <= 0) throw new Error('--price(판매가)는 1원 이상 정수예요'); }
+        let sale_price = null; if (o.price != null) { sale_price = toInt(o.price); if (sale_price == null || sale_price <= 0) throw new Error('--price(네이버 기준가(센터의 『판매가』))는 1원 이상 정수예요'); }
         const P = parseNewOpts(o.newOpt, stock);
         if (P.errs.length) throw new Error(P.errs.join(' · '));
         const req = { op: 'create', order_id: orderId, from_product_no: from, name, hidden: true };
@@ -964,11 +964,11 @@ async function main(argv, deps) {
         if (stock != null && !P.opts.length) req.stock = stock;
         if (o.store === 'biz') {
             // #1334-C3(대표 12/1) 직영몰 새 상품 = 틀(--from 직영몰 상품 · 배송·반품 주소·A/S·할인) + 내용(--content-from 스토어 상품 · 그림·상세·고시·분류·원산지·옵션 묶음 이름)
-            //   가격은 스토어와 따로(메모리 jeju-naver-biz-store = 직영몰 가격은 먼저 묻기) → 판매가·옵션 추가금을 사람이 넣은 값만 쓰고, 카드에 「스토어 결제가 / 직영몰 안」을 나란히 보여 준다(자동 계산 없음)
+            //   가격은 스토어와 따로(메모리 jeju-naver-biz-store = 직영몰 가격은 먼저 묻기) → 네이버 기준가·옵션 추가금을 사람이 넣은 값만 쓰고, 카드에 「스토어 고객 판매가 / 직영몰 안」을 나란히 보여 준다(자동 계산 없음)
             const cFrom = String(o.contentFrom || '').replace(/\D/g, '');
             if (!/^\d{6,}$/.test(cFrom)) throw new Error('직영몰 새 상품은 --content-from <스토어 상품번호> 가 필요해요(그림·상세·고시·분류를 그 상품에서 가져와요)');
             if (cFrom === from) throw new Error('--from(직영몰 틀 상품)과 --content-from(스토어 상품)이 같은 번호예요');
-            if (sale_price == null) throw new Error('직영몰 새 상품은 --price <판매가> 가 필요해요 — 스토어 값을 그대로 복사하지 않아요');
+            if (sale_price == null) throw new Error('직영몰 새 상품은 --price <네이버 기준가(센터의 『판매가』)> 가 필요해요 — 스토어 값을 그대로 복사하지 않아요');
             if (!P.opts.length) throw new Error('직영몰 새 상품은 옵션을 직접 넣어야 해요: --opt-name1 "<이름1>|<이름2>=<추가금>" 을 옵션마다 — 스토어 값을 그대로 복사하지 않아요');
             const tpl = await R.backupRow(from), sto = await R.backupRow(cFrom);   // 둘 다 먼저 show 로 보관해 둔 것(읽기만)
             if (tpl.store !== 'biz') throw new Error(`--from ${from} 의 보관본이 직영몰 것이 아니에요 — 먼저 「show ${from} <지시 id> --store biz」`);
@@ -976,21 +976,21 @@ async function main(argv, deps) {
             const tDisc = discountOf(tpl.before_json), sRows = optionTable(sto.before_json).filter(x => x.usable);
             const nm = x => [x.name1, x.name2, x.name3].filter(Boolean).join(' / ');
             const Lb = [`틀(직영몰 상품) ${from}: 배송·반품 주소·A/S·즉시할인(${tDisc.unitType === 'PERCENT' ? tDisc.value + '%' : won(tDisc.value) + '원'})·채널 설정을 그대로`,
-                `내용(스토어 상품) ${cFrom}: 대표·추가 그림 · 상세 · 고시 · 분류 · 원산지 · 과세 구분 · 옵션 묶음 이름`, `새 이름: ${name}`, `판매가: ${won(sale_price)}원`, '옵션 | 스토어 결제가 | 직영몰 결제가(안) | 차이'];
+                `내용(스토어 상품) ${cFrom}: 대표·추가 그림 · 상세 · 고시 · 분류 · 원산지 · 과세 구분 · 옵션 묶음 이름`, `새 이름: ${name}`, `네이버 기준가(센터의 『판매가』): ${won(sale_price)}원`, '옵션 | 스토어 고객 판매가 | 직영몰 고객 판매가(안) | 차이'];
             const used = new Set();
             for (const x of P.opts) { const s = sRows.find(r => r.name === nm(x)); if (s) used.add(s.name); const pay = payOf(sale_price, tDisc, x.price); Lb.push(`${nm(x)} | ${s ? won(s.pay) + '원' : '스토어에 없음'} | ${won(pay)}원 | ${s ? (pay - s.pay > 0 ? '+' : '') + won(pay - s.pay) : '—'}`); }
             const left = sRows.filter(r => !used.has(r.name)); if (left.length) Lb.push(`스토어에는 있는데 안 넣는 옵션 ${left.length}개: ${left.slice(0, 6).map(r => r.name).join(' · ')}${left.length > 6 ? ' …' : ''}`);
             // 카드의 스토어 값은 「show 때 보관한 값」 — 그 뒤 스토어 가격을 바꿨으면 낡았을 수 있어 보관 시각을 같이 보여 준다(못 읽으면 그렇게 적음)
             let stoAt = null; try { stoAt = ((await deps.pool.query(`SELECT to_char(created_at + interval '9 hours', 'MM-DD HH24:MI') AS at FROM naver_product_backups WHERE id = $1`, [sto.id])).rows[0] || {}).at || null; } catch (_) { stoAt = null; }
-            Lb.push(`스토어 결제가는 보관본 ${sto.id}(${stoAt ? stoAt + ' 보관' : '보관 시각 모름'}) 기준 — 그 뒤 스토어 가격을 바꿨으면 show 부터 다시`,
+            Lb.push(`스토어 고객 판매가는 보관본 ${sto.id}(${stoAt ? stoAt + ' 보관' : '보관 시각 모름'}) 기준 — 그 뒤 스토어 가격을 바꿨으면 show 부터 다시`,
                 '스토어에서 안 가져오는 칸: 태그·페이지 제목 = 비워서 등록(등록 뒤 plan --tags·--page-title --store biz) · 상품속성·무게·단위가격 = 틀 상품 것이 그대로(무게는 plan --weight · 상품속성은 센터)',
                 '상세 안 「다른 상품」 버튼은 스토어 상품으로 가요(직영몰 상품으로 바꾸려면 등록 뒤 상세를 따로 고치기)');
-            Lb.push('직영몰 결제가 = 판매가 − 틀 상품의 즉시할인 + 추가금(등록 뒤 즉시할인을 바꾸면 달라져요 · plan --discount --store biz)', HIDDEN_LINE, '🔴 직영몰 가격은 스토어와 따로예요 — 위 「직영몰 결제가(안)」이 맞는지 확인한 뒤 진행');
+            Lb.push('직영몰 고객 판매가 = 네이버 기준가 − 틀 상품의 즉시할인 + 추가금(등록 뒤 즉시할인을 바꾸면 달라져요 · plan --discount --store biz)', HIDDEN_LINE, '🔴 직영몰 가격은 스토어와 따로예요 — 위 「직영몰 고객 판매가(안)」이 맞는지 확인한 뒤 진행');
             Object.assign(req, { store: 'biz', content_from_product_no: cFrom });
             if (o.dry) return out({ ok: true, dry: true, store: 'biz', request: req, card: card('직영몰 새 상품 등록 계획(아직 안 보냄)', '새 번호는 등록 뒤', name, null, Lb.concat(['이대로 등록할까요?'])), note: '미리 보기 — 보낸 것 없음 · 첫 실제 직영몰 등록은 네이버가 받지 않는 칸이 있을 수 있어요(그때는 error 의 칸 이름을 총괄에게)' });
         }
         const L = [`본뜰 상품: ${from}(배송·반품·A/S·원산지·고시·할인·상세를 그대로 복사)`, `새 이름: ${name}`];
-        if (sale_price != null) L.push(`판매가: ${won(sale_price)}원(즉시할인은 본뜬 상품 그대로 · 결제가 = 판매가 − 할인 + 추가금)`);
+        if (sale_price != null) L.push(`네이버 기준가(센터의 『판매가』): ${won(sale_price)}원(즉시할인은 본뜬 상품 그대로 · 고객 판매가 = 네이버 기준가 − 즉시할인 + 추가금)`);
         if (P.opts.length) for (const x of P.opts) L.push(`옵션: ${[x.name1, x.name2, x.name3].filter(Boolean).join(' / ')} · 추가금 ${won(x.price)}원 · 재고 ${won(x.stock != null ? x.stock : 99999)}`);
         else L.push(`옵션: 본뜬 상품 옵션 그대로 · 재고 99999${stock != null ? '(옵션 상품이면 --stock 은 안 먹어요)' : ''}`);
         L.push(HIDDEN_LINE);

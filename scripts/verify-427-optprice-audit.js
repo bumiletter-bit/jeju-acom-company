@@ -85,7 +85,7 @@ function detect(sn, cafe24base, variants) {
 
     // ── G. 실배선 검산(grep)
     ok(/rep\.optMismatch\s*=\s*\[\]/.test(src), 'G1 optMismatch 배열 초기화');
-    ok(/옵션 결제가 불일치/.test(src), 'G2 텔레그램 경보 문구 배선');
+    ok(/옵션 고객 판매가 불일치/.test(src), 'G2 텔레그램 경보 문구 배선');
     ok(src.indexOf('cafe24_sync_last') > src.indexOf('rep.optMismatch = []'), 'G3 감지가 last 저장 전에 실행(결과 영속)');
     ok(/apiGet\(`\/api\/v2\/admin\/products\/\$\{m\.c24\}\/variants`/.test(src), 'G4 variant 읽기 전용 조회(쓰기 아님)');
 

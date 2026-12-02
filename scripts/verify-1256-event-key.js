@@ -14,7 +14,7 @@ const cut = (src, a, b) => { const i = src.indexOf(a); if (i < 0) throw new Erro
 function load(src) {
     const fns = cut(src, 'function cafe24OptKey(s) {', 'async function collectCafe24Sync(');
     /* 05:10 대조 구간 = 상품 하나 몫(「const nOpts = {};」 ~ 「await new Promise(r => setTimeout(r, 300));」) 을 그대로 */
-    const seg = cut(src, '            const nOpts = {};', '            await new Promise(r => setTimeout(r, 300));\n        }\n    } catch (e) { rep.errors.push(\'옵션 결제가 감지 실패');
+    const seg = cut(src, '            const nOpts = {};', '            await new Promise(r => setTimeout(r, 300));\n        }\n    } catch (e) { rep.errors.push(\'옵션 ');   /* #1363 문구가 「옵션 고객 판매가 감지 실패」로 바뀜 — HEAD(옛 글)와 지금 글 둘 다 떼어지게 앞머리만 */
     const run = new Function('sn', 'cp', 'm', 'tag', 'rep', 'ignoreKeys', 'optTexts', 'cafe24', fns + '\nreturn (async () => { for (const _one of [0]) {\n' + seg + '\n} return rep; })();');
     const lib = new Function(fns + '\nreturn { cafe24OptKey, storeSnapshotForMall };')();
     return { run, lib };

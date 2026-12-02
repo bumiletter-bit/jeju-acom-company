@@ -242,12 +242,12 @@ const get = (o, p) => p.reduce((c, k) => c == null ? c : c[k], o);
         ok(bp(['--custom-name', '방문일']).errs.length === 1, '--custom-name id 없음 = 거절');
         ok(JSON.stringify(bp(['--group-name1', ' 아꼼이네 상품 ']).patch.group_names) === '{"name1":"아꼼이네 상품"}', '--group-name1 = 앞뒤 공백 뺌');
         const pr = ND.planRows(PRODUCT, { discount: { unitType: 'WON', value: 25000 } });
-        ok(!pr.stops.length && pr.rows.some(r => r.field === '즉시할인' && /25,000원/.test(r.after)) && pr.rows.some(r => /결제가/.test(r.field) && r.before === '32,500원' && r.after === '37,500원'), '할인 전/후 + 결제가 줄', pr);
+        ok(!pr.stops.length && pr.rows.some(r => r.field === '즉시할인' && /25,000원/.test(r.after)) && pr.rows.some(r => /고객 판매가/.test(r.field) && r.before === '32,500원' && r.after === '37,500원'), '할인 전/후 + 결제가 줄', pr);
         ok(/50% 넘는/.test(ND.planRows(PRODUCT, { discount: { unitType: 'PERCENT', value: 51 } }).stops.join()), '창구도 51% 멈춤');
         {   // #1348-B 창구 = 처음 걸기 카드(없음 → 값 · 기간 없이 경고) · 칸은 있는데 값 없으면 멈춤
             const np = clone(PRODUCT); delete np.originProduct.customerBenefit.immediateDiscountPolicy;
             const p1 = ND.planRows(np, { discount: { unitType: 'WON', value: 20000 } });
-            ok(!p1.stops.length && p1.rows.some(r => r.field === '즉시할인' && r.before === '(없음)' && /20,000원/.test(r.after)) && p1.rows.some(r => /결제가/.test(r.field) && r.before === '62,500원' && r.after === '42,500원') && p1.warns.some(w => /처음 걸어요/.test(w)), '#1348-B 창구 처음 걸기 = (없음) → 20,000원 · 결제가 줄 · 기간 없이 경고', p1);
+            ok(!p1.stops.length && p1.rows.some(r => r.field === '즉시할인' && r.before === '(없음)' && /20,000원/.test(r.after)) && p1.rows.some(r => /고객 판매가/.test(r.field) && r.before === '62,500원' && r.after === '42,500원') && p1.warns.some(w => /처음 걸어요/.test(w)), '#1348-B 창구 처음 걸기 = (없음) → 20,000원 · 결제가 줄 · 기간 없이 경고', p1);
             const od = clone(PRODUCT); od.originProduct.customerBenefit.immediateDiscountPolicy = { mobileDiscountMethod: { value: 1, unitType: 'WON' } };
             ok(/할인 값이 없어요/.test(ND.planRows(od, { discount: { unitType: 'WON', value: 1000 } }).stops.join()), '#1348-B 창구 = 칸은 있는데 값 없으면 멈춤');
             ok(/50% 넘는/.test(ND.planRows(np, { discount: { unitType: 'WON', value: 40000 } }).stops.join()), '#1348-B 창구 처음 걸기도 50% 멈춤');
@@ -258,7 +258,7 @@ const get = (o, p) => p.reduce((c, k) => c == null ? c : c[k], o);
         const pc = ND.planRows(PRODUCT, { custom_options: [{ id: 8538522654, name: '방문일' }] });
         ok(!pc.stops.length && pc.rows[0].before === '00일' && pc.rows[0].after === '방문일', '입력형 옵션 전/후', pc);
         const both = ND.planRows(PRODUCT, { sale_price: 70000, discount: { unitType: 'WON', value: 35000 } });
-        ok(!both.stops.length && both.rows.some(r => /3kg」 결제가/.test(r.field) && r.before === '32,500원' && r.after === '35,000원'), '판매가+할인 같이 = 새 할인으로 결제가(70,000 − 35,000)', both);
+        ok(!both.stops.length && both.rows.some(r => /3kg」 고객 판매가/.test(r.field) && r.before === '32,500원' && r.after === '35,000원'), '판매가+할인 같이 = 새 할인으로 결제가(70,000 − 35,000)', both);
         const gi = await ND.groupImpact({ query: async () => ({ rows: [] }) }, { originProduct: { deliveryInfo: {} } }, { group_names: { name1: 'x' } });
         ok(gi.na === true && !gi.reds.length && /택배 아닌 상품/.test(gi.lines[0]), '택배 아닌 상품 = 영향 점검 해당 없음');
     }

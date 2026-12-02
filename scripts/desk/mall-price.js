@@ -1,19 +1,19 @@
-// #588-d(대표 GO 10/8) 창구용 — 자사몰(카페24) 옵션 결제가를 네이버 결제가에 맞추기
+// #588-d(대표 GO 10/8) 창구용 — 자사몰(카페24) 옵션 고객 판매가를 네이버 고객 판매가에 맞추기
 //   node scripts/desk/mall-price.js preview                       오늘 새벽 자동 점검(05:10) 결과만 빨리 보기 — 어긋난 옵션·없는 옵션
 //   node scripts/desk/mall-price.js preview <상품> [--snapshot]    그 상품의 계획 표(쓰기 0) — 네이버 실시간 정본 ↔ 카페24 지금 값
 //   node scripts/desk/mall-price.js preview|apply <상품> [지시 id] --with-hidden   #1180 이름이 네이버와 같은 카페24 미노출 품목도 추가금만 맞춤(판매·진열은 그대로 미노출 · 요청엔 additional_amount 만) · 미노출+추가금 0(값 넣은 적 없는 자리)은 50% 가드 제외 · 음수는 멈춤
 //   node scripts/desk/mall-price.js apply <상품> <지시 id>         계획대로 카페24 추가금(필요하면 기본가)을 바꿈 → 90초 뒤 다시 읽어 확인 → 이어서 screen(결과 JSON 의 screen 칸)
-//   node scripts/desk/mall-price.js screen <상품> [지시 id]         #714 스냅샷 즉시 재수집(최대 6분) → 자사몰 화면 가격 = 카페24 결제가인지 표(same/diff) · 공개 응답 at 확인 · 카페24 쓰기 0
+//   node scripts/desk/mall-price.js screen <상품> [지시 id]         #714 스냅샷 즉시 재수집(최대 6분) → 자사몰 화면 가격 = 카페24 고객 판매가인지 표(same/diff) · 공개 응답 at 확인 · 카페24 쓰기 0
 //   node scripts/desk/mall-price.js restore <상품> <지시 id>       이 도구로 바꾸기 직전 값으로 되돌림
-//   node scripts/desk/mall-price.js checkout <상품> [옵션 글자]     실제 결제창(비회원 · 주문은 안 함)의 최종 금액 = 네이버 결제가인지
+//   node scripts/desk/mall-price.js checkout <상품> [옵션 글자]     실제 결제창(비회원 · 주문은 안 함)의 최종 금액 = 네이버 고객 판매가인지
 //   node scripts/desk/mall-price.js hide <상품> "<옵션 글자>"… [지시 id]   네이버에서 내린 옵션을 카페24에서도 미노출(판매 F · 진열 F)로 — 지시 id 를 빼면 계획만(쓰기 0)
 //        --soldout = #1334 네이버에서 아직 파는(usable) 옵션이라도 재고가 0 이면 품절로 보고 미노출(hide 만 · 네이버 실시간으로 0 을 확인한 것만 · 되살리기 = 네이버 재고를 넣은 뒤 show · #1195)
 //   node scripts/desk/mall-price.js show <상품> "<옵션 글자>"… [지시 id]   미노출 옵션을 다시 노출(되돌리기용)
 //   <상품> = 네이버 상품번호 · c92 같은 카페24 번호 · 상품/옵션 이름의 낱말 하나(하나로 좁혀질 때만)
-//   규칙: 카페24 결제가 = 기본가 + 옵션 추가금. 기본가 = 네이버 결제가 + 가장 싼 옵션 증감(새벽 자동 동기화와 같은 식 — 다르면 다음 날 되돌아감).
+//   규칙: 카페24 고객 판매가 = 기본가 + 옵션 추가금. 기본가 = 네이버 고객 판매가 + 가장 싼 옵션 증감(새벽 자동 동기화와 같은 식 — 다르면 다음 날 되돌아감).
 //         옵션은 이름이 글자까지 같은 것끼리만 맞춘다(앞 번호 「1. 」만 무시). 이름이 다르면 바꾸지 않고 멈춘다 — 카페24 옵션 추가·이름 변경은 관리자 화면에서 사람만 할 수 있다.
 //         한 번에 50% 넘게 바뀌는 값은 막는다(총괄 확인). 미노출(F) 옵션은 건드리지 않는다.
-//   완료 = ① 카페24 결제가(apply) ② 결제창(checkout) ③ 화면 가격(screen — 자사몰 화면은 네이버 스냅샷으로 그려져 재수집 전엔 옛 값). ③이 안 되면 화면은 다음 새벽 04:30 수집 때.
+//   완료 = ① 카페24 고객 판매가(apply) ② 결제창(checkout) ③ 화면 가격(screen — 자사몰 화면은 네이버 스냅샷으로 그려져 재수집 전엔 옛 값). ③이 안 되면 화면은 다음 새벽 04:30 수집 때.
 //         hide/show 에는 screen 을 안 붙인다(화면 옵션 줄은 네이버 스냅샷에서 그려 카페24 노출과 무관).
 const M = require('./_mall');
 const nrm = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -39,7 +39,7 @@ async function resolve(arg, snap) {
     if (!nno || !map[nno]) throw new Error('자사몰과 연결된 상품이 아니에요(동기화 매핑에 없음): ' + s);
     return { nno, cno: map[nno].c24, minAdd: Number(map[nno].minAdd) || 0, map };
 }
-// 계획 = 카페24를 어떻게 바꾸면 네이버 결제가와 같아지는가
+// 계획 = 카페24를 어떻게 바꾸면 네이버 고객 판매가와 같아지는가
 async function plan(arg, useSnap, withHidden) {
     const snap = await M.latestSnapshot(); const R = await resolve(arg, snap);
     let nv, source;
@@ -83,23 +83,23 @@ async function plan(arg, useSnap, withHidden) {
         else if (row.state === '바꿈') P.puts.push({ code: v.code, name: v.name, body: { additional_amount: String(add) }, before: v.add, pay_before: cur, pay_after: pay });
         P.rows.push(row);
     }
-    // 네이버에 없는 카페24 판매 옵션 — 결제가를 그대로 지킨다(기본가가 바뀌면 추가금만 따라 옮김)
+    // 네이버에 없는 카페24 판매 옵션 — 고객 판매가를 그대로 지킨다(기본가가 바뀌면 추가금만 따라 옮김)
     for (const v of live) {
         if (used.has(v.code)) continue; const cur = c.base + v.add, add = cur - targetBase;
         const nvOff = nv.opts.find(o => !o.usable && noNum(nText(o)) === noNum(v.name));
-        P.rows.push({ opt: v.name, code: v.code, naver: null, c24: cur, add_now: v.add, add_new: add, state: nvOff ? '네이버는 판매 안 함 · 카페24는 판매 중(그대로 둠)' : '카페24에만 있음(결제가 그대로 둠)' });
+        P.rows.push({ opt: v.name, code: v.code, naver: null, c24: cur, add_now: v.add, add_new: add, state: nvOff ? '네이버는 판매 안 함 · 카페24는 판매 중(그대로 둠)' : '카페24에만 있음(고객 판매가 그대로 둠)' });
         P.extra_live.push({ code: v.code, opt: v.name, pay: cur, add: v.add, naver: nvOff ? '네이버 판매 안 함(목록에는 있음)' : '네이버에 없음' });
         if (add < 0) P.stops.push(`「${v.name}」는 새 기본가보다 싸서 추가금이 음수가 돼요 — 네이버에서 내린 옵션이면 먼저 미노출(hide)로 바꾼 뒤 다시 맞추세요. 계속 팔 옵션이면 총괄 확인이 필요해요`);
         else if (add !== v.add) P.puts.push({ code: v.code, name: v.name, body: { additional_amount: String(add) }, before: v.add, pay_before: cur, pay_after: cur });
     }
     if (hidden.length) P.notes.push(withHidden ? `미노출 옵션 ${hidden.length}개 = 판매·진열은 그대로(미노출) · 이름이 네이버와 같은 것만 추가금을 맞춰요(--with-hidden)` : `미노출 옵션 ${hidden.length}개는 건드리지 않아요`);
-    if (targetBase !== c.base) { P.base_change = { from: c.base, to: targetBase }; if (Math.abs(targetBase - c.base) > c.base * 0.5) P.stops.push(`기본가 ${won(c.base)} → ${won(targetBase)}원은 50% 넘는 변화예요 — 총괄 확인이 필요해요`); P.notes.push('기본가가 바뀌어요 — 바꾸는 몇 분 동안 일부 옵션 결제가가 잠깐 어긋날 수 있어요(주문이 뜸한 때 권장)'); }
+    if (targetBase !== c.base) { P.base_change = { from: c.base, to: targetBase }; if (Math.abs(targetBase - c.base) > c.base * 0.5) P.stops.push(`기본가 ${won(c.base)} → ${won(targetBase)}원은 50% 넘는 변화예요 — 총괄 확인이 필요해요`); P.notes.push('기본가가 바뀌어요 — 바꾸는 몇 분 동안 일부 옵션 고객 판매가가 잠깐 어긋날 수 있어요(주문이 뜸한 때 권장)'); }
     if (liveMin !== R.minAdd) P.minAdd_change = { from: R.minAdd, to: liveMin };
     if (nv.statusType && nv.statusType !== 'SALE') P.notes.push(`네이버 상품 상태 = ${nv.statusType}(판매 중 아님)`);
     P.change_count = P.puts.length + (P.base_change ? 1 : 0); P.can_apply = !P.stops.length && (P.change_count > 0 || !!P.minAdd_change);
     return { P, c, nv, R };
 }
-// #714 화면 맞추기 — 스냅샷을 지금 다시 받아 자사몰 화면 가격(네이버 스냅샷 기준)이 카페24 결제가와 같은지까지 본다(카페24 쓰기 0)
+// #714 화면 맞추기 — 스냅샷을 지금 다시 받아 자사몰 화면 가격(네이버 스냅샷 기준)이 카페24 고객 판매가와 같은지까지 본다(카페24 쓰기 0)
 const SCREEN_LATE = '화면은 내일 새벽 04:30 수집 때 저절로 바뀝니다 · 지금 바꾸려면 총괄';
 async function screen(arg, orderId) {
     const R = await resolve(arg, await M.latestSnapshot());
@@ -122,19 +122,19 @@ async function screen(arg, orderId) {
             const v = h.length === 1 ? h[0] : null, pay = v ? c.base + v.add : null;
             if (!v) out.diff.push({ opt: txt, screen: shown, c24: null, why: h.length ? '이름 같은 카페24 옵션이 여럿' : '카페24에 그 옵션 없음' });
             else if (!(v.selling === 'T' && v.display === 'T')) out.diff.push({ opt: txt, screen: shown, c24: pay, why: '카페24 미노출' });
-            else (pay === shown ? out.same : out.diff).push(pay === shown ? { opt: txt, price: shown } : { opt: txt, screen: shown, c24: pay, why: '화면 가격 ≠ 결제가' });
+            else (pay === shown ? out.same : out.diff).push(pay === shown ? { opt: txt, price: shown } : { opt: txt, screen: shown, c24: pay, why: '화면 가격 ≠ 고객 판매가' });
         }
     }
     out.ok = atOk && !out.diff.length && out.same.length > 0;
     out.note = !atOk ? `새 스냅샷 #${rf.id}은 생겼는데 공개 응답이 아직 옛 시각이에요 — 몇 분 뒤 자사몰을 새로고침해 보세요 · 그래도 옛 값이면 ${SCREEN_LATE}`
-        : out.diff.length ? `스냅샷 #${rf.id}로 화면은 새로 그려지지만 화면 가격과 결제가가 다른 옵션이 ${out.diff.length}개예요 — preview 로 결제가를 다시 보고, 네이버를 방금 바꿨으면 apply 를 다시 · 이름 차이면 총괄`
-        : `스냅샷 #${rf.id}(${rf.kst}) 반영 — 자사몰 화면 가격 = 카페24 결제가(${out.same.length}개 옵션). 손님 화면은 새로고침하면 새 값`;
-    await M.stepLog(orderId, '자사몰 화면: ' + (out.ok ? `스냅샷 #${rf.id} 반영 · 화면 = 결제가` : '화면 반영 확인 안 됨'));
+        : out.diff.length ? `스냅샷 #${rf.id}로 화면은 새로 그려지지만 화면 가격과 고객 판매가가 다른 옵션이 ${out.diff.length}개예요 — preview 로 고객 판매가를 다시 보고, 네이버를 방금 바꿨으면 apply 를 다시 · 이름 차이면 총괄`
+        : `스냅샷 #${rf.id}(${rf.kst}) 반영 — 자사몰 화면 가격 = 카페24 고객 판매가(${out.same.length}개 옵션). 손님 화면은 새로고침하면 새 값`;
+    await M.stepLog(orderId, '자사몰 화면: ' + (out.ok ? `스냅샷 #${rf.id} 반영 · 화면 = 고객 판매가` : '화면 반영 확인 안 됨'));
     return out;
 }
 const table = P => P.rows.map(r => `${r.state.padEnd(4)} | 네이버 ${r.naver == null ? '—' : won(r.naver)} | 자사몰 ${r.c24 == null ? '—' : won(r.c24)}${r.diff ? `(${r.diff > 0 ? '+' : ''}${won(r.diff)})` : ''}${r.add_new != null && r.add_new !== r.add_now ? ` | 추가금 ${won(r.add_now)}→${won(r.add_new)}` : ''} | ${r.opt}${r.note ? ' · ' + r.note : ''}`);
-// 사람에게 보여 줄 「바뀌는 것」 — 결제가가 달라지는 옵션만 · 기본가 때문에 추가금만 옮기는 옵션은 건수로
-const changes = P => P.puts.filter(t => t.pay_before !== t.pay_after).map(t => `${t.name.slice(-30)}: ${won(t.pay_before)} → ${won(t.pay_after)}원`).concat(P.puts.some(t => t.pay_before === t.pay_after) ? [`결제가는 그대로 · 추가금만 옮기는 옵션 ${P.puts.filter(t => t.pay_before === t.pay_after).length}개`] : []);
+// 사람에게 보여 줄 「바뀌는 것」 — 고객 판매가가 달라지는 옵션만 · 기본가 때문에 추가금만 옮기는 옵션은 건수로
+const changes = P => P.puts.filter(t => t.pay_before !== t.pay_after).map(t => `${t.name.slice(-30)}: ${won(t.pay_before)} → ${won(t.pay_after)}원`).concat(P.puts.some(t => t.pay_before === t.pay_after) ? [`고객 판매가는 그대로 · 추가금만 옮기는 옵션 ${P.puts.filter(t => t.pay_before === t.pay_after).length}개`] : []);
 async function putAll(cno, base, puts, orderId) {
     const res = [];
     if (base != null) { const r = await M.c24({ action: 'raw', method: 'PUT', path: `/api/v2/admin/products/${cno}`, body: { shop_no: 1, request: { price: String(base), supply_price: String(base) } } }); res.push({ what: '기본가 ' + base, ok: M.c24Ok(r), err: M.c24Ok(r) ? undefined : JSON.stringify(r).slice(0, 160) }); }
@@ -208,9 +208,9 @@ async function checkout(nno, cases) {
         if (aft.base !== P.target_base) bad.push(`기본가 ${aft.base} ≠ ${P.target_base}`);
         for (const t of P.puts) { const v = aft.vars.find(x => x.code === t.code); if (!v || aft.base + v.add !== t.pay_after) bad.push(`${t.name.slice(-24)} ${v ? aft.base + v.add : '없음'} ≠ ${t.pay_after}`); }
         const okPay = !bad.length && res.every(r => r.ok);
-        // #714: 결제가를 맞춘 뒤 스냅샷을 다시 받아 화면 가격까지 — 실패해도 apply 성공(카페24 기준)은 그대로
+        // #714: 고객 판매가를 맞춘 뒤 스냅샷을 다시 받아 화면 가격까지 — 실패해도 apply 성공(카페24 기준)은 그대로
         let scr; try { scr = await screen(P.nno, orderId); } catch (e) { scr = { ok: false, error: e.message.slice(0, 160), note: `화면 확인 중 오류 — ${SCREEN_LATE}` }; }
-        console.log(JSON.stringify({ ok: okPay, changed: true, nno: P.nno, cno: P.cno, source: P.source, base: P.base_change || '그대로', changed_opts: changes(P), put_fail: res.filter(r => !r.ok), recheck_bad: bad, screen: scr, undo: `node scripts/desk/mall-price.js restore ${P.nno} <지시 id>`, next: `node scripts/desk/mall-price.js checkout ${P.nno}`, note: (bad.length ? '다시 읽은 값이 아직 달라요 — 카페24 조회는 몇 분 늦을 수 있어요. 3분 뒤 preview 로 다시 확인하고, 그래도 다르면 총괄에게 알려 주세요' : '① 카페24 결제가 맞춤 — 이어서 checkout 으로 ② 결제창 확인') + (scr.ok ? ` · ③ 화면 가격도 맞춤(${scr.note})` : ` · ③ 결제가는 맞춤 · 화면 반영은 실패 → 내일 새벽(${scr.note})`) }, null, 1));
+        console.log(JSON.stringify({ ok: okPay, changed: true, nno: P.nno, cno: P.cno, source: P.source, base: P.base_change || '그대로', changed_opts: changes(P), put_fail: res.filter(r => !r.ok), recheck_bad: bad, screen: scr, undo: `node scripts/desk/mall-price.js restore ${P.nno} <지시 id>`, next: `node scripts/desk/mall-price.js checkout ${P.nno}`, note: (bad.length ? '다시 읽은 값이 아직 달라요 — 카페24 조회는 몇 분 늦을 수 있어요. 3분 뒤 preview 로 다시 확인하고, 그래도 다르면 총괄에게 알려 주세요' : '① 카페24 고객 판매가 맞춤 — 이어서 checkout 으로 ② 결제창 확인') + (scr.ok ? ` · ③ 화면 가격도 맞춤(${scr.note})` : ` · ③ 고객 판매가는 맞춤 · 화면 반영은 실패 → 내일 새벽(${scr.note})`) }, null, 1));
     } else if (cmd === 'screen') {
         const orderId = args[1] && /^\d{1,9}$/.test(args[1]) ? parseInt(args[1], 10) : null;
         console.log(JSON.stringify(await screen(args[0], orderId), null, 1));
@@ -224,7 +224,7 @@ async function checkout(nno, cases) {
         if (res.every(r => r.ok) && R.minAdd !== last.minAdd) await setMinAdd(R.nno, last.minAdd);
         if (res.every(r => r.ok)) { prev[R.nno] = list.slice(0, -1); await M.cfgSet('mall_price_prev', prev); }
         await M.audit('cafe24_variant_update', 'cafe24_product', R.cno, { tool: 'mall-price', mode: 'restore', order_id: orderId, naver_no: R.nno, restored_to: last, results: res }, actor);
-        console.log(JSON.stringify({ ok: res.every(r => r.ok), restored_to: { at: last.at, order_id: last.order_id, base: last.base, opts: last.vars.length }, put: res, note: '되돌렸어요 — 카페24 조회는 몇 분 늦게 바뀝니다. 네이버 가격이 그대로면 화면과 결제가가 다시 어긋나니 preview 로 확인하세요' }, null, 1));
+        console.log(JSON.stringify({ ok: res.every(r => r.ok), restored_to: { at: last.at, order_id: last.order_id, base: last.base, opts: last.vars.length }, put: res, note: '되돌렸어요 — 카페24 조회는 몇 분 늦게 바뀝니다. 네이버 가격이 그대로면 화면과 고객 판매가가 다시 어긋나니 preview 로 확인하세요' }, null, 1));
     } else if (cmd === 'checkout') {
         const { P } = await plan(args[0], useSnap); const frag = args.slice(1).join(' ').trim();
         let rows = P.rows.filter(r => r.naver != null && r.code); if (frag) rows = rows.filter(r => r.opt.includes(frag));
@@ -267,8 +267,8 @@ async function checkout(nno, cases) {
         const priceNext = !!after && (!!after.base_change || !!after.minAdd_change || after.price_changes > 0);
         const notes = [];
         if (sold.length) notes.push('네이버 재고 0(품절)이라 내려요: ' + sold.join(' · '), '네이버에 재고를 다시 넣은 뒤 show 로 되살리고 checkout·screen 으로 확인 · 내려 둔 동안 이 상품 가격 맞추기(apply)는 「미노출 상태」로 멈추고(필요하면 --with-hidden) screen 은 이 옵션을 「카페24 미노출」로 적어요(품절 동안은 정상)');
-        if (cmd === 'hide') { notes.push('미노출로 바꾸면 그 옵션을 장바구니에 담아 둔 손님도 살 수 없어요'); if (priceNext) notes.push(`이 옵션을 내린 뒤 가격 맞추기(apply)가 이어져야 해요${after.base_change ? ` — 기본가 ${won(after.base_change.from)} → ${won(after.base_change.to)}원` : ''}${after.minAdd_change ? ` · 동기화 기준값 ${after.minAdd_change.from} → ${after.minAdd_change.to}` : ''}${after.price_changes ? ` · 옵션 ${after.price_changes}개 추가금` : ''}(안 하면 다음 새벽 자동 동기화 때 결제가가 어긋날 수 있어요)`); else notes.push('기본가·동기화 기준값은 네이버 판매 옵션으로 정해지므로 이 옵션을 내려도 그대로예요'); if (after.stops.length) notes.push('가격 맞추기 쪽에 따로 멈춤 사유가 있어요: ' + after.stops.join(' / ')); }
-        else notes.push(...picks.filter(v => !naverHas(v)).map(v => `「${v.name}」는 네이버에 없는 옵션이에요 — 다시 노출하면 자사몰 결제창에서만 살 수 있는 옵션이 됩니다(화면에는 안 보일 수 있어요)`), '다시 노출한 뒤 preview 로 결제가가 맞는지 확인하세요(내려가 있던 동안 추가금은 안 바뀌었어요)');
+        if (cmd === 'hide') { notes.push('미노출로 바꾸면 그 옵션을 장바구니에 담아 둔 손님도 살 수 없어요'); if (priceNext) notes.push(`이 옵션을 내린 뒤 가격 맞추기(apply)가 이어져야 해요${after.base_change ? ` — 기본가 ${won(after.base_change.from)} → ${won(after.base_change.to)}원` : ''}${after.minAdd_change ? ` · 동기화 기준값 ${after.minAdd_change.from} → ${after.minAdd_change.to}` : ''}${after.price_changes ? ` · 옵션 ${after.price_changes}개 추가금` : ''}(안 하면 다음 새벽 자동 동기화 때 고객 판매가가 어긋날 수 있어요)`); else notes.push('기본가·동기화 기준값은 네이버 판매 옵션으로 정해지므로 이 옵션을 내려도 그대로예요'); if (after.stops.length) notes.push('가격 맞추기 쪽에 따로 멈춤 사유가 있어요: ' + after.stops.join(' / ')); }
+        else notes.push(...picks.filter(v => !naverHas(v)).map(v => `「${v.name}」는 네이버에 없는 옵션이에요 — 다시 노출하면 자사몰 결제창에서만 살 수 있는 옵션이 됩니다(화면에는 안 보일 수 있어요)`), '다시 노출한 뒤 preview 로 고객 판매가가 맞는지 확인하세요(내려가 있던 동안 추가금은 안 바뀌었어요)');
         const planOut = { nno: P.nno, cno: P.cno, source: P.source, action: cmd === 'hide' ? '미노출로(판매 F · 진열 F)' : '다시 노출(판매 T · 진열 T)', targets: picks.map(v => ({ code: v.code, opt: v.name, pay: c.base + v.add, now: `${v.selling}/${v.display}` })), live_before: liveNow.length, live_after: cmd === 'hide' ? liveNow.length - picks.filter(p => p.selling === 'T' && p.display === 'T').length : liveNow.length + picks.length, stops, notes, price_follow_up: priceNext ? `node scripts/desk/mall-price.js apply ${P.nno} <지시 id>` : undefined };
         if (stops.length || !picks.length) { console.log(JSON.stringify({ ok: false, stopped: true, ...planOut, note: '멈췄어요 — 바꾼 것 없음' }, null, 1)); await M.pool.end(); return; }
         if (dry) { console.log(JSON.stringify({ ...planOut, note: '계획만 — 아직 아무것도 바꾸지 않았어요(실행하려면 끝에 지시 id)' }, null, 1)); await M.pool.end(); return; }

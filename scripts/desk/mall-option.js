@@ -4,7 +4,7 @@
 //   node scripts/desk/mall-option.js rename <상품> "<지금 값>" "<새 값>" <지시 id> 실제로 바꿈(러너 op option_rename) → 다시 읽어 확인
 //   node scripts/desk/mall-option.js revert <상품> <지시 id>                    이 도구로 바꾼 마지막 것을 되돌림(새 값 → 옛 값)
 //   <상품> = 네이버 상품번호 · c92 같은 카페24 번호(동기화 매핑 cafe24_sync_map 에 있는 상품만 · #759 시험 상품 c120(설정 cafe24_test_products)은 이름 왕복만)
-//   #759 rename/revert 끝 = done 다섯 줄(카페24 이름 · 공개 응답 c24t · 담기 · 결제창 금액(화면가 = 카페24 결제가) · 영향표 🔴 0) — 다 ✓ 일 때만 ok
+//   #759 rename/revert 끝 = done 다섯 줄(카페24 이름 · 공개 응답 c24t · 담기 · 결제창 금액(화면가 = 카페24 고객 판매가) · 영향표 🔴 0) — 다 ✓ 일 때만 ok
 //   규칙(🔴 바꾸면 안 되는 이유가 있다 — 송장변환 매칭·05:10 네이버↔자사몰 비교·스냅샷이 옵션 「글자」로 묶여 있음):
 //     ①(#740 대표 10/18) 글자가 같을 필요는 없고 **품목 특징(품목·kg·크기·용도)이 같아야** 한다 = price-check.js 의 옵션 열쇠(app.js 매칭기 → 단가표 이름)
 //       새 값 열쇠 = 네이버 판매 중 옵션 중 하나의 열쇠 · 옛 값 열쇠 = 새 값 열쇠(다른 상품으로 바뀌면 멈춤) · 열쇠를 못 읽으면(매칭기 실패) 멈춤
@@ -147,7 +147,7 @@ async function plan(arg, from, to) {
     const variant = h ? C.vars.find(v => nrm(v.name) === nrm(fromText) || noNum(v.name) === noNum(fromText)) : null;
     if (h && !variant && C.groups.length === 1) notes.push('그 값의 품목을 못 찾았어요(품목 이름이 값 글자와 다를 수 있음) — 바꾼 뒤 list 로 확인');
     return { R, C, N, NV, C24T, stops, notes, gi: h ? h.gi : null, vi: h ? h.vi : null, from: fromText, to: toText, variant,
-        table: [`묶음 「${h ? C.groups[h.gi].name : '?'}」`, `지금: ${fromText}`, `새로: ${toText}`, ...(P_MATCH ? [P_MATCH] : []), variant ? `품목 ${variant.code} · 추가금 ${won(variant.add)} · 결제가 ${won(C.base + variant.add)} · 판매 ${variant.selling}/진열 ${variant.display} → 그대로` : '품목: 못 찾음'] };
+        table: [`묶음 「${h ? C.groups[h.gi].name : '?'}」`, `지금: ${fromText}`, `새로: ${toText}`, ...(P_MATCH ? [P_MATCH] : []), variant ? `품목 ${variant.code} · 추가금 ${won(variant.add)} · 고객 판매가 ${won(C.base + variant.add)} · 판매 ${variant.selling}/진열 ${variant.display} → 그대로` : '품목: 못 찾음'] };
 }
 // 러너 요청(워커1 계약 = server.js 「#739 시작~끝」 cafe24OptRun · 결과는 cafe24_product_result 의 opt 칸) — 바꿀 값 한 쌍만 보냄 · 바디 꼴(options·original_options)은 서버가 지금 값을 다시 읽어 만든다
 async function runRename(P, orderId, actor, mode) {
@@ -193,8 +193,8 @@ const inDawnSync = () => { const d = new Date(Date.now() + 9 * 3600e3); const m 
 const DAWN_NOTE = '새벽 동기화 시간(05:00~05:20)이라 멈췄어요 — 05:20 뒤에 다시 시켜 주세요(바꾼 것 없음)';
 const NOT_APPLIED_NOTE = '카페24 가 이름을 안 바꿨어요 — 관리자 화면에서 바꿔 주세요(상품 [수정] → 옵션/재고 설정 → 옵션값 글자 고치기 → 저장 · 품목은 그대로)';
 const isNotApplied = res => !!res && res.ok === true && (res.not_applied === true || (Array.isArray(res.not_applied) && res.not_applied.length > 0));
-// #759 끝 다섯 줄(대표 「자사몰은 결제까지 해서 금액 맞아야」) = ①카페24 이름 ②공개 응답 c24t ③담기(확인 레이어 없이) ④결제창 금액 = 화면가 = 카페24 결제가 ⑤영향표 🔴 0
-//   ctx = { test, cno, nno, from, to, nv:{text,parts}, want(카페24 결제가), cf(confirmRename), impact } · 다 ✓ 여야 ok
+// #759 끝 다섯 줄(대표 「자사몰은 결제까지 해서 금액 맞아야」) = ①카페24 이름 ②공개 응답 c24t ③담기(확인 레이어 없이) ④결제창 금액 = 화면가 = 카페24 고객 판매가 ⑤영향표 🔴 0
+//   ctx = { test, cno, nno, from, to, nv:{text,parts}, want(카페24 고객 판매가), cf(confirmRename), impact } · 다 ✓ 여야 ok
 async function finishLines(ctx) {
     const L = [], mark = (ok, label, why) => { L.push(`${ok === null ? '—' : ok ? '✓' : '🔴'} ${label}${why ? ' — ' + why : ''}`); return ok; };
     const okName = mark(ctx.cf.confirmed && ctx.cf.kept !== false, '카페24 이름', ctx.cf.confirmed ? (ctx.cf.kept === false ? ctx.cf.var_bad.join(' · ') : `「${noNum(ctx.to).slice(-30)}」 · 품목 그대로`) : '반영 확인 안 됨');
@@ -214,7 +214,7 @@ async function finishLines(ctx) {
     try { co = await require('./mall-checkout').checkout(ctx.nno, noNum(ctx.nv.parts[1] || ctx.nv.parts[0] || ctx.nv.text), ctx.want); }
     catch (e) { co = { ok: false, error: String(e.message || e).slice(0, 100) }; }
     const okCart = mark(!!co && !co.error && co.layer === false && (!expC || nrm(co.row_c24t) === nrm(ctx.to)), '담기', co.error ? co.error : co.layer ? '카페24 확인 레이어가 떴어요(글자를 못 찾음 = 원터치 깨짐)' : `확인 레이어 없이 장바구니${co.row_c24t ? ' · 담은 글자 = c24t' : ''}`);
-    mark(okCart && co.ok && co.row_price === ctx.want, '결제창 금액', co.final != null ? `결제창 ${won(co.final)}원 · 화면 ${won(co.row_price)}원 · 카페24 결제가 ${won(ctx.want)}원` : '결제창까지 못 감');
+    mark(okCart && co.ok && co.row_price === ctx.want, '결제창 금액', co.final != null ? `결제창 ${won(co.final)}원 · 화면 ${won(co.row_price)}원 · 카페24 고객 판매가 ${won(ctx.want)}원` : '결제창까지 못 감');
     const okImp = mark(!!ctx.impact && !ctx.impact.error && Array.isArray(ctx.impact.reds) && ctx.impact.reds.length === 0, '영향표', ctx.impact ? (ctx.impact.error || `🔴 ${(ctx.impact.reds || []).length}`) : '점검 안 함');
     return { ok: L.every(x => x.startsWith('✓')), lines: L, checkout: co };
 }
@@ -228,7 +228,7 @@ async function finishLines(ctx) {
             if (last && vals.some(v => nrm(v) === nrm(last.to)) && !vals.some(v => nrm(v) === nrm(last.from))) { const p = await patchOptionTexts(R.cno, last.from, last.to); c24tSync = p.patched ? `c24t 옛 글자 → 「${noNum(last.to).slice(-30)}」 로 맞춤` : 'c24t = 새 이름(맞음)'; } } catch (e) { c24tSync = 'c24t 확인 실패: ' + String(e.message || e).slice(0, 80); } }
         console.log(JSON.stringify({ ok: true, c24t: c24tSync, nno: R.nno, cno: 'c' + R.cno, name: C.name, base: C.base, option_type: C.option_type, list_type: C.list_type,
             groups: C.groups.map(g => ({ name: g.name, n: g.values.length, values: g.values })),
-            variants: C.vars.map(v => `${v.code} | ${v.selling}/${v.display} | 추가금 ${won(v.add)} | 결제가 ${won(C.base + v.add)} | ${v.name}`), add_guide: ADD_GUIDE }, null, 1));
+            variants: C.vars.map(v => `${v.code} | ${v.selling}/${v.display} | 추가금 ${won(v.add)} | 고객 판매가 ${won(C.base + v.add)} | ${v.name}`), add_guide: ADD_GUIDE }, null, 1));
     } else if (cmd === 'rename-plan' || cmd === 'rename') {
         const orderId = cmd === 'rename' ? parseInt(args[3], 10) : null;
         if (args.length < 3 || (cmd === 'rename' && !orderId)) throw new Error(`사용: ${cmd} <상품> "<지금 값>" "<새 값>"${cmd === 'rename' ? ' <지시 id>' : ''}`);

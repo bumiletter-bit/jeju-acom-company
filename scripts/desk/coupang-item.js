@@ -1,5 +1,5 @@
-// #728 창구용 — 쿠팡 옵션(vendorItem) 판매가 · 재고 · 판매중지/재개 (1차 · 대표 「쿠팡도 고」 10/18 · 쿠팡 승인 심사 없이 즉시 반영되는 셋만)
-//   node scripts/desk/coupang-item.js list [검색어]                                  상품·옵션 표(상품 번호 · vendorItemId · 판매가 · 재고 · 판매 상태) — 고를 때는 vendorItemId 로
+// #728 창구용 — 쿠팡 옵션(vendorItem) 고객 판매가 · 재고 · 판매중지/재개 (1차 · 대표 「쿠팡도 고」 10/18 · 쿠팡 승인 심사 없이 즉시 반영되는 셋만)
+//   node scripts/desk/coupang-item.js list [검색어]                                  상품·옵션 표(상품 번호 · vendorItemId · 고객 판매가 · 재고 · 판매 상태) — 고를 때는 vendorItemId 로
 //   node scripts/desk/coupang-item.js show <vendorItemId> <상품 번호> <지시 id>        그 옵션 지금 값을 서버가 보관(backup) → 요약 + 「건들기 전 판매 정상」
 //   node scripts/desk/coupang-item.js plan <backup_id> --price <원> | --stock <수> | --stop | --resume   전/후 카드(보내지 않음 · 쓰기 0 · 한 번에 한 칸)
 //   node scripts/desk/coupang-item.js apply <backup_id> <지시 id> (plan 과 같은 인자)   실행 → 서버가 다시 읽어 대조 → 결과 카드(끝 두 줄 = 판매 정상 전/후)
@@ -31,7 +31,7 @@
 const fs = require('fs'), path = require('path');
 const REQ_KEY = 'coupang_item_write_request', RES_KEY = 'coupang_item_write_result';
 const PRICE_MAX = 10000000, PRICE_UNIT = 10, STOCK_MAX = 99999;   // 서버 계약과 같게(10원 단위 · 재고 99999 이하 · 가격은 중계 상한)
-const BAD_KO = { on_sale: '판매중지', stock: '재고 0', price: '판매가', read: '다시 읽기 실패' };
+const BAD_KO = { on_sale: '판매중지', stock: '재고 0', price: '고객 판매가', read: '다시 읽기 실패' };
 const won = n => n == null ? '(없음)' : Number(n).toLocaleString('ko-KR');
 const saleKo = v => v === true ? '판매중' : v === false ? '판매중지' : '(모름)';
 
@@ -119,13 +119,13 @@ function planRows(before, o) {
     if (o.price != null) {
         const p = toInt(o.price);
         if (p == null) errs.push('--price 는 원 단위 정수예요');
-        else if (p <= 0) stops.push('판매가가 0원 이하예요 — 숫자를 다시 확인해 주세요');
-        else if (p > PRICE_MAX) stops.push(`판매가 상한(${won(PRICE_MAX)}원)을 넘어요 — 숫자를 다시 확인해 주세요`);
-        else if (p % PRICE_UNIT) stops.push(`쿠팡 판매가는 10원 단위만 돼요(${won(p)}원) — 끝자리를 0 으로`);
-        else if (n.price === p) stops.push(`판매가가 이미 ${won(p)}원이에요`);
-        else if (n.price > 0 && (p >= n.price * 10 || p * 10 <= n.price)) stops.push(`판매가가 10배 넘게 바뀌어요(${won(n.price)} → ${won(p)}원) — 0 을 더 붙이거나 뺐는지 요청하신 분께 되묻기`);
+        else if (p <= 0) stops.push('고객 판매가가 0원 이하예요 — 숫자를 다시 확인해 주세요');
+        else if (p > PRICE_MAX) stops.push(`고객 판매가 상한(${won(PRICE_MAX)}원)을 넘어요 — 숫자를 다시 확인해 주세요`);
+        else if (p % PRICE_UNIT) stops.push(`쿠팡 고객 판매가는 10원 단위만 돼요(${won(p)}원) — 끝자리를 0 으로`);
+        else if (n.price === p) stops.push(`고객 판매가가 이미 ${won(p)}원이에요`);
+        else if (n.price > 0 && (p >= n.price * 10 || p * 10 <= n.price)) stops.push(`고객 판매가가 10배 넘게 바뀌어요(${won(n.price)} → ${won(p)}원) — 0 을 더 붙이거나 뺐는지 요청하신 분께 되묻기`);
         else if (n.price > 0 && (p * 2 < n.price || p > n.price * 2)) stops.push(`쿠팡 기본 제한(지금 값의 50% 아래로 내리기 · 2배 넘게 올리기) 밖이에요(${won(n.price)} → ${won(p)}원) — 쿠팡이 거절해요 · 정말 이 값이면 쿠팡 윙(wing.coupang.com)에서 직접`);
-        else { patch.price = p; rows.push({ field: '판매가', before: won(n.price) + '원', after: won(p) + '원' }); }
+        else { patch.price = p; rows.push({ field: '고객 판매가', before: won(n.price) + '원', after: won(p) + '원' }); }
     }
     if (o.stock != null) {
         const s = toInt(o.stock);
@@ -153,12 +153,12 @@ function card(head, n, vid, rows, extra) {
 // 서버 결과 두 값 → 카드 줄(바뀐 칸만)
 function resultRows(b, a) {
     const B = norm(b), A = norm(a), rows = [];
-    if (B.price !== A.price) rows.push({ field: '판매가', before: won(B.price) + '원', after: won(A.price) + '원' });
+    if (B.price !== A.price) rows.push({ field: '고객 판매가', before: won(B.price) + '원', after: won(A.price) + '원' });
     if (B.stock !== A.stock) rows.push({ field: '재고', before: won(B.stock), after: won(A.stock) });
     if (B.on_sale !== A.on_sale) rows.push({ field: '판매 상태', before: saleKo(B.on_sale), after: saleKo(A.on_sale) });
     return rows;
 }
-const KEY_KO = { price: '판매가', stock: '재고', on_sale: '판매 상태', sales: '판매 상태' };
+const KEY_KO = { price: '고객 판매가', stock: '재고', on_sale: '판매 상태', sales: '판매 상태' };
 
 // ── #729 2차 도우미
 const isSavedJ = j => ['임시저장', 'SAVED'].includes(String((j && (j.statusName || j.status)) || ''));
@@ -443,7 +443,7 @@ function approvalItems(j) {
     for (const it of items) {
         const price = Number(it.salePrice), stock = it.maximumBuyCount == null ? null : Number(it.maximumBuyCount), nm = it.itemName || '(이름 없음)';
         lines.push(`· ${nm} · ${won(it.salePrice)}원 · 재고 ${won(it.maximumBuyCount)}`);
-        if (!(price > 0)) stops.push(`「${nm}」 판매가가 0원이거나 없어요`);
+        if (!(price > 0)) stops.push(`「${nm}」 고객 판매가가 0원이거나 없어요`);
         if (stock === 0) warns.push(`「${nm}」 재고 0`);
         if (!(it.images || []).length) warns.push(`「${nm}」 그림 0장`);
         const w = (it.attributes || []).find(x => String(x && x.attributeTypeName || '').replace(/\s/g, '') === '개당중량');
@@ -485,7 +485,7 @@ async function main(argv, deps) {
         if (!res.ok) return out({ ok: false, error: res.error || '보관 실패', code: res.code || null, note: res.note || '바꾼 것 없음' });
         const n = norm(res.before);
         return out({ ok: true, backup_id: res.backup_id, now: n,
-            card: card('지금 값', n, vid, null, [`판매가 ${won(n.price)}원 · 재고 ${won(n.stock)} · ${saleKo(n.on_sale)}`, saleLine('건들기 전', res.sale_ok || saleOkSelf(n))]),
+            card: card('지금 값', n, vid, null, [`고객 판매가 ${won(n.price)}원 · 재고 ${won(n.stock)} · ${saleKo(n.on_sale)}`, saleLine('건들기 전', res.sale_ok || saleOkSelf(n))]),
             note: `다음 = plan ${res.backup_id} --price <원> | --stock <수> | --stop | --resume(한 칸씩)` });
     }
     const itemRow = async a => { const row = await R.backupRow(a); if (row.kind === 'product') throw new Error(`보관본 ${row.id} 는 상품 통째 보관본이에요 — plan-full · apply-full · revert-full 로`); return row; };

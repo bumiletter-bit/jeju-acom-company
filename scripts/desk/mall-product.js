@@ -169,8 +169,8 @@ async function priceGate(M, R, c) {
     if (!nv) return { stops, notes };
     if (nv.statusType && nv.statusType !== 'SALE') notes.push(`네이버 상품 상태 = ${nv.statusType}(판매 중 아님) — 자사몰만 먼저 여는 것이 맞는지 확인하세요`);
     const usable = (nv.opts || []).filter(o => o.usable), bad = [];
-    if (nv.optsNone || !(nv.opts || []).length) {   // 네이버가 옵션 없는 단일 상품 = 카페24 기본가가 곧 결제가
-        if (c.base !== nv.discPrice) bad.push(`기본가 ${won(c.base)} ≠ 네이버 결제가 ${won(nv.discPrice)}`);
+    if (nv.optsNone || !(nv.opts || []).length) {   // 네이버가 옵션 없는 단일 상품 = 카페24 기본가가 곧 고객 판매가
+        if (c.base !== nv.discPrice) bad.push(`기본가 ${won(c.base)} ≠ 네이버 고객 판매가 ${won(nv.discPrice)}`);
     } else if (!usable.length) stops.push('네이버에 판매 중인 옵션이 없어요');
     else {
         const base = nv.discPrice + Math.min(...usable.map(o => o.price)); let paired = 0;
@@ -186,7 +186,7 @@ async function priceGate(M, R, c) {
         if (lone.length && paired) notes.push(`네이버 판매 옵션에 짝이 없는 자사몰 품목 ${lone.length}개는 가격을 대조하지 못했어요(자사몰 전용이면 그대로): ${lone.slice(0, 5).join(' · ')}${lone.length > 5 ? ' …' : ''}`);
         if (liveVars.length && !paired) stops.push('카페24에서 파는 품목 가운데 네이버 판매 옵션과 글자가 같은 것이 하나도 없어요 — 가격이 맞는지 확인할 수 없어 열지 않아요(옵션 글자부터 맞추기)');
     }
-    if (bad.length) stops.push('결제가가 네이버와 달라요 — 먼저 「mall-price.js apply」 로 맞춘 뒤 여세요: ' + bad.slice(0, 4).join(' · ') + (bad.length > 4 ? ` 외 ${bad.length - 4}` : ''));
+    if (bad.length) stops.push('고객 판매가가 네이버와 달라요 — 먼저 「mall-price.js apply」 로 맞춘 뒤 여세요: ' + bad.slice(0, 4).join(' · ') + (bad.length > 4 ? ` 외 ${bad.length - 4}` : ''));
     return { stops, notes };
 }
 
@@ -219,7 +219,7 @@ async function afterAdd(M, arg, orderId, keyOf) {
         after: allOk && !bad.length ? P.puts.map(t => `${t.code} 추가금 ${t.request.additional_amount} T/T`).join(' · ') : '확인 필요(다시 읽은 값이 다름)', revert: `node scripts/desk/mall-product.js revert ${R.nno} <지시 id>`, left: '화면 가격(mall-price screen)·결제창(checkout)·단가표·판매현황 줄 확인' + (allOk && P.ignore_remove.length ? ' · 네이버 전용 열쇠 뺌: ' + P.ignore_remove.join(' , ') : '') });
     return { ok: allOk && !bad.length, changed: true, ...head, handover: ho, put_fail: res.filter(r => !r.ok), recheck_bad: bad, ignore_removed: allOk ? P.ignore_remove : [],
         undo: `node scripts/desk/mall-product.js revert ${R.nno} <지시 id>`,
-        next: [`node scripts/desk/mall-price.js screen ${R.nno} <지시 id>  (화면 가격 = 결제가)`, `node scripts/desk/mall-price.js checkout ${R.nno} "<새 옵션 글자>"  (결제창 금액)`, `node scripts/desk/mall-sync.js preview ${R.nno}  (홈 옵션 줄은 네이버 스냅샷으로 그려져요 — 안 보이면 run)`],
+        next: [`node scripts/desk/mall-price.js screen ${R.nno} <지시 id>  (화면 가격 = 고객 판매가)`, `node scripts/desk/mall-price.js checkout ${R.nno} "<새 옵션 글자>"  (결제창 금액)`, `node scripts/desk/mall-sync.js preview ${R.nno}  (홈 옵션 줄은 네이버 스냅샷으로 그려져요 — 안 보이면 run)`],
         remind: '송장변환·발주 매칭은 품목별 금액(단가표)·판매현황에 그 품목 줄이 있어야 해요 — 없으면 주문이 미매칭으로 남아요',
         note: bad.length ? '다시 읽은 값이 아직 달라요 — 카페24 조회는 몇 분 늦을 수 있어요. 3분 뒤 mall-price.js preview 로 확인하고 그래도 다르면 총괄에게' : `새 품목 ${P.puts.length}개를 열었어요(추가금 + 판매·진열)` };
 }
@@ -421,7 +421,7 @@ async function create(M, nnoArg, orderId, opts) {
     const okAll = res.every(r => r.ok) && !bad.length;
     return fin({ audit: { ok: okAll, puts: res, recheck_bad: bad }, out: { ok: okAll, created: true, put_fail: res.filter(r => !r.ok), recheck_bad: bad,
         next: [`node scripts/desk/mall-link.js preview ${nno} ${cno}  (옵션 짝·빠진 것)`, `node scripts/desk/mall-link.js link ${nno} ${cno} <지시 id> --then  (연결 · 대표그림 · 상세)`, `node scripts/desk/mall-product.js open c${cno} <지시 id>  (연결한 뒤 · 손님에게 엶)`, `node scripts/desk/mall-product.js category c${cno} --like <비슷한 상품 c번호>  (분류 넣기 · 계획 → 되묻기 → 지시 id)`, '홈 화면 카드 = 홈 자료에 없던 새 상품이면 총괄(터미널) 몫'],
-        note: okAll ? `카페24 c${cno} 를 만들었어요(안 보이게 · 면세 · 옵션 ${P.values.length}개 · 결제가 = 네이버)` : '만들었지만 다시 읽은 값이 달라요 — 3분 뒤 다시 확인하고 그래도 다르면 총괄에게' } });
+        note: okAll ? `카페24 c${cno} 를 만들었어요(안 보이게 · 면세 · 옵션 ${P.values.length}개 · 고객 판매가 = 네이버)` : '만들었지만 다시 읽은 값이 달라요 — 3분 뒤 다시 확인하고 그래도 다르면 총괄에게' } });
 }
 
 // ── category(#1335-A · 대표 12/1 「디자인 층 말고는 다 되게」): 카페24 상품의 분류(카테고리) 보기·넣기·빼기

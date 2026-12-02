@@ -6,7 +6,7 @@
 //   node scripts/desk/mall-sync.js check <네이버 상품번호…>            실화면(akkome.com)의 옵션·가격이 정본과 같은지만 다시 확인
 //   기존 절차(#537)를 그대로 부른다 — 스킨 갱신·카페24 상세의 규칙은 그 스크립트들이 정본이다. 이 도구는 순서·중단·기록만 맡는다.
 //   상품번호는 공백 또는 쉼표로 여러 개. 상세 그림은 지정한 상품만 바뀐다(#833 · 자사몰 전용 버튼 data-btn802 등은 그 자리 유지 · 지킬 주소 = desk/skin-keep-map.json) — 다른 상품은 정본 그대로.
-//   옵션 이름이 바뀐 상품은 먼저 카페24 옵션(관리자 화면)과 mall-price.js 로 결제가를 맞춘 뒤 실행한다 — 화면만 바뀌고 결제가 안 맞으면 사고다.
+//   옵션 이름이 바뀐 상품은 먼저 카페24 옵션(관리자 화면)과 mall-price.js 로 고객 판매가를 맞춘 뒤 실행한다 — 화면만 바뀌고 고객 판매가가 안 맞으면 사고다.
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const M = require('./_mall');
 const nums = a => a.join(',').split(/[,\s]+/).filter(Boolean);
@@ -31,7 +31,7 @@ function diff(D, snap, det, nos, ign) {
         const all = (s.opts || []).filter(Boolean), keepAll = all.filter(o => !SK.ignoredOpt(no, o, ign)), neo = (keepAll.length ? keepAll : all).filter(o => o.usable !== false), seen = new Set(), ch = [];
         for (const o of neo) { const p = old[okey(o)]; seen.add(okey(o)); if (!p) ch.push(`새 옵션: ${[o.n1, o.n2].filter(Boolean).join(' · ')} (+${o.price || 0})`); else { if ((o.price || 0) !== (p.price || 0)) ch.push(`가격: ${o.n2 || o.n1} +${p.price || 0} → +${o.price || 0}`); if (o.n1 && p.n1 !== o.n1 && (p.nd || p.n1) !== o.n1) ch.push(`표시 이름: ${p.nd || p.n1} → ${o.n1}`); } }
         for (const k of Object.keys(old)) if (!seen.has(k)) ch.push(`빠지는 옵션: ${[old[k].n1, old[k].n2].filter(Boolean).join(' · ')}`);
-        if (s.discPrice != null && s.discPrice !== it.discPrice) ch.push(`기준 결제가: ${it.discPrice} → ${s.discPrice}`);
+        if (s.discPrice != null && s.discPrice !== it.discPrice) ch.push(`기준 고객 판매가: ${it.discPrice} → ${s.discPrice}`);
         const dn = det && det.items && det.items[no], dv = dn && Array.isArray(dn.blocks) && dn.blocks.length ? { count: dn.count, imgs: dn.imgs, blocks: dn.blocks } : null;
         out.push({ no, name: it.name.slice(0, 20), opts_now: (it.opts || []).length, opts_new: neo.length, option_changes: ch, detail: !dv ? '상세 스냅샷 없음(그대로 둠)' : JSON.stringify(D.detailImages[no]) === JSON.stringify(dv) ? '같음' : `바뀜(블록 ${((D.detailImages[no] || {}).blocks || []).length} → ${dv.blocks.length})` });
     }

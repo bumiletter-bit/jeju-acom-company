@@ -17589,7 +17589,7 @@ async function collectCafe24Sync(modeOverride, opt) {
                 opts: naverOnly.map(k => { const o = (sn.opts || []).find(x => cafe24OptKey((x.n1 || '') + ' ' + (x.n2 || '')) === k); return o ? String(o.n2 || o.n1).slice(0, 26) : k; }) });
             await new Promise(r => setTimeout(r, 300));
         }
-    } catch (e) { rep.errors.push('옵션 결제가 감지 실패: ' + String(e.message).slice(0, 80)); }
+    } catch (e) { rep.errors.push('옵션 고객 판매가 감지 실패: ' + String(e.message).slice(0, 80)); }
     // #742: 읽은 상품만 덮어씀(못 읽은 상품은 어제 값 유지 — 하루 늦어도 공개 응답에 c24t 가 비지 않게)
     if (Object.keys(optTexts).length) {
         try { const prev = await naverCfgGet('cafe24_option_texts'); await naverCfgSet('cafe24_option_texts', { at: new Date().toISOString(), by: { ...((prev && prev.by) || {}), ...optTexts } }); }
@@ -17604,12 +17604,12 @@ async function collectCafe24Sync(modeOverride, opt) {
     if (rep.sellState.length) parts.push(`📦 품절 동기${mode === 'fix' ? '' : '(dry)'} ${rep.sellState.length}건: ` + rep.sellState.map(i => `${i.name} ${i.reason}→판매 ${i.want === 'F' ? '중지' : '재개'}`).join(', '));
     if (rep.baseMoved.length) parts.push(`🧮 기준값 자동 갱신 ${rep.baseMoved.length}건: ` + rep.baseMoved.map(i => `${i.name} ${i.from}→${i.to}`).join(', ') + '  (옵션 구성이 바뀐 상품 — 가격은 위 항목대로 맞춰짐)');
     if (rep.optSkip.length) parts.push(`⏭ 옵션 미수집으로 보정 건너뜀 ${rep.optSkip.length}건: ` + rep.optSkip.join(', ') + '  (낡은 기준값으로 가격을 건드리지 않음)');
-    if (rep.optMismatch && rep.optMismatch.length) parts.push(`🔴 [옵션 결제가 불일치 ${rep.optMismatch.length}건 — 화면가≠실결제가! 수동 교정 필요] ` + rep.optMismatch.map(i => `${i.name} 결제 ${i.c24.toLocaleString()}≠네이버 ${i.naver.toLocaleString()}(${i.diff > 0 ? '+' : ''}${i.diff.toLocaleString()})`).join(' · ') + '  → docs/자사몰_판매가_동기화_점검_인수인계.md 절차로 카페24 추가금 교정');
+    if (rep.optMismatch && rep.optMismatch.length) parts.push(`🔴 [옵션 고객 판매가 불일치 ${rep.optMismatch.length}건 — 화면가≠실제 고객 판매가! 수동 교정 필요] ` + rep.optMismatch.map(i => `${i.name} 자사몰 ${i.c24.toLocaleString()}≠네이버 ${i.naver.toLocaleString()}(${i.diff > 0 ? '+' : ''}${i.diff.toLocaleString()})`).join(' · ') + '  → docs/자사몰_판매가_동기화_점검_인수인계.md 절차로 카페24 추가금 교정');
     if (rep.optMissing && rep.optMissing.length) parts.push(`🟠 [옵션명 불일치 ${rep.optMissing.length}상품 — 네이버 옵션이 카페24 판매 옵션에 없음: 자사몰 담기가 확인창으로 빠지거나 다른 옵션으로 결제될 수 있음] ` + rep.optMissing.map(i => `${i.tag} ${i.name}: 「${i.opts.join('」「')}」`).join(' · ') + '  → 카페24 관리자에서 해당 상품 옵션명을 네이버와 동일하게(구성 차이가 맞으면 cafe24_sync_ignore_opts에 등록)');
     if (rep.errors.length) parts.push(`⚠️ 오류 ${rep.errors.length}건: ` + rep.errors.join(' / '));
     if (rep.missing.length) parts.push(`❓ 대조 불가 ${rep.missing.length}건: ` + rep.missing.join(', '));
     if (parts.length && !quiet) notifyTelegram(`🔄 [카페24 동기화 · ${mode}] 신규 세트 ${rep.checked}종 대조\n` + parts.join('\n'));
-    return `${mode} — ${rep.checked}종 대조 · 가격 차이 ${rep.diffs.length + rep.fixed.length + rep.blocked.length}건(보정 ${rep.fixed.length}·보류 ${rep.blocked.length}) · 품절 대상 ${rep.sellState.length}건 · 기준값 갱신 ${rep.baseMoved.length}건${rep.optSkip.length ? ` · 옵션미수집 ${rep.optSkip.length}` : ''}${rep.optMismatch && rep.optMismatch.length ? ` · 🔴옵션결제가불일치 ${rep.optMismatch.length}` : ''}${rep.optMissing && rep.optMissing.length ? ` · 🟠옵션명불일치 ${rep.optMissing.length}` : ''}${rep.errors.length ? ` · 오류 ${rep.errors.length}` : ''}`;
+    return `${mode} — ${rep.checked}종 대조 · 가격 차이 ${rep.diffs.length + rep.fixed.length + rep.blocked.length}건(보정 ${rep.fixed.length}·보류 ${rep.blocked.length}) · 품절 대상 ${rep.sellState.length}건 · 기준값 갱신 ${rep.baseMoved.length}건${rep.optSkip.length ? ` · 옵션미수집 ${rep.optSkip.length}` : ''}${rep.optMismatch && rep.optMismatch.length ? ` · 🔴옵션고객판매가불일치 ${rep.optMismatch.length}` : ''}${rep.optMissing && rep.optMissing.length ? ` · 🟠옵션명불일치 ${rep.optMissing.length}` : ''}${rep.errors.length ? ` · 오류 ${rep.errors.length}` : ''}`;
 }
 
 // #739 시작 — 카페24 옵션 시험·이름 바꾸기(cafe24_product_request action 추가 · 기존 action 무변경 · 근거 = docs/737-cafe24-option-api.md)
@@ -18786,8 +18786,8 @@ function npwCheckPatch(patch, before, opt) {
         const bo = npwOptions(before), eo = npwOptions(exp);
         const pairs = eo.length ? eo.map(o => [npwPay(before, bo.find(x => String(x.id) === String(o.id))), npwPay(exp, o), o.id]) : [[npwPay(before, {}), npwPay(exp, {}), '상품']];
         for (const [a, b, id] of pairs) {
-            if (!(b > 0)) return `결제가가 0 이하가 돼요(옵션 ${id})`;
-            if (a > 0 && (b >= a * 10 || b * 10 <= a)) return `결제가가 10배 넘게 바뀌어요(옵션 ${id}: ${a} → ${b}) — 숫자 확인`;
+            if (!(b > 0)) return `고객 판매가가 0 이하가 돼요(옵션 ${id})`;
+            if (a > 0 && (b >= a * 10 || b * 10 <= a)) return `고객 판매가가 10배 넘게 바뀌어요(옵션 ${id}: ${a} → ${b}) — 숫자 확인`;
         }
     }
     if ('detail_html' in patch) {

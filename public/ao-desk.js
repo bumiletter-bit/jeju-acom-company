@@ -2382,7 +2382,7 @@
     const pcLive = r => !(r.sold === false || r.ignore);   // 지금 파는 줄
     const PC_HTML = `
             <section class="desk-tool pc-card" id="desk-price" aria-label="전체 가격 확인" hidden>
-                <div class="desk-tool-head"><b>전체 가격 확인</b><span id="pc-sub">네이버·자사몰·쿠팡 옵션 결제가</span><button type="button" class="desk-btn sm pc-re" id="pc-refresh">다시 확인</button><button type="button" class="desk-btn sm desk-tool-x" id="pc-close">닫기</button></div>
+                <div class="desk-tool-head"><b>전체 가격 확인</b><span id="pc-sub">네이버·자사몰·쿠팡 옵션 고객 판매가</span><button type="button" class="desk-btn sm pc-re" id="pc-refresh">다시 확인</button><button type="button" class="desk-btn sm desk-tool-x" id="pc-close">닫기</button></div>
                 <div class="ship-prog" id="pc-prog" role="status" hidden><div class="ship-prog-line"><span>가격을 모으는 중(1분쯤 걸릴 수 있어요)</span></div><div class="ship-track busy"><i></i></div></div>
                 <div class="ship-note" id="pc-note" role="status" hidden></div>
                 <div class="pc-when" id="pc-when" hidden></div>
@@ -2480,7 +2480,7 @@
         const L = pcLabel(g.label || g.key);
         return `<section class="pc-group${PRICE.fold.has(fk) ? ' pc-shut' : ''}" data-g="${esc(g.key)}" data-label="${esc(g.label || g.key)}">
                 <h4 class="pc-h${sh.bad.length ? ' pc-h-bad' : ''}" title="${esc(g.label || g.key)}"${pcFoldAttr(fk)}>${sh.bad.length ? '<i class="pc-hdot" aria-hidden="true"></i>' : ''}<span class="pc-hi">${esc(L.item)}</span>${L.spec ? `<span class="pc-hs">${esc(L.spec)}</span>` : ''}${L.extra ? `<small class="pc-hx">${esc(L.extra)}</small>` : ''}${sh.bad.length ? `<i class="desk-badge" data-k="err">이상 있음 ${sh.bad.length}건</i>` : ''}${sh.ref.length ? `<i class="desk-badge" data-k="mute">참고 ${sh.ref.length}</i>` : ''}${PC_CHEV}</h4>
-                <div class="pc-tw"><table class="pc-t"><thead class="desk-sr"><tr><th scope="col">페이지</th><th scope="col">결제가</th><th scope="col">바뀐 날</th></tr></thead><tbody>${body}</tbody></table></div>
+                <div class="pc-tw"><table class="pc-t"><thead class="desk-sr"><tr><th scope="col">페이지</th><th scope="col">고객 판매가</th><th scope="col">바뀐 날</th></tr></thead><tbody>${body}</tbody></table></div>
                 ${lines ? `<ul class="pc-issues">${lines}</ul>` : ''}
             </section>`;
     }
@@ -2496,7 +2496,7 @@
         const d = PRICE.data, out = $('pc-out'); if (!out) return;
         const by = {}; let bad = 0, off = [];
         if (d) (d.groups || []).forEach(g => { if (!g) return; (g.issues || []).forEach(is => { by[is.kind] = (by[is.kind] || 0) + 1; if (!pcIsRef(is.kind)) bad++; }); if (g.offseason_mismatch) off.push(g); });
-        $('pc-sub').textContent = d ? (bad ? '이상 있음 ' + nfmt(bad) + '건' : '이상 없음') : '네이버·자사몰·쿠팡 옵션 결제가';
+        $('pc-sub').textContent = d ? (bad ? '이상 있음 ' + nfmt(bad) + '건' : '이상 없음') : '네이버·자사몰·쿠팡 옵션 고객 판매가';
         $('pc-sub').dataset.k = bad ? 'err' : '';
         const src = d && d.source ? d.source : {}, snap = pcWhen(src.naver_snapshot_at), wh = $('pc-when');
         wh.hidden = !d;

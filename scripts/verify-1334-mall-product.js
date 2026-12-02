@@ -134,7 +134,7 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         const w = world(); const r = await T.afterAdd(w.M, w.NNO, null, K);
         ok('계획: 쓰기 0', w.st.c24calls === 0 && w.st.audits.length === 0 && !w.st.cfg.mall_product_prev);
         ok('계획: 못난이 2개만 엶', r.will_open.length === 2 && r.can_apply === true && r.stops.length === 0);
-        ok('계획: 금액 = 네이버 결제가', /27,800원/.test(r.will_open[0]) && /39,800원/.test(r.will_open[1]));
+        ok('계획: 금액 = 네이버 고객 판매가', /27,800원/.test(r.will_open[0]) && /39,800원/.test(r.will_open[1]));
     }
     // ── after-add 실행
     {
@@ -215,7 +215,7 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
     {
         const w = world({ product: { selling: 'F', display: 'F', base: 20000 } });
         const r = await T.openClose(w.M, 'open', w.NNO, 3001);
-        ok('open: 결제가가 네이버와 다르면 멈춤', r.stopped === true && w.st.c24calls === 0 && r.stops.some(s => /mall-price\.js apply/.test(s)));
+        ok('open: 고객 판매가가 네이버와 다르면 멈춤', r.stopped === true && w.st.c24calls === 0 && r.stops.some(s => /mall-price\.js apply/.test(s)));
         const w2 = world({ product: { selling: 'F', display: 'F' }, vars: [{ code: 'P00000EF000A', name: '1. 산하홍 · 로얄과 - 3kg', add: 0, selling: 'F', display: 'F' }] });
         ok('open: 파는 품목 0 = 멈춤', (await T.openClose(w2.M, 'open', w2.NNO, 3001)).stopped === true && w2.st.c24calls === 0);
         const w3 = world({ product: { selling: 'F', display: 'F' }, naverDown: true });
@@ -240,7 +240,7 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
     {
         const w = newWorld(); const r = await T.create(w.M, w.NNO, null, { name: '제주 새귤' });
         ok('create 계획: 쓰기 0', w.st.c24calls === 0 && r.can_apply === true && !w.st.cfg.mall_product_created);
-        ok('create 계획: 파는 옵션 2개만 · 기본가 = 가장 싼 결제가', r.options.length === 2 && r.base_price === 24800 && /24,800원 \| 추가금 0/.test(r.options[0]) && /27,800원 \| 추가금 3,000/.test(r.options[1]));
+        ok('create 계획: 파는 옵션 2개만 · 기본가 = 가장 싼 고객 판매가', r.options.length === 2 && r.base_price === 24800 && /24,800원 \| 추가금 0/.test(r.options[0]) && /27,800원 \| 추가금 3,000/.test(r.options[1]));
         ok('create 계획: 면세·안 보임 표시', r.tax === '면세(B)' && /진열 F/.test(r.state) && r.notes.some(n => /2개.*만들지 않아요/.test(n)));
         const r0 = await T.create(w.M, w.NNO, null, {});
         ok('create: 이름 없으면 멈춤', r0.can_apply === false && r0.stops.some(s => /--name/.test(s)));
@@ -329,7 +329,7 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
     {   // 고칠 것 ① open 빈틈
         const w = world({ product: { selling: 'F', display: 'F', base: 30000 }, vars: [{ code: 'P00000EF000Z', name: '', add: 0, selling: 'T', display: 'T' }] }); w.st.nv.optsNone = true; w.st.nv.opts = []; w.st.nv.discPrice = 27800;
         const r = await T.openClose(w.M, 'open', w.NNO, 3001);
-        ok('① 네이버 단일 상품 = 기본가가 결제가와 다르면 멈춤', r.stopped === true && r.stops.some(s => /기본가 30,000 ≠ 네이버 결제가 27,800/.test(s)) && w.st.c24calls === 0, r.stops);
+        ok('① 네이버 단일 상품 = 기본가가 고객 판매가와 다르면 멈춤', r.stopped === true && r.stops.some(s => /기본가 30,000 ≠ 네이버 고객 판매가 27,800/.test(s)) && w.st.c24calls === 0, r.stops);
         w.st.product.base = 27800; const r1 = await T.openClose(w.M, 'open', w.NNO, 3001);
         ok('① 네이버 단일 상품 = 기본가가 같으면 엶', r1.ok === true && w.st.product.selling === 'T', r1);
         const w2 = world({ product: { selling: 'F', display: 'F' }, vars: [{ code: 'P00000EF000A', name: '전혀 다른 글자', add: 0, selling: 'T', display: 'T' }] });

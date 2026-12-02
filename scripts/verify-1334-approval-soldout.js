@@ -82,8 +82,8 @@ const approvals = w => w.log.cp.filter(x => /^PUT/.test(x)).length;
     { const w = world({ prod: PROD('임시저장', [ITEM('무가격', 0)]) }), id = w.put(w.o.prod); ok('가격 0 멈춤', (await w.run(CN, 'approval-plan', id)).stopped); }
     { const w = world({ prod: PROD('임시저장', []) }), id = w.put(w.o.prod); ok('옵션 0 멈춤', (await w.run(CN, 'approval-plan', id)).stopped); }
     { const w = world({ prod: PROD('임시저장', [ITEM('못난이 5kg', 27800, { attributes: [], images: [], maximumBuyCount: 0 })]) }), p = await w.run(CN, 'approval-plan', w.put(w.o.prod)); ok('개당 중량 빈칸·그림 0·재고 0 경고', p.warnings.length === 3 && /노출제한/.test(p.card), p.warnings); }
-    for (const [d, h, m, stop] of [[1, 8, 29, false], [1, 8, 30, true], [1, 10, 29, true], [1, 10, 30, false], [5, 9, 0, false]]) { const w = world({ now: KST(d, h, m) }), id = w.put(w.o.prod), a = await w.run(CN, 'approval-apply', id, 10); ok(`12/${d} ${h}:${m} ${stop ? '막음' : '됨'}`, stop ? a.stopped && w.log.ops.length === 0 : a.ok === true, a); }
-    { const w = world({ now: KST(1, 9) }), p = await w.run(CN, 'approval-plan', w.put(w.o.prod)); ok('발주 시간에도 plan 은 됨', p.ok); }
+    for (const [d, h, m, stop] of [[1, 7, 59, false], [1, 8, 0, true], [1, 8, 59, true], [1, 9, 0, false], [5, 10, 0, false]]) { /* #1345(v5.9.876) 막이 = 매일 08:00~09:00 · 종전 평일 08:30~10:30 단언은 낡음 */ const w = world({ now: KST(d, h, m) }), id = w.put(w.o.prod), a = await w.run(CN, 'approval-apply', id, 10); ok(`12/${d} ${h}:${m} ${stop ? '막음' : '됨'}`, stop ? a.stopped && w.log.ops.length === 0 : a.ok === true, a); }
+    { const w = world({ now: KST(1, 8, 30) }), p = await w.run(CN, 'approval-plan', w.put(w.o.prod)); ok('발주 시간에도 plan 은 됨', p.ok); }
     { const w = world(), id = w.put(w.o.prod, { kind: 'item' }); ok('옵션 보관본 거절', /full/.test((await w.run(CN, 'approval-plan', id)).threw || '')); }
     { const w = world(), id = w.put(w.o.prod, { applied_at: new Date() }); ok('고친 뒤의 보관본 = 멈춤', (await w.run(CN, 'approval-apply', id, 10)).stopped); }
     { const w = world(), id = w.put(w.o.prod); ok('지시 id 없음', /지시 id/.test((await w.run(CN, 'approval-apply', id)).threw || '') && w.log.ops.length === 0); ok('없는 지시', /없는 지시/.test((await w.run(CN, 'approval-apply', id, 999)).threw || '') && approvals(w) === 0); }
@@ -97,7 +97,8 @@ const approvals = w => w.log.cp.filter(x => /^PUT/.test(x)).length;
     for (const c of CASES) {
         const mk = () => { const w = world({ fakeRes: v => v.op === 'list' ? { ok: true, op: 'list', products: [{ sellerProductId: '777', name: '산하홍', vendorItems: [{ vendorItemId: '1', itemName: 'a', salePrice: 1000, quantity: 3, saleStatus: 'ON_SALE' }] }] } : /^(apply|update_full|revert|revert_full|delete_saved)$/.test(v.op) ? { ok: true, op: v.op, saved: true, name: 'n', changed: [], before: {}, after: { price: 30000, stock: 1, on_sale: true }, sale_ok: { ok: true, bad: [] } } : null });
             w.put({ price: 32800, stock: 5, on_sale: true, item_name: 'a' }, { kind: 'item', vendor_item_id: '1' }); w.put(PROD('임시저장')); return w; };
-        const x = await mk().run(CO, ...c), y = await mk().run(CN, ...c); ok('같음: ' + c.join(' '), J(x) === J(y) && x !== undefined, [x, y]);
+        const zc = v => J(v).replace(/바꿀 것을 주세요:(?:\\.|[^"\\])*/g, '바꿀 것을 주세요:').replace(/고객 판매가/g, '판매가');   // #1363 낱말만 바뀜(손님 값 = 고객 판매가)   // 사용법 목록은 뒤 지시(#1343 --image-from-naver 등)로 늘어남 = 같음 대조에서 뺌
+        const x = await mk().run(CO, ...c), y = await mk().run(CN, ...c); ok('같음: ' + c.join(' '), zc(x) === zc(y) && x !== undefined, [x, y]);
     }
     ok('없는 명령 글에 새 두 이름만 늘어남', (await world().run(CN, 'zzz')).threw.replace('approval-plan · approval-apply · ', '') === (await world().run(CO, 'zzz')).threw);
 
@@ -139,6 +140,6 @@ const approvals = w => w.log.cp.filter(x => /^PUT/.test(x)).length;
 
     console.log('⑤ 자사몰 기존 명령 = 옛 판과 같음');
     for (const [av, o] of [[['hide', P, '끝난 옵션', 10]], [['hide', P, '끝난 옵션']], [['hide', P, '소과 3kg', 10]], [['hide', P, '소과', '없음', 10]], [['hide', P, '자사몰 전용', 10]], [['hide', P, '5kg', 10]], [['hide', P, '끝난 옵션', 10], { live: false }], [['show', P, '소과 3kg', 10]], [['show', P, '끝난 옵션', 10], { vars: [{ code: 'P3', name: G + '끝난 옵션', add: 0, selling: 'F', display: 'F' }] }], [['preview', P]], [['preview', P, '--with-hidden']], [['apply', P, 10], { vars: [] }], [['preview']], [['hide', P]]]) {
-        const a = await mp(MP.o, av, o && clone(o)), b = await mp(MP.n, av, o && clone(o)), z = s => J(s).replace(/"at":"[^"]*"/g, ''); ok('같음: ' + av.join(' ').replace(P, 'P'), z(a.r) === z(b.r) && J(a.puts) === J(b.puts) && a.exit === b.exit && J(a.log) === J(b.log) && a.r !== null, [a.r, b.r]); }
+        const a = await mp(MP.o, av, o && clone(o)), b = await mp(MP.n, av, o && clone(o)), z = s => J(s).replace(/"at":"[^"]*"/g, '').replace(/고객 판매가/g, '결제가'); ok('같음: ' + av.join(' ').replace(P, 'P'), z(a.r) === z(b.r) && J(a.puts) === J(b.puts) && a.exit === b.exit && z(a.log) === z(b.log) && a.r !== null, [a.r, b.r]); }
     console.log(`\n결과: 통과 ${pass} · 실패 ${fail}`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('멈춤:', e.stack); process.exit(1); });

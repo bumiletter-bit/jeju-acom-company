@@ -82,7 +82,7 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
     {
         const r = pr(mkP('SUSPENSION', 'SUSPENSION', false), { display: 'ON', shopping: true, status: 'SALE' });
         ok('ⓓ 계획: 세 줄(전시·쇼핑·판매 상태) · 멈춤 0', r.stops.length === 0 && ['전시 상태', '네이버쇼핑 노출', '판매 상태'].every(f => r.rows.some(x => x.field === f)), r);
-        ok('ⓓ 계획: 열기 전 점검 줄(옵션·재고·결제가·상세·태그) + 「바로 보임」 경고', r.warns.some(w => /열기 전 점검: 옵션 2개 중 판매 2개 · 재고 합 50 · 결제가 28,000~33,000원/.test(w)) && r.warns.some(w => /손님에게 바로 보이고/.test(w)), r.warns);
+        ok('ⓓ 계획: 열기 전 점검 줄(옵션·재고·결제가·상세·태그) + 「바로 보임」 경고', r.warns.some(w => /열기 전 점검: 옵션 2개 중 판매 2개 · 재고 합 50 · 고객 판매가 28,000~33,000원/.test(w)) && r.warns.some(w => /손님에게 바로 보이고/.test(w)), r.warns);
         ok('ⓓ 재고 0 이면 멈춤', pr(mkP('SUSPENSION', 'SUSPENSION', false, { stock: 0 }), { display: 'ON', status: 'SALE' }).stops.some(s => /재고 합이 0/.test(s)));
         ok('ⓓ 상세가 비면 멈춤', pr(mkP('SUSPENSION', 'SUSPENSION', false, { detail: '<p></p>' }), { display: 'ON' }).stops.some(s => /상세가 비어/.test(s)));
         ok('ⓓ 태그·제목이 비면 알림(멈추진 않음)', (() => { const x = pr(mkP('SUSPENSION', 'SUSPENSION', false, { seo: false }), { display: 'ON', status: 'SALE' }); return x.stops.length === 0 && x.warns.some(w => /태그·페이지 제목이 비어/.test(w)); })());
@@ -143,7 +143,7 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
         ok('① 새 옵션(재고 있음)을 붙이며 열기 = 재고에 셈', !pr(Z, { ...open, options_add: [{ name1: 'C', price: 0, stock: 30 }] }).stops.some(s => /재고 합이 0/.test(s)));
         ok('① 상세를 채우며 열기 = 헛멈춤 없음', !pr(E, { ...open, detail_html: '<p>새 상세 글이 열 자 넘게 들어갑니다</p>' }).stops.some(s => /상세가 비어/.test(s)));
         ok('① 상세를 비우며 열기 = 멈춤', pr(NEWP, { ...open, detail_html: '<p> </p>' }).stops.some(s => /상세가 비어/.test(s)));
-        ok('① 판매가를 같이 바꾸면 점검의 결제가도 새 값', pr(NEWP, { ...open, sale_price: 40000 }).warns.some(w => /결제가 38,000~43,000원/.test(w)));
+        ok('① 판매가를 같이 바꾸면 점검의 결제가도 새 값', pr(NEWP, { ...open, sale_price: 40000 }).warns.some(w => /고객 판매가 38,000~43,000원/.test(w)));
         ok('① 태그를 같이 넣으면 「비었어요」 알림 없음', !pr(mkP('SUSPENSION', 'SUSPENSION', false, { seo: false }), { ...open, seo: { page_title: '제목', seller_tags: [{ text: '귤' }] } }).warns.some(w => /태그·페이지 제목이 비어/.test(w)));
         // ②⑥ 은 main 으로
         const world = (product, o = {}) => {
