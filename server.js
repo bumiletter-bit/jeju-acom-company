@@ -18330,6 +18330,7 @@ const npwDetailSame = (a, b) => npwDetailNorm(a) === npwDetailNorm(b);
 // #773 옵션 묶음 이름(주문서 옵션 글 「묶음: 값」 앞부분) · 즉시할인(WON/PERCENT) · 입력형 옵션(optionCustom = 손님이 직접 적는 칸 · groupName)
 const NPW_GROUP_PATH = ['originProduct', 'detailAttribute', 'optionInfo', 'optionCombinationGroupNames'];
 const NPW_DISC_PATH = ['originProduct', 'customerBenefit', 'immediateDiscountPolicy', 'discountMethod'];
+const NPW_DISC_POL_PATH = NPW_DISC_PATH.slice(0, 3);   // #1348-B 즉시할인 묶음(처음 걸기 = 이 칸이 통째로 생김 · 되돌리기 = 통째로 뺌)
 const NPW_CUSTOM_PATH = ['originProduct', 'detailAttribute', 'optionInfo', 'optionCustom'];
 const NPW_DISC_MAX_RATE = 0.5;   // 대표 기준: 판매가 대비 할인 50% 넘으면 거절
 /* #1260(대표 11/23 산하홍 「58.5%로 고」): 설정 agent_office_config 'naver_discount_over' { by: { '<채널 상품번호>': 0.6 } } 에 있는 상품만 할인 상한을 그 값으로 — 0.5 초과 ~ 0.7 이하만 인정(넘는 값은 0.7 로 묶음) · 줄이 없거나 꼴이 이상하면 종전 0.5 */
@@ -18525,6 +18526,10 @@ function npwApplyPatch(j, patch) {
     if (patch.discount && typeof patch.discount === 'object') {
         const d = npwGet(j, NPW_DISC_PATH);
         if (d && typeof d === 'object') { d.value = patch.discount.value; d.unitType = patch.discount.unitType; }
+        else if (!npwGet(j, NPW_DISC_POL_PATH) && j && j.originProduct && typeof j.originProduct === 'object') {   // #1348-B 처음 걸기 = 기간 없이(지금 상품들과 같은 꼴 { discountMethod: { value, unitType } } · 시작·끝 날짜 칸 안 만듦)
+            const cb = j.originProduct.customerBenefit && typeof j.originProduct.customerBenefit === 'object' ? j.originProduct.customerBenefit : (j.originProduct.customerBenefit = {});
+            cb.immediateDiscountPolicy = { discountMethod: { value: patch.discount.value, unitType: patch.discount.unitType } };
+        }
     }
     for (const p of (Array.isArray(patch.custom_options) ? patch.custom_options : [])) {
         const c = npwCustoms(j).find(x => String(x.id) === String(p.id));
@@ -18691,14 +18696,16 @@ function npwCheckPatch(patch, before, opt) {
     }
     if ('discount' in patch) {   // #773 즉시할인 — 지금 할인이 있는 상품만(처음 걸기는 센터) · 값 = 원 또는 %
         const d = patch.discount, cur = npwGet(before, NPW_DISC_PATH);
-        if (!cur || typeof cur !== 'object' || cur.value == null) return '지금 즉시할인이 없는 상품이에요 — 처음 할인 걸기는 스마트스토어센터에서';
+        const pol = npwGet(before, NPW_DISC_POL_PATH), hasPol = pol !== undefined && pol !== null;   // #1348-B 묶음이 아예 없으면 처음 걸기(기간 없이) · 묶음은 있는데 꼴이 다르면 종전처럼 센터
+        if (hasPol && (!cur || typeof cur !== 'object' || cur.value == null)) return '즉시할인 칸이 있는데 할인 값이 없어요(모바일 할인만 등) — 스마트스토어센터에서';   // 종전과 같은 막이(할인이 있는 상품의 바꾸기는 종전 그대로)
+        if (!hasPol && !(before && before.originProduct && typeof before.originProduct === 'object')) return '상품 원본(originProduct)을 못 읽었어요';
         if (!d || typeof d !== 'object' || Array.isArray(d)) return 'discount 는 { unitType: WON|PERCENT, value }';
         const extra = Object.keys(d).filter(k => k !== 'unitType' && k !== 'value');
         if (extra.length) return 'discount 칸은 unitType·value 만: ' + extra.join(', ');
         if (!['WON', 'PERCENT'].includes(d.unitType)) return '할인 방식은 WON(원) 또는 PERCENT(%)';
         if (!Number.isInteger(d.value) || d.value <= 0) return '할인 값은 1 이상 정수(원 또는 %)';
         if (d.unitType === 'PERCENT' && d.value > 99) return '할인 % 는 99 까지';
-        if (d.unitType === cur.unitType && d.value === Number(cur.value)) return '즉시할인이 지금과 같아요';
+        if (cur && d.unitType === cur.unitType && d.value === Number(cur.value)) return '즉시할인이 지금과 같아요';
     }
     if ('discount' in patch || ('sale_price' in patch && npwGet(before, NPW_DISC_PATH))) {   // 판매가 대비 할인율 50% 상한(바뀐 뒤 기준)
         const exp0 = npwApplyPatch(npwClone(before), patch), sp = Number(npwGet(exp0, NPW_FIELDS.sale_price)) || 0, dd = npwDiscount(exp0);
@@ -18819,7 +18826,7 @@ function npwExpected(patch, base, allStock) {
     if (nAdd) exp.push('originProduct.stockQuantity');
     // #773 묶음 이름 · 즉시할인 · 입력형 옵션 이름(base 의 자리 번호로)
     for (const k of Object.keys((patch.group_names && typeof patch.group_names === 'object') ? patch.group_names : {})) exp.push(npwPathStr(NPW_GROUP_PATH) + '.optionGroupName' + k.slice(4));
-    if ('discount' in patch) exp.push(npwPathStr(NPW_DISC_PATH));
+    if ('discount' in patch) exp.push(npwGet(base || {}, NPW_DISC_POL_PATH) ? npwPathStr(NPW_DISC_PATH) : npwGet(base || {}, NPW_DISC_PATH.slice(0, 2)) ? npwPathStr(NPW_DISC_POL_PATH) : npwPathStr(NPW_DISC_PATH.slice(0, 2)));   // #1348-B 처음 걸기 = 묶음 칸이 통째로 생김(혜택 칸 customerBenefit 자체가 없었으면 그 칸째)
     if ('after_service_guide' in patch) exp.push(npwPathStr(NPW_AS_PATH) + '.afterServiceGuideContent');   // #1203-2
     if ('display' in patch) exp.push(npwPathStr(NPW_DISP_PATH));     // #1335-A
     if ('shopping' in patch) exp.push(npwPathStr(NPW_SHOP_PATH));    // #1335-A
@@ -19399,7 +19406,8 @@ async function naverProductWriteRun(req, deps) {
             const g = npwGet(body, NPW_GROUP_PATH), bg = npwGet(before, NPW_GROUP_PATH) || {};
             if (g && typeof g === 'object') for (const k of Object.keys(patch.group_names)) { g['optionGroupName' + k.slice(4)] = bg['optionGroupName' + k.slice(4)]; needPut = true; }
         }
-        if (patch.discount) { const d = npwGet(body, NPW_DISC_PATH), bd = npwGet(before, NPW_DISC_PATH); if (d && bd) { d.value = bd.value; d.unitType = bd.unitType; needPut = true; } }
+        if (patch.discount) { const d = npwGet(body, NPW_DISC_PATH), bd = npwGet(before, NPW_DISC_PATH); if (d && bd) { d.value = bd.value; d.unitType = bd.unitType; needPut = true; }
+            else if (!npwGet(before, NPW_DISC_POL_PATH) && npwGet(body, NPW_DISC_POL_PATH)) { npwDel(body, NPW_DISC_POL_PATH); if (npwGet(before, NPW_DISC_PATH.slice(0, 2)) === undefined) { const cb = npwGet(body, NPW_DISC_PATH.slice(0, 2)); if (cb && typeof cb === 'object' && !Object.keys(cb).length) npwDel(body, NPW_DISC_PATH.slice(0, 2)); } needPut = true; } }   // #1348-B 처음 건 할인 = 묶음째 뺌(보관본엔 없었음)
         if ('after_service_guide' in patch) { const as = npwGet(body, NPW_AS_PATH), bas = npwGet(before, NPW_AS_PATH); if (as && bas) { as.afterServiceGuideContent = bas.afterServiceGuideContent; needPut = true; } }   // #1203-2 A/S 안내 글 = 보관본 값으로
         if ('display' in patch) { const bv = npwGet(before, NPW_DISP_PATH); if (NPW_DISP_OK.includes(bv) && npwGet(body, NPW_DISP_PATH) !== bv) { npwSet(body, NPW_DISP_PATH, bv); needPut = true; } }           // #1335-A 전시 상태 = 보관본 값으로
         if ('shopping' in patch) { const bv = npwGet(before, NPW_SHOP_PATH); if (typeof bv === 'boolean' && npwGet(body, NPW_SHOP_PATH) !== bv) { npwSet(body, NPW_SHOP_PATH, bv); needPut = true; } }          // #1335-A 네이버쇼핑 노출 = 보관본 값으로

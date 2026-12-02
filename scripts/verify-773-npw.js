@@ -99,7 +99,34 @@ const get = (o, p) => p.reduce((c, k) => c == null ? c : c[k], o);
         ok(mod.npwCheckPatch({ discount: { unitType: 'WON', value: 31250 } }, PRODUCT) === null, '딱 50% = 통과');
         ok(mod.npwCheckPatch({ discount: { unitType: 'PERCENT', value: 20 } }, PRODUCT) === null, '20% = 통과');
         const noDisc = clone(PRODUCT); delete noDisc.originProduct.customerBenefit;
-        ok(/즉시할인이 없는/.test(mod.npwCheckPatch({ discount: { unitType: 'WON', value: 1000 } }, noDisc) || ''), '거절: 할인 없는 상품에 처음 걸기(센터 몫)');
+        // #1348-B(대표 12/2 「기간 없이 처음 걸기만」) — 종전 「처음 걸기 = 센터」 거절을 풀음 · 칸은 있는데 할인 값이 없는 꼴은 종전처럼 거절
+        ok(mod.npwCheckPatch({ discount: { unitType: 'WON', value: 1000 } }, noDisc) === null, '#1348-B 할인 없는 상품에 처음 걸기 = 통과(customerBenefit 자체가 없어도)');
+        const noPol = clone(PRODUCT); delete noPol.originProduct.customerBenefit.immediateDiscountPolicy;
+        ok(mod.npwCheckPatch({ discount: { unitType: 'PERCENT', value: 10 } }, noPol) === null, '#1348-B 다른 혜택만 있고 즉시할인 칸 없음 = 통과');
+        const odd = clone(PRODUCT); odd.originProduct.customerBenefit.immediateDiscountPolicy = { mobileDiscountMethod: { value: 1000, unitType: 'WON' } };
+        ok(/할인 값이 없어요/.test(mod.npwCheckPatch({ discount: { unitType: 'WON', value: 1000 } }, odd) || ''), '#1348-B 즉시할인 칸은 있는데 할인 값 없음(모바일만) = 거절(센터)', mod.npwCheckPatch({ discount: { unitType: 'WON', value: 1000 } }, odd));
+        ok(/50% 넘는/.test(mod.npwCheckPatch({ discount: { unitType: 'WON', value: 31251 } }, noDisc) || '') && /99 까지/.test(mod.npwCheckPatch({ discount: { unitType: 'PERCENT', value: 100 } }, noDisc) || ''), '#1348-B 처음 걸기도 50% 상한·99% 막이 그대로');
+        {   // 처음 걸기 apply → 재조회 → revert(할인 칸째 뺌)
+            const k = mk(noPol), bk = await run({ op: 'backup', product_no: F.CH, order_id: 101 }, k.deps);
+            const ap = await run({ op: 'apply', order_id: 101, backup_id: bk.backup_id, patch: { discount: { unitType: 'WON', value: 20000 } } }, k.deps);
+            const pol = get(k.nv.puts[0] || {}, ['originProduct', 'customerBenefit', 'immediateDiscountPolicy']);
+            ok(ap.ok && ap.unexpected_paths.length === 0 && ap.not_applied.length === 0, '#1348-B 처음 걸기 apply = 예상 밖 0 · 안 먹은 칸 0', ap.error || ap);
+            ok(JSON.stringify(pol) === JSON.stringify({ discountMethod: { value: 20000, unitType: 'WON' } }), '#1348-B PUT 바디 = { discountMethod: { value, unitType } } 만(기간 칸 없음)', pol);
+            ok(JSON.stringify(ap.changed_paths) === JSON.stringify(['originProduct.customerBenefit.immediateDiscountPolicy']) && ap.discount_before.value === 0 && ap.discount_after.value === 20000, '#1348-B 바뀐 자리 = 즉시할인 칸 하나 · 전 0 → 후 20,000', [ap.changed_paths, ap.discount_before, ap.discount_after]);
+            const t = ap.options_table || [];
+            ok(t.length === 2 && t[0].before.pay === 62500 && t[0].after.pay === 42500, '#1348-B 결제가 62,500 → 42,500', t.map(x => [x.before.pay, x.after.pay]));
+            const rv = await run({ op: 'revert', order_id: 101, backup_id: bk.backup_id }, k.deps);
+            const last = k.nv.puts[k.nv.puts.length - 1] || {};
+            ok(rv.ok && rv.same_as_before && get(last, ['originProduct', 'customerBenefit', 'immediateDiscountPolicy']) === undefined && get(last, ['originProduct', 'customerBenefit']) !== undefined, '#1348-B revert = 할인 칸째 뺌 · 다른 혜택 칸은 남음 · 보관본과 같음', [rv.error, rv.same_as_before, rv.residual_paths]);
+        }
+        {   // #1348-B 혜택 칸(customerBenefit) 자체가 없는 상품 = 기대 자리 그 칸째 · revert 는 빈 칸을 남기지 않음(워커1 점검)
+            const k = mk(noDisc), bk = await run({ op: 'backup', product_no: F.CH, order_id: 101 }, k.deps);
+            const ap = await run({ op: 'apply', order_id: 101, backup_id: bk.backup_id, patch: { discount: { unitType: 'WON', value: 20000 } } }, k.deps);
+            ok(ap.ok && ap.unexpected_paths.length === 0 && ap.not_applied.length === 0 && JSON.stringify(ap.changed_paths) === JSON.stringify(['originProduct.customerBenefit']), '#1348-B 혜택 칸 없던 상품 apply = 바뀐 자리 customerBenefit 하나 · 예상 밖 0', ap.error || [ap.changed_paths, ap.unexpected_paths]);
+            const rv = await run({ op: 'revert', order_id: 101, backup_id: bk.backup_id }, k.deps);
+            const last = k.nv.puts[k.nv.puts.length - 1] || {};
+            ok(rv.ok && rv.same_as_before && get(last, ['originProduct', 'customerBenefit']) === undefined, '#1348-B 혜택 칸 없던 상품 revert = 칸째 뺌 · 보관본과 같음', [rv.error, rv.same_as_before, rv.residual_paths]);
+        }
         // #1260(대표 11/23 산하홍 「58.5%로 고」) 상품별 할인 상한 — 설정 naver_discount_over { by: { '<상품번호>': 0.6 } } 에 있는 상품만 · 0.5 초과 ~ 0.7 이하 · 그 밖은 종전 50%
         ok(mod.npwDiscMax(null, '1') === 0.5 && mod.npwDiscMax({}, '1') === 0.5 && mod.npwDiscMax({ by: [] }, '1') === 0.5 && mod.npwDiscMax({ by: { 2: 0.6 } }, '1') === 0.5, '#1260 설정 없음·꼴 이상·다른 상품 = 0.5');
         ok(mod.npwDiscMax({ by: { 1: 0.6 } }, 1) === 0.6 && mod.npwDiscMax({ by: { 1: '0.6' } }, '1') === 0.6, '#1260 그 상품 = 0.6(숫자·글자 둘 다)');
@@ -217,6 +244,14 @@ const get = (o, p) => p.reduce((c, k) => c == null ? c : c[k], o);
         const pr = ND.planRows(PRODUCT, { discount: { unitType: 'WON', value: 25000 } });
         ok(!pr.stops.length && pr.rows.some(r => r.field === '즉시할인' && /25,000원/.test(r.after)) && pr.rows.some(r => /결제가/.test(r.field) && r.before === '32,500원' && r.after === '37,500원'), '할인 전/후 + 결제가 줄', pr);
         ok(/50% 넘는/.test(ND.planRows(PRODUCT, { discount: { unitType: 'PERCENT', value: 51 } }).stops.join()), '창구도 51% 멈춤');
+        {   // #1348-B 창구 = 처음 걸기 카드(없음 → 값 · 기간 없이 경고) · 칸은 있는데 값 없으면 멈춤
+            const np = clone(PRODUCT); delete np.originProduct.customerBenefit.immediateDiscountPolicy;
+            const p1 = ND.planRows(np, { discount: { unitType: 'WON', value: 20000 } });
+            ok(!p1.stops.length && p1.rows.some(r => r.field === '즉시할인' && r.before === '(없음)' && /20,000원/.test(r.after)) && p1.rows.some(r => /결제가/.test(r.field) && r.before === '62,500원' && r.after === '42,500원') && p1.warns.some(w => /처음 걸어요/.test(w)), '#1348-B 창구 처음 걸기 = (없음) → 20,000원 · 결제가 줄 · 기간 없이 경고', p1);
+            const od = clone(PRODUCT); od.originProduct.customerBenefit.immediateDiscountPolicy = { mobileDiscountMethod: { value: 1, unitType: 'WON' } };
+            ok(/할인 값이 없어요/.test(ND.planRows(od, { discount: { unitType: 'WON', value: 1000 } }).stops.join()), '#1348-B 창구 = 칸은 있는데 값 없으면 멈춤');
+            ok(/50% 넘는/.test(ND.planRows(np, { discount: { unitType: 'WON', value: 40000 } }).stops.join()), '#1348-B 창구 처음 걸기도 50% 멈춤');
+        }
         const pg = ND.planRows(PRODUCT, { group_names: { name2: '상품 및 크기' } });
         ok(!pg.stops.length && pg.rows[0].field === '옵션 묶음 이름 2번' && pg.rows[0].before === '상품 및 과수', '묶음 이름 전/후', pg);
         ok(/묶음 3번이 없어요/.test(ND.planRows(PRODUCT, { group_names: { name3: 'x' } }).stops.join()), '창구도 없는 묶음 멈춤');

@@ -395,12 +395,14 @@ function planRows(before, patch, opt) {
         const d0 = discountOf(before), d1 = patch.discount, sp1 = 'sale_price' in patch ? patch.sale_price : op.salePrice;
         const txt = d => !d.unitType ? '(없음)' : d.unitType === 'PERCENT' ? `${d.value}%` : `${won(d.value)}원`;
         const off = d1.unitType === 'PERCENT' ? Math.floor((Number(sp1) || 0) * d1.value / 100) : d1.value, rate = Number(sp1) > 0 ? off / Number(sp1) : 1;
-        if (!d0.unitType) stops.push('지금 즉시할인이 없는 상품이에요 — 처음 할인 걸기는 스마트스토어센터에서');
-        else if (d0.unitType === d1.unitType && d0.value === d1.value) stops.push(`즉시할인이 이미 ${txt(d1)} 예요`);
+        const pol0 = ((((before || {}).originProduct || {}).customerBenefit || {}).immediateDiscountPolicy);   // #1348-B 즉시할인 칸이 아예 없으면 처음 걸기(기간 없이) · 칸은 있는데 할인 값이 없으면 센터
+        if (!d0.unitType && pol0 != null) stops.push('즉시할인 칸이 있는데 할인 값이 없어요(모바일 할인만 등) — 스마트스토어센터에서');
+        else if (d0.unitType && d0.unitType === d1.unitType && d0.value === d1.value) stops.push(`즉시할인이 이미 ${txt(d1)} 예요`);
         else if (d1.unitType === 'PERCENT' && d1.value > 99) stops.push('할인 % 는 99 까지예요');
         else if (rate > discMax) stops.push(`할인이 판매가 ${won(sp1)}원의 ${Math.round(rate * 1000) / 10}% 예요 — ${Math.round(discMax * 100)}% 넘는 할인은 안 받아요(대표 기준${discMax > 0.5 ? ' · 이 상품만 올려 둔 상한' : ''})`);
         else {
             rows.push({ field: '즉시할인', before: txt(d0), after: `${txt(d1)}(판매가의 ${Math.round(rate * 1000) / 10}%)` });
+            if (!d0.unitType) warns.push('지금 즉시할인이 없는 상품에 처음 걸어요 — 기간 없이(끝날 때까지 계속) · 되돌리기 = revert(할인 칸째 뺌)');
             if (!('options' in patch) && !('sale_price' in patch)) {   // 옵션·판매가 블록이 안 돌았으면 결제가 줄은 여기서(모든 옵션)
                 const oc = combos(before);
                 for (const c of (oc.length ? oc : [{ price: 0, _one: true }])) {
