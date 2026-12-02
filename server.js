@@ -928,6 +928,9 @@ async function initDB() {
     await pool.query(`ALTER TABLE pending_orders ADD COLUMN IF NOT EXISTS hist_hidden BOOLEAN DEFAULT false`);   // #605(대표 10/9): 직원이 「이전 채팅 이력」에서 [지우기]한 것(본인 화면만 · 대표 전체 이력에는 남음)
     await pool.query(`ALTER TABLE pending_orders ADD COLUMN IF NOT EXISTS payload JSONB`);   // #518 최종발주 메모 읽기 — 창구에 넘길 메모 묶음(결과를 받아 가면 비운다)
     await pool.query(`ALTER TABLE pending_orders ADD COLUMN IF NOT EXISTS reply_to INTEGER`);   // #473-b 되묻기에 이어서 답한 건
+    // #1364(대표 12/2): 채팅(탭 = reply_to 사슬의 뿌리) 이름 — 뿌리 줄에만 · 창구 첫 답의 chat_name(없으면 title 20자)으로 한 번 채움 · thread_name_set = 사람이 고침(자동이 안 덮음)
+    await pool.query(`ALTER TABLE pending_orders ADD COLUMN IF NOT EXISTS thread_name TEXT`);
+    await pool.query(`ALTER TABLE pending_orders ADD COLUMN IF NOT EXISTS thread_name_set BOOLEAN DEFAULT false`);
     // #579: 지시가 쌓여도 목록이 느려지지 않게 — 내 지시 목록(created_by_id · id 역순)과 「이어서 보낸 글」 찾기(reply_to)
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_pending_orders_by ON pending_orders (created_by_id, id)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_pending_orders_reply ON pending_orders (reply_to) WHERE reply_to IS NOT NULL`);
@@ -16305,14 +16308,14 @@ app.get('/api/agent-office/desk/orders', authMiddleware, async (req, res) => {
             where += ` AND o.content NOT LIKE '[검증%'`;
             if (!seeAll) { params.push(req.user.id); where += ` AND o.created_by_id = $${params.length} AND COALESCE(o.hist_hidden, false) = false`; }   // #605: 직원이 [지우기]한 줄은 본인 이력에서만 빠진다(대표 전체 이력은 그대로)
             const q = String(req.query.q || '').trim().slice(0, 60);
-            if (q) { params.push('%' + q.split('%').join('').split('_').join(' ') + '%'); where += ` AND (o.content ILIKE $${params.length} OR COALESCE(o.result->>'answer','') ILIKE $${params.length} OR COALESCE(o.result->>'title','') ILIKE $${params.length} OR COALESCE(o.created_by,'') ILIKE $${params.length})`; }
+            if (q) { params.push('%' + q.split('%').join('').split('_').join(' ') + '%'); where += ` AND (o.content ILIKE $${params.length} OR COALESCE(o.result->>'answer','') ILIKE $${params.length} OR COALESCE(o.result->>'title','') ILIKE $${params.length} OR COALESCE(o.created_by,'') ILIKE $${params.length} OR COALESCE(o.thread_name,'') ILIKE $${params.length})`; }   // #1364 채팅 이름(뿌리 줄)
             const before = parseInt(req.query.before, 10);
             if (Number.isFinite(before) && before > 0) { params.push(before); where += ` AND o.id < $${params.length}`; }
         }
         if (req.query.status) { params.push(String(req.query.status)); where += ` AND o.status = $${params.length}`; }
         const r = await pool.query(
             `SELECT o.id, o.content, o.status, o.result, o.run_id, o.created_at, o.processed_at, o.created_by, o.created_by_id, COALESCE(o.mine_hidden, false) AS mine_hidden, COALESCE(o.hist_hidden, false) AS hist_hidden,
-                    (o.image_data IS NOT NULL AND o.file_name IS NULL) AS has_image, o.file_name, o.reply_to, COALESCE(jsonb_array_length(o.image_more), 0) AS more_images,
+                    (o.image_data IS NOT NULL AND o.file_name IS NULL) AS has_image, o.file_name, o.reply_to, COALESCE(jsonb_array_length(o.image_more), 0) AS more_images, o.thread_name, COALESCE(o.thread_name_set, false) AS thread_name_set,
                     (SELECT MIN(c.id) FROM pending_orders c WHERE c.reply_to = o.id AND c.is_deleted = false${deskNoTestSql('c', req.user.id)}) AS followed_by,
                     (SELECT r.steps FROM agent_runs r WHERE r.id = o.run_id) AS steps
              FROM pending_orders o WHERE ${where} ORDER BY o.id DESC LIMIT ${limit}`, params);
@@ -16334,6 +16337,26 @@ app.post('/api/agent-office/orders/:id/hide-mine', authMiddleware, async (req, r
         await writeAudit({ action: 'update', targetType: 'pending_order', targetId: r.rows[0].id,
             changes: { after: { mine_hidden: hide, hist_hidden: hist ? hide : undefined } }, source: 'agent_office', actor: adminActor(req) });
         res.json({ message: hide ? '내 지시에서 지웠습니다 (전체 지시에는 남아 있습니다)' : '내 지시에 다시 올렸습니다' });
+    } catch (err) { handleAdminErr(res, err); }
+});
+// #1364(대표 12/2): 채팅 이름 고치기 — 뿌리 지시(reply_to 없음)만 · 본인 채팅 또는 대표 · 40자 · 빈 값 = 사람 이름을 지움(다음 창구 답이 다시 자동으로 채움)
+const deskThreadName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+app.put('/api/agent-office/orders/:id/name', authMiddleware, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id) || id <= 0) throw { status: 400, message: '잘못된 번호입니다' };
+        const name = deskThreadName(req.body?.name);
+        const params = [id, name || null, !!name];
+        let who = '';
+        if (!isOwnerUser(req.user)) { params.push(req.user.id); who = ` AND created_by_id = $${params.length}`; }
+        const r = await pool.query(
+            `UPDATE pending_orders SET thread_name = $2, thread_name_set = $3
+             WHERE id = $1 AND reply_to IS NULL AND is_deleted = false${who}
+             RETURNING id, thread_name, thread_name_set`, params);
+        if (!r.rows.length) throw { status: 400, message: '내 채팅의 첫 지시에만 이름을 붙일 수 있어요' };
+        await writeAudit({ action: 'update', targetType: 'pending_order', targetId: id,
+            changes: { after: { thread_name: name || null } }, source: 'agent_office', actor: adminActor(req) });
+        res.json({ id, thread_name: r.rows[0].thread_name, thread_name_set: r.rows[0].thread_name_set });
     } catch (err) { handleAdminErr(res, err); }
 });
 

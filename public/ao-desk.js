@@ -367,6 +367,13 @@
         $('desk-hist-q').addEventListener('input', onSearch);
         $('desk-hist-x').addEventListener('click', () => { const i = $('desk-hist-q'); i.value = ''; onSearch(); i.focus(); });
         $('desk-hist-mine').addEventListener('change', e => { S.hist.mineOnly = e.target.checked; S.sig = ''; renderList(); });
+        $('desk-list').addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('desk-name-in')) S.nameDraft = e.target.value; });   // #1364 다시 그려져도 쓰던 이름 유지(값은 안 바꿈)
+        $('desk-list').addEventListener('keydown', e => {   // #1364 이름 칸 = Enter 저장 · Esc 취소(폰 자판 글자 조합 중은 그대로)
+            if (!(e.target.classList && e.target.classList.contains('desk-name-in'))) return;
+            const nid = Number(e.target.dataset.nid);
+            if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); nameSave(nid, document.querySelector('#desk-list [data-act="namesave"][data-id="' + nid + '"]')); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.blur(); nameClose(nid, true); }
+        });
         $('desk-list').addEventListener('keydown', e => {   // 답 칸도 Enter = 보내기(PC) · Shift+Enter = 줄바꿈
             const id = replyId(e.target);
             if (!id || e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || !window.matchMedia('(pointer: fine)').matches) return;
@@ -2869,7 +2876,7 @@
             const by = new Map((d.orders || []).map(o => [o.id, o]));
             if (by.size !== ids.length || [...by.values()].some(o => !isActSt(o.status))) { S.again = true; return; }   // 끝났거나 안 보이게 된 줄 = 전체 다시
             const orders = S.orders.map(o => by.has(o.id) ? Object.assign({}, o, by.get(o.id)) : o);
-            const sig = S.tab + '|' + orders.map(o => o.id + ':' + o.status + ':' + ((o.steps && o.steps.length) || 0) + ':' + (o.processed_at || '') + ':' + liveLen(o)).join(',');
+            const sig = S.tab + '|' + orders.map(o => o.id + ':' + o.status + ':' + ((o.steps && o.steps.length) || 0) + ':' + (o.processed_at || '') + ':' + liveLen(o) + ':' + (o.thread_name || '')).join(',');   // #1364 다른 기기에서 고친 채팅 이름도 바로
             if (tab === 'mine') for (const o of orders) if (o.status === '처리중' && !S.autoOpened.has(o.id)) { S.autoOpened.add(o.id); S.detail.add(o.id); }   // #498 과 같게
             S.orders = orders;
             if (sig !== S.sig) { S.sig = sig; renderList(); }
@@ -2894,7 +2901,7 @@
                 orders = orders.concat(S.hist.older);
             }
             watchConfirms(orders);
-            const sig = S.tab + '|' + orders.map(o => o.id + ':' + o.status + ':' + ((o.steps && o.steps.length) || 0) + ':' + (o.processed_at || '') + ':' + liveLen(o)).join(',');
+            const sig = S.tab + '|' + orders.map(o => o.id + ':' + o.status + ':' + ((o.steps && o.steps.length) || 0) + ':' + (o.processed_at || '') + ':' + liveLen(o) + ':' + (o.thread_name || '')).join(',');   // #1364 다른 기기에서 고친 채팅 이름도 바로
             // #498 내 지시가 처리되기 시작하면 그 줄을 한 번 펼쳐 진행 상황과 쓰는 중인 답변이 바로 보이게 한다(닫으면 다시 열지 않는다)
             if (tab === 'mine') for (const o of orders) if (o.status === '처리중' && !S.autoOpened.has(o.id)) { S.autoOpened.add(o.id); S.detail.add(o.id); }
             S.orders = orders;
@@ -3117,7 +3124,7 @@
     function fitReply(t) { if (!t.value) { t.style.height = ''; return; } t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 220) + 'px'; }
     const pickingModel = () => Date.now() - (S.modelAt || 0) < 4000;   // 모델 단추를 누르고 있는 동안(뗄 때까지 · 4초 상한)만 다시 그리지 않음 = 글이 흐르는 중에도 누름이 안 씹힘
     function renderList() {
-        if (selectingInList() || pickingModel()) { S.sig = ''; return; }
+        if (selectingInList() || pickingModel() || editingName()) { S.sig = ''; return; }   // #1364 이름 칸에 쓰는 중이면 다시 그리지 않음
         const ae = document.activeElement, fm = ae && ae.closest && ae.closest('#desk-list .desk-model [data-model]'), fid = fm ? (fm.closest('[data-cbox]') || { dataset: {} }).dataset.cbox : '';
         keepReplies(renderListNow);
         if (fid) { const el = document.querySelector('#desk-list [data-cbox="' + fid + '"] .desk-model [data-model="' + fm.dataset.model + '"]'); if (el) el.focus({ preventScroll: true }); }   // 키보드로 머물던 초점을 되돌림
@@ -3125,7 +3132,7 @@
     }
     // #543 검색 — 지시 글·답 글·보낸 사람에서 찾는다(대화는 한 차례라도 맞으면 통째로)
     const qNow = () => String(S.q[S.tab] || '').trim().toLowerCase();
-    const hayOf = o => { const r = o.result || {}; return [o.content, o.created_by, o.file_name, r.answer, r.text, r.title, r.question, r.summary, r.notice].filter(Boolean).join('\n').toLowerCase(); };
+    const hayOf = o => { const r = o.result || {}; return [o.content, o.thread_name, o.created_by, o.file_name, r.answer, r.text, r.title, r.question, r.summary, r.notice].filter(Boolean).join('\n').toLowerCase(); };
     const matchQ = (o, q) => !q || hayOf(o).includes(q);
     // 맞는 낱말에 옅은 형광 — 다 그린 뒤 글자 노드만 감싼다(HTML 을 문자열로 끼우지 않는다)
     function highlight() {
@@ -3212,6 +3219,36 @@
     // #799(대표 10/21): 처리 중·순서 대기인 지시도 [채팅 종료] — 서버가 종결하고 창구가 돌던 일을 멈춘 뒤 다음 지시로(승인 대기·승인됨·확인표 작성은 그대로)
     const ENDABLE = ['대기', '처리중'];
     const endOrder = async (o) => { const j = await api('/api/agent-office/orders/' + o.id + '/end', 'POST'); o.status = '질문종결'; return j; };
+    // #1364(대표 12/2) 채팅 이름 — 뿌리 줄(thread_name)에 · 창구 첫 답이 자동으로 채움 · 본인 채팅(대표는 전체)은 ✎ 로 고침 · 없으면 종전처럼 첫 글
+    //   입력 중에는 칸 값을 건드리지 않고(다시 그리기도 미룸) 저장 때 한 줄·40자로 정리
+    const rootOfT = t => { const r = t.items[0]; return r && r.id === t.id && !r.reply_to ? r : null; };
+    const threadName = t => { const r = rootOfT(t); return r && r.thread_name ? String(r.thread_name) : ''; };
+    const canName = t => { const r = rootOfT(t), me = myId(); return !!r && (isOwner() || (me != null && r.created_by_id === me)); };
+    const nameBtn = t => `<button type="button" class="desk-name-btn" data-act="nameedit" data-id="${t.id}" aria-label="채팅 이름 고치기" title="채팅 이름 고치기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
+    const nameEditor = t => `<span class="desk-name-edit" role="group" aria-label="채팅 이름 고치기"><input type="text" class="desk-name-in" data-nid="${t.id}" value="${esc(S.nameDraft || '')}" placeholder="채팅 이름 (40자까지)" aria-label="채팅 이름 — 비우고 저장하면 자동 이름으로" enterkeyhint="done"><button type="button" class="desk-btn sm primary" data-act="namesave" data-id="${t.id}">저장</button><button type="button" class="desk-btn sm" data-act="namecancel" data-id="${t.id}">취소</button></span>`;
+    const editingName = () => { const a = document.activeElement; return !!(a && a.classList && a.classList.contains('desk-name-in')); };
+    function nameOpen(id) {
+        const t = threadsOf(S.orders).find(x => x.id === id); if (!t || !canName(t)) return;
+        S.nameEdit = id; S.nameDraft = threadName(t); S.sig = ''; renderList();
+        const inp = document.querySelector('#desk-list .desk-name-in[data-nid="' + id + '"]');
+        if (inp) { inp.focus({ preventScroll: true }); try { inp.select(); } catch (e) { } }
+    }
+    function nameClose(id, refocus) {
+        S.nameEdit = 0; S.nameDraft = ''; S.sig = ''; renderList();
+        if (refocus) { const pb = document.querySelector('#desk-list [data-act="nameedit"][data-id="' + id + '"]'); if (pb) pb.focus({ preventScroll: true }); }
+    }
+    async function nameSave(id, b) {
+        const inp = document.querySelector('#desk-list .desk-name-in[data-nid="' + id + '"]');
+        const name = String(inp ? inp.value : S.nameDraft || '').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+        if (b) b.disabled = true;
+        try {
+            const j = await api('/api/agent-office/orders/' + id + '/name', 'PUT', { name });
+            for (const o of S.orders.concat(S.hist.older || [])) if (o.id === id) { o.thread_name = j.thread_name; o.thread_name_set = j.thread_name_set; }
+            if (inp) inp.blur();
+            nameClose(id, true);
+            showToast(name ? '채팅 이름을 바꿨어요' : '채팅 이름을 지웠어요 — 다음 답에서 다시 정해져요');
+        } catch (err) { showToast(err && err.message ? err.message : '이름을 바꾸지 못했어요'); if (b) b.disabled = false; }
+    }
     function threadsOf(all) {
         const byId = new Map(all.map(o => [o.id, o]));
         const rootOf = o => { let c = o, n = 0; while (c.reply_to && byId.has(c.reply_to) && n++ < 60) c = byId.get(c.reply_to); return c.id; };
@@ -3236,7 +3273,8 @@
             const canHide = t.items.every(o => CLOSED_FOR_HIDE(o) || o.status === '질문' || ENDABLE.includes(o.status));   // #799 처리 중·순서 대기도   // #605(대표 10/9): 되묻기에 답하지 않고도 끝낼 수 있게 — 종료 때 「질문」은 먼저 닫는다(질문종결)
             const busyEnd = !canHide && t.items.some(o => ['판독완료', '확인표작성', '승인대기'].includes(o.status));
             // #538: 대화 머리 = 시작 시각 + 첫 글 한 줄 → 어디서부터 다른 대화인지 바로 보인다
-            const head = `<div class="desk-th-head"><span class="desk-th-when">${esc(kst(first.created_at, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} 시작</span><span class="desk-th-sum">${esc(cutText(first.content, 60))}</span>${first.reply_to ? `<span class="desk-thread">↳ ${Number(first.reply_to)}번에 이어서</span>` : ''}${t.items.length > 1 ? `<span>${t.items.length}번 주고받음</span>` : ''}</div>`;
+            const nm = threadName(t), cn = canName(t);   // #1364 이름이 있으면 첫 글 대신 이름 · ✎ = 이름 고치기
+            const head = `<div class="desk-th-head"><span class="desk-th-when">${esc(kst(first.created_at, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} 시작</span>${cn && S.nameEdit === t.id ? nameEditor(t) : `<span class="desk-th-sum">${nm ? `<b class="desk-th-name">${esc(nm)}</b>` : esc(cutText(first.content, 60))}</span>${cn ? nameBtn(t) : ''}`}${first.reply_to ? `<span class="desk-thread">↳ ${Number(first.reply_to)}번에 이어서</span>` : ''}${t.items.length > 1 ? `<span>${t.items.length}번 주고받음</span>` : ''}</div>`;
             // #538 [채팅 종료] — 끝난 대화에만 · 카드 안에서 한 번 확인 · 이전 채팅 이력에서 다시 볼 수 있다
             // #541(대표 10/5): [채팅 종료]는 답 상자 안 「+」 옆에 담는다(상자가 틀 너비를 다 쓴다). 답 상자가 없는 대화(최종발주 기록 등)만 상자 밖
             // #559(대표 폰 실물 10/6): 종료 확인도 답 상자 안 같은 자리에서 — [채팅 종료]를 누른 그 자리에 [종료하기]가 나와 손이 안 움직인다
@@ -3315,7 +3353,7 @@
             const when = (g === '오늘' || g === '어제' ? '' : kst(lastO.created_at, { month: 'numeric', day: 'numeric' }) + ' ') + kst(lastO.created_at, hm);
             const row = `<button type="button" class="desk-h-row" data-act="histopen" data-id="${t.id}" aria-expanded="${open}">
                     <span class="desk-h-when">${esc(when)}</span>${admin ? `<span class="desk-h-who${first.created_by_id === me ? ' mine' : ''}">${esc(first.created_by || '')}</span>` : ''}
-                    <span class="desk-h-text">${esc(cutText(first.content, 120))}</span>
+                    <span class="desk-h-text">${threadName(t) ? `<b class="desk-h-name">${esc(threadName(t))}</b> · ` : ''}${esc(cutText(first.content, 120))}</span>
                     <span class="desk-h-meta">${flag ? `<span class="desk-badge" data-k="${flag[0]}">${flag[1]}</span>` : ''}${t.items.some(hasAttach) ? `<span class="desk-h-clip" title="첨부 있음" aria-label="첨부 있음">${ICON_CLIP}</span>` : ''}${t.items.length > 1 ? `<span class="desk-h-n">${t.items.length}번 주고받음</span>` : ''}<span class="desk-h-chev" aria-hidden="true">${open ? '▴' : '▾'}</span></span>
                 </button>${(() => { const la = [...t.items].reverse().find(o => o.result && (o.result.answer || o.result.text)); return !open && la ? `<button type="button" class="desk-btn sm desk-h-copy" data-act="copy" data-id="${la.id}" aria-label="마지막 답변 복사">복사</button>` : ''; })()}${!open && histCanDel(t) ? histDelBtn(t, ' desk-h-del') : ''}`;   // #584(대표 10/8): 접힌 검색 결과에서도 펼치지 않고 마지막 답변을 바로 복사
             let body = '';
@@ -3326,7 +3364,8 @@
                 const mine = me != null && t.items.every(o => o.created_by_id === me);
                 const live = t.items.some(o => !o.mine_hidden);
                 const foot = mine && !fin ? `<div class="desk-h-foot"><button type="button" class="desk-btn sm primary" data-act="resume" data-id="${t.id}">${live ? '채팅 탭에서 이어가기' : '이 채팅 다시 이어가기'}</button><span class="desk-h-note">${live ? '지금 채팅 탭에 열려 있는 대화예요.' : '채팅 탭으로 다시 꺼내 이어서 보낼 수 있어요.'}</span>${histCanDel(t) ? histDelBtn(t, '') : ''}</div>` : '';
-                body = `<div class="desk-h-body"><div class="desk-h-head">${esc(kst(first.created_at, mdhm))} 시작 · ${t.items.length}번 주고받음</div>${turns}${foot}</div>`;
+                const hn = threadName(t), hc = canName(t);   // #1364 펼친 대화 머리에도 이름 · ✎
+                body = `<div class="desk-h-body"><div class="desk-h-head">${hc && S.nameEdit === t.id ? nameEditor(t) + ' ' : hn ? `<b class="desk-h-name">${esc(hn)}</b> · ` : ''}${esc(kst(first.created_at, mdhm))} 시작 · ${t.items.length}번 주고받음${hc && S.nameEdit !== t.id ? nameBtn(t) : ''}</div>${turns}${foot}</div>`;
             }
             return head + `<article class="desk-h-item${ov ? ' ov' : ''}${open ? ' open' : ''}" data-th="${t.id}">${row}${body}</article>`;
         }).join('');
@@ -3470,6 +3509,9 @@
         }
         const id = Number(b.dataset.id), act = b.dataset.act;
         if (act === 'zoom') { if (b.src) zoomMedia(b.src, b.alt); return; }
+        if (act === 'nameedit') { nameOpen(id); return; }   // #1364
+        if (act === 'namesave') { await nameSave(id, b); return; }
+        if (act === 'namecancel') { nameClose(id, true); return; }
         const o = S.orders.find(x => x.id === id);
         if (!o) return;
         if (act === 'toggle') { if (S.open.has(id)) S.open.delete(id); else S.open.add(id); renderList(); return; }

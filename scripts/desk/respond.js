@@ -65,7 +65,35 @@ function archiveAttachments(list, id) {
     }
     return out.length ? { ym, files: out } : null;
 }
-(async () => {
+// #1364(대표 12/2) 채팅 이름 — 결과 JSON 의 chat_name(선택 · 품목+일 짧게)이 먼저, 없으면 답 제목(title) 20자 · 둘 다 없으면 null(화면이 첫 글을 보임)
+//   그 채팅 뿌리 줄이 비어 있고 사람이 고친 적 없을 때만 한 번 채운다(모델 추가 호출 0)
+const oneLine = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+function pickThreadName(j) {
+    if (!j || typeof j !== 'object') return null;
+    const c = oneLine(j.chat_name).slice(0, 40).trim();
+    if (c) return c;
+    const t = oneLine(j.title).slice(0, 20).trim();
+    return t || null;
+}
+async function fillThreadName(id, name) {
+    if (!name) return 0;
+    const r = await pool.query(
+        `WITH RECURSIVE t AS (SELECT id, reply_to, 0 AS n FROM pending_orders WHERE id = $1
+                              UNION ALL SELECT p.id, p.reply_to, t.n + 1 FROM pending_orders p JOIN t ON p.id = t.reply_to WHERE t.n < 60 AND p.is_deleted = false)
+         UPDATE pending_orders SET thread_name = $2
+          WHERE id = (SELECT id FROM t ORDER BY n DESC LIMIT 1) AND reply_to IS NULL AND thread_name IS NULL AND COALESCE(thread_name_set, false) = false`, [id, name]);
+    return r.rowCount;
+}
+// #1364 끊긴 채팅 안내 — 대기 프로그램이 「앞 세션이 없어 새로 시작」한 지시에 쪽지를 남기면 답 첫머리에 한 줄(모델 호출 0 · 쪽지는 한 번 쓰고 지움)
+const STALE_NOTE = '오래된 채팅이라 앞 내용은 직전 것만 이어요.';
+const staleFile = id => path.join(MEMO_DIR, 'logs', 'thread-stale-' + id + '.json');
+function staleTake(id) {
+    const f = staleFile(id);
+    if (!fs.existsSync(f)) return false;
+    try { fs.unlinkSync(f); } catch (e) { /* 이미 없음 */ }
+    return true;
+}
+const main = async () => {
     const id = parseInt(process.argv[2], 10), file = process.argv[3];
     if (!id || !file) throw new Error('사용: respond.js <지시 id> <결과.json>');
     let j = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -121,6 +149,10 @@ function archiveAttachments(list, id) {
         result = { type: 'error', error: clean(j.error, 1000) };
         stepText = '⚠️ 오류'; runStatus = 'error';
     } else throw new Error('kind를 알 수 없습니다: ' + j.kind);
+    if (staleTake(id)) {   // #1364 끊긴 채팅이면 답·되묻기 첫머리에 한 줄
+        if (result.type === 'desk_answer') result.answer = clean(STALE_NOTE + '\n\n' + result.answer, 20000);
+        else if (result.type === 'clarify') result.question = clean(STALE_NOTE + '\n\n' + result.question, 1000);
+    }
 
     // #799 위에서 읽은 뒤 사람이 「채팅 종료」했으면(질문종결) 덮지 않는다 — 상태를 다시 조건으로
     const up = await pool.query(`UPDATE pending_orders SET status = $2, result = $3, processed_at = NOW() WHERE id = $1 AND status IN ('처리중', '대기')`, [id, status, JSON.stringify(result)]);
@@ -128,6 +160,9 @@ function archiveAttachments(list, id) {
         if (uploadedIds.length) await pool.query(`UPDATE report_files SET is_deleted = true WHERE id = ANY($1::int[])`, [uploadedIds]).catch(() => { });   // 고아 첨부 숨김(물리 삭제 X)
         if (archived) for (const f of archived.files) { try { fs.unlinkSync(f); } catch (e) { /* 이미 없음 */ } }   // #922 올리지 못한 답의 나스 보관본도 거둠
         throw new Error('그 사이 상태가 바뀌어(사람이 채팅 종료 등) 결과를 올리지 않았습니다');
+    }
+    if (j.kind === 'answer' || j.kind === 'question') {   // #1364 채팅 이름(칸이 아직 없거나 실패해도 답 올리기는 막지 않음)
+        try { await fillThreadName(id, pickThreadName(j)); } catch (e) { console.error('채팅 이름 기록 실패(무시):', e.message); }
     }
     await appendStep(o.run_id, runStatus === 'error' ? 'error' : 'report', stepText);
     if (o.run_id && runStatus !== 'running') {
@@ -161,4 +196,6 @@ function archiveAttachments(list, id) {
     await heartbeat('idle');
     console.log(JSON.stringify({ ok: true, id, status, type: result.type }));
     await pool.end();
-})().catch(async e => { console.error('ERR', e.message); try { await pool.end(); } catch (_) { } process.exit(1); });
+};
+if (require.main === module) main().catch(async e => { console.error('ERR', e.message); try { await pool.end(); } catch (_) { } process.exit(1); });
+module.exports = { pickThreadName, fillThreadName, staleTake, staleFile, STALE_NOTE };   // #1364 검증용(require 하면 아무것도 실행하지 않음)

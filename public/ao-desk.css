@@ -594,6 +594,27 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .desk-h-head { padding: 10px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--d-line); font-size: 12.5px; font-weight: 700; color: var(--d-accent); font-variant-numeric: tabular-nums; }
 .desk-h-row { padding: 8px 12px; }
 @media (max-width: 640px) { .desk-h-row, .desk-h-row:has(.desk-h-who) { padding: 8px 10px; } .desk-th-head { flex-wrap: wrap; } .desk-th-sum { flex-basis: 100%; order: 5; } }
+/* #1364 채팅 이름 — 이름 글(기존 글자색) · ✎ 고치기(보이는 28 · 누름 44) · 고치는 칸(쓰는 중 값 무변경 · 저장 때 정리) · 색은 기존 이름만(야간도 같은 이름을 씀) */
+.desk-th-name, .desk-h-name { font-weight: 700; color: var(--d-ink); }
+.desk-name-btn { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--d-sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; vertical-align: middle; }
+.desk-name-btn::before { content: ''; position: absolute; inset: -8px; }
+.desk-name-btn:hover { color: var(--d-accent); }
+.desk-name-btn:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; color: var(--d-accent); }
+.desk-h-head .desk-name-btn { margin-left: 6px; }
+.desk-th-sum:has(+ .desk-name-btn) { flex: 0 1 auto; }   /* ✎ 를 이름 바로 옆에 · 나머지(주고받음 등)는 오른쪽 */
+.desk-th-head > .desk-name-btn { margin-left: -4px; margin-right: auto; }
+.desk-th-head > span.desk-name-edit, .desk-h-head > span.desk-name-edit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: normal; }
+.desk-h-head > .desk-name-edit { margin-bottom: 6px; }
+.desk-name-in { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--d-line); border-radius: 8px; background: transparent; color: var(--d-ink); font: inherit; font-size: 14px; font-weight: 600; }
+.desk-name-in:focus { outline: 2px solid var(--d-accent); outline-offset: 0; border-color: var(--d-accent); }
+.desk-name-edit .desk-btn { flex: none; min-height: 36px; }
+@media (max-width: 640px) {
+    .desk-th-sum:has(+ .desk-name-btn) { flex-basis: calc(100% - 44px); }
+    .desk-th-head > .desk-name-btn { order: 6; }
+    .desk-th-head > span.desk-name-edit { flex-basis: 100%; order: 5; }
+    .desk-name-in { height: 44px; font-size: 16px; }
+    .desk-name-edit .desk-btn { min-height: 44px; }
+}
 /* #584 접힌 이력 줄의 [복사] — 줄(button) 안에 button 을 못 넣어 형제로 두고 오른쪽 끝에 겹친다 · 44px 터치 */
 .desk-h-item { position: relative; }
 .desk-h-item > .desk-h-copy { position: absolute; right: 36px; top: 50%; transform: translateY(-50%); min-height: 32px; padding: 0 10px; }

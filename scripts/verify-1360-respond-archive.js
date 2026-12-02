@@ -5,7 +5,7 @@ const SRC = fs.readFileSync(path.join(__dirname, 'desk', 'respond.js'), 'utf8');
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log('  ✅', name); } else { fail++; console.log('  ❌', name); } };
 
-const fnSrc = SRC.slice(SRC.indexOf('function archiveAttachments('), SRC.indexOf('\n(async () => {'));
+const fnSrc = SRC.slice(SRC.indexOf('function archiveAttachments('), [SRC.indexOf('\n// #1364(대표 12/2) 채팅 이름'), SRC.indexOf('\n(async () => {')].filter(i => i > 0)[0]);   // #1364 뒤로는 이름 도우미가 끼어 그 앞에서 끊음
 const tailLine = (SRC.match(/^\s*if \(uploaded\.length && \(archived = archiveAttachments\(j\.attachments, id\)\)\)\r?\n\s*result\.answer = (.+);\s*$/m) || [])[1];
 ok('함수·끝 글 줄을 찾음', fnSrc.length > 100 && !!tailLine);
 const make = AO_ARCHIVE => new Function('fs', 'path', 'AO_ARCHIVE', 'clean', 'uploaded', 'j', 'id', 'result',

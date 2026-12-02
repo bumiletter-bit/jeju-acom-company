@@ -132,7 +132,7 @@ const LIVETEXT_HINT = `\n· 일하는 동안 본문에 쓰는 글도 지시한 �
 //   안 섞이게: 열쇠 = 뿌리 번호 · 요금 종류(콘솔/대표 요금제) · 지시한 사람 — 하나라도 다르면 앞 세션을 안 잇는다(종전 방식 = 직전 1건). 켜진 계정 = desk_fast thread_users.
 //   세션이 사라졌거나(파일 없음 · 「No conversation found」) 두 번째 시도면 종전 방식. 끄기 = desk_fast {"thread":false}. 파일에는 번호·세션 id 만(글 없음).
 const THREADS_FILE = process.env.DESK_THREADS || path.join(os.homedir(), '.akkome', 'desk-threads.json');
-const THREAD_DAYS = 30;
+const THREAD_DAYS = 90;   // #1364(대표 12/2 「나중에 그 채팅을 찾아 이어서」) 30 → 90 · 마지막으로 쓴 뒤 이 날수가 지나면 탭 기록을 지운다
 const threadKey = (root, key, uid) => root + ':' + (key ? 'key' : 'sub') + ':' + (uid == null ? '-' : uid);
 function threadLoad() { try { const v = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
 function threadSave(k, ent) {
@@ -169,6 +169,20 @@ function threadNote(ent) {
 // 새 탭의 첫 지시(대표 12/1): 다른 탭의 일을 가리키면 짐작하지 말고 그 탭으로 안내
 const NEWTAB_NOTE = `이 지시는 새 탭의 첫 지시라 이 대화에는 앞 내용이 없습니다. 「방금 그거」「아까」「위에 것」「그거 다시」처럼 앞 대화를 가리키는 말인데 무엇인지 이 지시 글만으로 알 수 없으면, 지난 지시를 찾아보거나 짐작해 처리하지 말고 answer 로 「이 탭은 새 대화라 앞 내용을 알지 못해요. 앞에서 하던 일은 그 탭에서 이어서 지시해 주세요(새로 시키실 일이면 내용을 적어 주세요).」라고 답하고 끝냅니다. 무엇을 할지 글에 다 적혀 있으면 그대로 처리합니다.\n`;
 
+// #1364(대표 12/2) 끊긴 채팅 안내 — 이어서 보낸 지시인데 앞 세션을 못 이으면(세션 기록이 사라짐 · 탭 기록이 THREAD_DAYS 지나 지워짐 · 탭 대화 전 채팅)
+//   respond.js 가 답 첫머리에 「오래된 채팅이라 앞 내용은 직전 것만 이어요.」 한 줄을 붙이게 쪽지를 남긴다(모델 호출 0 · 글 없음 · 끝나면 지움)
+//   탭 기록이 없다는 것만으로는 안 붙인다(바로 처리·정해 둔 명령처럼 AI 를 안 쓴 앞 차례도 기록이 없다) → 바로 앞 지시가 THREAD_DAYS 전이거나 탭 대화 시작(12/1 16:00 KST) 전일 때만
+const THREAD_SINCE = '2026-12-01 07:00:00';   // #1334 탭 대화 켠 때(UTC · DB 시각은 naive UTC)
+const staleMark = id => path.join(os.homedir(), '.akkome', 'logs', 'thread-stale-' + id + '.json');
+function staleSet(id, on) {
+    try { if (on) { fs.mkdirSync(path.dirname(staleMark(id)), { recursive: true }); fs.writeFileSync(staleMark(id), '{}'); } else fs.unlinkSync(staleMark(id)); } catch (e) { /* 없음·실패는 무시(안내 한 줄만 빠짐) */ }
+}
+async function prevIsOld(order) {
+    if (!order.reply_to) return false;
+    const r = await pool.query(`SELECT (COALESCE(processed_at, created_at) < NOW() - make_interval(days => $2) OR COALESCE(processed_at, created_at) < $3::timestamp) AS old FROM pending_orders WHERE id = $1`, [order.reply_to, THREAD_DAYS, THREAD_SINCE]);
+    return !!(r.rows[0] && r.rows[0].old);
+}
+
 // ── #1334 움직임 표시 — 총 시간 제한 대신 화면에 「지금 단계 n분째 · 마지막 움직임」을 보인다(대표 12/1 「작업하는 게 보이면 시간 제한 없어도 됨」).
 //   result.act = { step, since(그 단계 시작), at(마지막 출력), quiet(분) } · 단계가 바뀌면 바로 · 출력이 이어지면 20초에 한 번 · 저절로 끄지 않는다(멈추는 것은 사람의 [채팅 종료] → endWatcher).
 const MOVE_MS = parseInt(process.env.DESK_MOVE_MS, 10) || 20000;
@@ -192,6 +206,7 @@ function mover(order, opt, dep) {
 function HINTS(id) {
     return `\n[빠르게 일하는 법]\n`
         + `· 결과 파일은 Write 도구로 ${path.join(ROOT, '.scratch' + id, 'result.json')} 에 씁니다(직원 화면에 쓰는 대로 보입니다). 맨 위 열쇠는 "kind" 입니다 — 답: {"kind":"answer","title":"한 줄 제목","answer":"답변 글","attachments":["파일 경로"]} · 되묻기: {"kind":"question","question":"…"} · 정산 이미지: {"kind":"ocr","partner":"거래처","items":[{"name":"품목","qty":수량}],"date":"YYYY-MM-DD"} · 그 밖(approval·refuse·error)은 respond.js 머리말 그대로.\n`
+        + `· 새 채팅의 첫 답(되묻기 포함)에는 "chat_name" 도 적습니다 = 품목+일 16자 안팎(예: 스토어 옵션·상세 수정 · 산하홍 영상). 채팅 목록 이름이 됩니다.\n`   // #1364 글자만(되묻기·조회 0)
         + `· 회사프로그램 자료 조회는 node scripts/desk/q.js "SELECT …" 한 번이면 됩니다(읽기 전용 · 컬럼은 node scripts/desk/q.js --cols 테이블). 값을 바꾸는 일은 종전 도구·방법 그대로입니다.\n`
         + `· 짧아진 것은 길뿐입니다 — 확인·계산·대조는 종전과 똑같이 합니다(예: 박스재고는 업무지식의 계산 그대로, 저장된 값만 읽고 끝내지 않기). 날짜·시각은 SQL에서 한국 시각으로 바꿔 읽습니다.
 `
@@ -818,17 +833,24 @@ async function handle(order, key) {
                 const go = async k => {
                     if (!root) return run(order, k, ropt);
                     const tk = threadKey(root, k, order.created_by_id);
-                    let ent = st.tries.get(order.id) ? null : threadLoad()[tk];   // 두 번째 시도는 종전 방식(망가진 세션에 세 번 걸리지 않게)
+                    const retry = !!st.tries.get(order.id);
+                    let ent = retry ? null : threadLoad()[tk];   // 두 번째 시도는 종전 방식(망가진 세션에 세 번 걸리지 않게)
                     if (ent && ent.last === order.id && order.status !== '승인됨') ent = null;   // 되돌려진 같은 지시 = 처음부터
-                    if (ent && !sessionAlive(ent.sid)) { log(`#${order.id} 탭 ${root} 의 앞 세션이 사라짐 — 직전 1건만 붙여 새로`); ent = null; }
+                    // #1364 끊긴 채팅 = 이어서 보낸 지시인데 앞 세션이 사라졌거나 · 탭 기록이 없고 바로 앞 지시가 오래됨(두 번째 시도·승인됨 실행은 안내 없음)
+                    let stale = false;
+                    if (ent && !sessionAlive(ent.sid)) { log(`#${order.id} 탭 ${root} 의 앞 세션이 사라짐 — 직전 1건만 붙여 새로`); ent = null; stale = true; }
+                    else if (!ent && !retry && order.reply_to && order.status !== '승인됨') { try { stale = await prevIsOld(order); } catch (e) { stale = false; } }
                     let x;
                     if (ent) {
                         const g2 = Object.assign({}, got, { recent_talk: [] });
                         if (Number(ent.last) === Number(order.reply_to)) g2.follow_of = null;   // 바로 앞 답은 세션이 기억한다(빠진 차례가 있으면 그대로 붙임)
                         log(`#${order.id} 탭 ${root} 대화 이어서(앞 #${ent.last} · ${ent.n || 1}번째 뒤)`);
                         x = await runDesk(order, k, Object.assign({}, ropt, { resume: ent.sid, prompt: promptPrefetched(order, g2, inl, { livetext: lt, note: threadNote(ent) }) }));
-                        if (x.info && x.info.no_session && !ender.fired) { log(`#${order.id} 이어 갈 세션 없음 — 직전 1건만 붙여 새로`); ent = null; x = await run(order, k, ropt); }
-                    } else x = await run(order, k, ropt);
+                        if (x.info && x.info.no_session && !ender.fired) { log(`#${order.id} 이어 갈 세션 없음 — 직전 1건만 붙여 새로`); ent = null; staleSet(order.id, true); try { x = await run(order, k, ropt); } finally { staleSet(order.id, false); } }
+                    } else {
+                        if (stale) { log(`#${order.id} 탭 ${root} 오래된 채팅 — 답 첫머리에 안내 한 줄`); staleSet(order.id, true); }
+                        try { x = await run(order, k, ropt); } finally { if (stale) staleSet(order.id, false); }   // 예외로 끝나도 쪽지는 지움
+                    }
                     if (x.info && x.info.session_id && x.code === 0) {
                         const sum = Number(x.info.cost_usd) || 0;   // 이어진 세션의 total_cost_usd 는 그 세션 누계(12/1 실측) → 로그에는 이번 몫만
                         if (ent && sum >= (ent.cost || 0)) x.info.cost_usd = sum - (ent.cost || 0);
