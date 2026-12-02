@@ -1,10 +1,7 @@
 {
-  "autoMemoryEnabled": false,
   "claudeMdExcludes": [
     "**/*회사프로그램/CLAUDE.md",
-    "**/*회사프로그램/CLAUDE.local.md",
-    "/work/CLAUDE.md",
-    "/work/CLAUDE.local.md"
+    "**/*회사프로그램/CLAUDE.local.md"
   ],
   "permissions": {
     "deny": [
