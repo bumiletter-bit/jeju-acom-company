@@ -981,6 +981,79 @@ const mk = (product, opts) => { const db = fakePool(ORDERS), nv = fakeNaver(prod
         ok(w0 && !w1 && !w2, '창구 카드 안내 = 품절 + 재고 0 일 때만', [w0, w1, w2]);
     }
 
+    console.log('#1346 대표 그림(rep_image) — upload 가 돌려준 주소만 · 그 칸만 PUT · 되돌리기 = 보관본 그림을 다시 올린 주소');
+    {
+        const OLD = 'https://shop-phinf.pstatic.net/old/rep.jpg';
+        const PR = JSON.parse(JSON.stringify(PRODUCT)); PR.originProduct.images.representativeImage.url = OLD;
+        const mkR = (o = {}) => {
+            const k = mk(PR); let n = o.start || 0; const fetched = [];
+            const call = async (r) => { if (r.method === 'POST' && r.path === '/external/v1/product-images/upload') { n++; k.uploads = (k.uploads || []).concat([{ store: r.store || null, n }]); return { images: [{ url: `https://shop-phinf.pstatic.net/up/${n}.jpg` }] }; } return k.nv.call(r); };
+            k.deps = { ...k.deps, call, fetchImage: async (u) => { fetched.push(u); if (o.fetchFail) throw new Error('image_http_404'); return { mime: 'image/jpeg', b64: 'QUJD' }; } };
+            k.fetched = fetched;
+            k.db.query = ((q0) => async (sql, p = []) => { if (/FROM audit_logs WHERE action = 'naver_product_image_upload'/.test(sql)) { k.auditSql = { sql, p }; return { rows: audits.some(x => x.action === 'naver_product_image_upload' && (x.changes.urls || []).includes(p[1]) && String(x.changes.store || '') === p[2]) ? [{ '?column?': 1 }] : [] }; } return q0(sql, p); })(k.db.query.bind(k.db));
+            return k;
+        };
+        // ① 스토어: upload → apply(rep_image) → 재조회 → revert
+        const k = mkR();
+        const up = await run({ op: 'upload_image', order_id: 201, order_ids: [201] }, k.deps);
+        const NEW = up.urls && up.urls[0];
+        ok(up.ok && NEW === 'https://shop-phinf.pstatic.net/up/1.jpg' && audits.some(x => x.action === 'naver_product_image_upload' && x.changes.urls.includes(NEW) && !('store' in x.changes)), '스토어 upload = 주소 · 기록(store 칸 없음)', up);
+        const b = await run({ op: 'backup', product_no: CH, order_id: 101 }, k.deps);
+        const a = await run({ op: 'apply', order_id: 101, backup_id: b.backup_id, patch: { rep_image: NEW } }, k.deps);
+        const put = k.nv.puts[0];
+        ok(a.ok && a.steps.join() === 'channel' && put && put.originProduct.images.representativeImage.url === NEW, 'apply = 통째 PUT 하나 · 대표 그림 주소만 새 것', a);
+        ok(put && JSON.stringify(put.originProduct.images.optionalImages) === JSON.stringify(PR.originProduct.images.optionalImages) && put.originProduct.detailContent === PR.originProduct.detailContent && put.originProduct.salePrice === PR.originProduct.salePrice, '추가 그림·상세·판매가 그대로 보냄');
+        ok(JSON.stringify(a.changed_paths) === '["originProduct.images.representativeImage.url"]' && !a.unexpected_paths.length && !a.not_applied.length, 'changed = 대표 그림 한 칸 · 뜻밖 0 · 안 먹음 0', a);
+        ok(a.sale_ok && a.sale_ok.ok === true && a.rep_image && a.rep_image.before === OLD && a.rep_image.after === NEW, '판매 정상 ✓(rep_image bad 아님) · 결과에 전/후 주소', [a.sale_ok, a.rep_image]);
+        ok(k.auditSql && k.auditSql.p[0] === 30 && k.auditSql.p[1] === NEW && k.auditSql.p[2] === '', 'apply 전에 그림 올리기 기록 조회(30일 · 그 주소 · 스토어)', k.auditSql);
+        const rv = await run({ op: 'revert', order_id: 101, backup_id: b.backup_id }, k.deps);
+        const rput = k.nv.puts[1];
+        ok(rv.ok && k.fetched[0] === OLD && rput && rput.originProduct.images.representativeImage.url === 'https://shop-phinf.pstatic.net/up/2.jpg', '되돌리기 = 보관본 그림을 받아 다시 올린 새 주소로 PUT', [rv.error, k.fetched, rput && rput.originProduct.images]);
+        ok(rv.same_as_before === true && rv.residual_paths.length === 0 && rv.sale_ok && rv.sale_ok.ok === true && rv.rep_image_restored && rv.rep_image_restored.from_backup === OLD && rv.rep_image_restored.now === 'https://shop-phinf.pstatic.net/up/2.jpg', '되돌린 뒤 잔여 0(새 주소는 기대값) · 결과 rep_image_restored', rv);
+        ok(audits.some(x => x.action === 'naver_product_image_upload' && x.changes.urls.includes('https://shop-phinf.pstatic.net/up/2.jpg') && /되돌리기/.test(x.changes.note || '')), '되돌릴 때 올린 그림도 기록');
+        // ② 거절
+        const k2 = mkR(); const b2 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k2.deps);
+        const rj = async (patch, re, name) => { const x = await run({ op: 'apply', order_id: 101, backup_id: b2.backup_id, patch }, k2.deps); ok(!x.ok && re.test(x.error) && k2.nv.puts.length === 0, name, x); };
+        await rj({ rep_image: 'https://example.com/a.jpg' }, /shop-phinf/, '바깥 주소 = 거절 · PUT 0');
+        await rj({ rep_image: OLD }, /지금과 같은/, '지금과 같은 주소 = 거절');
+        await rj({ rep_image: 'https://shop-phinf.pstatic.net/never/uploaded.jpg' }, /그림 올리기 기록에 없어요/, '올린 기록 없는 주소 = 거절');
+        await rj({ rep_image: 123 }, /shop-phinf/, '글자 아님 = 거절');
+        const NR = JSON.parse(JSON.stringify(PR)); delete NR.originProduct.images.representativeImage;
+        const k3 = mkR(); k3.nv.product = JSON.parse(JSON.stringify(NR)); const b3 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k3.deps);
+        const x3 = await run({ op: 'apply', order_id: 101, backup_id: b3.backup_id, patch: { rep_image: NEW } }, k3.deps);
+        ok(!x3.ok && /지금 대표 그림이 없어요/.test(x3.error), '지금 대표 그림 없는 상품 = 거절', x3);
+        // ③ put_enabled 잠금 = 통째 PUT 칸이라 같이 막힘
+        const k4 = mkR(); k4.db = (() => { const d = fakePool(ORDERS, { put_enabled: false }); const q0 = d.query.bind(d); d.query = async (sql, p = []) => /FROM audit_logs WHERE action/.test(sql) ? { rows: [{ x: 1 }] } : q0(sql, p); return d; })(); k4.deps.pool = k4.db;
+        const b4 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k4.deps);
+        const x4 = await run({ op: 'apply', order_id: 101, backup_id: b4.backup_id, patch: { rep_image: NEW } }, k4.deps);
+        ok(!x4.ok && k4.nv.puts.length === 0 && /통째/.test(x4.error), 'put_enabled false = 막힘(통째 PUT 잠금 그대로)', x4);
+        // ④ 직영몰: upload --store biz 기록만 인정 · 스토어 기록 주소는 거절 · 직영몰 열쇠로 올리고 PUT
+        const k5 = mkR({ start: 100 });   // 직영몰 주소가 스토어 시험 주소(up/1)와 겹치지 않게
+        const ub = await run({ store: 'biz', op: 'upload_image', order_id: 201, order_ids: [201] }, k5.deps);
+        const BIZ = ub.urls && ub.urls[0];
+        ok(ub.ok && k5.uploads[0].store === 'biz' && audits.some(x => x.action === 'naver_product_image_upload' && x.changes.urls.includes(BIZ) && x.changes.store === 'biz'), '직영몰 upload = 직영몰 열쇠 · 기록 store biz', [ub, k5.uploads]);
+        const b5 = await run({ store: 'biz', op: 'backup', product_no: CH, order_id: 101 }, k5.deps);
+        const x5 = await run({ store: 'biz', op: 'apply', order_id: 101, backup_id: b5.backup_id, patch: { rep_image: NEW } }, k5.deps);
+        ok(!x5.ok && /직영몰 그림 올리기 기록에 없어요/.test(x5.error), '직영몰 보관본에 스토어로 올린 주소 = 거절', x5);
+        const a5 = await run({ store: 'biz', op: 'apply', order_id: 101, backup_id: b5.backup_id, patch: { rep_image: BIZ } }, k5.deps);
+        ok(a5.ok && JSON.stringify(a5.changed_paths) === '["originProduct.images.representativeImage.url"]', '직영몰 보관본 + 직영몰 기록 주소 = 적용', a5);
+        const rv5 = await run({ store: 'biz', op: 'revert', order_id: 101, backup_id: b5.backup_id }, k5.deps);
+        ok(rv5.ok && k5.uploads.slice(-1)[0].store === 'biz' && rv5.same_as_before === true, '직영몰 되돌리기 = 직영몰 열쇠로 다시 올림', [rv5.error, k5.uploads]);
+        // ⑤ 되돌릴 그림을 못 받으면 되돌리지 않음(PUT 0)
+        const k6 = mkR({ fetchFail: true });
+        const u6 = await run({ op: 'upload_image', order_id: 201, order_ids: [201] }, k6.deps);
+        const b6 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k6.deps);
+        await run({ op: 'apply', order_id: 101, backup_id: b6.backup_id, patch: { rep_image: u6.urls[0] } }, k6.deps);
+        const nPut = k6.nv.puts.length, rv6 = await run({ op: 'revert', order_id: 101, backup_id: b6.backup_id }, k6.deps);
+        ok(!rv6.ok && /받기 실패/.test(rv6.error) && k6.nv.puts.length === nPut, '보관본 그림 받기 실패 = 되돌리지 않음 · PUT 0', rv6);
+        // ⑥ 창구 도구: --rep-image 인자·계획 카드
+        const nd = require(path.join(__dirname, 'desk', 'naver-detail.js'));
+        const pp = nd.buildPatch({ repImage: NEW }), pbad = nd.buildPatch({ repImage: 'https://x.com/a.jpg' });
+        ok(pp.patch.rep_image === NEW && !pp.errs.length && pbad.errs.some(e => /shop-phinf/.test(e)), 'naver-detail --rep-image = 주소 꼴 검사', [pp, pbad.errs]);
+        const pr = nd.planRows(PR, { rep_image: NEW }), ps = nd.planRows(PR, { rep_image: OLD });
+        ok(pr.rows.some(r => r.field === '대표 그림' && r.before === OLD && r.after === NEW) && pr.warns.some(w => /썸네일/.test(w)) && ps.stops.some(s => /이미 그 주소/.test(s)), '계획 카드 = 전/후 · 썸네일 안내 · 같은 주소 멈춤', [pr, ps.stops]);
+    }
+
     console.log(`\n결과 ${pass}/${pass + failN}`);
     process.exit(failN ? 1 : 0);
 })().catch(e => { console.error('검증 중단:', e); process.exit(1); });

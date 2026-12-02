@@ -1,7 +1,7 @@
 // #1334-D2(대표 12/1) 창구용 — 자사몰(카페24) 기존 상품에 품목(옵션값) 더하기 · API 로 안 되는 [품목추가]만 나스 VM 어사이드가 누름(scripts/vm/c24-option-add.js)
 //   node scripts/desk/mall-option-add.js plan <상품> "<네이버 옵션 글자>" […3개까지]                    지금 품목·더할 줄(추가금 = 네이버 결제가 − 기본가) 카드 + check(쓰기 0)
 //   node scripts/desk/mall-option-add.js plan c120 --test "<글자>=<추가금>" …                           시험 상품(설정 cafe24_test_products · 진열·판매 F)만
-//   node scripts/desk/mall-option-add.js request <지시 id> --check <plan 의 check> <plan 과 같은 인자>    다시 읽어 같으면 VM 지시를 만듦(평일 08:30~10:30 안 함)
+//   node scripts/desk/mall-option-add.js request <지시 id> --check <plan 의 check> <plan 과 같은 인자>    다시 읽어 같으면 VM 지시를 만듦(매일 08:00~09:00 안 함)
 //   node scripts/desk/mall-option-add.js wait <VM 지시 id>                                            VM 이 끝날 때까지 기다림(12분까지)
 //   node scripts/desk/mall-option-add.js verify <VM 지시 id> <지시 id>                                 API 로 판정(옛 품목 그대로 + 새 줄 F/F + 상품·모바일 설명·이름·기본가 같음) → 인수인계 한 줄 → 다음 안내
 //   node scripts/desk/mall-option-add.js restore <VM 지시 id> <지시 id> [--go]                         request 때 보관한 원문과 지금을 견줘 다른 칸만 되돌림(--go 없으면 보기만) — 상품·모바일 설명 · 옛 품목 추가금·진열·판매 · 재고사용·품절표시(재고 수량은 팔려서 달라지므로 안 되돌림 · 값만 보여 줌)
@@ -16,7 +16,7 @@ const nText = o => (o.n1 && o.n2) ? `${o.n1} · ${o.n2}` : (o.n2 || o.n1 || '');
 const won = n => Number(n).toLocaleString('ko-KR');
 const sha = s => crypto.createHash('sha256').update(String(s == null ? '' : s)).digest('hex');
 const TEXT_OK = /^[가-힣A-Za-z0-9 ().·\-+/%★:~&_]{1,100}$/;   // 카페24 옵션값이 나뉘거나 깨지는 글자(쉼표·따옴표·부등호·역슬래시·줄바꿈 등)는 안 받음
-const busy = now => { const d = new Date(now + 9 * 3600e3), m = d.getUTCHours() * 60 + d.getUTCMinutes(), w = d.getUTCDay(); return w >= 1 && w <= 5 && m >= 510 && m < 630; };
+const busy = now => require('./_busy').busyWindow(now);   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 
 // 러너 한 번 — 요청 줄이 한 칸이라 남의 요청이 비워질 때까지 기다리고, 결과에 raw_req(서버 v5.9.870 뒤)가 있으면 내 요청의 답인지 대조(없으면 종전 = 상품 번호·코드 대조만)
 const BKDIR = process.env.MALL_OPT_BACKUP_DIR || path.join(os.homedir(), '.akkome', 'mall-option-backup');
@@ -103,7 +103,7 @@ async function request(M, args, now, add) {
     if (!/^\d{1,9}$/.test(String(rest[0] || '')) || !(orderId > 0)) throw new Error('사용: request <지시 id> --check <값> <plan 과 같은 인자>');
     if (!/^[0-9a-f]{10}$/.test(String(o.check || ''))) throw new Error('plan 이 준 --check 값을 주세요(먼저 plan → 되묻기)');
     const no = stops => ({ ok: false, stopped: true, stops, note: 'VM 지시를 만들지 않았어요 — 누른 것 없음' });
-    if (busy(now)) return no(['평일 08:30~10:30(발송 직전)엔 하지 않아요 — 10:30 뒤에 같은 명령으로']);
+    if (busy(now)) return no(['매일 08:00~09:00(직원 발주 시간)엔 하지 않아요 — 9시 뒤에 같은 명령으로']);
     const vj = (await M.cfgGet('vm_jobs')) || {};
     if (vj.c24_option_add !== true) return no(['VM 품목 추가가 꺼져 있어요(설정 vm_jobs) — 총괄에게']);
     const od = (await M.pool.query(`SELECT id, created_by_id FROM pending_orders WHERE id = $1 AND is_deleted = false`, [orderId])).rows[0];
@@ -202,7 +202,7 @@ async function restore(M, id, orderId, go, now, add) {
     const R = restorePuts(bk, c);
     if (!R.puts.length) return { ok: true, nothing: true, see: R.see, note: '되돌릴 칸이 없어요' };
     if (!go) return { ok: true, dry: true, puts: R.puts.map(x => x.what), see: R.see, next: `되묻기 → restore ${id} ${orderId} --go` };
-    if (busy(now)) return { ok: false, stopped: true, note: '평일 08:30~10:30 엔 하지 않아요 — 10:30 뒤에 같은 명령으로' };
+    if (busy(now)) return { ok: false, stopped: true, note: '매일 08:00~09:00 엔 하지 않아요 — 9시 뒤에 같은 명령으로' };
     const res = [];
     for (const p of R.puts) { let ok = false, err = ''; try { const q = await send(M, { action: 'raw', method: 'PUT', path: p.path, body: { shop_no: 1, request: p.request } }); ok = M.c24Ok(q); if (!ok) err = JSON.stringify(q).slice(0, 160); } catch (e) { err = String(e.message).slice(0, 160); } res.push({ what: p.what, ok, ...(err ? { err } : {}) }); if (!ok) break; }   // 하나라도 안 되면 거기서 멈춤(다시 안 보냄)
     let left = null; if (res.every(x => x.ok)) for (let i = 0; i < 4; i++) { await M.sleep(i ? 45000 : 20000); try { left = restorePuts(bk, await readProduct(M, bk.cno)).puts.map(x => x.what); } catch (e) { left = ['다시 읽기 실패: ' + String(e.message).slice(0, 80)]; } if (!left.length) break; }

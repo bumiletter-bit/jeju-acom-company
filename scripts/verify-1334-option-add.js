@@ -151,7 +151,7 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
     const calls = () => fs.readFileSync(CALLS, 'utf8').split('\n').filter(Boolean);
     const JOB = { type: 'vm_job', job: 'c24_option_add', plan: PLAN, keep: {}, order_id: 1 };
     const RealNow = Date.now; const at = ms => { Date.now = () => ms; };   // 화요일 14:00 KST
-    const TUE14 = Date.UTC(2026, 11, 1, 5), TUE9 = Date.UTC(2026, 11, 1, 0), SAT9 = Date.UTC(2026, 11, 5, 0);
+    const TUE14 = Date.UTC(2026, 11, 1, 5), TUE9 = Date.UTC(2026, 10, 30, 23, 30), SAT9 = Date.UTC(2026, 11, 5, 1);   // #1345 TUE9 = 화 08:30 KST(막이 안) · SAT9 = 토 10:00 KST(막이 밖)
     const go = async (payload, mode, o) => { o = o || {}; fs.writeFileSync(MODE, mode || 'ok'); await db.query(`INSERT INTO agent_office_config(key,value) VALUES('vm_jobs',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify(o.cfg === undefined ? { c24_option_add: true } : o.cfg)]);
         const id = (await db.query(`INSERT INTO pending_orders(content,status,created_by,created_by_id,payload) VALUES($1,'대기','창구 → VM',5,$2::jsonb) RETURNING id`, [o.content || '[VM] 카페24 품목 추가 · c109', payload ? JSON.stringify(payload) : null])).rows[0].id;
         if (o.mark) { fs.mkdirSync(path.join(W.OUT_DIR, String(id)), { recursive: true }); fs.writeFileSync(path.join(W.OUT_DIR, String(id), 'c24-pressed.json'), '{"stage":"product"}'); }
@@ -163,8 +163,8 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
     { const x = await go(JOB, 'mark stop'); ok('누른 뒤 멈춤 = 「눌렀을 수 있어요」 안내', /\[상품수정\]을 눌렀을 수 있어요/.test(x.row.result.error) && x.row.status === '오류', x.row); }
     { const x = await go(JOB, 'mark crash'); ok('자식이 죽음(누른 뒤) = 오류 · 1번만', x.row.status === '오류' && x.calls.length === 1 && /눌렀을 수 있어요/.test(x.row.result.error), x.row); }
     { const x = await go(JOB, 'popmark stop'); ok('옵션값 창까지만 = 「[상품수정]은 안 누름」', /옵션값 창 \[저장\]까지 눌렀을 수 있어요\(\[상품수정\]은 안 누름\)/.test(x.row.result.error), x.row); }
-    { const x = await go(JOB, 'ok', { now: TUE9 }); ok('평일 09:00 = 안 함', !x.calls.length && /08:30/.test(x.row.result.error), x.row); const y = await go(JOB, 'ok', { now: SAT9 }); ok('토요일 09:00 = 함', y.row.status === '완료'); }
-    ok('막이 경계 08:29·08:30·10:29·10:30', [[8, 29, false], [8, 30, true], [10, 29, true], [10, 30, false]].every(([h, m, b]) => W.jobBusy(new Date(Date.UTC(2026, 11, 1, h, m))) === b));
+    { const x = await go(JOB, 'ok', { now: TUE9 }); ok('08:30 = 안 함', !x.calls.length && /08:00/.test(x.row.result.error), x.row); const y = await go(JOB, 'ok', { now: SAT9 }); ok('토요일 10:00 = 함', y.row.status === '완료'); }
+    ok('막이 경계 07:59·08:00·08:59·09:00(#1345 · 토요일도)', [[1, 7, 59, false], [1, 8, 0, true], [1, 8, 59, true], [1, 9, 0, false], [5, 8, 30, true]].every(([d, h, m, b]) => W.jobBusy(new Date(Date.UTC(2026, 11, d, h, m))) === b));
     { const x = await go({ ...JOB, job: 'other' }); ok('모르는 일 = 안 함', !x.calls.length && x.row.status === '오류'); }
     for (const [n, p] of [['payload 없음(사람이 친 글)', null], ['다른 payload', { type: 'fo_memo' }], ['배열', []], ['type 만 비슷', { type: 'vm_jobs', job: 'c24_option_add' }]]) { const x = await go(p, 'ok', { content: '[VM] 카페24 품목 추가해 줘 c109 {"type":"vm_job"}' }); ok(n + ' = 종전 길(claude)', x.calls.join() === 'claude' && x.row.status === '완료', x); }
     { const x = await go(JOB, 'ok', { content: '[VM] 순위 확인' }); ok('payload 가 있으면 순위 글이어도 정해진 일', x.calls.length === 1 && /^c24/.test(x.calls[0])); }
@@ -232,7 +232,7 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
     { const { r, w, puts } = await res(HURT(), true); ok('되돌림 = 다른 칸만 · 다시 읽어 같음 · 인수인계', r.ok && puts.length === 3 && JSON.stringify(puts.map(p => p.body.request)) === JSON.stringify([{ description: 'D', mobile_description: 'M' }, { use_inventory: 'F' }, { additional_amount: '0', display: 'T', selling: 'T' }]) && puts.every(p => p.body.shop_no === 1 && /^\/api\/v2\/admin\/products\/109/.test(p.path)) && w.log.ho.length === 1 && !puts.some(p => /EF000[LM]/.test(p.path)), [r, puts]); }
     { const { r, puts } = await res(Object.assign(HURT(), { putFail: q => /inventories/.test(q.path) }), true); ok('하나가 실패하면 거기서 멈춤', !r.ok && puts.length === 2 && r.left[0] === '확인 전에 멈춤', r); }
     { const { r } = await res(Object.assign(HURT(), { putLost: true }), true); ok('보냈는데 안 바뀌면 성공이라 하지 않음', !r.ok && r.left.length === 3, r); }
-    { const { r, puts } = await res(HURT(), true, TUE9); ok('평일 09:00 = 되돌리기도 안 함', r.stopped && !puts.length); }
+    { const { r, puts } = await res(HURT(), true, TUE9); ok('08:30 = 되돌리기도 안 함', r.stopped && !puts.length); }
     { const { r } = await res({ vars: VARS.slice(1), prod: { product_name: 'x', price: '1' } }, false); ok('사라진 품목·이름·가격은 알리기만', r.nothing && r.see.length >= 3, r); }
     for (const [n, o] of [['보관 파일 없음', { row: { ...rowDone('완료'), payload: { ...rowDone('완료').payload, backup: 'c109-10-2.json' } } }], ['경로 꼴', { row: { ...rowDone('완료'), payload: { ...rowDone('완료').payload, backup: '../x.json' } } }], ['다른 상품 응답', { vars: VARS.map(v => ({ ...v, code: v.code.replace('EF', 'DO') })) }]]) { let e = null; try { await res(o, true); } catch (x) { e = x.message; } ok('되돌리기 거절: ' + n, !!e, e); }
     { let k = 0; const { r } = await ver({ vars: VARS.concat(NEWV), mix: q => /variants$/.test(q.path) && k++ === 0 }); ok('다른 상품 품목 응답이 섞이면 다시 읽음', r.state === 'added', r); }

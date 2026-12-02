@@ -1,6 +1,6 @@
 // #1343 검증 — 자사몰 대표 사진 도구(scripts/desk/mall-image.js) · 실DB·카페24·네트워크 0(가짜 M · 가짜 fetch · 가짜 러너)
 //   ① guard(GET 칸 · PUT 두 칸 · base64 만 · 주소 X) ② plan(쓰기 0 · 그림 아님·5MB·WEBP 멈춤) ③ apply = 옛 사진 파일 보관 → PUT → 다시 읽기 → 기록·인수인계
-//   ④ revert = 보관 파일로 다시 올림 · 그 뒤 또 바뀌었으면 멈춤 · --force ⑤ 평일 08:30~10:30 멈춤
+//   ④ revert = 보관 파일로 다시 올림 · 그 뒤 또 바뀌었으면 멈춤 · --force ⑤ 매일 08:00~09:00 멈춤(#1345)
 //   실행: node scripts/verify-1343-mall-image.js
 'use strict';
 const path = require('path');
@@ -15,10 +15,11 @@ const PNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A,
     const b64 = JPG(3000).toString('base64');
     ok(G({ action: 'raw', method: 'GET', path: '/api/v2/admin/products/120', query: { fields: MI.FIELDS } }) === true, 'GET 정해 둔 칸');
     ok(G({ action: 'raw', method: 'GET', path: '/api/v2/admin/products/120', query: { fields: 'product_no' } }) !== true, 'GET 다른 칸 = 막음');
-    ok(G({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/120', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64 } } }) === true, 'PUT 사진 두 칸');
-    ok(G({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/120', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: 'https://x.com/a.jpg' + 'a'.repeat(200) } } }) !== true, 'PUT 주소 = 막음');
-    ok(G({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/120', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64, display: 'T' } } }) !== true, 'PUT 다른 칸 섞임 = 막음');
-    ok(G({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/120/variants', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64 } } }) !== true, '다른 경로 = 막음');
+    ok(G({ action: 'raw', method: 'POST', path: '/api/v2/admin/products/120/images', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64 } } }) === true, 'POST /images 사진 두 칸');
+    ok(G({ action: 'raw', method: 'PUT', path: '/api/v2/admin/products/120', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64 } } }) !== true, '상품 PUT 사진 = 막음(카페24 422 길)');
+    ok(G({ action: 'raw', method: 'POST', path: '/api/v2/admin/products/120/images', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: 'https://x.com/a.jpg' + 'a'.repeat(200) } } }) !== true, 'PUT 주소 = 막음');
+    ok(G({ action: 'raw', method: 'POST', path: '/api/v2/admin/products/120/images', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64, display: 'T' } } }) !== true, 'PUT 다른 칸 섞임 = 막음');
+    ok(G({ action: 'raw', method: 'POST', path: '/api/v2/admin/products/120/variants', body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: b64 } } }) !== true, '다른 경로 = 막음');
     ok(G({ action: 'raw', method: 'DELETE', path: '/api/v2/admin/products/120' }) !== true, 'DELETE = 막음');
 
     console.log('② ~ ⑤ 가짜 M');
@@ -29,8 +30,8 @@ const PNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A,
             now: () => st.now, sleep: async () => {}, cfgGet: async k => st.cfg[k] || null, cfgSet: async (k, v) => { st.cfg[k] = JSON.parse(JSON.stringify(v)); },
             c24Ok: r => !!r && r.ok !== false && !!r.raw && !(Number(r.raw.status) >= 400),
             c24: async req => { MI.guard(req); if (req.method === 'GET') return { ok: true, raw: { status: 200, data: { product: { product_no: 120, product_name: '시험 상품', detail_image: st.detail, list_image: st.detail.replace('big', 'medium'), display: 'F', selling: 'F' } } }, raw_req: { method: 'GET', path: req.path, tag: req.tag } };
-                st.puts.push(req.body.request.detail_image.length); if (o.putFail) return { ok: true, raw: { status: 422, data: { error: { message: 'bad' } } }, raw_req: { method: 'PUT', path: req.path, tag: req.tag } };
-                st.n++; st.detail = `https://akkome.cafe24.com/web/product/big/new${st.n}.jpg`; web[st.detail] = JPG(4000 + st.n); return { ok: true, raw: { status: 200, data: { product: { product_no: 120 } } }, raw_req: { method: 'PUT', path: req.path, tag: req.tag } }; },
+                st.puts.push(req.body.request.detail_image.length); if (o.putFail) return { ok: true, raw: { status: 422, data: { error: { message: 'bad' } } }, raw_req: { method: 'POST', path: req.path, tag: req.tag } };
+                st.n++; st.detail = `https://akkome.cafe24.com/web/product/big/new${st.n}.jpg`; web[st.detail] = JPG(4000 + st.n); return { ok: true, raw: { status: 200, data: { product: { product_no: 120 } } }, raw_req: { method: 'POST', path: req.path, tag: req.tag } }; },
             fetch: async u => web[u] ? { ok: true, status: 200, arrayBuffer: async () => web[u] } : { ok: false, status: 404 },
             latestSnapshot: async () => ({ kst: '12-02 13:00', ageMin: 10, items: [{ no: '6400134206', img: 'https://shop-phinf.pstatic.net/nv.jpg' }] }),
             resolveC: async (_M, a) => { if (a === 'c120') return { cno: 120, nno: null, test: true }; if (a === '6400134206') return { cno: 92, nno: '6400134206' }; throw new Error('모름'); },
@@ -59,6 +60,11 @@ const PNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A,
     await MI.plan(M, 'c120', 4102, { url: 'https://shop-phinf.pstatic.net/nv.jpg' });
     r = await MI.revert(M, 'c120', null, {}); ok(r.can_apply && st.puts.length === 1, '되돌리기 계획만 = 쓰기 0', r);
     r = await MI.revert(M, 'c120', 4103, {}); ok(r.ok && st.puts.length === 2, '바로 뒤 되돌리기 = 됨', r);
+    {   // 8/7 실측 꼴 = 러너 답은 오류로 보여도 실제 등록 → 다시 읽은 주소로 성공
+        const x = mk(); const c0 = x.M.c24; x.M.c24 = async req => { const out = await c0(req); if (req.method === 'POST') return Object.assign({}, out, { raw: { status: 500, data: { error: 'parse' } } }); return out; };
+        const rr = await MI.plan(x.M, 'c120', 4110, { url: 'https://shop-phinf.pstatic.net/nv.jpg' });
+        ok(rr.ok && /러너 답은 오류로 보였지만/.test(rr.note_runner || '') && x.st.hos.length === 1 && (x.st.cfg.mall_image_prev.c120 || []).length === 1, '러너 답 오류 + 다시 읽은 사진 바뀜 = 성공 · 기록 남김', rr);
+    }
     ({ M, st } = mk({ putFail: true }));
     r = await MI.plan(M, 'c120', 4104, { url: 'https://shop-phinf.pstatic.net/nv.jpg' }); ok(!r.ok && r.put_error && st.hos.length === 0 && !(st.cfg.mall_image_prev.c120 || []).length, '카페24 거절 = 실패 카드 · 인수인계 없음 · 되돌리기 기록 뺌', r);
     {   // 러너 응답 없음 = 아직 안 집힌 내 요청 줄을 지움
@@ -66,8 +72,8 @@ const PNG = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A,
         let msg = ''; await MI.show(x.M, 'c120').catch(e => { msg = e.message; });
         ok(/요청 줄을 지웠어요/.test(msg) && deleted && deleted[0] === 'cafe24_product_request' && /^mi/.test(deleted[1]), '러너 응답 없음 = 내 요청 줄 지움 · 글로 알림', msg);
     }
-    ({ M, st } = mk({ now: Date.parse('2026-12-02T00:00:00Z') }));   // 수요일 09:00 KST
-    r = await MI.plan(M, 'c120', 4105, { url: 'https://shop-phinf.pstatic.net/nv.jpg' }); ok(r.stopped && /08:30~10:30/.test(r.why) && st.puts.length === 0 && !st.cfg.mall_image_prev, '평일 08:30~10:30 = 멈춤 · 보관도 안 함', r);
+    ({ M, st } = mk({ now: Date.parse('2026-12-01T23:30:00Z') }));   // 수요일 08:30 KST(#1345)
+    r = await MI.plan(M, 'c120', 4105, { url: 'https://shop-phinf.pstatic.net/nv.jpg' }); ok(r.stopped && /08:00~09:00/.test(r.why) && st.puts.length === 0 && !st.cfg.mall_image_prev, '08:00~09:00 = 멈춤 · 보관도 안 함', r);
     console.log(`\n결과 ${pass}/${pass + fail}` + (fail ? ` — 실패 ${fail}` : ''));
     process.exitCode = fail ? 1 : 0;
 })().catch(e => { console.error(e); process.exitCode = 1; });

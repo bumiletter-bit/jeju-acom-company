@@ -27,7 +27,7 @@
 //   node scripts/desk/coupang-item.js map --set <vendorItemId> <지시 id> bot=<판매현황 id> | label=<단가표 이름> | separate=true|false | ignore=true|false | clear=true
 //   길 = 요청 줄 agent_office_config 'coupang_item_write_request' → 실서버 20초 틱 → 'coupang_item_write_result'(계약 docs/728-coupang-contract.md)
 //        이 도구는 쿠팡 키도 주소도 모른다 — 요청 줄 INSERT 와 결과 읽기, 보관본(coupang_item_backups) 읽기뿐.
-//   🔴 평일 08:30~10:30(발송 직전)엔 apply·revert 를 하지 않는다(plan 은 됨). 밖 = 상품명·옵션명·상세·대표 그림·등록(쿠팡 승인 심사 = 2차 · 윙에서 직접)
+//   🔴 매일 08:00~09:00(직원 발주 시간)엔 apply·revert 를 하지 않는다(plan 은 됨). 밖 = 상품명·옵션명·상세·대표 그림·등록(쿠팡 승인 심사 = 2차 · 윙에서 직접)
 const fs = require('fs'), path = require('path');
 const REQ_KEY = 'coupang_item_write_request', RES_KEY = 'coupang_item_write_result';
 const PRICE_MAX = 10000000, PRICE_UNIT = 10, STOCK_MAX = 99999;   // 서버 계약과 같게(10원 단위 · 재고 99999 이하 · 가격은 중계 상한)
@@ -37,7 +37,7 @@ const saleKo = v => v === true ? '판매중' : v === false ? '판매중지' : '(
 
 // ── 시각(KST) · 발송 직전 막기
 function kstParts(now) { const d = new Date(now + 9 * 3600000); return { dow: d.getUTCDay(), hm: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
-function busyWindow(now) { const k = kstParts(now); return k.dow >= 1 && k.dow <= 5 && k.hm >= 8 * 60 + 30 && k.hm < 10 * 60 + 30; }
+function busyWindow(now) { return require('./_busy').busyWindow(now); }   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 
 // ── 인자
 function parseOpts(args) {
@@ -502,7 +502,7 @@ async function main(argv, deps) {
             card: card('고치기 계획(아직 안 보냄)', P.n, row.vendor_item_id, P.rows, P.warns.map(w => '⚠ ' + w).concat([saleLine('건들기 전', s0), '이대로 바꿀까요?'])),
             next: `apply ${row.id} <지시 id> ` + argv.slice(2).join(' ') });
         const orderId = oid(rest[1]);
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '보낸 것 없음' });
         const res = await R.send({ op: 'apply', order_id: orderId, backup_id: row.id, vendor_item_id: row.vendor_item_id, patch: P.patch, created_by: await R.orderBy(orderId) });
         if (!res.ok) return out({ ok: false, error: res.error || '쿠팡 반영 실패', code: res.code || null, coupang_message: res.coupang_message || undefined, drift: res.drift || undefined, now: res.now || undefined, note: failNote(res) });
         const before = res.before || row.before_json, after = res.after || null;
@@ -523,7 +523,7 @@ async function main(argv, deps) {
     if (cmd === 'revert') {
         const row = await itemRow(rest[0]);
         const orderId = oid(rest[1]);
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
         const res = await R.send({ op: 'revert', order_id: orderId, backup_id: row.id, vendor_item_id: row.vendor_item_id, force: o.force === true, created_by: await R.orderBy(orderId) });
         if (!res.ok) return out({ ok: false, error: res.error || '되돌리기 실패', code: res.code || null, coupang_message: res.coupang_message || undefined, now: res.now || undefined, note: failNote(res) });
         const nb = norm(row.before_json);
@@ -636,7 +636,7 @@ async function main(argv, deps) {
         }
         if (xw.some(w => w.startsWith('🔴'))) return out({ ok: false, stopped: true, stops: xw.filter(w => w.startsWith('🔴')), note: '보낸 것 없음' });
         const orderId = oid(rest[1]);
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '보낸 것 없음' });
         const res = await R.send({ op: 'update_full', order_id: orderId, backup_id: row.id, patch: P.patch, created_by: await R.orderBy(orderId) });
         if (!res.ok) return out({ ok: false, error: res.error || '쿠팡 상품 수정 실패', code: res.code || null, coupang_message: res.coupang_message || undefined, note: failFull(res) });
         const L = [];
@@ -656,7 +656,7 @@ async function main(argv, deps) {
     if (cmd === 'revert-full') {
         const row = await prodRow(rest[0]);
         const orderId = oid(rest[1]);
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
         const res = await R.send({ op: 'revert_full', order_id: orderId, backup_id: row.id, force: o.force === true, created_by: await R.orderBy(orderId) });
         if (!res.ok) return out({ ok: false, error: res.error || '되돌리기 실패', code: res.code || null, coupang_message: res.coupang_message || undefined, note: failFull(res) });
         const L = [res.saved ? '임시저장 상품 — 보관본으로 다시 저장했어요(손님 노출 0)' : '🟡 보관본으로 다시 저장 — 이것도 쿠팡 승인 대기(승인되면 옛 모습으로)'];
@@ -678,7 +678,7 @@ async function main(argv, deps) {
         const row = await prodRow(rest[0]), spid = String(row.seller_product_id || ''), orderId = cmd === 'approval-apply' ? oid(rest[1]) : null;
         if (row.reverted_at) throw new Error(`보관본 ${row.id} 는 되돌린 것이에요 — full 부터`);
         if (!/^\d{1,15}$/.test(spid)) throw new Error(`보관본 ${row.id} 에 상품 번호가 없어요 — full 부터`);
-        if (orderId && busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        if (orderId && busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '보낸 것 없음' });
         const stop = (stops, extra) => out(Object.assign({ ok: false, stopped: true, stops, can_apply: false, note: '승인 요청 보낸 것 없음 — 멈춘 문구 그대로 전하고 되묻기' }, extra || {}));
         if (row.applied_at) return stop([`보관본 ${row.id} 뒤에 그 상품을 고쳤어요 — full 로 다시 보관한 뒤`]);
         const P = approvalItems(row.before_json);

@@ -15,7 +15,7 @@ function world(o = {}) {
         sent: [], audits: [], ho: [], sleeps: 0 };
     const shape = no => o.shape === 'num' ? st.prod[no].cat.slice() : o.shape === 'str' ? st.prod[no].cat.map(String) : st.prod[no].cat.map(n => ({ category_no: n, recommend: 'F', new: 'F' }));
     const M = {
-        now: () => Date.parse(o.rush ? '2026-12-01T09:00:00+09:00' : '2026-12-01T15:00:00+09:00'), sleep: async () => { st.sleeps++; },
+        now: () => Date.parse(o.rush ? '2026-12-01T08:30:00+09:00' : '2026-12-01T15:00:00+09:00'), sleep: async () => { st.sleeps++; },
         cfgGet: async k => (k === 'cafe24_product_request' ? null : st.cfg[k] === undefined ? null : JSON.parse(J(st.cfg[k]))), cfgSet: async (k, v) => { st.cfg[k] = JSON.parse(J(v)); },
         who: async id => { if (!id) throw new Error('지시 id 가 필요합니다'); return '클코(창구) · 시험'; }, audit: async (...a) => { st.audits.push(a); }, stepLog: async () => { },
         handover: async (pool, id, item) => { st.ho.push({ id, item }); return { ref: 'h' + st.ho.length }; },
@@ -113,7 +113,7 @@ const puts = st => st.sent.filter(x => x.method === 'PUT');
         ok('멈춤: 숫자가 아닌 값', (await T.category(w.M, 'c120', 3001, { add: '감귤' })).stopped === true);
         ok('멈춤: 같은 분류 넣고 빼기', (await T.category(w.M, 'c109', 3001, { add: '30', remove: '30' })).stopped === true);
         const w2 = world({ rush: true }); const r2 = await T.category(w2.M, 'c120', 3001, { add: '24' });
-        ok('평일 09시 = 멈춤 · PUT 0 · 계획은 됨', r2.stopped === true && /08:30~10:30/.test(r2.why) && puts(w2.st).length === 0 && (await T.category(w2.M, 'c120', null, { add: '24' })).can_apply === true);
+        ok('08:30 = 멈춤 · PUT 0 · 계획은 됨', r2.stopped === true && /08:00~09:00/.test(r2.why) && puts(w2.st).length === 0 && (await T.category(w2.M, 'c120', null, { add: '24' })).can_apply === true);
         const w3 = world({ putFail: true }); const r3 = await T.category(w3.M, 'c120', 3001, { add: '24' });
         ok('카페24가 안 받으면 ok false · 「꼴이 문서와 다를 수 있음」 안내', r3.ok === false && /분류 칸 꼴이 문서와/.test(r3.note));
         const w4 = world({ ignorePut: true }); const r4 = await T.category(w4.M, 'c120', 3001, { add: '24' });
@@ -123,8 +123,8 @@ const puts = st => st.sent.filter(x => x.method === 'PUT');
         ok('되돌리기: 그 뒤 분류가 또 바뀌었으면 멈춤', r5.stopped === true && r5.stops.some(s => /또 바뀌었어요/.test(s)) && puts(w5.st).length === 1);
         const r5f = await T.revert(w5.M, 'c120', 3002, { of: 3001, force: true });
         ok('되돌리기 --force = 넣었던 것만 뺌(남이 넣은 27 은 그대로)', J(w5.st.prod[120].cat) === '[27]' && r5f.ok === false, [w5.st.prod[120].cat, r5f.note]);
-        const w6 = world(); await T.category(w6.M, 'c120', 3001, { add: '24' }); w6.M.now = () => Date.parse('2026-12-01T09:00:00+09:00');
-        ok('되돌리기도 평일 09시 = 멈춤', (await T.revert(w6.M, 'c120', 3002, { of: 3001 })).stopped === true && J(w6.st.prod[120].cat) === '[24]');
+        const w6 = world(); await T.category(w6.M, 'c120', 3001, { add: '24' }); w6.M.now = () => Date.parse('2026-12-01T08:30:00+09:00');
+        ok('되돌리기도 08:30 = 멈춤', (await T.revert(w6.M, 'c120', 3002, { of: 3001 })).stopped === true && J(w6.st.prod[120].cat) === '[24]');
     }
     {   // 다른 명령의 되돌리기는 종전 길
         const w = world(); w.st.cfg.mall_product_prev = { 4773814370: [{ at: 'x', order_id: 3001, mode: 'close', cno: 109, product: { selling: 'T', display: 'T' }, after: { selling: 'F', display: 'F' } }] };

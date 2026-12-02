@@ -5,7 +5,7 @@
 //   node scripts/desk/mall-product.js close <상품> [지시 id]            상품 자체를 내림 = 진열 F + 판매 F
 //   node scripts/desk/mall-product.js revert <상품> [지시 id --of <되돌릴 기록의 지시 번호>] [--force]   이 도구로 바꾼 마지막 것을 되돌림(after-add · open · close) · 지시 id 를 빼면 계획만
 //        그 뒤 값이 또 바뀌었으면 멈춤(--force 는 되묻기 뒤) · 다시 여는 되돌리기는 open 과 같은 가격 대조 · after-add 되돌리기는 판매·진열만(추가금·minAdd 는 안 건드림)
-//   🔴 평일 08:30~10:30(발송 직전)에는 실행 갈래(after-add·open·close·revert·create)가 멈춘다 — 계획은 됨
+//   🔴 매일 08:00~09:00(직원 발주 시간)에는 실행 갈래(after-add·open·close·revert·create)가 멈춘다 — 계획은 됨
 //   node scripts/desk/mall-product.js category <상품> [지시 id] [--add <분류번호,…>] [--like c109] [--remove <분류번호,…>]   #1335-A 카페24 분류 보기(인자 없으면 지금 분류 + 고를 수 있는 목록)·넣기·빼기
 //        <상품> = 연결된 상품 · 이 도구로 만든 상품(c번호) · 시험 상품 · 되돌리기 = revert <상품> <지시 id> --of <번호> · 홈 카테고리 화면(스킨 낱말)과는 별개
 //   node scripts/desk/mall-product.js create <네이버 상품번호> [지시 id] --name "<자사몰 상품 이름>" [--group "<옵션 묶음 이름>"]
@@ -157,10 +157,10 @@ async function load(M, arg) {
 async function saveBefore(M, nno, rec) { const prev = (await M.cfgGet(PREV_KEY)) || {}; const list = Array.isArray(prev[nno]) ? prev[nno] : []; list.push(rec); prev[nno] = list.slice(-5); await M.cfgSet(PREV_KEY, prev); }
 // 인수인계 한 줄(#1334 handover.js · 칸 = what·where·before·after·backup·revert·left) — 못 적어도 본 일은 그대로(결과의 handover 칸에 「못 적음」)
 async function handover(M, orderId, item) { try { const r = await (M.handover || require('./handover.js').add)(M.pool, orderId, item); return (r && r.ref) || null; } catch (e) { return '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); } }
-// 평일 08:30~10:30(직원 발주·발송 직전)에는 손님 화면이 바뀌는 쓰기를 하지 않는다(계획 갈래는 됨)
-function busyWindow(ms) { const k = new Date(ms + 9 * 3600e3), dow = k.getUTCDay(), hm = k.getUTCHours() * 60 + k.getUTCMinutes(); return dow >= 1 && dow <= 5 && hm >= 8 * 60 + 30 && hm < 10 * 60 + 30; }
+// 매일 08:00~09:00(직원 발주 시간)에는 손님 화면이 바뀌는 쓰기를 하지 않는다(계획 갈래는 됨)
+function busyWindow(ms) { return require('./_busy').busyWindow(ms); }   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 const isBusy = M => busyWindow(M.now ? M.now() : Date.now());
-const BUSY = { ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '바꾼 것 없음' };
+const BUSY = { ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '바꾼 것 없음' };
 // 상품을 열어도 되는 가격인가 — 네이버 실시간과 대조(open · T/T 로 가는 revert 가 같이 씀). 05:10 자동 동기화는 진열 T 상품만 맞춰서 내려가 있던 동안 어긋나도 경보가 없었을 수 있다
 async function priceGate(M, R, c) {
     const stops = [], notes = [], liveVars = c.vars.filter(v => v.selling === 'T' && v.display === 'T');

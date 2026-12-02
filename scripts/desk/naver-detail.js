@@ -27,7 +27,7 @@
 //   길 = 요청 줄 agent_office_config 'naver_product_write_request' → 실서버 20초 틱 → 'naver_product_write_result'(계약 docs/720-write-contract.md).
 //        이 도구는 토큰도 네이버 주소도 모른다 — 요청 줄 INSERT 와 결과 읽기, 보관본(naver_product_backups) 읽기뿐.
 //   #1195 apply … --owner-now = 대표가 발주 끝을 확인하고 「지금」 지시했을 때만 총괄·워커가 씀(창구 X) · 그 멈춤을 건너뛰고 audit_logs 'owner_now' 에 지시 id 기록
-//   🔴 평일 08:30~10:30(발송 직전)엔 apply·revert 를 하지 않는다(plan 은 됨). 밖 = 옵션 추가·옵션 그룹(3차)·신규 등록·즉시할인·대표 이미지 · 상세는 서버 잠금(#720-D).
+//   🔴 매일 08:00~09:00(직원 발주 시간)엔 apply·revert 를 하지 않는다(plan 은 됨). 밖 = 옵션 추가·옵션 그룹(3차)·신규 등록·즉시할인·대표 이미지 · 상세는 서버 잠금(#720-D).
 //   전/후 카드 끝 두 줄 고정 = 「건들기 전 판매 정상 ✓/⚠」(보관본) · 「건든 뒤 판매 정상 ✓/⚠」(서버 재조회 sale_ok · 계약 4절 #721-B 1·3)
 const path = require('path'), fs = require('fs'), os = require('os');
 
@@ -45,7 +45,7 @@ const stKo = s => s == null ? '(없음)' : (STATUS_KO[s] ? `${STATUS_KO[s]}(${s}
 
 // ── 시각(KST) · 발송 직전 막기
 function kstParts(now) { const d = new Date(now + 9 * 3600000); return { dow: d.getUTCDay(), hm: d.getUTCHours() * 60 + d.getUTCMinutes(), text: d.toISOString().replace('T', ' ').slice(0, 16) }; }
-function busyWindow(now) { const k = kstParts(now); return k.dow >= 1 && k.dow <= 5 && k.hm >= 8 * 60 + 30 && k.hm < 10 * 60 + 30; }
+function busyWindow(now) { return require('./_busy').busyWindow(now); }   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 
 // ── 인자
 function parseOpts(args) {
@@ -78,12 +78,13 @@ function parseOpts(args) {
             (o.opt = o.opt || []).push(one);
         }
         else if (a === '--force') o.force = true;
-        else if (a === '--owner-now') o.ownerNow = true;                       // #1195 대표가 발주 끝을 확인하고 「지금 진행」 지시했을 때만(apply 의 08:30~10:30 멈춤을 건너뜀 · 기록 남김)
+        else if (a === '--owner-now') o.ownerNow = true;                       // #1195 대표가 발주 끝을 확인하고 「지금 진행」 지시했을 때만(apply 의 08:00~09:00 멈춤을 건너뜀 · 기록 남김)
         else if (a === '--no-preview') o.noPreview = true;
         else if (a === '--place') o.place = args[++i];
         else if (a === '--ref') o.ref = args[++i];
         else if (a === '--img') (o.parts = o.parts || []).push({ img: args[++i] });   // #736 재료는 적은 순서 그대로
         else if (a === '--text') (o.parts = o.parts || []).push({ text: args[++i] });
+        else if (a === '--rep-image') o.repImage = args[++i];                  // #1346 대표 그림 = upload 가 돌려준 https://shop-phinf.pstatic.net/… 주소(그 스토어 열쇠로 올린 것 · 직영몰은 upload --store biz)
         else if (a === '--as-guide') o.asGuide = args[++i];                     // #1203-2 A/S 안내 글(detailAttribute.afterServiceInfo.afterServiceGuideContent · 줄바꿈 = 글자 \n)
         else if (a === '--store') o.store = args[++i];                          // #1203-2 'biz' = 사업자몰 직영몰(중계서버 NAVER2_* 열쇠) · 없으면 스마트스토어(종전)
         else if (a === '--link') { const p = (o.parts || []).slice(-1)[0]; if (!p || !p.img) o.linkErr = '--link 는 바로 앞 --img 에 붙어요'; else p.link = args[++i]; }
@@ -183,6 +184,10 @@ function buildPatch(o) {
     if (o.shopping != null) { const v = onOff(o.shopping, '--shopping'); if (v !== null) patch.shopping = v; }
     if (o.open && o.close) errs.push('--open 과 --close 를 같이 줄 수 없어요');
     if ((o.open || o.close) && o.display != null) errs.push('--open·--close 는 --display 와 같이 쓰지 않아요');
+    if (o.repImage != null) {   // #1346 대표 그림 — 주소 꼴만 여기서(같은 스토어 upload 기록인지는 서버가 audit 로)
+        const u = String(o.repImage).trim();
+        if (!/^https:\/\/shop-phinf\.pstatic\.net\/[^\s"'<>]{1,480}$/.test(u)) errs.push('--rep-image 는 upload 가 돌려준 https://shop-phinf.pstatic.net/… 주소만(먼저 node scripts/desk/naver-detail.js upload <그림 붙은 지시 id>)'); else patch.rep_image = u;
+    }
     if (o.asGuide != null) {   // #1203-2 A/S 안내 글만(전화 칸 afterServiceTelephoneNumber 는 안 건드림) · 러너 patch 이름 after_service_guide(워커1 server.js)
         const t = String(o.asGuide).replace(/\\n/g, '\n').replace(/\r/g, '').trim();
         if (!t) errs.push('--as-guide 가 비었어요'); else if (t.length > 200) errs.push(`A/S 안내 글은 200자까지예요(${t.length}자)`); else patch.after_service_guide = t;
@@ -462,6 +467,13 @@ function planRows(before, patch, opt) {
             if (patch.status === 'OUTOFSTOCK') warns.push(`품절로 바꾸면 네이버가 재고를 0 으로 만들어요${oc.length ? ` — 옵션 ${oc.length}개 재고가 전부 0 · 원래 재고로 돌리는 길은 revert(보관본 재고로 되돌림)` : ''}`);
         }
     }
+    if ('rep_image' in patch) {   // #1346 대표 그림 — 전/후 주소 · 손님 화면 목록·검색 썸네일이 바뀜
+        const cur = ((op.images || {}).representativeImage || {}).url || '';
+        if (!cur) stops.push('이 상품엔 지금 대표 그림이 없어요 — 스마트스토어센터에서');
+        else if (cur === patch.rep_image) stops.push('대표 그림이 이미 그 주소예요');
+        else { rows.push({ field: '대표 그림', before: cur, after: patch.rep_image });
+            warns.push('대표 그림을 바꾸면 스토어·네이버쇼핑 목록과 검색 썸네일이 바뀌어요(추가 그림·상세는 그대로) · 권장 = 정사각 1000×1000 안팎 · jpg·png · 되돌리기 = revert(보관본 그림을 다시 올려 넣음)'); }
+    }
     if ('after_service_guide' in patch) {   // #1203-2 A/S 안내 — 전/후
         const cur = ((op.detailAttribute || {}).afterServiceInfo || {}).afterServiceGuideContent || '';
         if (cur === patch.after_service_guide) stops.push('A/S 안내 글이 이미 그 글이에요'); else rows.push({ field: 'A/S 안내', before: cur || '(없음)', after: patch.after_service_guide });
@@ -496,7 +508,7 @@ function planRows(before, patch, opt) {
     return { rows: stops.length ? [] : rows, warns, stops };
 }
 // 통째 PUT 을 타는 patch(서버 usesPut 과 같음) — 설정 'naver_product_write'.put_enabled 가 true 일 때만 서버가 받음(#721-B · 판매중지·재개는 늘 열림)
-const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842)
+const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842 · #1346)
 const PUT_LOCK_TEXT = '통째 수정은 대표 확정 대기 — 지금은 판매중지/재개만';
 function usesPut(before, patch) {
     const st = (((before || {}).originProduct) || {}).statusType;
@@ -713,7 +725,7 @@ async function main(argv, deps) {
     const oid = n => { const v = parseInt(n, 10); if (!(v > 0)) throw new Error('지시 id 가 필요해요(누가 시켰는지 기록)'); return v; };
     // #1203-2 직영몰(store 'biz') — 요청 줄 맨 위에 store:'biz' 한 칸(없으면 종전 꼴 그대로 · 워커1 server.js 러너와 약속) · show 는 인자로 정하고 plan·apply·revert 는 보관본의 store 를 따른다(다른 값을 주면 멈춤)
     if (o.store !== undefined && o.store !== 'biz') throw new Error('--store 는 biz(직영몰)만 써요 — 스마트스토어는 --store 없이');
-    if (o.store === 'biz' && !['show', 'plan', 'apply', 'revert', 'create'].includes(cmd)) throw new Error('--store biz 는 show · plan · apply · revert · create 에서만 써요');
+    if (o.store === 'biz' && !['show', 'plan', 'apply', 'revert', 'create', 'upload'].includes(cmd)) throw new Error('--store biz 는 show · plan · apply · revert · create · upload 에서만 써요');   // #1346 upload --store biz = 직영몰 열쇠로 올림(직영몰 대표 그림용)
     if (o.contentFrom !== undefined && !(cmd === 'create' && o.store === 'biz')) throw new Error('--content-from 은 create --store biz(직영몰 새 상품)에서만 써요');
     const stOf = row => { const rs = row && row.store === 'biz' ? 'biz' : null; if (o.store === 'biz' && rs !== 'biz') throw new Error('이 보관본은 직영몰 것이 아니에요(--store biz 를 빼거나 직영몰 보관본 번호로)'); return rs ? { store: 'biz' } : {}; };
 
@@ -783,7 +795,7 @@ async function main(argv, deps) {
             const pv = ('detail_html' in patch && !o.noPreview) ? await makePreview(deps, op.detailContent, patch.detail_html, `naver-${row.product_no}-${row.id}`) : null;
             return out({ ok: true, product_no: row.product_no, ...(stTag.store ? { store: 'biz', store_name: '사업자몰 제주아꼼이네 직영몰' } : {}), backup_id: row.id, changes: P.rows, warnings: P.warns, can_apply: P.rows.length > 0 && !row.applied_at,
                 ...(pv ? { preview: pv.files || undefined, preview_error: pv.error || undefined } : {}),
-                time_block: blocked ? '지금은 평일 08:30~10:30(발송 직전)이라 apply 는 10:30 뒤에' : null,
+                time_block: blocked ? '지금은 매일 08:00~09:00(직원 발주 시간)이라 apply 는 9시 뒤에' : null,
                 sale_ok_before: saleOkSelf(row.before_json),
                 card: card('수정 계획(아직 안 보냄)', row.product_no, op.name, P.rows, P.warns.map(w => '⚠ ' + w).concat([saleLine('건들기 전 판매 정상', saleOkSelf(row.before_json))], pv && pv.files ? ['미리보기 그림 2장(PC · 폰 · 왼쪽 지금 / 오른쪽 새)을 붙였어요'] : [], ['이대로 바꿀까요?' + ('detail_html' in patch ? ' 고칠 곳(몇 번째 그림·문구)이 있으면 말씀해 주세요' : '')])),
                 note: pv && pv.files ? '미리 보기 — 아직 아무것도 바꾸지 않았어요 · preview 의 그림 파일들을 respond attachments 로 붙여 카드와 함께 되묻기' : '미리 보기 — 아직 아무것도 바꾸지 않았어요' + (pv && pv.error ? ` · 미리보기 그림 못 만듦(${pv.error}) — 카드로만` : '') });
@@ -793,7 +805,7 @@ async function main(argv, deps) {
         if (row.applied_at) throw new Error('이미 적용한 보관본이에요 — show 로 새로 보관한 뒤 plan → apply');
         if (P.stops.length) return out({ ok: false, stopped: true, stops: P.stops, note: '멈췄어요 — 보낸 것 없음' });
         if (!P.rows.length) return out({ ok: true, changed: false, note: '지금 값과 같아요 — 보낸 것 없음' });
-        if (busyWindow(deps.now()) && !o.ownerNow) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        if (busyWindow(deps.now()) && !o.ownerNow) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '보낸 것 없음' });
         if (busyWindow(deps.now())) await deps.pool.query(`INSERT INTO audit_logs (action, target_type, target_id, changes, source) VALUES ('owner_now', 'naver_product', $1, $2, 'naver-detail')`, [row.id, JSON.stringify({ note: 'owner-now · 대표가 발주 끝 확인 · 지시 ' + orderId, product_no: String(row.product_no), backup_id: row.id, order_id: orderId })]);   // #1195 발송 직전 멈춤을 건너뛴 기록
         const res = await R.send({ ...stOf(row), op: 'apply', order_id: orderId, backup_id: row.id, product_no: row.product_no, patch, ...(o.cardFix ? { card_fix: true } : {}), created_by: await R.orderBy(orderId) });
         if (!res.ok) {
@@ -859,7 +871,7 @@ async function main(argv, deps) {
         const orderId = oid(rest[1]);
         if (!row.applied_at) throw new Error('아직 적용하지 않은 보관본이에요 — 되돌릴 것이 없어요');
         if (row.reverted_at) throw new Error('이미 되돌린 보관본이에요');
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 급하면 총괄에게', note: '보낸 것 없음' });
         const res = await R.send({ ...stOf(row), op: 'revert', order_id: orderId, backup_id: row.id, product_no: row.product_no, force: o.force === true, ...(o.cardFix ? { card_fix: true } : {}), created_by: await R.orderBy(orderId) });
         if (!res.ok) return out({ ok: false, error: res.error || '되돌리기 실패', drift_paths: res.drift_paths || undefined, steps_done: res.steps_done || undefined,
             status_now: res.status_now || undefined, stock_restored: res.stock_restored == null ? undefined : res.stock_restored, attempts: res.attempts || undefined,
@@ -928,7 +940,7 @@ async function main(argv, deps) {
         else L.push(`옵션: 본뜬 상품 옵션 그대로 · 재고 99999${stock != null ? '(옵션 상품이면 --stock 은 안 먹어요)' : ''}`);
         L.push(HIDDEN_LINE);
         if (o.dry) return out({ ok: true, dry: true, request: req, card: card('새 상품 등록 계획(아직 안 보냄)', '새 번호는 등록 뒤', name, null, L.concat(['이대로 등록할까요?'])), note: '미리 보기 — 보낸 것 없음' });
-        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 등록하지 않아요 — 10:30 뒤에 같은 명령으로', note: '보낸 것 없음' });
+        if (busyWindow(deps.now())) return out({ ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 등록하지 않아요 — 9시 뒤에 같은 명령으로', note: '보낸 것 없음' });
         const res = await R.send(Object.assign(req, { created_by: await R.orderBy(orderId) }), 240000);
         if (!res.ok) {
             const e = String(res.error || '');
@@ -1002,10 +1014,10 @@ async function main(argv, deps) {
     if (cmd === 'upload') {
         const ids = rest.map(n => parseInt(n, 10)).filter(n => n > 0);
         if (!ids.length) throw new Error('그림이 붙은 지시 id 를 주세요');
-        const res = await R.send({ op: 'upload_image', order_id: ids[0], order_ids: ids, created_by: await R.orderBy(ids[0]) });
+        const res = await R.send({ ...(o.store === 'biz' ? { store: 'biz' } : {}), op: 'upload_image', order_id: ids[0], order_ids: ids, created_by: await R.orderBy(ids[0]) });   // #1346 직영몰 대표 그림은 직영몰 열쇠로 올린 주소만
         if (!res.ok && !(res.urls || []).length) return out({ ok: false, error: res.error || '그림 올리기 실패', code: res.code || null });
         return out({ ok: !!res.ok, urls: res.urls || [], error: res.error || undefined,
-            html: (res.urls || []).map(u => `<img src="${u}" alt="">`), note: '상세 HTML 에는 이 주소만 넣어요(다른 사이트 주소 금지)' });
+            html: (res.urls || []).map(u => `<img src="${u}" alt="">`), ...(o.store === 'biz' ? { store: 'biz' } : {}), note: '상세 HTML 에는 이 주소만 넣어요(다른 사이트 주소 금지) · 대표 그림으로 쓰려면 plan <backup_id> --rep-image <주소>' + (o.store === 'biz' ? '(직영몰 보관본에만)' : '') });
     }
     throw new Error('명령: show · plan · apply · revert · upload · create');
 }

@@ -36,9 +36,9 @@ function checkOnlyStoreData(oldBuf, newBuf) {
     return { changed: true, line: i + 1, items: B.items.length };
 }
 const MAY_CHANGE = ['at', 'store', 'items', 'reviews', 'prodReviews', 'reviewsFreshAt'];   // build1305(mergeSnapshot)가 수집본 값으로 채우는 칸(2026-12-01 실측) — 그 밖(source·guides·buyBadges·detailImages·galleries·videos …)은 무접촉
-// 평일 08:30~10:30(직원 발주·발송 직전)에는 손님 화면이 바뀌는 쓰기를 하지 않는다(계획 갈래는 됨)
-function busyWindow(ms) { const k = new Date(ms + 9 * 3600e3), dow = k.getUTCDay(), hm = k.getUTCHours() * 60 + k.getUTCMinutes(); return dow >= 1 && dow <= 5 && hm >= 8 * 60 + 30 && hm < 10 * 60 + 30; }
-const BUSY = { ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '바꾼 것 없음' };
+// 매일 08:00~09:00(직원 발주 시간)에는 손님 화면이 바뀌는 쓰기를 하지 않는다(계획 갈래는 됨)
+function busyWindow(ms) { return require('./_busy').busyWindow(ms); }   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
+const BUSY = { ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '바꾼 것 없음' };
 // 인수인계 한 줄(#1334 handover.js) — 못 적어도 본 일은 그대로
 async function handover(M, orderId, item) { try { const r = await (M.handover || require('./handover.js').add)(M.pool, orderId, item); return (r && r.ref) || null; } catch (e) { return '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); } }
 function L_END(L) { return L.lastIndexOf('}') + 1; }

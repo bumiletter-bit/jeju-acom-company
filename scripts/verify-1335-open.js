@@ -104,7 +104,7 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
                 if (/FROM pending_orders/.test(q)) return { rows: [{ created_by: '대표', created_by_id: 1, role: 'admin', position: '대표', status: '처리중' }] };
                 return { rows: [] };
             } };
-            return { st, deps: { pool, sleep: async () => { }, now: () => Date.parse(o.rush ? '2026-12-01T09:00:00+09:00' : '2026-12-01T15:00:00+09:00'), out: v => st.outs.push(v), handover: async (pl, id, item) => { st.ho.push({ id, item }); return { ref: 'h9' }; } } };
+            return { st, deps: { pool, sleep: async () => { }, now: () => Date.parse(o.rush ? '2026-12-01T08:30:00+09:00' : '2026-12-01T15:00:00+09:00'), out: v => st.outs.push(v), handover: async (pl, id, item) => { st.ho.push({ id, item }); return { ref: 'h9' }; } } };
         };
         const go = async (args, product, o) => { const w = world(product, o); let err = null; try { await ND.main(args, w.deps); } catch (e) { err = e.message; } return { w, err, out: w.st.outs[0] }; };
         const NEWP = mkP('SUSPENSION', 'SUSPENSION', false);
@@ -129,7 +129,7 @@ const flow = async (mod, product, patch, o = {}) => { const w = mk(product, o), 
         const a3 = await go(['apply', '501', '3001', '--open'], NEWP, { miss: ['display'], shown: { status: 'SALE', display: 'SUSPENSION', shopping: true } });
         ok('ⓔ 전시가 안 바뀌었으면 빨간 줄 · 확인 필요', !a3.err && a3.out.recommend_revert === true && /전시 상태가 요청대로 안 바뀌었어요/.test(J(a3.out.card)));
         const a4 = await go(['apply', '501', '3001', '--open'], NEWP, { rush: true });
-        ok('ⓔ 평일 09시 = 멈춤 · 요청 0', !a4.err && a4.out.stopped === true && a4.w.st.req === null);
+        ok('ⓔ 08:30(#1345 매일 08:00~09:00) = 멈춤 · 요청 0', !a4.err && a4.out.stopped === true && a4.w.st.req === null);
         const a5 = await go(['apply', '501', '3001', '--sale-price', '31000'], mkP('SALE', 'ON', true), { result: { ok: true, op: 'apply', order_id: 3001, steps: ['channel'], changed_paths: [], unexpected_paths: [], not_applied: [], sale_ok: { ok: true, bad: [], status: 'SALE', stock_total: 50 } } });
         ok('ⓔ 두 칸 없는 apply = 인수인계·shown 칸 없음(종전 꼴)', !a5.err && !('handover' in a5.out) && !('shown' in a5.out) && a5.w.st.ho.length === 0, a5.err || Object.keys(a5.out || {}));
     }

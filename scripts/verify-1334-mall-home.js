@@ -27,7 +27,7 @@ function world(o = {}) {
         handover: async (pool, id, item) => { if (o.hoFail) throw new Error('적기 실패'); st.ho.push({ id, item }); return { ok: true, ref: 'h' + st.ho.length }; },
         storeData: src => { const L = src.split('\n').find(l => l.startsWith(HEAD)); return { D: JSON.parse(L.slice(L.indexOf('{'), L.lastIndexOf('}') + 1)) }; },
     };
-    const deps = { now: () => Date.parse(o.busy ? '2026-12-01T09:00:00+09:00' : '2026-12-01T15:00:00+09:00'), build: (root, base) => { st.base = base; if (o.buildThrows) throw new Error('조립이 멈췄어요: 정본이 다름'); return { out: o.out || doc(D1), rep: { snap_at: 's', snap_age_min: 3, hit: 2, at: ['a', 'b'], items: ['1 A: stock 5 → 4'], bytes: [1, 2] } }; },
+    const deps = { now: () => Date.parse(o.busy ? '2026-12-01T08:30:00+09:00' : '2026-12-01T15:00:00+09:00'), build: (root, base) => { st.base = base; if (o.buildThrows) throw new Error('조립이 멈췄어요: 정본이 다름'); return { out: o.out || doc(D1), rep: { snap_at: 's', snap_age_min: 3, hit: 2, at: ['a', 'b'], items: ['1 A: stock 5 → 4'], bytes: [1, 2] } }; },
         liveRead: async () => { if (o.liveThrows) throw new Error('timeout'); return { rows: 3, errs: o.pageErrs || [] }; } };
     return { M, st, dir, FILE, deps, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
@@ -91,15 +91,15 @@ function world(o = {}) {
         throws('단언: 새 최상위 칸이 생기면 거절', () => T.checkOnlyStoreData(doc(D0), doc({ ...D1, extra: 1 })), /칸 이름·순서/);
         throws('단언: 칸 순서가 바뀌면 거절', () => T.checkOnlyStoreData(doc(D0), doc({ items: D1.items, at: 'b', detailImages: D0.detailImages, guides: D0.guides, galleries: {}, videos: {} })), /칸 이름·순서/);
         ok('단언: 바뀌어도 되는 칸 목록 = 6개', T.MAY_CHANGE.join() === 'at,store,items,reviews,prodReviews,reviewsFreshAt');
-        ok('발송 직전 판정: 화 09:00 = 막음 · 08:29·10:30·일요일 = 안 막음', T.busyWindow(Date.parse('2026-12-01T09:00:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T08:29:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T10:30:00+09:00')) && !T.busyWindow(Date.parse('2026-12-06T09:00:00+09:00')) && !T.busyWindow(Date.parse('2026-12-05T09:00:00+09:00')));
+        ok('발주 시간 판정(#1345 매일 08:00~09:00): 화 08:30·토 08:00·일 08:59 = 막음 · 07:59·09:00 = 안 막음', T.busyWindow(Date.parse('2026-12-01T08:30:00+09:00')) && T.busyWindow(Date.parse('2026-12-05T08:00:00+09:00')) && T.busyWindow(Date.parse('2026-12-06T08:59:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T07:59:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T09:00:00+09:00')));
         const w = world({ busy: true }); const r = await T.refresh(w.M, 3001, w.deps);
-        ok('평일 09시 refresh = 멈춤 · 올리기·보관 0', r.stopped === true && w.st.puts === 0 && fs.readdirSync(w.dir).length === 1);
-        const p = await T.refresh(w.M, null, w.deps); ok('평일 09시에도 계획은 됨', p.changed === true && w.st.puts === 0);
+        ok('08:30 refresh = 멈춤 · 올리기·보관 0', r.stopped === true && w.st.puts === 0 && fs.readdirSync(w.dir).length === 1);
+        const p = await T.refresh(w.M, null, w.deps); ok('08:30에도 계획은 됨', p.changed === true && w.st.puts === 0);
         w.done();
         const w1 = world(); const r1 = await T.refresh(w1.M, 3001, w1.deps);
         ok('인수인계 한 줄 = 전·후 sha · 되돌리기 명령', r1.handover === 'h1' && w1.st.ho.length === 1 && /rollback 3001/.test(w1.st.ho[0].item.revert) && Object.keys(w1.st.ho[0].item).every(k => ['what', 'where', 'before', 'after', 'backup', 'revert', 'left', 'by'].includes(k)));
         const wb = world({ busy: true }); wb.st.cfg.mall_home_last = w1.st.cfg.mall_home_last;
-        ok('평일 09시 rollback = 멈춤', (await T.rollback(wb.M, 3001, wb.deps)).stopped === true && wb.st.puts === 0); wb.done();
+        ok('08:30 rollback = 멈춤', (await T.rollback(wb.M, 3001, wb.deps)).stopped === true && wb.st.puts === 0); wb.done();
         // 그 뒤 다른 반영이 올라간 뒤(서버 = 정본이지만 그 지시가 올린 판이 아님)
         const later = doc({ ...D1, at: 'later' }); fs.writeFileSync(w1.FILE, later); w1.st.server = Buffer.from(later);
         await rejects('rollback: 그 뒤 다른 반영이 있었으면 멈춤', T.rollback(w1.M, 3001, w1.deps), /그 지시가 올린 판이 아니/);

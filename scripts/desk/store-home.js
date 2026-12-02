@@ -5,7 +5,7 @@
 //                                   banner-plan <읽기 VM id> <칸 번호> text [--title "첫줄\n둘째줄"] [--desc "…"]
 //                                   banner-plan <읽기 VM id> restore <되돌릴 VM id>     그 일이 바꾼 값을 그 전 값으로 · banner-plan <읽기 VM id> noop(무변경 저장 · 총괄 시험)
 //   node scripts/desk/store-home.js story-plan <읽기 VM id> <글 번호> hide|show        내리기(지금 시가 지나면 내려감)/다시 올리기
-//   node scripts/desk/store-home.js request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>   VM 지시 만들기(평일 08:30~10:30 안 함 · --dry = 적용 없이 연습)
+//   node scripts/desk/store-home.js request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>   VM 지시 만들기(매일 08:00~09:00 안 함 · --dry = 적용 없이 연습)
 //   node scripts/desk/store-home.js verify <VM 지시 id> <지시 id> [새로 읽은 VM id]              설정 전체를 글자까지 대조 → 인수인계 · 배너 확정 = VM 이 끝난 뒤 2분 30초 지나 read 한 번호로(센터 값은 늦게 보일 수 있음) · 스토리는 늘 새 번호
 //   읽은 값은 15분 안에만 · 한 번에 칸 하나 · 원문(설정 전체)은 VM 이 누르기 전에 audit_logs(store_home_snapshot · 안 지워짐)에 남김
 //   순서 규칙(대표) = 타이벡 → 황금향 → 감귤체험장 → 노지감귤 → 산하홍 → 레몬 → 선물세트 → 당일발송 · 보이는 1번이 타이벡이 아니게 되면 멈춤(대표 계정 지시이고 그 글에 순서를 직접 적은 때만 되묻기 뒤 --owner-order)
@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const V = require('../vm/store-home.js');
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const one = s => String(s || '').replace(/\n/g, ' / ') || '(제목 없음)';
-const busy = now => { const d = new Date(now + 9 * 3600e3), m = d.getUTCHours() * 60 + d.getUTCMinutes(), w = d.getUTCDay(); return w >= 1 && w <= 5 && m >= 510 && m < 630; };
+const busy = now => require('./_busy').busyWindow(now);   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 const OWNER_ID = 1, SETTLE_SEC = 150;   // 대표 계정 · 저장 뒤 이만큼 지나 읽은 값으로만 확정(#1334-D6 에서 25초 만에 「같음」 오판)
 const ORDER = ['타이벡', '황금향', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송'];
 const kindOf = x => { const t = String(x.title || ''), p = String(x.productNo || ''); return /타이벡/.test(t) ? 0 : /황금향/.test(t) ? 1 : /체험/.test(t) || p === '7673020911' ? 2 : /노지/.test(t) ? 3 : /산하홍|홍귤/.test(t) ? 4 : /레몬/.test(t) ? 5 : /선물/.test(t) ? 6 : x.id === 4 && !t ? 7 : -1; };
@@ -108,7 +108,7 @@ async function read(M, kind, orderId) {
 async function request(M, args0, now) {
     const a = args0.slice(), chk = argN(a, '--check'), dry = flag(a, '--dry'), orderId = /^\d{1,9}$/.test(a[0] || '') ? Number(a[0]) : 0, kind = a[1];
     if (!orderId || !['banner', 'story'].includes(kind) || !/^[0-9a-f]{10}$/.test(String(chk || ''))) throw new Error('사용: request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>');
-    if (busy(now)) return no(['평일 08:30~10:30(발송 직전)엔 하지 않아요 — 10:30 뒤에']);
+    if (busy(now)) return no(['매일 08:00~09:00(직원 발주 시간)엔 하지 않아요 — 9시 뒤에']);
     const P = kind === 'banner' ? await makeBanner(M, a.slice(2)) : await makeStory(M, a.slice(2), now);
     if (P.stops.length) return no(P.stops); if (P.check !== chk) return no(['plan 때와 지금이 달라요 — plan 부터 다시']);
     if (dry && (kind !== 'banner' || P.op !== 'apply')) return no(['--dry 는 배너 칸 바꾸기에만']);

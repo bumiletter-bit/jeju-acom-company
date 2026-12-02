@@ -446,7 +446,7 @@ async function doRank(db, o) {
 //   화면의 지시 저장은 payload 를 넣지 않음 = 사람이 「[VM] …」 로 쳐도 종전 길(읽기만)
 const JOB_LIMIT_MS = 10 * 60000;
 const isJob = o => !!(o && o.payload && typeof o.payload === 'object' && o.payload.type === 'vm_job');
-const jobBusy = k => { const d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes(); return d >= 1 && d <= 5 && m >= 510 && m < 630; };   // 평일 08:30~10:30(KST) · k = kstNow() 꼴
+const jobBusy = k => require('../desk/_busy').kstBusy(k);   // #1345 매일 08:00~09:00(KST · 한 곳 = desk/_busy.js) · k = kstNow() 꼴
 async function doJob(db, o) {
     const p = o.payload, fail = why => ({ ok: false, noRetry: true, why });
     if (STORE_JOBS[p.job]) return doStore(db, o);
@@ -455,7 +455,7 @@ async function doJob(db, o) {
     let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v.c24_option_add === true); } catch (e) { on = false; }
     if (!on) return fail('카페24 품목 추가가 꺼져 있어요(설정 vm_jobs) — 누른 것 없음');
     const dir = claudeCwd(o.id), mark = path.join(dir, 'c24-pressed.json');
-    if (jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('평일 08:30~10:30(발송 직전)엔 하지 않아요 — 누른 것 없음 · 10:30 뒤에 다시');
+    if (jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('매일 08:00~09:00(직원 발주 시간)엔 하지 않아요 — 누른 것 없음 · 9시 뒤에 다시');
     const pf = path.join(dir, 'plan.json'); fs.writeFileSync(pf, JSON.stringify(p.plan || null));
     const r = await run(process.env.VM_NODE_BIN || process.execPath, [process.env.VM_C24_SCRIPT || path.join(ROOT, 'scripts', 'vm', 'c24-option-add.js'), pf], { limitMs: JOB_LIMIT_MS, cwd: dir, onTick: () => heartbeat(db, 'busy', o.id) });
     let j = null; try { j = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch (e) { j = null; }
@@ -473,7 +473,7 @@ async function doStore(db, o) {
     const p = o.payload, name = STORE_JOBS[p.job], fail = why => ({ ok: false, noRetry: true, why }), dir = claudeCwd(o.id), mark = path.join(dir, 'store-pressed.json');
     let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v[p.job] === true); } catch (e) { on = false; }
     if (!on) return fail(name + ' 일이 꺼져 있어요(설정 vm_jobs) — 저장은 누르지 않았어요');
-    if (p.op !== 'read' && jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('평일 08:30~10:30(발송 직전)엔 하지 않아요 — 저장은 누르지 않았어요');
+    if (p.op !== 'read' && jobBusy(kstNow()) && !fs.existsSync(mark)) return fail('매일 08:00~09:00(직원 발주 시간)엔 하지 않아요 — 저장은 누르지 않았어요');
     const go = async (op, plan) => { const f = path.join(dir, 'store-' + op + '.json'); fs.writeFileSync(f, JSON.stringify({ job: p.job, op, plan })); const r = await run(process.env.VM_NODE_BIN || process.execPath, [process.env.VM_STORE_SCRIPT || path.join(ROOT, 'scripts', 'vm', 'store-home.js'), f], { limitMs: JOB_LIMIT_MS, cwd: dir, onTick: () => heartbeat(db, 'busy', o.id) }); let j = null; try { j = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch (e) { j = null; } return j || { ok: false, stop: r.timeout ? '시간이 넘어 끔' : '결과를 못 받음(exit ' + r.code + ')' }; };
     const scr = j => (j.diag ? ' · 화면: ' + clean(JSON.stringify(j.diag), 500) : '');
     if (fs.existsSync(mark)) return fail(name + ': 앞 시도가 이미 눌렀을 수 있어요 — 다시 누르지 않아요 · 됐는지는 창구가 확인(store-home.js verify)');

@@ -5,23 +5,24 @@
 //   node scripts/desk/mall-image.js revert <상품> <지시 id> [--force]                       이 도구가 바꾼 마지막 것을 보관해 둔 옛 사진 파일로 다시 올림(그 뒤 사진이 또 바뀌었으면 멈춤 · --force 는 되묻기 뒤)
 //   <상품> = 네이버 상품번호 · c109 같은 카페24 번호(연결표 · 이 도구들이 만든 상품 · 시험 상품 c120 = mall-product.js resolveC 와 같은 판정)
 //   --from-naver 에 번호를 안 주면 연결된 네이버 상품의 대표 사진(네이버 상품 스냅샷 img) · 서버 bulk-image 러너(#246)와 같은 사진
-//   카페24 길 = 서버 러너 raw(열쇠는 실서버에만) · 이 도구가 보내는 것은 guard() 가 허용한 둘뿐 = 상품 하나 GET(fields 칸) · 상품 PUT { image_upload_type:'A', detail_image:<base64> }
-//   🔴 평일 08:30~10:30 = 실행 갈래(apply·revert) 멈춤 · 🔴 첫 실측은 시험 상품 c120(#1343 · 총괄 입회) · 홈 고정 자료(STORE_DATA)의 사진은 따로 = 홈에는 mall-home.js refresh 뒤에 보일 수 있음
+//   카페24 길 = 서버 러너 raw(열쇠는 실서버에만) · 이 도구가 보내는 것은 guard() 가 허용한 둘뿐 = 상품 하나 GET(fields 칸) · POST /products/{no}/images { image_upload_type:'A', detail_image:<base64> }
+//     근거 = 2026-08-07 bulk-image 19/19 실측(CLAUDE_ARCHIVE 「②목록 대표 이미지 이식」: 이 한 콜로 업로드+대표 지정+리사이즈 · 🔴 상품 PUT 에 base64 직접은 422 「extension」 거부 = 12/2 c120 에서 다시 확인
+//     · 러너 결과가 오류로 보여도 실제 등록된 적 있음 → 성공 판정은 60초 뒤 다시 읽은 사진 주소로) · 공식 문서 페이지는 표가 스크립트로 그려져 못 읽음(12/2)
+//   🔴 매일 08:00~09:00 = 실행 갈래(apply·revert) 멈춤 · 🔴 첫 실측은 시험 상품 c120(#1343 · 총괄 입회) · 홈 고정 자료(STORE_DATA)의 사진은 따로 = 홈에는 mall-home.js refresh 뒤에 보일 수 있음
 'use strict';
 const path = require('path'), fs = require('fs'), os = require('os');
 const REQ_KEY = 'cafe24_product_request', PREV_KEY = 'mall_image_prev', MAX_BYTES = 5 * 1024 * 1024;
-const P_PRODUCT = /^\/api\/v2\/admin\/products\/\d{1,7}$/;
+const P_PRODUCT = /^\/api\/v2\/admin\/products\/\d{1,7}$/, P_IMAGES = /^\/api\/v2\/admin\/products\/\d{1,7}\/images$/;
 const FIELDS = 'product_no,product_name,detail_image,list_image,tiny_image,small_image,display,selling';
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 function guard(req) {
     const m = String(req && req.method || '').toUpperCase(), p = String(req && req.path || '');
     if (!req || req.action !== 'raw') throw new Error('가드: action 은 raw 만');
-    if (!P_PRODUCT.test(p)) throw new Error('가드: 상품 하나 경로만 — ' + p);
-    if (m === 'GET') { if (!req.query || Object.keys(req.query).join() !== 'fields' || req.query.fields !== FIELDS) throw new Error('가드: 읽기는 정해 둔 칸만'); return req; }
-    if (m !== 'PUT') throw new Error('가드: GET·PUT 만(' + m + ')');
+    if (m === 'GET') { if (!P_PRODUCT.test(p)) throw new Error('가드: 읽기는 상품 하나 경로만 — ' + p); if (!req.query || Object.keys(req.query).join() !== 'fields' || req.query.fields !== FIELDS) throw new Error('가드: 읽기는 정해 둔 칸만'); return req; }
+    if (m !== 'POST' || !P_IMAGES.test(p)) throw new Error('가드: 쓰기는 POST /products/{번호}/images 하나만(' + m + ' ' + p + ')');
     const b = req.body, r = b && b.request;
     if (!b || b.shop_no !== 1 || !r || Object.keys(b).some(k => k !== 'shop_no' && k !== 'request')) throw new Error('가드: 본문 꼴이 { shop_no:1, request:{…} } 가 아니에요');
-    if (Object.keys(r).sort().join() !== 'detail_image,image_upload_type' || r.image_upload_type !== 'A') throw new Error('가드: 사진 PUT 은 image_upload_type A + detail_image 두 칸만');
+    if (Object.keys(r).sort().join() !== 'detail_image,image_upload_type' || r.image_upload_type !== 'A') throw new Error('가드: 사진 올리기는 image_upload_type A + detail_image 두 칸만');
     if (typeof r.detail_image !== 'string' || r.detail_image.length < 100 || r.detail_image.length > MAX_BYTES * 1.4 || !B64.test(r.detail_image)) throw new Error('가드: detail_image 는 base64 그림 글자만(주소 X)');
     return req;
 }
@@ -84,8 +85,8 @@ function checkBuf(src) {
     return { kind, stops };
 }
 const resolveC = (M, arg) => (M.resolveC || require('./mall-product.js').resolveC)(M, arg);
-function busyWindow(ms) { const k = new Date(ms + 9 * 3600e3), dow = k.getUTCDay(), hm = k.getUTCHours() * 60 + k.getUTCMinutes(); return dow >= 1 && dow <= 5 && hm >= 8 * 60 + 30 && hm < 10 * 60 + 30; }
-const BUSY = { ok: false, stopped: true, why: '평일 08:30~10:30(발송 직전)엔 바꾸지 않아요 — 10:30 뒤에 같은 명령으로', note: '바꾼 것 없음' };
+function busyWindow(ms) { return require('./_busy').busyWindow(ms); }   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
+const BUSY = { ok: false, stopped: true, why: '매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로', note: '바꾼 것 없음' };
 async function handover(M, orderId, item) { try { const r = await (M.handover || require('./handover.js').add)(M.pool, orderId, item); return (r && r.ref) || null; } catch (e) { return '못 적음(직접 handover.js add): ' + String(e && e.message || e).slice(0, 120); } }
 const short = u => { const s = String(u || '(없음)'); return s.length > 80 ? s.slice(0, 45) + '…' + s.slice(-30) : s; };
 // 지금 사진 파일 받아 두기(되돌리기 재료) — 카페24 는 사진을 바꾸면 옛 파일을 지울 수 있어 주소만으로는 못 되돌림
@@ -97,7 +98,9 @@ async function keepOld(M, cur, orderId) {
     const file = path.join(dir, `c${cur.cno}-${Date.now()}-${orderId}.${kind}`); (M.writeFile || fs.writeFileSync)(file, buf);
     return { file, bytes: buf.length };
 }
-async function putImg(M, cno, buf) { return send(M, { action: 'raw', method: 'PUT', path: `/api/v2/admin/products/${cno}`, body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: buf.toString('base64') } } }); }
+// 다시 읽어 사진 주소가 바뀔 때까지(카페24 읽기는 저장 뒤 1~2분 늦음 · 12/2 c120 실측 = 60초엔 그대로 · 약 2분 뒤 바뀜) = 60초 뒤 첫 읽기 → 30초마다 최대 3분
+async function readUntil(M, cno, was) { let aft = null; for (let t = 0; t < 5; t++) { await M.sleep(t ? 30000 : 60000); aft = await readImg(M, cno); if (aft.detail && aft.detail !== was) break; } return aft; }
+async function putImg(M, cno, buf) { return send(M, { action: 'raw', method: 'POST', path: `/api/v2/admin/products/${cno}/images`, body: { shop_no: 1, request: { image_upload_type: 'A', detail_image: buf.toString('base64') } } }); }
 
 async function show(M, arg) {
     const R = await resolveC(M, arg), cur = await readImg(M, R.cno);
@@ -121,12 +124,13 @@ async function plan(M, arg, orderId, o) {
     list.push(rec); prev[key] = list.slice(-5); await M.cfgSet(PREV_KEY, prev);
     const r = await putImg(M, R.cno, src.buf), okPut = M.c24Ok(r);
     await M.audit('cafe24_product_update', 'cafe24_product', R.cno, { tool: 'mall-image', mode: 'apply', order_id: orderId, naver_no: R.nno, from: src.from, before: rec.before, backup_file: kept.file, ok: okPut, err: okPut ? undefined : JSON.stringify(r).slice(0, 200) }, actor);
-    if (!okPut) {   // 워커3 점검 B-1 실패 = 기록을 빼서 나중 revert 가 검사 없이 덮지 않게
+    await M.stepLog(orderId, '자사몰 대표 사진: 카페24 가 새 사진을 보여 줄 때까지 기다림(최대 3분)');
+    const aft = await readUntil(M, R.cno, cur.detail), changed = !!aft.detail && aft.detail !== cur.detail;
+    if (!changed && !okPut) {   // 워커3 점검 B-1 실패 = 기록을 빼서 나중 revert 가 검사 없이 덮지 않게(러너 답이 오류여도 실제로 바뀌었으면 아래 성공 길 · 8/7 실측)
         const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = Array.isArray(p2[key]) ? p2[key] : []; p2[key] = l2.filter(y => y.at !== rec.at); await M.cfgSet(PREV_KEY, p2);
-        return { ok: false, ...head, put_error: JSON.stringify(r).slice(0, 200), card, note: '카페24 가 받지 않았어요 — put_error 를 그대로 총괄에게(바뀐 것 없음으로 보임 · show 로 확인 · 되돌리기 기록은 뺐어요)' };
+        return { ok: false, ...head, put_error: JSON.stringify(r).slice(0, 200), card, note: '카페24 가 받지 않았어요(3분 동안 다시 읽어도 그대로) — put_error 를 그대로 총괄에게 · 되돌리기 기록은 뺐어요' };
     }
-    await M.stepLog(orderId, '자사몰 대표 사진: 카페24 가 새 사진을 보여 줄 때까지 60초 대기'); await M.sleep(60000);
-    const aft = await readImg(M, R.cno), changed = aft.detail && aft.detail !== cur.detail;
+    if (changed && !okPut) head.note_runner = '러너 답은 오류로 보였지만 다시 읽은 사진이 바뀌었어요(8/7 실측과 같은 꼴 · 등록됨)';
     { const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = p2[key] || [], x = l2.find(y => y.at === rec.at); if (x) { x.after = aft.detail || null; await M.cfgSet(PREV_KEY, p2); } }   // 되돌리기 때 「그 뒤 또 바뀌었나」 대조
     const ho = await handover(M, orderId, { what: `자사몰 대표 사진 바꿈 · ${src.from}`.slice(0, 380), where: `카페24 c${R.cno} ${cur.name.slice(0, 30)}`, before: short(cur.detail), after: short(aft.detail), backup: kept.file || '(옛 사진 없음)', revert: `node scripts/desk/mall-image.js revert c${R.cno} <지시 id>`, left: changed ? '' : '다시 읽은 주소가 그대로 — 카페24 화면 확인' });
     return { ok: !!changed, changed: true, ...head, after: { detail: aft.detail, list: aft.list }, backup_file: kept.file, handover: ho,
@@ -146,8 +150,8 @@ async function revert(M, arg, orderId, o) {
     if (busyWindow(M.now ? M.now() : Date.now())) return { ...BUSY, ...head };
     const actor = await M.who(orderId), r = await putImg(M, R.cno, buf), okPut = M.c24Ok(r);
     await M.audit('cafe24_product_update', 'cafe24_product', R.cno, { tool: 'mall-image', mode: 'revert', order_id: orderId, restored: head.record, file: last.file, forced: !!o.force, ok: okPut }, actor);
-    if (!okPut) return { ok: false, ...head, put_error: JSON.stringify(r).slice(0, 200), note: '카페24 가 받지 않았어요 — 그대로 총괄에게' };
-    await M.sleep(60000); const aft = await readImg(M, R.cno), changed = aft.detail && aft.detail !== cur.detail;
+    const aft = await readUntil(M, R.cno, cur.detail), changed = !!aft.detail && aft.detail !== cur.detail;
+    if (!changed && !okPut) return { ok: false, ...head, put_error: JSON.stringify(r).slice(0, 200), note: '카페24 가 받지 않았어요(3분 동안 다시 읽어도 그대로) — 그대로 총괄에게' };
     if (changed) { const p2 = (await M.cfgGet(PREV_KEY)) || {}, l2 = p2[key] || []; if (l2.length && l2[l2.length - 1].at === last.at) { p2[key] = l2.slice(0, -1); await M.cfgSet(PREV_KEY, p2); } }
     const ho = await handover(M, orderId, { what: `자사몰 대표 사진 되돌림(지시 ${last.order_id} 바꾸기)`, where: `카페24 c${R.cno}`, before: short(cur.detail), after: short(aft.detail), backup: last.file, revert: '-', left: changed ? '' : '다시 읽은 주소가 그대로 — 화면 확인' });
     return { ok: !!changed, ...head, after: aft.detail, handover: ho, note: changed ? '옛 사진 파일로 다시 올렸어요(카페24 가 새 주소로 저장 · 사진은 같음)' : '🔴 다시 읽은 주소가 그대로예요 — 카페24 화면 확인' };

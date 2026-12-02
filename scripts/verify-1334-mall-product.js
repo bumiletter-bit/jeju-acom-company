@@ -30,7 +30,7 @@ function world(o = {}) {
     };
     const M = {
         ROOT: path.join(__dirname, '..'),
-        now: () => Date.parse(o.rush ? '2026-12-01T09:00:00+09:00' : '2026-12-01T15:00:00+09:00'),
+        now: () => Date.parse(o.rush ? '2026-12-01T08:30:00+09:00' : '2026-12-01T15:00:00+09:00'),
         handover: async (pool, id, item) => { if (o.hoFail) throw new Error('적기 실패'); st.ho.push({ id, item }); return { ok: true, ref: 'h' + st.ho.length }; },
         sleep: async () => { st.sleeps++; },
         cfgGet: async k => { if (k === 'cafe24_product_request') { if (st.busy > 0) { st.busy--; return { action: 'other' }; } return null; } return st.cfg[k] === undefined ? null : JSON.parse(JSON.stringify(st.cfg[k])); },
@@ -354,14 +354,14 @@ const puts = st => st.sent.filter(r => r.method === 'PUT');
         const w3 = world({ hoFail: true }); const r3 = await T.afterAdd(w3.M, w3.NNO, 3001, K);
         ok('③ 인수인계를 못 적어도 본 일은 성공', r3.ok === true && /못 적음/.test(r3.handover));
         ok('③ 계획 갈래는 인수인계 0', (await (async () => { const x = world(); await T.afterAdd(x.M, x.NNO, null, K); await T.openClose(x.M, 'close', x.NNO, null); return x.st.ho.length; })()) === 0);
-        ok('⑦ 판정: 화 09:00 막음 · 10:30·토·일 안 막음', T.busyWindow(Date.parse('2026-12-01T09:00:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T10:30:00+09:00')) && !T.busyWindow(Date.parse('2026-12-05T09:00:00+09:00')) && !T.busyWindow(Date.parse('2026-12-06T09:00:00+09:00')));
-        for (const [label, fn] of [['after-add', w => T.afterAdd(w.M, w.NNO, 3001, K)], ['close', w => T.openClose(w.M, 'close', w.NNO, 3001)]]) { const x = world({ rush: true }); const rr = await fn(x); ok('⑦ 평일 09시 ' + label + ' = 멈춤 · 요청 0', rr.stopped === true && /08:30~10:30/.test(rr.why) && x.st.c24calls === 0 && !x.st.cfg.mall_product_prev); }
+        ok('⑦ 판정(#1345 매일 08:00~09:00): 화 08:30·토 08:30 막음 · 09:00·07:59 안 막음', T.busyWindow(Date.parse('2026-12-01T08:30:00+09:00')) && T.busyWindow(Date.parse('2026-12-05T08:30:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T09:00:00+09:00')) && !T.busyWindow(Date.parse('2026-12-01T07:59:00+09:00')));
+        for (const [label, fn] of [['after-add', w => T.afterAdd(w.M, w.NNO, 3001, K)], ['close', w => T.openClose(w.M, 'close', w.NNO, 3001)]]) { const x = world({ rush: true }); const rr = await fn(x); ok('⑦ 08:30 ' + label + ' = 멈춤 · 요청 0', rr.stopped === true && /08:00~09:00/.test(rr.why) && x.st.c24calls === 0 && !x.st.cfg.mall_product_prev); }
         const xo = world({ rush: true, product: { selling: 'F', display: 'F' }, vars: [{ code: 'P00000EF000A', name: '1. 산하홍 · 로얄과 - 3kg', add: 0, selling: 'T', display: 'T' }], nvOpts: [{ n1: '산하홍', n2: '로얄과 - 3kg', price: 0, usable: true, stock: 9 }] });
-        ok('⑦ 평일 09시 open = 멈춤', (await T.openClose(xo.M, 'open', xo.NNO, 3001)).stopped === true && xo.st.c24calls === 0);
-        const xc = newWorld({ rush: true }); ok('⑦ 평일 09시 create = 멈춤 · 요청 0', (await T.create(xc.M, xc.NNO, 3001, { name: '제주 새귤' })).stopped === true && xc.st.c24calls === 0);
-        const xp = world({ rush: true }); ok('⑦ 평일 09시에도 계획은 됨', (await T.afterAdd(xp.M, xp.NNO, null, K)).can_apply === true && (await T.openClose(xp.M, 'close', xp.NNO, null)).can_apply === true);
-        const xr = world(); await T.openClose(xr.M, 'close', xr.NNO, 3001); xr.M.now = () => Date.parse('2026-12-01T09:00:00+09:00');
-        ok('⑦ 평일 09시 revert = 멈춤', (await T.revert(xr.M, xr.NNO, 3002, { of: 3001 })).stopped === true && xr.st.product.selling === 'F');
+        ok('⑦ 08:30 open = 멈춤', (await T.openClose(xo.M, 'open', xo.NNO, 3001)).stopped === true && xo.st.c24calls === 0);
+        const xc = newWorld({ rush: true }); ok('⑦ 08:30 create = 멈춤 · 요청 0', (await T.create(xc.M, xc.NNO, 3001, { name: '제주 새귤' })).stopped === true && xc.st.c24calls === 0);
+        const xp = world({ rush: true }); ok('⑦ 08:30에도 계획은 됨', (await T.afterAdd(xp.M, xp.NNO, null, K)).can_apply === true && (await T.openClose(xp.M, 'close', xp.NNO, null)).can_apply === true);
+        const xr = world(); await T.openClose(xr.M, 'close', xr.NNO, 3001); xr.M.now = () => Date.parse('2026-12-01T08:30:00+09:00');
+        ok('⑦ 08:30 revert = 멈춤', (await T.revert(xr.M, xr.NNO, 3002, { of: 3001 })).stopped === true && xr.st.product.selling === 'F');
     }
     // ── 점검5 반영(워커1)
     {
