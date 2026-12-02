@@ -3351,9 +3351,10 @@
             const flag = histFlag(t), fin = isFinalLog(first);
             const head = g !== lastG ? `<h4 class="desk-h-day${ov ? ' ov' : ''}">${esc(g)}</h4>` : ''; lastG = g;
             const when = (g === '오늘' || g === '어제' ? '' : kst(lastO.created_at, { month: 'numeric', day: 'numeric' }) + ' ') + kst(lastO.created_at, hm);
+            // #1365(대표 12/3) 접힌 줄 = 이름이 있으면 이름만 · 없으면 첫 글
             const row = `<button type="button" class="desk-h-row" data-act="histopen" data-id="${t.id}" aria-expanded="${open}">
                     <span class="desk-h-when">${esc(when)}</span>${admin ? `<span class="desk-h-who${first.created_by_id === me ? ' mine' : ''}">${esc(first.created_by || '')}</span>` : ''}
-                    <span class="desk-h-text">${threadName(t) ? `<b class="desk-h-name">${esc(threadName(t))}</b> · ` : ''}${esc(cutText(first.content, 120))}</span>
+                    <span class="desk-h-text">${threadName(t) ? `<b class="desk-h-name">${esc(threadName(t))}</b>` : esc(cutText(first.content, 120))}</span>
                     <span class="desk-h-meta">${flag ? `<span class="desk-badge" data-k="${flag[0]}">${flag[1]}</span>` : ''}${t.items.some(hasAttach) ? `<span class="desk-h-clip" title="첨부 있음" aria-label="첨부 있음">${ICON_CLIP}</span>` : ''}${t.items.length > 1 ? `<span class="desk-h-n">${t.items.length}번 주고받음</span>` : ''}<span class="desk-h-chev" aria-hidden="true">${open ? '▴' : '▾'}</span></span>
                 </button>${(() => { const la = [...t.items].reverse().find(o => o.result && (o.result.answer || o.result.text)); return !open && la ? `<button type="button" class="desk-btn sm desk-h-copy" data-act="copy" data-id="${la.id}" aria-label="마지막 답변 복사">복사</button>` : ''; })()}${!open && histCanDel(t) ? histDelBtn(t, ' desk-h-del') : ''}`;   // #584(대표 10/8): 접힌 검색 결과에서도 펼치지 않고 마지막 답변을 바로 복사
             let body = '';

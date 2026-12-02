@@ -159,6 +159,7 @@ db.pool.query=async(t,p)=>{const s=String(t).replace(/\\s+/g,' ').trim();
                 O(880, 20 * 60e3, '산하홍 상품 영상 만들어 줄래? 30초짜리로'),
                 O(700, 40 * DAY, '지난달 산하홍 홍보 영상 만들어줘', { mine_hidden: true, thread_name: NAME_OLD }),
                 O(790, DAY, '다른 직원의 문의', { created_by: '다른직원', created_by_id: other, thread_name: NAME_OTHER }),
+                O(600, 50 * DAY, '이름 없는 옛 채팅의 첫 지시 글', { mine_hidden: true }),   // #1365 이름 없는 이력 줄 = 첫 글
             ];
         };
         const { chromium } = require('playwright');
@@ -264,11 +265,16 @@ db.pool.query=async(t,p)=>{const s=String(t).replace(/\\s+/g,' ').trim();
             ok(h && h.name === '산하홍 영상 30초' && !h.edit, `[${W}] Enter = 저장`, h);
             ok(!(await overflow(pg)), `[${W}] 고친 뒤에도 가로 넘침 없음`);
 
+            const chatSum = await pg.evaluate(() => Array.from(document.querySelectorAll('#desk-list .desk-th-sum')).map(e => ({ t: e.textContent, named: !!e.querySelector('.desk-th-name') })));
+            ok(chatSum.length >= 2 && chatSum.some(s => s.named) && chatSum.every(s => !s.named || !/스토어 노지감귤|산하홍 상품 영상/.test(s.t)), `[${W}] #1365 채팅 머리 = 이름만(첫 글 안 붙음)`, chatSum);
             // 이전 채팅 이력 = 줄에 이름 · 이름으로 찾기 · 펼친 머리에 이름·✎
             await pg.click('#desk-tabs .desk-tab[data-tab="all"]'); await pg.waitForSelector('#desk-list .desk-h-item', { timeout: 15000 }); await pg.waitForTimeout(500);
             const row = id => pg.evaluate(i => { const it = document.querySelector(`#desk-list .desk-h-item[data-th="${i}"]`); if (!it) return null; const n = it.querySelector('.desk-h-row .desk-h-name'); return { name: n ? n.textContent : null, text: it.querySelector('.desk-h-text').textContent }; }, id);
             let rw = await row(700);
-            ok(rw && rw.name === NAME_OLD && /지난달 산하홍/.test(rw.text), `[${W}] 이력 줄 = 이름 · 첫 글`, rw);
+            ok(rw && rw.name === NAME_OLD && rw.text === NAME_OLD && !/지난달 산하홍/.test(rw.text), `[${W}] #1365 이력 줄 = 이름만(첫 글 안 붙음)`, rw);
+            const rw0 = await row(600);
+            ok(rw0 && rw0.name === null && rw0.text === '이름 없는 옛 채팅의 첫 지시 글', `[${W}] #1365 이름 없는 이력 줄 = 첫 글`, rw0);
+            await shot(pg, `1365-${W}-hist-rows`);
             await pg.fill('#desk-hist-q', NAME_OLD); await pg.waitForTimeout(1500);
             const ids = await pg.evaluate(() => Array.from(document.querySelectorAll('#desk-list .desk-h-item')).map(e => Number(e.dataset.th)));
             ok(ids.includes(700) && !ids.includes(900), `[${W}] 이름으로 찾기`, ids);
