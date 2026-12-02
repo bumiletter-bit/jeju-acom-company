@@ -637,32 +637,42 @@
     //   받는 낱말 = 13과로 · 13과로! · 13과 · 13과! · 13과으로 · 「과수 13」 · 「과수13」 (숫자 1~40) · 「13과로 2건」 = 건수(사이즈 줄 n건과 같게)
     //   한 줄에 과수 둘 이상 = 박스마다(「13과로 1건 15과로 1건」 · 건수가 다 있어야 · 아니면 bad) → parts = boxTails 꼴 { size: '13과로!', n }
     //   만감류인지는 화면(final-order.js)이 주문 옵션으로 가린다 · 이 함수는 줄만 읽는다(순수)
+    // #1336(대표 12/2 「16과가 아니고 16~18과로」) 범위 꼴 = 16~18과로 · 16-18과로 · 「16 ~ 18과로」 · 「과수 16~18」 → 꼬리 「16~18과로!」(물결로 통일 · 앞<뒤 · 둘 다 1~40 · 아니면 bad)
+    //   띄어 쓴 범위는 먼저 붙여서 읽는다(종전 「16 ~ 18과로」가 「18과로!」로 읽히던 것) · 「과」·「과수」 없는 「16~18」은 안 읽음(날짜·수량과 안 섞임) · 「16~18과 이상」 = 종전 그대로
+    const GWA_RTOK = /^[.,·/:;]*(\d{1,2})~(\d{1,2})과(?:으로|로)?!{0,2}[.,]?$/, GWA_RJOIN = /^과수(\d{1,2})~(\d{1,2})(?:과)?(?:으로|로)?!{0,2}[.,]?$/, GWA_RNUM = /^(\d{1,2})~(\d{1,2})$/;
+    //   띄어 쓴 범위 = 물결만 · 하이픈은 붙여 쓴 「16-18과로」만(「1 -13과로」·「2 - 13과로」= 수량 + 하이픈이라 종전 그대로) · 하이픈인데 폭 10 넘으면(「2-13과로」) 안 붙임 = 종전 그대로 · 「과수」 낱말이 있으면 띄어 쓴 하이픈도
+    const gwaJoin = l => l.replace(/(^|[ \t])과수([ ]*)(\d{1,2})[ ]*[~∼～〜-][ ]*(\d{1,2})(?=[ \t]|$|[ ]*과(?:으로|로)?!*[.,]?(?:[ \t]|$))/g, '$1과수$2$3~$4')
+        .replace(/(^|[ \t])(\d{1,2})(?:[ ]*[~∼～〜][ ]*|(-))(\d{1,2})(?=[ ]*과(?:으로|로)?!*[.,]?(?:[ \t]|$))/g, (z, p, a, h, b) => (h && Number(b) - Number(a) > 10 ? z : p + a + '~' + b));
+    const gwaLab = p => p.b == null ? String(p.n) : p.n + '~' + p.b;
     const GWA_TOK = /^[.,·/:;\-]*(\d{1,2})과(?:으로|로)?!?[.,]?$/, GWA_JOIN = /^과수(\d{1,2})(?:과)?(?:으로|로)?!?[.,]?$/, GWA_WORD = /^과수$/;
     const GWA_FILLER = /^(?:요청|부탁|부탁해요?|부탁드려요?|부탁드립니다|해\s*줘요?|해주세요|로|으로|요|과수|지정)[!.]*$/;
     function gwaLines(text) {
         const lines = String(text == null ? '' : text).split('\n'), gwas = [], bad = [];
         const out = lines.map((raw, srcLine) => {
-            const line = raw.replace(/\r/g, ''); const toks = line.split(/[ \t]+/).filter(Boolean);
+            const line0 = raw.replace(/\r/g, ''), line = gwaJoin(line0); const toks = line.split(/[ \t]+/).filter(Boolean);
             const pick = [];
-            toks.forEach((t, i) => { const m = t.match(GWA_TOK) || t.match(GWA_JOIN); if (m) pick.push({ i, n: Number(m[1]) }); else if (GWA_WORD.test(t) && /^\d{1,2}$/.test(toks[i + 1] || '')) pick.push({ i, j: i + 1, n: Number(toks[i + 1]) }); });
+            toks.forEach((t, i) => { const rm = t.match(GWA_RTOK) || t.match(GWA_RJOIN), rn = GWA_WORD.test(t) ? (toks[i + 1] || '').match(GWA_RNUM) : null; if (rm) { pick.push({ i, n: Number(rm[1]), b: Number(rm[2]) }); return; } if (rn) { pick.push({ i, j: i + 1, n: Number(rn[1]), b: Number(rn[2]) }); return; }
+                const m = t.match(GWA_TOK) || t.match(GWA_JOIN); if (m) pick.push({ i, n: Number(m[1]) }); else if (GWA_WORD.test(t) && /^\d{1,2}$/.test(toks[i + 1] || '')) pick.push({ i, j: i + 1, n: Number(toks[i + 1]) }); });
             if (!pick.length) return raw;
             const key = toks.find(t => /^0\d{1,2}[-.]?\d{3,4}[-.]?\d{4}$/.test(t) || /^\d{8}-\d{7}$/.test(t) || /^\d{10,}$/.test(t)) || toks.find(hasKey);
             if (!key) return raw;
-            const B = why => { bad.push({ srcLine, raw: line.trim(), key, digits: dg(key), why, kind: 'gwa' }); return raw; };
-            if (pick.some(p => !(p.n >= 1 && p.n <= 40))) return B('과수 숫자를 다시 확인해 주세요(1~40)');
+            const B = why => { bad.push({ srcLine, raw: line0.trim(), key, digits: dg(key), why, kind: 'gwa' }); return raw; };
+            if (pick.some(p => !(p.n >= 1 && p.n <= 40) || (p.b != null && !(p.b >= 1 && p.b <= 40)))) return B('과수 숫자를 다시 확인해 주세요(1~40)');
+            if (pick.some(p => p.b != null && p.b <= p.n)) return B('과수 범위는 작은 숫자를 먼저 적어 주세요 · 예) 16~18과로');
+            if (pick.some(p => p.b != null && p.b - p.n > 10)) return B('과수 범위가 너무 넓어요 · 다시 확인해 주세요 · 예) 16~18과로');
             const used = new Set(); pick.forEach(p => { used.add(p.i); if (p.j != null) used.add(p.j); });
             let parts = null, expect = null;
             const cntAt = p => { const at = (p.j != null ? p.j : p.i) + 1, c = (toks[at] || '').match(SIZE_CNT); return c ? { at, n: Number(c[1]) } : null; };
             if (pick.length >= 2) {
                 parts = [];
-                for (const p of pick) { const c = cntAt(p); if (!c || !(c.n > 0)) return B('박스마다 과수가 다르면 「13과로 1건 15과로 1건」처럼 건수를 같이 적어 주세요'); used.add(c.at); const hit = parts.find(x => x.size === p.n + '과로!'); if (hit) hit.n += c.n; else parts.push({ size: p.n + '과로!', n: c.n }); }
+                for (const p of pick) { const c = cntAt(p); if (!c || !(c.n > 0)) return B('박스마다 과수가 다르면 「13과로 1건 15과로 1건」처럼 건수를 같이 적어 주세요'); used.add(c.at); const hit = parts.find(x => x.size === gwaLab(p) + '과로!'); if (hit) hit.n += c.n; else parts.push({ size: gwaLab(p) + '과로!', n: c.n }); }
             } else { const c = cntAt(pick[0]); if (c) { expect = c.n; used.add(c.at); } }
             toks.forEach((t, i) => { if (!used.has(i) && t !== key && GWA_FILLER.test(t)) used.add(i); });
             const rest = toks.filter((t, i) => !used.has(i));
             // 오매칭 > 미매칭: 날짜·발송 말·판매처 말 밖의 한글 낱말이 남으면(「13과 이상 큰걸로」 등) 과수 줄로 안 읽음 = 종전 그대로(v2 확인 카드)
             if (rest.some(t => t !== key && !PLAT_TOK.test(t) && /[가-힣]/.test(t) && !/^(?:\d{1,2}월?\d{0,2}일(?:날|에)?|\d{1,2}[\/.]\d{1,2}(?:일)?|[월화수목금토일]요일|오늘|내일|모레|발송|출고|보내(?:주세요|줘요?|주시면)?)[.,!]*$/.test(t))) return raw;
-            const g = { srcLine, raw: line.trim(), key, digits: dg(key), n: pick[0].n, tail: pick[0].n + '과로!', expect };
-            if (parts && parts.length >= 2) g.parts = parts; else if (parts) { g.n = Number(parts[0].size.replace(/\D/g, '')); g.tail = parts[0].size; g.expect = parts[0].n; }
+            const g = { srcLine, raw: line0.trim(), key, digits: dg(key), n: pick[0].n, tail: gwaLab(pick[0]) + '과로!', expect };
+            if (parts && parts.length >= 2) g.parts = parts; else if (parts) { g.n = parseInt(parts[0].size, 10); g.tail = parts[0].size; g.expect = parts[0].n; }
             gwas.push(g);
             if (rest.filter(t => t !== key && !PLAT_TOK.test(t)).length === 0) return '';   // 번호 + 판매처 낱말뿐 = 빈 줄(#858 사이즈 줄과 같게)
             let kept = line; toks.forEach((t, i) => { if (used.has(i)) kept = kept.replace(new RegExp('(^|[ \\t])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[ \\t])'), '$1'); });
@@ -751,12 +761,14 @@
     function parseCash(aoa) {
         const H = (Array.isArray(aoa) && Array.isArray(aoa[0]) ? aoa[0] : []).map(h => String(h == null ? '' : h).replace(/\s+/g, ' ').trim());
         while (H.length && !H[H.length - 1]) H.pop();
-        const headOk = HEADERS.slice(0, 11).every((h, i) => H[i] === h) && (H.length <= 11 || (/^박스타입/.test(H[11] || '') && (H.length < 13 || /변경주소/.test(H[12] || ''))));
+        // #1336(대표 12/2 「1202 황금향.xlsx」) L 머리글이 다른 글(「주문경로」)이어도 A~K 가 맞고 M 이 「…변경주소」면 받음 · 그때 L 값은 안 씀(빈 칸)
+        const lOther = !/^박스타입/.test(H[11] || '') && H.length >= 13 && /변경주소/.test(H[12] || '');
+        const headOk = HEADERS.slice(0, 11).every((h, i) => H[i] === h) && (H.length <= 11 || lOther || (/^박스타입/.test(H[11] || '') && (H.length < 13 || /변경주소/.test(H[12] || ''))));
         if (!headOk) return { ok: false, error: '현금파일 첫 줄이 택배사 양식 머리글(보내는사람 ~ 구매자연락처 · 박스타입 · 보내는이 변경주소)이 아닙니다', errors: [{ no: 1, why: '머리글' }], rows: [] };
         const rows = [], errors = [];
         for (let r = 1; r < aoa.length; r++) {
             const src = aoa[r]; if (!Array.isArray(src) || !src.some(v => v != null && String(v).trim() !== '')) continue;
-            const cells = []; for (let c = 0; c < 13; c++) cells.push(src[c] == null ? '' : String(src[c]));
+            const cells = []; for (let c = 0; c < 13; c++) cells.push(src[c] == null || (c === 11 && lOther) ? '' : String(src[c]));
             const q = Number(String(cells[5]).trim()); const qty = Number.isInteger(q) && q > 0 ? q : 0;
             if (!qty) errors.push({ no: r + 1, why: '수량이 숫자가 아님' });
             if (!cells[8].trim()) errors.push({ no: r + 1, why: '배송지 빈칸' });
@@ -768,7 +780,7 @@
     }
     // 주문 ↔ 현금파일(「!」 없는 행 = 입력삭제 건의 주소 줄) 대조. 구매자 = K칸 숫자 전체 · 자리표시·8자리 미만은 대조에서 뺀다.
     // #894 품목 열쇠 = 옵션 글자에서 끝 요청 꼬리(「 S사이즈로!」 「 13과로!」) 뗀 것 · 빈 글 = 모름
-    const itemKey = o => String(o == null ? '' : o).replace(/\s+[^\s]*로!$/, '').replace(/\s+/g, ' ').trim();
+    const itemKey = o => String(o == null ? '' : o).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
     // #900 1-A 품목별 표 [{opt, orderQty, cashQty}](차이 0 줄 포함 · 주문 품목 먼저) · 품목을 모르는 줄이 있으면 null
     const itemTable = (indiv, cash) => { if (!cash || cash.itemsUnknown || indiv.some(x => !itemKey(x.opt))) return null; const want = new Map(); indiv.forEach(x => { const k = itemKey(x.opt); want.set(k, (want.get(k) || 0) + (Number(x.qty) || 0)); }); return [...new Set([...want.keys(), ...cash.items.keys()])].map(k => ({ opt: k, orderQty: want.get(k) || 0, cashQty: cash.items.get(k) || 0 })); };
     function cashCheck(arg) {

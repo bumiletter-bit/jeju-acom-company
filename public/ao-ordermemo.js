@@ -441,7 +441,7 @@
         const tp = $('om-tp'), tel = $('om-tp-tel'), was = OM.tp;
         OM.tp = { k, sz: null };
         $('om-tp-t').textContent = TP_KIND[k][0]; $('om-tp-s').textContent = TP_KIND[k][1];
-        $('om-tp-k').innerHTML = k === 'size' ? `<div class="om-seg om-tp-sz" role="radiogroup" aria-label="사이즈">${['2S', 'S', 'M'].map(z => `<button type="button" role="radio" class="om-seg-b" data-tpsz="${z}" aria-checked="false">${z}</button>`).join('')}</div><label class="om-tp-gw"><input id="om-tp-gw" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="과수" aria-label="과수(만감류 선물용 · 숫자만 · 예 13)"><span aria-hidden="true">과</span></label>`
+        $('om-tp-k').innerHTML = k === 'size' ? `<div class="om-seg om-tp-sz" role="radiogroup" aria-label="사이즈">${['2S', 'S', 'M'].map(z => `<button type="button" role="radio" class="om-seg-b" data-tpsz="${z}" aria-checked="false">${z}</button>`).join('')}</div><label class="om-tp-gw"><input id="om-tp-gw" inputmode="tel" autocomplete="off" maxlength="7" placeholder="과수" aria-label="과수(만감류 선물용 · 예 13 또는 16~18)"><span aria-hidden="true">과</span></label>`
             : k === 'date' ? '<input id="om-tp-date" class="akm-date om-tp-date" readonly autocomplete="off" placeholder="발송 날짜 고르기" aria-label="발송 날짜">'
             : k === 'sender' ? '<input id="om-tp-name" class="om-tp-name" autocomplete="off" maxlength="20" placeholder="보내는 분 이름" aria-label="보내는 분 이름">' : '';
         tp.dataset.k = k; tpNote(''); smReset(); $('om-tp-go').textContent = k === 'smemo' || k === 'cedit' ? '주문 찾기' : '넣기';
@@ -473,7 +473,7 @@
     }
     function tpLine(k, tel, x) {
         if (k === 'indiv') return tel + ' 입력o삭제x';
-        if (k === 'size') { if (x.sz) return tel + ' ' + x.sz + '사이즈로'; const n = digits(x.gw).replace(/^0+/, ''); return n && Number(n) <= 40 ? gwLine(tel, n) : null; }   // #882 과수 = 숫자만(1~40 · 최종발주 #883 gwaLines 와 같은 범위)
+        if (k === 'size') { if (x.sz) return tel + ' ' + x.sz + '사이즈로'; const n = gwaVal(x.gw, 40); return n ? gwLine(tel, n) : null; }   // #882 과수 = 숫자만(1~40 · 최종발주 #883 gwaLines 와 같은 범위)
         if (k === 'date') { const d = tpDay(x.date); return !d ? null : /^\d{1,2}\/\d{1,2}\/\d{2}$/.test(d) ? d + ' ' + tel + ' 발송' : tel + ' ' + d + ' 발송'; }   // 해 넘김 = 날짜를 앞에(「1/3/27 010-… 발송」)
         if (k === 'sender') { const n = String(x.name || '').replace(/\s+/g, ' ').trim(); return n ? tel + ' 보내는이 ' + n : null; }
         return null;
@@ -545,7 +545,7 @@
         const name = $('om-tp-name'), date = $('om-tp-date');
         const gw = $('om-tp-gw'), line = tpLine(x.k, tel, { sz: x.sz, gw: gw && gw.value, date: date && date.value, name: name && name.value });
         if (!line) {
-            if (x.k === 'size') { if (gw && gw.value.trim()) { tpNote('과수는 1~40 숫자로 넣어 주세요 · 예) 13', 'err'); gw.focus({ preventScroll: true }); } else { tpNote('사이즈를 고르거나 과수를 넣어 주세요', 'err'); const b = $('om-tp').querySelector('[data-tpsz]'); if (b) b.focus({ preventScroll: true }); } }
+            if (x.k === 'size') { if (gw && gw.value.trim()) { tpNote('과수는 1~40 숫자로 넣어 주세요 · 예) 13 또는 16~18', 'err'); gw.focus({ preventScroll: true }); } else { tpNote('사이즈를 고르거나 과수를 넣어 주세요', 'err'); const b = $('om-tp').querySelector('[data-tpsz]'); if (b) b.focus({ preventScroll: true }); } }
             else if (x.k === 'date') { tpNote('발송 날짜를 골라 주세요', 'err'); if (date) { date.focus({ preventScroll: true }); date.click(); } }
             else { tpNote('보내는 분 이름을 넣어 주세요', 'err'); if (name) name.focus({ preventScroll: true }); }
             return;
@@ -1268,6 +1268,7 @@
     const fid = (ri, f) => `om-f-${ri}-${f.kind === 'shipdate' ? 'date' : f.i != null ? 'c' + f.i : f.k}`;
     const getV = (r, f) => f.kind === 'outk' ? String(r.out_k_set || '') : f.kind === 'shipdate' ? (r.ship_date ? md(r.ship_date) : '') : f.kind === 'sender' ? (r.kind === 'cash' && r.indiv ? senderDrim(r.cells[0]) : senderShow(r.cells[0])) : valOf(r, f);   /* #1143(대표 11/14) 입력삭제 주소 줄 = 이름만 저장돼 있어도 「○○ 드림」으로 보임(「!」 없음 · 서버도 같은 판정) */
     function setV(r, f, v) {
+        if (f.i === 4) delete r._gwaDraft;   /* #1336 품목 칸을 되돌리거나 다시 고르면 못 읽은 과수 글도 버림 */
         if (f.kind === 'shipdate') { const iso = toIso(v); r.ship_date = iso === undefined ? r.ship_date : iso; r._dateBad = iso === undefined; }
         else if (f.kind === 'outk') r.out_k_set = String(v || '').trim() || null;   /* #1153 빈칸 = null(서버 = 입력삭제 번호로) */
         else if (f.kind === 'sender') r.cells[0] = senderShow(v);   // #863 이름만 보냄(「!」 = 서버가 맨 뒤에)
@@ -1276,12 +1277,25 @@
     }
     // #856 현금 줄 품목 꼬리 = 최종발주와 같은 글자(옵션 끝 「 2S사이즈로!」 · 「 15과로!」 · final-order sizeItem·tailNorm 과 같은 규칙)
     //   사이즈 = 귤 로얄과(선물용 제외) · 과수 = 선물용 만감류(황금향·한라봉·레드향·천혜향 · 카라향·하우스·타이벡 선물 X = jeju-gift-size-rule)
-    const OPT_TAIL = /\s+((?:2S|S|M)사이즈로!|\d{1,2}과로!)\s*$/;
+    // #1336(대표 12/2) 과수 범위 「16~18과로!」·「16-18과로!」(파일에 친 글자 그대로 · 「!!」도) — 종전 = 파일 올리기에서 범위 꼬리가 안내 없이 빠졌다
+    const OPT_TAIL = /\s+((?:2S|S|M)사이즈로!{1,2}|\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?과로!{1,2})\s*$/;
+    //   칸에 친 과수 글 → '16' · '16~18' · '' (못 읽음) · 범위 = 앞<뒤 · 1~40 · max = 숫자 하나일 때 상한
+    const gwaVal = (v, max) => { const t = String(v == null ? '' : v).trim().replace(/\s+/g, ''); let m;
+        if ((m = t.match(/^(\d{1,2})[~∼～〜-](\d{1,2})(?:과(?:로)?)?!?$/))) { const a = Number(m[1]), b = Number(m[2]); return a >= 1 && a < b && b <= 40 && b - a <= 10 ? a + '~' + b : ''; }
+        if ((m = t.match(/^0*(\d{1,2})(?:과(?:로)?)?!?$/))) { const n = Number(m[1]); return n >= 1 && n <= (max || 99) ? String(n) : ''; } return ''; };
+    const gwaKeep = v => String(v || '').replace(/[^0-9~∼～〜-]/g, '');   // 칸에 남길 글자(숫자·물결·하이픈)
+    const GWA_IN = 'inputmode="tel" maxlength="7"';   // 폰 자판 = 숫자 + 하이픈
+    const gwaShow = t => (String(t || '').match(/^(\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?)과로!*$/) || [])[1] || '';
+    // 이번에 친 칸만 막는다(옛 값·파일 값은 안 건드리면 통과) · 못 읽는 글은 들고 있다가(_gwaDraft) 다시 그려도 그 글로 · x = 줄(현금 품목 꼬리)·박스·다른 품목 주문
+    const gwaDraft = (x, el, v, good) => { if (String(v || '').trim() && !good) { x._gwaDraft = v; el.setAttribute('data-gwabad', ''); } else { delete x._gwaDraft; el.removeAttribute('data-gwabad'); } };
+    const gwaBad = x => x && x._gwaDraft ? ' data-gwabad' : '';
+    const gwaV = (x, v) => x && x._gwaDraft ? x._gwaDraft : v;
+    function gwaBadIn() { return [...$('om-card').querySelectorAll('input[data-gwabad]')].find(x => !x.closest('.om-boxrow.off')) || null; }
     const optBase = v => String(v || '').replace(OPT_TAIL, '').trim();
     const optTail = v => (String(v || '').match(OPT_TAIL) || [])[1] || '';
     const sizeItem = s => /귤/.test(s) && /로얄과/.test(s) && !/선물용/.test(s);
     const gwaItem = s => /황금향|한라봉|레드향|천혜향/.test(s) && /선물/.test(s);
-    const tailFits = (base, t) => !t || (/사이즈로!$/.test(t) ? sizeItem(base) : /과로!$/.test(t) ? gwaItem(base) : false);
+    const tailFits = (base, t) => !t || (/사이즈로!+$/.test(t) ? sizeItem(base) : /과로!+$/.test(t) ? gwaItem(base) : false);
     const withOptTail = (base, t) => optBase(base) + (t ? ' ' + t : '');
     // 손님 글(AI·규칙이 배송메세지 칸에 둔 「S사이즈로」·「15과」)로 미리 고름 → 그 말은 배송메세지에서 뺌(옵션 꼬리로 옮김)
     function tailFromNote(r) {
@@ -1290,7 +1304,7 @@
         let m, t = '';
         if (sizeItem(base) && (m = note.match(/(^|[^0-9A-Za-z])(2S|S|M)\s*사이즈\s*(?:로)?\s*!?/i))) t = m[2].toUpperCase() + '사이즈로!';
         // 과수 = 「15과」 뒤가 로·수·끝·빈칸·문장부호일 때만(「2 과일상자」는 안 집음)
-        else if (gwaItem(base) && (m = note.match(/(^|[^0-9])(\d{1,2})\s*과수?(?=로|$|[\s!.,])\s*(?:로)?\s*!?/))) t = Number(m[2]) + '과로!';
+        else if (gwaItem(base) && (m = note.match(/(^|[^0-9])(\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?)\s*과수?(?=로|$|[\s!.,])\s*(?:로)?\s*!*/))) { const gv = gwaVal(m[2]); t = gv ? gv + '과로!' : ''; }   /* #1336 범위 · 거꾸로·41↑ 은 안 집음 */
         if (!t) return;
         r.cells[4] = withOptTail(base, t);
         r.cells[9] = (note.slice(0, m.index) + m[1] + note.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').replace(/^[\s·,.]+|[\s·,]+$/g, '').trim();
@@ -1298,7 +1312,7 @@
     function tailHtml(ri, r) {
         const base = optBase(r.cells[4]), t = optTail(r.cells[4]);
         if (sizeItem(base)) return `<div class="om-tailrow"><span class="om-tail-l" id="om-tl-${ri}">사이즈</span><div class="om-seg om-tail" role="radiogroup" aria-labelledby="om-tl-${ri}">${[['2S사이즈로!', '2S'], ['S사이즈로!', 'S'], ['M사이즈로!', 'M'], ['', '없음']].map(([v, l]) => `<button type="button" role="radio" class="om-seg-b" data-cact="tail" data-ri="${ri}" data-v="${v}" aria-checked="${t === v ? 'true' : 'false'}">${l}</button>`).join('')}</div></div>`;
-        if (gwaItem(base)) return `<div class="om-tailrow"><label class="om-tail-l" for="om-f-${ri}-gwa">과수</label><input id="om-f-${ri}-gwa" class="om-gwa" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="예) 15" data-ri="${ri}" data-ftail="1" value="${esc((t.match(/^(\d+)과로!$/) || [])[1] || '')}"><span class="om-tail-s">과로!</span><small class="om-tail-h">비우면 과수 지정 안 함</small></div>`;
+        if (gwaItem(base)) return `<div class="om-tailrow"><label class="om-tail-l" for="om-f-${ri}-gwa">과수</label><input id="om-f-${ri}-gwa" class="om-gwa" ${GWA_IN} placeholder="예) 15"${gwaBad(r)} data-ri="${ri}" data-ftail="1" value="${esc(gwaV(r, gwaShow(t)))}"><span class="om-tail-s">과로!</span><small class="om-tail-h">비우면 과수 지정 안 함 · 범위는 16~18 또는 16-18</small></div>`;
         return '';
     }
     const fieldsOf = r => (r.kind === 'cash' ? CASH_FIELDS : LINE_FIELDS).concat([{ kind: 'shipdate', label: '발송일', hint: '비우면 다음 발주', ph: '예) 10/30' }]);
@@ -1453,18 +1467,18 @@
         if (t && t.dataset && t.dataset.omnat) return;   // #1166 폰 OS 날짜 칸 = change 에서만(휴무일 검사)
         if (t && t.dataset && t.dataset.cact === 'pxq' && OM.card) { pxState(OM.card, t.dataset.k).q = t.value; pxRefresh(OM.card, t.dataset.k); return; }   // #934 추가 매칭 찾기 = 목록만 다시(입력 칸 그대로)
         if (t && t.id === 'om-ind-key' && OM.card && OM.card.ind) { OM.card.ind.draft = t.value; return; }
-        if (t && t.dataset && t.dataset.cact === 'xov' && OM.card) { if (e.isComposing) return; const r = OM.card.rows[Number(t.dataset.ri)]; if (!r) return; const d = digits(t.value).slice(0, 2); if (d !== t.value) t.value = d; xoOf(r, t.dataset.o, 'gwa', 1).v = d && Number(d) > 0 && Number(d) <= 40 ? Number(d) + '과로!' : ''; return; }   // #1025 1박스 만감류 주문 과수(1~40)
+        if (t && t.dataset && t.dataset.cact === 'xov' && OM.card) { if (e.isComposing) return; const r = OM.card.rows[Number(t.dataset.ri)]; if (!r) return; const d = gwaKeep(t.value), gv = gwaVal(d, 40); if (d !== t.value) t.value = d; const xo = xoOf(r, t.dataset.o, 'gwa', 1); xo.v = gv ? gv + '과로!' : ''; gwaDraft(xo, t, d, gv); return; }   // #1025 1박스 만감류 주문 과수(1~40)
         if (t && t.dataset && t.dataset.cact === 'bxf' && OM.card) {   // #1021 박스 칸 = 치는 대로 판 값만(다시 그리지 않음 · 번호 정리는 저장 때)
             const r = OM.card.rows[Number(t.dataset.ri)], bq = bxGet(r, t.dataset.x), x = bq && bq.arr[Number(t.dataset.bi)]; if (!x) return;
-            if (t.dataset.k === 'gwa') { if (e.isComposing) return; const d = digits(t.value).slice(0, 2); x.t = d && Number(d) > 0 ? Number(d) + '과로!' : ''; } else x[t.dataset.k] = t.value;
+            if (t.dataset.k === 'gwa') { if (e.isComposing) return; const gv = gwaVal(t.value); x.t = gv ? gv + '과로!' : ''; gwaDraft(x, t, t.value, gv); } else x[t.dataset.k] = t.value;
             return;
         }   // #895 주문자 번호 = 치는 동안은 그대로 두고 떠날 때·Enter 때 줄에 넣음(#857)
         if (!OM.card || isNaN(ri)) return;
         const r = OM.card.rows[ri]; if (!r) return;
         if (t.dataset.ftail) {   // #856 과수 = 숫자만 → 「15과로!」(final-order tailNorm 과 같은 꼴) · 비우면 뗌
             if (e.isComposing) return;
-            const d = digits(t.value).slice(0, 2); if (d !== t.value) t.value = d;
-            const fo = CASH_FIELDS.find(x => x.i === 4); setV(r, fo, withOptTail(r.cells[4], d && Number(d) > 0 ? Number(d) + '과로!' : '')); touched(ri, fo);
+            const d = gwaKeep(t.value); if (d !== t.value) t.value = d; const gv = gwaVal(d);
+            const fo = CASH_FIELDS.find(x => x.i === 4); setV(r, fo, withOptTail(r.cells[4], gv ? gv + '과로!' : '')); gwaDraft(r, t, d, gv); touched(ri, fo);
             return;
         }
         const f = t.dataset.fo ? OUTK_F : t.dataset.fd ? fieldsOf(r).find(x => x.kind === 'shipdate') : t.dataset.fs ? CASH_FIELDS.find(x => x.kind === 'sender') : t.dataset.fi != null ? CASH_FIELDS.find(x => x.i === Number(t.dataset.fi)) : LINE_FIELDS.find(x => x.k === t.dataset.fk);
@@ -1545,7 +1559,7 @@
     // #900 1-H(대표 10/27) 짝 묻기마다 같은 체크 목록 — 줄마다 체크 · 기본 전부 · 체크한 줄만 입력삭제 짝 · 안 한 줄 = 현금 그대로
     //   머리 = 「n줄 중 m줄 · m박스」 · 맨 위 「전부」 칸 · 줄 글 = 받는 분 · 번호 끝 4 · 주소 앞 3낱말 · 품목 · 박스
     const qtyOf = r => parseInt(r && r.cells && r.cells[5], 10) || 0;
-    const pairWhoQ = r => [pairWho(r), String(r.cells[4] || '').split(/[:：]/).pop().replace(/\s+[^\s]*로!$/, '').trim(), qtyOf(r) ? qtyOf(r) + '박스' : ''].filter(Boolean).join(' · ');
+    const pairWhoQ = r => [pairWho(r), String(r.cells[4] || '').split(/[:：]/).pop().replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').trim(), qtyOf(r) ? qtyOf(r) + '박스' : ''].filter(Boolean).join(' · ');
     function chkHtml(grp, k, items, sel) {
         const on = items.filter(x => sel.has(x.v)), all = on.length === items.length;
         return `<p class="om-pair-n">${items.length}줄 중 <b>${on.length}줄</b> · ${on.reduce((t, x) => t + qtyOf(x.r), 0)}박스</p>
@@ -1588,7 +1602,7 @@
     const pxSumTail = (c, d) => { const n = pxPendN(c, d); return (n ? `저장 전 · 바뀐 것 ${n} · ` : '') + '체크·변경은 아래 [고친 대로 저장]을 눌러야 저장돼요'; };
     // #1144(대표 11/14 「고르는 대로 품목과 박스 수량이 연동」) ②·③ 박스 합계 = 화면 셈만(쓰기·API 0) · 박스 = cells[5](qtyOf) · 서버 indivBadge 와 같은 셈(서비스 줄 뺌)
     //   ② 저장하면 남는 줄 = [현금으로 변경] 대기 줄 · 서비스 체크(대기 포함 · 이미 서비스) 줄을 뺀 것 · ③ 고른 줄(찾기로 안 보이는 체크 줄도) = 저장하면 더해짐
-    const pxItem = r => String(r.cells[4] || '').split(/[:：]/).pop().replace(/\s+[^\s]*로!$/, '').trim() || '품목 없음';
+    const pxItem = r => String(r.cells[4] || '').split(/[:：]/).pop().replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').trim() || '품목 없음';
     const pxBox = rows => rows.reduce((t, r) => t + qtyOf(r), 0);
     const pxItems = rows => { const m = new Map(); rows.forEach(r => { const k = pxItem(r); m.set(k, (m.get(k) || 0) + qtyOf(r)); }); return [...m].map(([k, n]) => `${k} ${n}박스`).join(' · '); };
     const pxStay = (c, d) => pxPaired(d).filter(r => !cashPend(c, r) && !svcOn(c, r));
@@ -1983,8 +1997,8 @@
     }
     const boxOk = o => o && o.one && o.qty >= 2;
     const boxBtn = (ri, o) => `<button type="button" class="om-btn sm om-boxbtn" data-cact="boxcard" data-ri="${ri}" data-o="${esc(o.id)}" aria-label="${esc(o.qty + '박스 박스마다 사이즈·받는 분·보내는 분 다르게')}">${o.qty}박스 · 박스별로</button>`;
-    const boxTail0 = note => { let m; const s = String(note || ''); if ((m = s.match(/(^|[^0-9A-Za-z])(2S|S|M)\s*사이즈/i))) return m[2].toUpperCase() + '사이즈로!'; if ((m = s.match(/(^|[^0-9])(\d{1,2})\s*과(?:수)?\s*로/))) return Number(m[2]) + '과로!'; return ''; };
-    const boxKindOf = (bx) => sizeItem(bx.option || '') ? 'size' : gwaItem(bx.option || '') ? 'gwa' : bx.arr.some(b => /사이즈로!$/.test(b.t)) ? 'size' : bx.arr.some(b => /과로!$/.test(b.t)) ? 'gwa' : '';
+    const boxTail0 = note => { let m; const s = String(note || ''); if ((m = s.match(/(^|[^0-9A-Za-z])(2S|S|M)\s*사이즈/i))) return m[2].toUpperCase() + '사이즈로!'; if ((m = s.match(/(^|[^0-9])(\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?)\s*과(?:수)?\s*로/))) { const gv = gwaVal(m[2]); return gv ? gv + '과로!' : ''; } return ''; };
+    const boxKindOf = (bx) => sizeItem(bx.option || '') ? 'size' : gwaItem(bx.option || '') ? 'gwa' : bx.arr.some(b => /사이즈로!$/.test(b.t)) ? 'size' : bx.arr.some(b => /과로!+$/.test(b.t)) ? 'gwa' : '';
     function boxOpen(r, oid) {
         const o = boxOrders(r).find(x => x.id === String(oid)); if (!boxOk(o)) return false;
         const q = Math.min(o.qty, BOX_MAX), t0 = isBoxRow(r) ? '' : boxTail0(r.note);
@@ -1999,7 +2013,7 @@
         r._bx = { o: pno, qty: r.boxes.length, over: false, option: '', recv: '', addr: '', plat: r.plat, t0: '', arr: r.boxes.map(b => Object.assign(BOX_K.reduce((a, k) => (a[k] = '', a), {}), b)) };
     }
     const BOX_W = { n: '받는 분', p: '번호', p2: '번호', a: '주소', m: '배송메세지', sn: '보내는 분', sp: '보내는 분' };
-    const boxShortT = t => /사이즈로!$/.test(t) ? t.replace(/사이즈로!$/, '') : /과로!$/.test(t) ? t.replace(/로!$/, '') : '';
+    const boxShortT = t => /사이즈로!$/.test(t) ? t.replace(/사이즈로!$/, '') : /과로!+$/.test(t) ? t.replace(/로!+$/, '') : '';
     const telClean = v => String(v || '').replace(/[^0-9-]/g, '').slice(0, 14);
     function boxClean(bx) {   // 저장 꼴(§2-2 · 칸 전부 문자열 · '' = 주문 그대로)
         return bx.arr.map(b => { const o = {}; BOX_K.forEach(k => { o[k] = String(b[k] == null ? '' : b[k]).replace(/[\t\r\n]+/g, ' ').trim(); }); ['p', 'p2', 'sp'].forEach(k => { o[k] = telClean(o[k]); }); o.s = o.s ? '1' : ''; o.n = o.n.slice(0, 20); o.sn = o.sn.slice(0, 20); o.a = o.a.slice(0, 200); o.m = o.m.slice(0, 300); o.t = o.t.slice(0, 40); o.o = o.o.slice(0, 120); return o; });
@@ -2032,7 +2046,7 @@
         const kind = boxKindOf(bx), X = x ? ` data-x="${esc(x)}"` : '', id = (i, k) => `om-bx-${ri}${x ? 'x' + digits(x).slice(-8) : ''}-${i}-${k}`;
         const kOf = b => b.o ? itemK(b.o) : kind;   // #1026 박스 품목을 바꾸면 그 박스 칩 종류도 따라감
         const tailH = (b, i) => kOf(b) === 'size' ? `<div class="om-seg om-bx-seg" role="radiogroup" aria-label="박스 ${i + 1} 사이즈">${[['2S사이즈로!', '2S'], ['S사이즈로!', 'S'], ['M사이즈로!', 'M'], ['', '없음']].map(([v, l]) => `<button type="button" role="radio" class="om-seg-b" data-cact="bxt" data-ri="${ri}"${X} data-bi="${i}" data-v="${esc(v)}" aria-checked="${b.t === v ? 'true' : 'false'}">${l}</button>`).join('')}</div>`
-            : kOf(b) === 'gwa' ? `<label class="om-bx-gwa">과수 <input data-cact="bxf" data-ri="${ri}"${X} data-bi="${i}" data-k="gwa" inputmode="numeric" maxlength="2" value="${esc(String(b.t || '').replace(/과로!$/, ''))}" placeholder="그대로"> 과</label>` : '';
+            : kOf(b) === 'gwa' ? `<label class="om-bx-gwa">과수 <input data-cact="bxf" data-ri="${ri}"${X} data-bi="${i}" data-k="gwa"${gwaBad(b)} ${GWA_IN} value="${esc(gwaV(b, String(b.t || '').replace(/과로!+$/, '')))}" placeholder="그대로"> 과</label>` : '';
         const f = (b, i, k, label, ph, more) => `<label class="om-bx-f" for="${id(i, k)}"><span>${label}</span><input id="${id(i, k)}" data-cact="bxf" data-ri="${ri}"${X} data-bi="${i}" data-k="${k}" value="${esc(b[k])}" placeholder="${esc(ph)}"${more || ''}></label>`;
         return `<div class="om-boxes" role="group" aria-label="박스별 카드 · ${bx.qty}박스">
             <div class="om-boxes-h"><b>${x ? esc(optBrief(bx.option)) + ' ' : ''}${bx.ce ? bx.qty + '박스 고치기' : '박스별 ' + bx.qty + '박스'}</b><span>빈칸 = 주문 그대로</span>${bx.qty > 1 ? `<button type="button" class="om-btn sm" data-cact="bxsame" data-ri="${ri}"${X}>전부 박스 1과 같게</button>` : ''}<button type="button" class="om-btn sm" data-cact="bxclose" data-ri="${ri}"${X}>${bx.ce ? '고치기 닫기' : '박스별 안 함'}</button></div>
@@ -2170,7 +2184,7 @@
     }
     // #1025(대표 11/5) 같은 번호에 다른 품목 주문(사이즈 줄인데 만감류 주문 · 과수 줄인데 귤 로얄과 주문)이 #938 주문별 줄에 보이면 그 주문 줄에 과수 칸(또는 사이즈 칩) · 2박스↑ = 「n박스 · 박스별로」 판
     //   채우면 [저장] 때 그 주문 줄(「번호 13과로」 · checked.pno = 그 주문) 또는 박스별 줄을 같은 묶음 두 번째 줄로 같이 저장 · 안 채우면 종전 한 줄
-    const rowTail = r => { const n = String(r.note || ''); if (isBoxRow(r)) { const t = (r.boxes || []).map(b => b.t).find(Boolean) || ''; return /사이즈로!$/.test(t) ? 'size' : /과로!$/.test(t) ? 'gwa' : ''; } return TAG_RE.size.test(n) ? 'size' : /\d{1,2}\s*과(?:수)?\s*로/.test(n) ? 'gwa' : ''; };
+    const rowTail = r => { const n = String(r.note || ''); if (isBoxRow(r)) { const t = (r.boxes || []).map(b => b.t).find(Boolean) || ''; return /사이즈로!$/.test(t) ? 'size' : /과로!+$/.test(t) ? 'gwa' : ''; } return TAG_RE.size.test(n) ? 'size' : /\d{1,2}\s*과(?:수)?\s*로/.test(n) ? 'gwa' : ''; };
     const itemK = opt => sizeItem(opt || '') ? 'size' : gwaItem(opt || '') ? 'gwa' : '';
     const crossK = r => ({ size: 'gwa', gwa: 'size' })[rowTail(r)] || '';
     const xoOf = (r, oid, kind, qty) => { r._xo = r._xo || {}; return r._xo[oid] || (r._xo[oid] = { kind, qty, v: '', bx: null }); };
@@ -2178,7 +2192,7 @@
         const ck = crossK(r); if (!ck || !y || !y.one || itemK(y.option) !== ck) return '';
         if (y.qty >= 2) return `<button type="button" class="om-btn sm om-boxbtn" data-cact="boxcard" data-x="1" data-ri="${ri}" data-o="${esc(y.id)}" aria-label="${esc(optBrief(y.option) + ' ' + y.qty + '박스 박스마다 ' + (ck === 'gwa' ? '과수' : '사이즈'))}">${y.qty}박스 · 박스별로</button>`;
         const xo = (r._xo && r._xo[y.id]) || { v: '' };
-        if (ck === 'gwa') return `<label class="om-xo"><span>과수</span><input data-cact="xov" data-ri="${ri}" data-o="${esc(y.id)}" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${esc(String(xo.v || '').replace(/과로!$/, ''))}" placeholder="예) 13" aria-label="${esc(optBrief(y.option) + ' 과수')}"><span>과로</span></label>`;
+        if (ck === 'gwa') return `<label class="om-xo"><span>과수</span><input data-cact="xov" data-ri="${ri}" data-o="${esc(y.id)}" ${GWA_IN}${gwaBad(xo)} value="${esc(gwaV(xo, String(xo.v || '').replace(/과로!+$/, '')))}" placeholder="예) 13" aria-label="${esc(optBrief(y.option) + ' 과수')}"><span>과로</span></label>`;
         return `<div class="om-seg om-xo" role="radiogroup" aria-label="${esc(optBrief(y.option) + ' 사이즈')}">${[['2S사이즈로!', '2S'], ['S사이즈로!', 'S'], ['M사이즈로!', 'M'], ['', '안 넣음']].map(([v, l]) => `<button type="button" role="radio" class="om-seg-b" data-cact="xot" data-ri="${ri}" data-o="${esc(y.id)}" data-v="${esc(v)}" aria-checked="${(xo.v || '') === v ? 'true' : 'false'}">${l}</button>`).join('')}</div>`;
     }
     function boxOpenX(r, oid) {
@@ -2637,6 +2651,7 @@
     }
     async function cardSave(btn) {
         const c = OM.card; if (!c || btn.disabled || c.wait) return;
+        { const gb = gwaBadIn(); if (gb) { toast('과수를 다시 확인해 주세요 · 예) 15 또는 16~18'); gb.focus(); return; } }   // #1336 읽지 못한 과수 글(「16~」·「18~16」)을 과수 없이 저장하지 않음
         c._saving = true;   // #935 저장 중 = 재조회 끝나도 카드 다시 안 그림(단추가 되살아나 이중 저장·못 본 줄 체크 막기 · 실패 분기에서 false)
         let rows = c.rows.filter(r => !r._new);   // #850-c 더하고 손대지 않은 빈 줄은 그냥 버림
         if (c.cedit) {   // #1027 고객정보수정 = 바꾼 주문마다 ⓐ 날짜 줄 · ⓑ 박스별 줄 · 같은 번호·같은 주문 열린 줄이 있으면 그 줄 PUT · 없으면 한 묶음 POST
@@ -3012,7 +3027,7 @@
         if (OM.opt.box) {   // #1026 박스 품목 = boxes[].o(단가표 이름 · '' = 주문 그대로) · 꼬리가 새 품목에 안 맞으면 뗌
             const ri = OM.opt.ri, bx0 = OM.opt.box, r = OM.card.rows[ri], bq = bxGet(r, bx0.x), b = bq && bq.arr[bx0.bi]; optClose(true); if (!b) return;
             b.o = optBase(v) || ''; const kb = b.o ? itemK(b.o) : boxKindOf(Object.assign({}, bq, { arr: bq.arr.map(y => Object.assign({}, y, { o: '' })) }));
-            if (b.t && !((/사이즈로!$/.test(b.t) && kb === 'size') || (/과로!$/.test(b.t) && kb === 'gwa'))) b.t = '';
+            if (b.t && !((/사이즈로!$/.test(b.t) && kb === 'size') || (/과로!+$/.test(b.t) && kb === 'gwa'))) b.t = '';
             boxRefresh(ri); const back = $('om-card').querySelector(`[data-cact="bxopt"][data-ri="${ri}"]${bx0.x ? `[data-x="${bx0.x}"]` : ':not([data-x])'}[data-bi="${bx0.bi}"]`); if (back) back.focus({ preventScroll: true });
             return;
         }

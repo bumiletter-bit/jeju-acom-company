@@ -285,7 +285,7 @@
     const omPost = async (ids, undo) => { const date = OMF.date; let miss = 0; for (let i = 0; i < ids.length; i += 500) { const send = () => window.api('/api/order-memo/used', 'POST', Object.assign({ date, ids: ids.slice(i, i + 500) }, undo ? { undo: true } : {})); try { await send(); } catch (_) { await new Promise(r => setTimeout(r, 800)); try { await send(); } catch (_) { miss += Math.min(500, ids.length - i); } } } if (miss && !undo) omWarn(miss); return miss; };   // #900-2A 500줄씩 나눠 보냄(501줄째부터 「오늘 씀」이 안 찍히던 것) · 묶음 실패 = 1회 재시도 → 그래도 실패면 띠 한 줄
     // #894 F5(총괄 10/27 · 이중 발송 막기) 현금파일 엑셀 줄과 메모함 현금 줄에 같은 줄(받는 분 이름+번호+주소(빈칸·하이픈·쉼표 정리)+품목(끝 꼬리 뗌))이 둘 다 있으면 = 카드
     //   [메모함 줄 빼기](cdup 결정 'drop') = 그 메모함 줄만 대조·파일에서 뺌 · [둘 다 보냄] = 종전 · 한쪽만 쓰면 dup 0 = 종전 그대로(cashLive = st.cash.rows 그대로)
-    const cdupKey = r => { const c = r.cells || []; return [String(c[3] || '').replace(/\s+/g, ''), digitsOf(c[6]), String(c[8] || '').replace(/[\s\-,]/g, ''), String(c[4] || '').replace(/\s+[^\s]*로!$/, '').replace(/\s+/g, '')].join('|'); };
+    const cdupKey = r => { const c = r.cells || []; return [String(c[3] || '').replace(/\s+/g, ''), digitsOf(c[6]), String(c[8] || '').replace(/[\s\-,]/g, ''), String(c[4] || '').replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, '')].join('|'); };
     function cdupInfo() {
         const rows = st.cash && st.cash.ok ? st.cash.rows : []; if (!rows.some(r => r.om) || !rows.some(r => !r.om)) return null;
         const ex = new Set(rows.filter(r => !r.om).map(cdupKey)), dups = rows.filter(r => r.om && ex.has(cdupKey(r)));
@@ -1339,7 +1339,7 @@
         const normAddr = t => String(t || '').replace(/\s+/g, '').replace(/[,()]/g, '');
         // #900 1-A~E·G(대표 10/27) 입력삭제 박스 확인 = 구매자마다 카드 하나 · 품목별 표(주문/입력/차이) + 입력삭제 주문(「일반발송」 체크) + 주소 줄(「서비스」 체크) + 놓친 짝([바꾸기])
         //   차이 0 이 되면 [적용] · [확인함 — 이대로] 그대로 · id = cbox:번호:주문:입력(합 같고 품목만 다르면 끝에 :i품목별) · 1-G 자사몰 개인결제창 꼴은 카드 대신 안내 한 줄
-        const ik = o => String(o == null ? '' : o).replace(/\s+[^\s]*로!$/, '').replace(/\s+/g, ' ').trim();
+        const ik = o => String(o == null ? '' : o).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
         const short3 = t => String(t || '').split(/\s+/).slice(0, 3).join(' ');
         const optLab = o => core().stripTail(String(o || ''), inCatalog).split(':').pop().trim() || String(o || '');
         const cbxD = new Map(); bdList.forEach(m => cbxD.set(m.digits, { m, sum: false })); (chk.itemDiff || []).forEach(m => { if (!cbxD.has(m.digits)) cbxD.set(m.digits, { m, sum: true }); });
@@ -1667,12 +1667,12 @@
     //   사이즈 꼬리는 귤 로얄과만(#554) — 다른 품목에 쓰면 막지 않고 칸 아래에 안내만(직원이 알고 쓰는 것).
     document.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('#fo-cards details.fo-fix') && d.open) fixFold().delete(d.dataset.fix); }, true);   // #615: 사람이 다시 펼치면 접힘 기억을 지운다
     const TAIL_NOTROYAL = /^2?L\s*(?:사이즈)?\s*(?:로)?\s*!?$/i;   // #615: L·2L 은 로얄과 사이즈가 아니다 — 꼴을 맞춰 주지 않고(글 그대로) 빨강 안내만
-    const TAIL_SIZE_IN = /^(2S|S|M)\s*(?:사이즈)?\s*(?:로)?\s*!?$/i, TAIL_GWA_IN = /^(\d{1,2})\s*과?\s*(?:로)?\s*!?$/;
+    const TAIL_SIZE_IN = /^(2S|S|M)\s*(?:사이즈)?\s*(?:로)?\s*!?$/i, TAIL_GWA_IN = /^(\d{1,2})\s*과?\s*(?:로)?\s*!?$/, TAIL_GWR_IN = /^(\d{1,2})\s*[~∼～〜-]\s*(\d{1,2})\s*과?\s*(?:로)?\s*!{0,2}$/;   /* #1336 과수 범위 */
     const MANGAM = /황금향|한라봉|레드향|천혜향|카라향|만감/;
     function tailNorm(raw) {
         const t = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim(); if (!t) return '';
         let m = t.match(TAIL_SIZE_IN); if (m) return m[1].toUpperCase() + '사이즈로!';
-        m = t.match(TAIL_GWA_IN); if (m) return Number(m[1]) + '과로!';
+        m = t.match(TAIL_GWA_IN); if (m) return Number(m[1]) + '과로!'; m = t.match(TAIL_GWR_IN); if (m && Number(m[1]) >= 1 && Number(m[1]) < Number(m[2]) && Number(m[2]) <= 40 && Number(m[2]) - Number(m[1]) <= 10) return Number(m[1]) + '~' + Number(m[2]) + '과로!';
         return normTail(t.slice(0, 40));
     }
     const tailIsSize = t => /^(?:2S|2L|S|M|L)사이즈로!$/.test(t);
@@ -1815,8 +1815,8 @@
         const hasBoxUI = !!box.querySelector('[data-boxes] [data-box]');   // #611: 박스 줄이 있으면 꼬리·옵션·받는 분은 박스 줄이 정본(위쪽 꼬리 칸은 「모든 박스에」 지름길일 뿐)
         if (!hasBoxUI) { const tr = get('tail'); if (tr != null) { const tv = tailNorm(tr); if (tv !== F.cur.tail || F.es.some(e => String(optOf(e)).trim() !== withTail(set.opt != null ? set.opt : baseName(e), tv))) { set.tail = tv; set.tailBy = 'card'; }   // #583-i: 비교 기준 = 지금 실제로 나갈 옵션 글(옵션명 + 꼬리 · 손님 메모로 붙은 꼬리 포함) — 묶인 주문 가운데 하나라도 다르면 적용
             else if (set.opt != null && F.cur.tail && F.es.some(e => tailOf(e) === undefined)) { set.tail = F.cur.tail; set.tailBy = 'card'; }   // 옵션명만 바꿔도 손님 메모로 붙어 있던 꼬리는 칸에 보이는 그대로 남긴다
-            if (set.tail && /^\d+과로!$/.test(set.tail)) st.tailRecent = [set.tail].concat((st.tailRecent || []).filter(x => x !== set.tail)).slice(0, 4); } }
-        const recent = t => { if (/^\d+과로!$/.test(t)) st.tailRecent = [t].concat((st.tailRecent || []).filter(x => x !== t)).slice(0, 4); };
+            if (set.tail && /^\d+(?:~\d+)?과로!$/.test(set.tail)) st.tailRecent = [set.tail].concat((st.tailRecent || []).filter(x => x !== set.tail)).slice(0, 4); } }
+        const recent = t => { if (/^\d+(?:~\d+)?과로!$/.test(t)) st.tailRecent = [t].concat((st.tailRecent || []).filter(x => x !== t)).slice(0, 4); };
         {   // #611 받는 분(박스 줄이 없는 주문 한 건) — 주문 값과 다른 칸만
             const e1 = F.es.length === 1 ? F.es[0] : null;
             if (e1 && !hasBoxUI && get('rname') != null) { const rc = rcptOf(e1), pick = (x, f) => { const v = get(x); return v && v !== String(rc[f] || '') ? v : null; }, n = pick('rname', 'n'), p1 = pick('rtel', 'p'), p2 = pick('rtel2', 'p2'), a = pick('raddr', 'a');
@@ -2035,7 +2035,7 @@
     const SRC_KEYS = new Set(['손님 메모', '직원 메모 줄', '원래 적은 줄', '메모 줄', '메모함 줄']);
     const textMark = h => h.replace(/「([^」]*)」 → 「([^」]*)」/g, '「<mark class="fo-hl">$1</mark>」 → 「<b class="fo-em">$2</b>」').replace(/→ 「([^」<]*)」/g, '→ 「<b class="fo-em">$1</b>」').replace(/(손님 메모|메모 줄) 「([^」<]*)」/g, '$1 「<mark class="fo-hl">$2</mark>」');
     const lineMark = (k, t) => (SRC_KEYS.has(k) && t && t !== '(없음)' ? `<mark class="fo-hl">${esc(t)}</mark>` : k === '클코가 고친 줄' ? `<b class="fo-em">${esc(t)}</b>` : k === '이유' ? `<span class="fo-why">${textMark(esc(t))}</span>` : textMark(esc(t)));   // #606(대표 10/9 「이유 줄도 빨강」): 카드를 띄운 이유 글은 빨강
-    const doneMark = t => t.replace(/「([^」]*)」/g, '「<b class="fo-em">$1</b>」').replace(/((?:2S|2L|S|M|L)사이즈로!|\d+과로!|박스별 꼬리 [^·]+|보내는이 [^·]+?(?= ·|$)|오늘 발송|오늘 안 나감|제외)/g, x => (/fo-em/.test(x) ? x : '<b class="fo-em">' + x + '</b>'));
+    const doneMark = t => t.replace(/「([^」]*)」/g, '「<b class="fo-em">$1</b>」').replace(/((?:2S|2L|S|M|L)사이즈로!|\d+(?:~\d+)?과로!|박스별 꼬리 [^·]+|보내는이 [^·]+?(?= ·|$)|오늘 발송|오늘 안 나감|제외)/g, x => (/fo-em/.test(x) ? x : '<b class="fo-em">' + x + '</b>'));
     const SRC_BADGE = '<span class="fo-isrc" data-src="memo" title="직원이 메모 칸에 적은 줄에서 나온 것이에요">메모</span>';
     const memoCard = cd => (cd.type === 'line' || cd.type === 'sizeup' || /^l[a-z]+:/.test(String(cd.id))) && cd.tag !== '메모 줄';   // 머리 알약이 이미 「메모 줄」이면 겹쳐 붙이지 않는다
     function infoHtml(it, i) {

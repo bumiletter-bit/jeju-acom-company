@@ -16,7 +16,7 @@ const normName = v => String(v == null ? '' : v).replace(/\s+/g, '');
 const normAddr = v => String(v == null ? '' : v).replace(/\s+/g, '').replace(/[(),.\-]/g, '');
 const validTel = d => d.length >= 8 && !PLACEHOLDER.has(d);
 // 상품 글 비교 꼴 = 공백·괄호 밖 기호 제거 + 끝 요청 꼬리(「 S사이즈로!」 「 17과로!」) 뗌
-const normProd = v => String(v == null ? '' : v).replace(/\s+[^\s]*로!$/, '').replace(/[\s·]/g, '').toLowerCase();
+const normProd = v => String(v == null ? '' : v).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/[\s·]/g, '').toLowerCase();
 function maskName(n) { const s = String(n || '').replace(/\s+/g, ''); if (!s) return ''; if (s.length <= 1) return s; if (s.length === 2) return s[0] + '*'; return s[0] + '*'.repeat(s.length - 2) + s[s.length - 1]; }
 function maskRecipient(name, tel) { const t = dg(tel); return [maskName(name), t.length >= 4 ? '끝 ' + t.slice(-4) : ''].filter(Boolean).join(' · '); }
 
