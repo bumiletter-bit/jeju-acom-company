@@ -12381,6 +12381,20 @@ const invoiceAuto = require('./invoice-auto.js')(app, { pool, authMiddleware, ad
         naver: body => naverCallWithRetry({ method: 'POST', path: '/external/v1/pay-order/seller/product-orders/dispatch', body }),
         coupang: body => naverRelay.callCoupang({ method: 'POST', path: '/v2/providers/openapi/apis/api/v4/vendors/{vendorId}/orders/invoices', body }, null),
         cafe24: body => cafe24.apiReq('POST', '/api/v2/admin/shipments', body),
+        coupangSheets: async (days, statuses) => {   // #1339-2 쿠팡 「모름」 다시 확인(읽기만 · 발주서 목록) → Map(상자 번호 → { status, invoice })
+            const kst = new Date(Date.now() + 9 * 3600e3), d = off => { const t = new Date(kst); t.setUTCDate(t.getUTCDate() + off); return t.toISOString().slice(0, 10); };
+            const out = new Map();
+            for (const st of statuses) {
+                let next = '';
+                for (let page = 0; page < 20; page++) {
+                    const query = { createdAtFrom: d(-(Math.max(1, days) - 1)) + '+09:00', createdAtTo: d(0) + '+09:00', status: st, maxPerPage: 50 }; if (next) query.nextToken = next;
+                    const body = await coupangCallWithRetry({ method: 'GET', path: COUPANG_ORDERSHEETS_PATH, query });
+                    for (const sh of (Array.isArray(body && body.data) ? body.data : [])) { const k = String(sh.shipmentBoxId || ''); if (k && !out.has(k)) out.set(k, { status: String(sh.status || st), invoice: String(sh.invoiceNumber || '') }); }
+                    next = String((body && body.nextToken) || ''); if (!next) break; await new Promise(r => setTimeout(r, 350));
+                }
+            }
+            return out;
+        },
         naverQuery: async ids => {   // 전송 뒤 상태 확인(읽기 · 상세조회 POST query · 300개씩)
             const out = {};
             for (let i = 0; i < ids.length; i += 300) {

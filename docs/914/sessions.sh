@@ -5,6 +5,7 @@
 #          bash /work/docs/914/sessions.sh off     → 창마다 /exit 보내 claude 를 정상 종료(최대 20초) → tmux 세션 끔 → 쉬는 감시도 끔
 #          bash /work/docs/914/sessions.sh status  → JSON 한 줄 {on, windows[], idle_min, idle_limit_h, rss_mb, watcher}
 #          bash /work/docs/914/sessions.sh watch   → (on 이 저절로 띄움) 60초마다 ①노트북 신호(agent_office_config notebook_alive.at · 5분 안 = 켜짐)가 있으면 off + 로그 「노트북 켜짐 → 나스 터미널 끔」 ②5분마다 마지막 활동(세션 jsonl mtime · 워커 창 활동 · chief 창 주기 출력 제외)을 보고 N시간(기본 6 · ~/.akkome/sessions.json {"idle_hours":6} 또는 env AKM_SESSIONS_IDLE_H) 입력·출력이 없으면 off · DB 못 읽으면 끄지 않음(로그만)
+#   (#1340 · 12/2 부터 노트북 신호 = 5분 안 + 노트북 Claude 창 1개 이상일 때만 · 창 0개면 켬·안 끔 · 아래 nb_busy)
 #   on 첫 줄 = 노트북 신호가 5분 안이면 켜지 않고 「노트북이 켜져 있어 나스 터미널은 켜지 않아요(노트북 창을 쓰세요)」 + exit 2(대표 「노트북 켜 있으면 나스 터미널이 꺼지도록」 10/29)
 #   켜는 길 = 대표가 앱에서 창구에 「나스 터미널 켜줘 / 꺼줘 / 상태」(관리자 지시 · 바로 실행) → 창구가 이 스크립트를 돎(업무지식 문장은 설계서 6절).
 #   붙기(나스 ssh) = sudo docker exec -it -u akkome akkome-desk tmux attach -t akm  (창 Ctrl-b 0~3 · 떼기 Ctrl-b d)
@@ -58,11 +59,21 @@ win_cmd() {   # --spawn 없으면 「Choose [1/2]」 물음에서 멈춤(10/29 �
     case "$1" in chief) echo "ANTHROPIC_MODEL=$id claude remote-control --name \"총괄 나스\" --spawn=same-dir" ;; *) echo "claude --model $id" ;; esac
 }
 # 노트북이 켜져 있나 = 실DB agent_office_config 'notebook_alive' {at, host}(노트북 창구가 2분마다 씀 · 워커2) → 지난 분(음수 = 노트북 시계 빠름 = 켜짐) · 없음 = NONE · DB 못 읽음 = ERR(읽기만 · _db.js pool)
+#   #1340(대표 12/2 「노트북 터미널은 다 꺼져 있었는데 안 켜짐」) 출력 = 「지난분 창수 host」 · 창수 = notebook_alive.claude_n(노트북 Claude Code 창 수 · 옛 신호·못 셈 = -)
+#   막기·끄기 = 신호 5분 안 그리고 (창수 - 또는 >0) 일 때만(nb_busy) → 노트북이 켜져 있어도 Claude 창이 0개면 나스 터미널을 켬 · 옛 신호는 종전처럼 막음(안전 쪽)
 NOTEBOOK_FRESH_MIN=5
 notebook_alive_min() {
     (cd /work && timeout 20 node -e '
 const {pool}=require("./scripts/desk/_db.js");
-(async()=>{try{const r=await pool.query("SELECT value FROM agent_office_config WHERE key = $1",["notebook_alive"]);const v=r.rows[0]&&r.rows[0].value;const at=v&&v.at?Date.parse(v.at):NaN;console.log(Number.isFinite(at)?Math.floor((Date.now()-at)/60000)+" "+String(v.host||""):"NONE")}catch(e){console.log("ERR "+String(e.message||e).slice(0,80))}finally{try{await pool.end()}catch(e){}}})();' 2>/dev/null) || echo "ERR node"
+(async()=>{try{const r=await pool.query("SELECT value FROM agent_office_config WHERE key = $1",["notebook_alive"]);const v=r.rows[0]&&r.rows[0].value;const at=v&&v.at?Date.parse(v.at):NaN;const n=v&&Number.isInteger(v.claude_n)&&v.claude_n>=0?String(v.claude_n):"-";console.log(Number.isFinite(at)?Math.floor((Date.now()-at)/60000)+" "+n+" "+(String(v.host||"").replace(/\s+/g,"")||"-"):"NONE")}catch(e){console.log("ERR "+String(e.message||e).slice(0,80))}finally{try{await pool.end()}catch(e){}}})();' 2>/dev/null) || echo "ERR node"
+}
+nb_n() { local r="${1#* }"; [ "$r" = "$1" ] && { echo "-"; return; }; echo "${r%% *}"; }   # 창수 칸(- = 모름)
+nb_host() { local r="${1#* }"; r="${r#* }"; echo "$r"; }
+nb_busy() {   # $1 = notebook_alive_min 출력 · $2 = 지난분(시계 틀림 처리 뒤 값) → 0 = 막음/끔
+    local m="$2" n; n="$(nb_n "$1")"
+    [[ "$m" =~ ^-?[0-9]+$ ]] && [ "$m" -le "$NOTEBOOK_FRESH_MIN" ] || return 1   # -10 ≤ n ≤ 5 = 켜짐(작은 음수 = 노트북 시계가 조금 빠름 · 그보다 미래는 호출 전에 NONE)
+    [[ "$n" =~ ^[0-9]+$ ]] || return 0   # 창수 모름 = 종전처럼 막음
+    [ "$n" -gt 0 ]
 }
 has() { tmux has-session -t "=$S" 2>/dev/null; }
 wins_now() { tmux list-windows -t "=$S" -F '#W' 2>/dev/null | tr '\n' ' '; }
@@ -124,9 +135,11 @@ FORCE=0; [ "${2:-}" = "--force" ] && FORCE=1    # on --force = 노트북 신호 
 do_on() {
     local nb=NONE; [ "$FORCE" = 1 ] || nb=$(notebook_alive_min); local nbm=${nb%% *}
     if [[ "$nbm" =~ ^-?[0-9]+$ ]] && [ "$nbm" -lt "-10" ]; then log "노트북 신호 시각이 ${nbm}분 미래(시계 틀림) → 없음 취급"; nbm=NONE; fi
-    if [[ "$nbm" =~ ^-?[0-9]+$ ]] && [ "$nbm" -le "$NOTEBOOK_FRESH_MIN" ]; then   # -10 ≤ n ≤ 5 = 켜짐(작은 음수 = 노트북 시계가 조금 빠름)
-        log "켜지 않음 · 노트북(${nb#* }) 이 ${nbm}분 전까지 살아 있음"
-        echo "노트북이 켜져 있어 나스 터미널은 켜지 않아요(노트북 창을 쓰세요) · 노트북 ${nb#* } · ${nbm}분 전 신호"
+    if nb_busy "$nb" "$nbm"; then   # #1340 신호 5분 안 + 노트북 Claude 창 있음(또는 창 수 모름)
+        local nbn; nbn="$(nb_n "$nb")"
+        log "켜지 않음 · 노트북($(nb_host "$nb")) 이 ${nbm}분 전까지 살아 있음 · Claude 창 ${nbn}"
+        if [[ "$nbn" =~ ^[0-9]+$ ]]; then echo "노트북에 Claude 창 ${nbn}개가 열려 있어 나스 터미널은 켜지 않아요(노트북 창을 쓰거나, 노트북 창을 다 닫고 2분 뒤 다시) · 노트북 $(nb_host "$nb") · ${nbm}분 전 신호"
+        else echo "노트북이 켜져 있어 나스 터미널은 켜지 않아요(노트북 창을 쓰세요) · 노트북 $(nb_host "$nb") · ${nbm}분 전 신호"; fi
         DB_EXTRA=',"refused":"notebook"' status_json; exit 2
     fi
     [[ "$nb" == ERR* ]] && log "노트북 신호를 못 읽음(DB) → 그래도 켬: ${nb#ERR }"
@@ -179,8 +192,8 @@ do_watch() {   # 60초마다 · ①노트북이 살아 있으면(5분 안) off �
             [ "$depLogged" = 0 ] && { log "배포 중이라 저절로 끄기를 미룸"; depLogged=1; }; continue
         fi
         depLogged=0
-        if [[ "$nbm" =~ ^-?[0-9]+$ ]] && [ "$nbm" -le "$NOTEBOOK_FRESH_MIN" ]; then
-            log "노트북 켜짐(${nb#* } · ${nbm}분 전 신호) → 나스 터미널 끔"
+        if nb_busy "$nb" "$nbm"; then   # #1340 노트북 Claude 창이 열렸을 때만(창 0개 = 계속 켜 둠)
+            log "노트북 켜짐($(nb_host "$nb") · ${nbm}분 전 신호 · Claude 창 $(nb_n "$nb")) → 나스 터미널 끔"
             rm -f "$WPID"; bash "$0" off > /dev/null 2>&1; exit 0
         fi
         if [[ "$nb" == ERR* ]]; then [ "$errLogged" = 0 ] && { log "노트북 신호를 못 읽음(DB · 끄지 않음): ${nb#ERR }"; errLogged=1; }; else errLogged=0; fi

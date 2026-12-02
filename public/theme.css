@@ -397,6 +397,14 @@ input:focus, textarea:focus, select:focus {
 .ss-recon-body .ss-why { margin-bottom: 12px; }
 .ss-cal-cell.ss-cal-has.ss-cal-why { background: var(--danger-bg); border-color: var(--danger-line); box-shadow: inset 3px 0 0 var(--danger-ink); }
 @media (max-width: 768px) { #ss-why-bar { padding: 10px 8px 0; } }
+/* #1341 에이전트 오피스 맨 위 까닭 띠(메뉴 배지가 무엇 때문인지) = 정산 까닭 띠(.ss-why)와 같은 꼴 · 줄마다 단추 · 5줄 넘으면 접음 */
+#ao-why-bar { display: grid; gap: 8px; margin: 0 0 14px; }
+#ao-why-bar .ao-why .ss-why-t { font-size: 15px; }
+#ao-why-bar .ao-why-more { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--card-bg); color: var(--primary-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+#ao-why-bar .ao-why-more:hover { border-color: var(--primary-line); }
+#ao-why-bar .ao-why-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 띠에서 눌러 온 메모함 줄 = 잠깐 테두리(ao-ordermemo.js focusRow) */
+.om-flash { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* 섹션 라벨·카드·카드 헤더 */
 .ss-slbl { color: var(--primary); }

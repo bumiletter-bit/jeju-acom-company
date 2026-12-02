@@ -816,6 +816,14 @@
         const rows = []; (Array.isArray(b.entries) ? b.entries : []).forEach(e => (Array.isArray(e.rows) ? e.rows : []).forEach(r => { const x = normRow(r, e); if (x && (tab === 'cleared' ? x.state === 'cleared' : x.state !== 'cleared')) rows.push(x); }));
         if (tab === 'open') { OM.list = rows; OM.counts = b.counts || null; } else OM.cleared = rows;
         renderList(); if (tab === 'open') loadShip();
+        if (tab === 'open') { try { if (typeof window.tsMemoLocal === 'function') window.tsMemoLocal(b.entries); } catch (e) { /* 띠·배지 맞춤 실패 = 메모함은 그대로 */ } focusRow(); }   /* #1341 */
+    }
+    // #1341 에이전트 오피스 까닭 띠·일정 띠에서 온 줄 = 그 줄을 화면 가운데로 + 잠깐 테두리(목록에 없으면 아무것도 안 함 · 한 번만)
+    function focusRow() {
+        const id = OM.focusId; if (id == null) return; OM.focusId = null;
+        const el = [...OM.el.querySelectorAll('#om-list [data-id], #om-ctw tr[data-id]')].find(x => x.dataset.id === id && x.offsetParent); if (!el) return;
+        try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* 그대로 */ }
+        el.classList.add('om-flash'); setTimeout(() => el.classList.remove('om-flash'), 2600);
     }
     function syncTabs() {
         OM.el.querySelectorAll('.om-tabb').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === OM.tab ? 'true' : 'false'));
@@ -878,6 +886,7 @@
     // #936(대표 11/1) 입력삭제 줄 배지 = 서버 badge(메모함 기준 미리보기 · 최종 판정은 최종발주 카드) · 누르면 ④ 추가 매칭 판 · 옛 서버(badge 없음) = 종전 [추가 매칭] 글 단추
     const BADGE_K = { allnormal: 'ok', normal_later: 'later', normal_split: 'later', ok: 'ok', split: 'later', sent_split: 'later', short: 'short', over: 'over', unknown: 'unk', pre: 'unk', personal: 'pers' };   // split = 오늘 n + 뒤 날짜 later 가 딱 m(중립 · 대기 색)
     function badgeText(b) {
+        if (window.AKMToday && AKMToday.memoBadgeText) return AKMToday.memoBadgeText(b);   /* #1341 공용 글(today-rules.js · 같은 식 · 에이전트 오피스 까닭 띠와 한 글) · 없으면 아래 종전 식 */
         if (!b) return '';
         const lt = Number(b.later) || 0, wait = lt ? ` 오늘 · ${lt}박스 ${b.later_date ? md(b.later_date) + ' ' : ''}대기` : '';   // 날짜 나눔(#870) = 「14/15 오늘 · 1박스 11/4 대기」
         const main = b.state === 'allnormal' ? `전부 일반발송 ${b.normal}건` : b.state === 'normal_later' ? `일반발송 ${b.normal}건 · 주소 줄 ${b.later_date ? md(b.later_date) + ' ' : '다음 날짜 '}대기` : b.state === 'normal_split' ? `일반발송 ${b.normal}건 · 오늘 ${b.n}박스 · ${lt}박스 ${b.later_date ? md(b.later_date) + ' ' : ''}대기` : b.state === 'sent_split' ? `발송처리 끝 · ${lt ? `${lt}박스 ${b.later_date ? md(b.later_date) + ' ' : ''}대기` : `오늘 ${b.n}박스`}` : b.state === 'personal' ? (lt ? `개인결제창 · 오늘 ${b.n}박스 · ${lt}박스 ${b.later_date ? md(b.later_date) + ' ' : ''}대기` : `개인결제창 · 주소 줄 ${b.n}`) : b.state === 'unknown' ? `${b.n}/? 주문 확인 중${wait}` : b.state === 'pre' ? `${b.n}/${b.m} 발주확인 전${wait}` : b.state === 'ok' ? (b.unsure ? `${b.n}/${b.m}` : `${b.n}/${b.m} 매칭완료`) : b.state === 'split' ? `${b.n}/${b.m}${wait}` : b.state === 'short' ? `${b.n}/${b.m}${wait} · ${b.m - b.n - lt}박스 모자람` : `${b.n}/${b.m}${wait} · ${b.n + lt - b.m}박스 초과`;
@@ -890,7 +899,7 @@
     const indivBadge = r => r.badge && r.badge.kind !== 'line' ? r.badge : null;
     // #1023(대표 11/5 폰) fail 글 = 「확인필요」 · 상태 글은 줄 글 위 작게(입력삭제 n/m 도 같은 자리) · 줄 글 색 = 매칭완료 초록 · 확인필요 빨강
     const LB_K = { ok: 'ok', fail: 'over', unknown: 'unk' }, LB_T = { ok: '매칭완료', fail: '확인필요', unknown: '주문 확인 중' };
-    const lbText = lb => lb.state === 'fail' ? LB_T.fail : (lb.t || LB_T[lb.state] || LB_T.unknown);
+    const lbText = lb => (window.AKMToday && AKMToday.memoLbText) ? AKMToday.memoLbText(lb) /* #1341 공용 글 · 없으면 종전 식 */ : lb.state === 'fail' ? LB_T.fail : (lb.t || LB_T[lb.state] || LB_T.unknown);
     const lbHtml = lb => lb ? `<span class="om-pill om-lbadge k-${LB_K[lb.state] || 'unk'}" data-act="edit"${lb.why ? ` title="${esc(lb.why)}"` : ''}>${esc(lbText(lb))}</span>` : '';
     const badgeHtml = r => indivBadge(r) ? `<button type="button" class="om-pill om-badge k-${badgeK(r.badge)}" data-act="pairx" title="메모함 기준 미리보기 · 최종 판정은 최종발주 카드" aria-label="${esc(lineShow(r) + ' 입력삭제 매칭 ' + badgeText(r.badge) + ' · 누르면 추가 매칭')}">${esc(badgeText(r.badge))}</button>` : '';
     const lineTone = (lb, ib) => (window.AKMToday && AKMToday.memoLineTone) ? AKMToday.memoLineTone(lb, ib) /* #1235 공용 판정 · 없으면 종전 식 */ : lb ? (lb.state === 'ok' ? 'ok' : lb.state === 'fail' ? 'bad' : '') : ib ? ({ ok: 'ok', over: 'bad', short: 'bad' }[badgeK(ib)] || '') : '';
@@ -3048,6 +3057,7 @@
             OWN.on = fo; OWN.stack = [];   /* #1148 되돌리던 칸(skip)은 그대로 — 닫자마자 다시 열면 그 popstate 를 마저 삼키고 쌓는다 */
             OM.tpLast = null; OM.tpSaved = null; el.hidden = false; document.body.classList.add('om-open'); el.classList.toggle('over-fo', fo); hbPush('om', () => close(false));
         }
+        OM.focusId = opts && opts.focusId != null && String(opts.focusId) !== '' ? String(opts.focusId) : null;   /* #1341 */
         OM.tab = 'open'; syncTabs(); inState(); load();
         requestAnimationFrame(xLayout);   // #850-f 창이 보인 뒤 줄 × 자리
         if (!(opts && opts.noFocus)) setTimeout(() => { const t = phoneW() ? $('om-close') : $('om-raw'); if (t) t.focus({ preventScroll: true }); }, 60);
@@ -3060,6 +3070,7 @@
         if (OM.prevOpen) prevShow(false, hist !== false);
         tpClose(false); askClose(hist !== false); OM.sel.clear(); OM.csel.clear(); OM.cq = ''; OM.cpage = 0; OM.clq = ''; OM.cneed = false; AFAIL.clear(); AF.n = 0; const q = $('om-cash-q'); if (q) q.value = ''; const q2 = $('om-clr-q'); if (q2) q2.value = ''; selSync(); undoHide();   // #859 닫으면 고른 것도 풂 · #878 현금 줄 고른 것·찾기도
         OM.el.hidden = true; document.body.classList.remove('om-open');
+        try { if (typeof window.tsLoad === 'function') window.tsLoad(true); } catch (e) { /* #1341 닫을 때 띠·배지 한 번 더 */ }
         if (hist !== false) hbDrop('omcard', 'om');   /* #1157 판 위 줄 카드를 닫으며 메모함을 닫으면 감춰 둔 판 칸(omcard)도 같이 */
         OWN.on = false; OWN.stack = [];
     }

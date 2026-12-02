@@ -5,7 +5,7 @@
 //   한 번: node scripts/desk/install-notebook-alive.js --tick       (작업이 부르는 것 = 실DB agent_office_config 'notebook_alive' 한 줄 UPSERT)
 // 방식: 작업 이름 「아꼼이-노트북-알림」 · 로그온 때 + 2분마다(끝없이 반복) · 로그인 세션에서 · 창 없음(wscript → vbs → node · install-keyword-rank.js 와 같은 꼴).
 //       노트북이 꺼지거나 잠들면 작업도 멈춰 신호가 끊긴다 → 나스 sessions.js(워커3)가 「at 이 5분 안이면 노트북 켜짐」으로 보고 나스 터미널을 켜지 않거나 끈다.
-// --tick 이 쓰는 것 = 이 키 하나 { at: ISO, host: 컴퓨터 이름 } · 감사 기록 없음 · 실패는 조용히(로그 한 줄) · 10초 넘으면 스스로 끝.
+// --tick 이 쓰는 것 = 이 키 하나 { at: ISO, host: 컴퓨터 이름, claude_n?: 노트북 Claude Code 창 수(#1340 · 못 세면 칸 없음) } · 감사 기록 없음 · 실패는 조용히(로그 한 줄) · 10초 넘으면 스스로 끝.
 //   로그 = ~/.akkome/logs/notebook-alive-YYYY-MM-DD.log(하루 1파일 · 한 번에 한 줄).
 const fs = require('fs'), os = require('os'), path = require('path'); const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -54,15 +54,26 @@ function status() {
     let tail = null; try { tail = fs.readFileSync(logFile(), 'utf8').trim().split('\n').slice(-3).join('\n'); } catch (e) { /* 오늘 아직 없음 */ }
     return { 작업: TASK, 등록됨: registered, 정보: info, 실행파일: VBS, 오늘로그: logFile(), 로그끝: tail };
 }
+// #1340(대표 12/2 「노트북 터미널은 다 꺼져 있었는데 나스 터미널이 안 켜짐」) 노트북 Claude Code 창 수 = 실행 파일 경로에 claude-code(npm) 또는 .local\bin\claude.exe 인 claude 프로세스
+//   데스크톱 앱(Claude.exe)은 이름이 같아 경로로 가름 · 못 세면 null(값에 칸을 안 넣음 = 나스는 종전처럼 막음) · 5초 상한(tick 10초 안)
+function claudeCount() {
+    if (process.platform !== 'win32') return null;
+    try {
+        const ps = "$n=@(Get-Process -Name claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -like '*\\claude-code\\*' -or $_.Path -like '*\\.local\\bin\\claude.exe') }).Count; [Console]::Out.Write($n)";
+        const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+        const n = parseInt(String(out).trim(), 10); return Number.isInteger(n) && n >= 0 ? n : null;
+    } catch (e) { return null; }
+}
 async function tick() {
     const kill = setTimeout(() => { logLine('실패: 10초 넘음'); process.exit(0); }, 10000);
-    const value = { at: new Date().toISOString(), host: os.hostname() };
+    const cn = claudeCount();
+    const value = Object.assign({ at: new Date().toISOString(), host: os.hostname() }, cn == null ? {} : { claude_n: cn });
     try {
         const { pool } = require('./_db.js');
         try {
             await pool.query(`INSERT INTO agent_office_config (key, value, updated_at) VALUES ($1, $2::jsonb, NOW())
                               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [KEY, JSON.stringify(value)]);
-            logLine('ok ' + value.at);
+            logLine('ok ' + value.at + (cn == null ? ' · 창 수 못 셈' : ' · Claude 창 ' + cn));
         } finally { try { await pool.end(); } catch (e) { /* 무시 */ } }
     } catch (e) { logLine('실패: ' + String(e.message || e).slice(0, 150)); }
     // 14일 지난 날짜 로그는 지운다(이 작업 로그만 · 2분마다 한 줄이라 하루 720줄)

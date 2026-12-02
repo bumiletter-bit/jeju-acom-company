@@ -1083,7 +1083,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .settle-paid-diff { background: rgba(230, 165, 76, 0.14); color: #F79E5A; }
 :where(html[data-ao-theme="dark"]) .rv-num .rv-open14 { color: var(--primary); }
 
-/* ── theme.css 에서 옮긴 것 (200규칙) ── */
+/* ── theme.css 에서 옮긴 것 (204규칙) ── */
 :where(html[data-ao-theme="dark"]) .main-content { background: var(--page-bg); }
 :where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border); box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .sidebar-header { border-bottom: 1px solid var(--border-soft); }
@@ -1204,6 +1204,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-why .ss-why-d { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-why .ss-why-go { color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .ss-cal-cell.ss-cal-has.ss-cal-why { background: var(--d-soft); border-color: rgba(224, 92, 82, 0.4); box-shadow: inset 3px 0 0 rgba(231, 86, 75, 0.9); }
+:where(html[data-ao-theme="dark"]) #ao-why-bar .ao-why-more { border: 1px solid var(--card-border); background: var(--card-bg); color: #ACA8E5; }
+:where(html[data-ao-theme="dark"]) #ao-why-bar .ao-why-more:hover { border-color: rgba(82, 92, 224, 0.4); }
+:where(html[data-ao-theme="dark"]) #ao-why-bar .ao-why-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+:where(html[data-ao-theme="dark"]) .om-flash { outline: 2px solid var(--primary); outline-offset: 2px; }
 :where(html[data-ao-theme="dark"]) .ss-slbl { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .ss-card { border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.31); }
 :where(html[data-ao-theme="dark"]) .ss-ch { background: linear-gradient(var(--d-card), var(--d-soft)); color: var(--text-dark); border-bottom: 1px solid var(--border); }

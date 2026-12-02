@@ -275,6 +275,13 @@ function fileShipDate(name, today) {
 }
 module.exports = function mountInvoiceAuto(app, d) {
     const { pool, authMiddleware, adminOnly, writeAudit, adminActor, ExcelJS, lois, fetchers, kstToday } = d;
+    // #1339(대표 12/2 「오늘 쿠팡 짝맞추기 안 됨」 = 쿠팡 불러오기 504 한 번에 쿠팡 운송장 27개 전부 「주문 없음」) 잠깐 끊긴 오류(504·502·503·시간 초과·연결 끊김·중계 오류)면 그 채널만 쉬었다 1번 다시 · 그 밖 오류(429·재승인 등)는 종전대로 바로 실패
+    const FETCH_RETRY = /\b50[234]\b|timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|socket hang up|fetch failed|relay_error/i;
+    const FETCH_RETRY_MS = Number.isFinite(Number(d.fetchRetryMs)) ? Number(d.fetchRetryMs) : 2500;
+    async function fetchOnce(ch, days) {
+        try { return { r: await fetchers[ch](days), retried: false }; }
+        catch (e) { if (!FETCH_RETRY.test(String((e && e.message) || e))) throw e; await new Promise(z => setTimeout(z, FETCH_RETRY_MS)); return { r: await fetchers[ch](days), retried: true }; }
+    }
     const log = d.log || console;
     const transport = d.transport || {};   // #838-4 { naver(body) · coupang(body) · cafe24(body) } = 실제 호출(서버가 주입 · 검증은 가짜) · naverQuery(ids) = 전송 뒤 상태 확인(선택)
     const cfgGet = d.naverCfgGet || (async () => null);
@@ -348,7 +355,7 @@ module.exports = function mountInvoiceAuto(app, d) {
             // 3채널 재조회(읽기 · 종전 불러오기 함수 그대로) — 하나가 실패해도 나머지로
             const fetchInfo = {}, orders = [];
             for (const ch of ['naver', 'coupang', 'cafe24']) {
-                try { const r = await fetchers[ch](days); const os = normOrders(ch, r && r.rows); orders.push(...os); fetchInfo[ch] = { ok: true, orders: os.length }; }
+                try { const { r, retried } = await fetchOnce(ch, days); const os = normOrders(ch, r && r.rows); orders.push(...os); fetchInfo[ch] = Object.assign({ ok: true, orders: os.length }, retried ? { retried: true } : {}); }
                 catch (e) { fetchInfo[ch] = { ok: false, orders: 0, error: String((e && e.message) || e).slice(0, 120) }; }
             }
             const ships = []; parsed.forEach(p => ships.push(...normShips(p.rows.map(r => ({ ...r, partner: p.partner })), p.partner)));
@@ -424,9 +431,11 @@ module.exports = function mountInvoiceAuto(app, d) {
         }
         return out;
     }
-    async function sendCoupang(units) {   // 상자마다 옵션 전부 한 줄씩 · 한 번에 50줄(상자는 안 쪼갬) · 0.5초 간격 · 번호는 글자 그대로
+    // #1339-2(대표 12/2 쿠팡 27상자 한 번에 보냄 → 쿠팡 「Request timed out」 · 실제로는 다 들어감 = 모름 27) 한 번에 10줄로 줄임 · 🔴 보내기 자동 다시 시도는 안 함(받고도 시간 초과면 이중 전송 소지)
+    const CP_CHUNK = 10;
+    async function sendCoupang(units) {   // 상자마다 옵션 전부 한 줄씩 · 한 번에 10줄(상자는 안 쪼갬) · 0.5초 간격 · 번호는 글자 그대로
         const out = new Map(); const chunks = []; let cur = [], lines = 0;
-        for (const u of units) { const n = u.vendor_item_ids.length; if (cur.length && lines + n > 50) { chunks.push(cur); cur = []; lines = 0; } cur.push(u); lines += n; }
+        for (const u of units) { const n = u.vendor_item_ids.length; if (cur.length && lines + n > CP_CHUNK) { chunks.push(cur); cur = []; lines = 0; } cur.push(u); lines += n; }
         if (cur.length) chunks.push(cur);
         for (let ci = 0; ci < chunks.length; ci++) {
             const chunk = chunks[ci];
@@ -569,6 +578,37 @@ module.exports = function mountInvoiceAuto(app, d) {
             const forbidden = !!(e && e.status === 403);
             res.status(forbidden ? 403 : 502).json({ ok: false, error: forbidden ? '카페24 권한(mall.read_shipping) 없음 — 재승인 확인' : '카페24 배송사 목록을 못 읽었어요: ' + String((e && (e.reason || e.message)) || e).slice(0, 120) });
         }
+    });
+
+    // #1339-2 쿠팡 「모름」 줄 다시 확인(사람이 누를 때만 · 쿠팡 쓰기 0 · 읽기 = 발주서 목록) — 최근 7일 쿠팡 unknown 줄 전부
+    //   판정 = 그 상자가 INSTRUCT(상품준비중)에 있음 → failed(다음 [짝 맞추기]→[등록]이 다시 보냄) · DEPARTURE·DELIVERING 이고 운송장 같음 → sent · 운송장 다름 = 모름 그대로(글로 알림) · 못 찾음·읽기 실패 = 모름 그대로
+    function recheckJudge(row, sheet) {
+        if (!sheet) return { state: 'unknown', why: '쿠팡 발주서에서 이 상자를 못 찾았어요(7일 안 상품준비중·배송지시·배송중 아님) — 윙에서 확인' };
+        if (sheet.status === 'INSTRUCT') return Number(row.age_s) < 600 ? { state: 'unknown', why: '쿠팡에 아직 상품준비중이지만 보낸 지 10분이 안 됐어요(쿠팡 반영이 늦을 수 있음) — 조금 뒤 다시 확인' }   // 워커3 점검 A-1 반영 지연 틈
+            : { state: 'failed', why: '쿠팡에 아직 상품준비중 = 송장 안 들어감 · 다음 [짝 맞추기]→[등록] 때 다시 보내요' };
+        const inv = String(sheet.invoice || '').replace(/\D/g, ''), mine = String(row.tracking || '').replace(/\D/g, '');
+        if (inv && inv === mine) return { state: 'sent', why: '쿠팡에 ' + sheet.status + ' · 운송장 같음 = 들어감' };
+        return { state: 'unknown', why: '쿠팡에 ' + sheet.status + '인데 운송장이 달라요(' + (inv ? '끝 ' + inv.slice(-4) : '없음') + ') — 윙에서 확인', diff: true };
+    }
+    app.post('/api/agent-office/invoice-auto/recheck', authMiddleware, staffOnly, async (req, res) => {
+        if (_busy) return res.status(409).json({ ok: false, error: '다른 짝 맞추기·등록이 도는 중이에요 — 잠시 뒤 다시' });
+        if (typeof transport.coupangSheets !== 'function') return res.status(503).json({ ok: false, error: '쿠팡 다시 확인 길이 서버에 없어요(총괄에게)' });
+        _busy = true;
+        try {
+            const rows = (await pool.query(`SELECT idem_key, order_key, tracking, EXTRACT(EPOCH FROM (now() - updated_at))::int AS age_s FROM invoice_auto_items WHERE channel = 'coupang' AND state = 'unknown' AND updated_at > now() - interval '7 days' ORDER BY idem_key`)).rows;
+            if (!rows.length) return res.json({ ok: true, checked: 0, sent: 0, failed: 0, unknown: 0, items: [], note: '쿠팡 「모름」 줄이 없어요' });
+            let sheets;
+            try { sheets = await transport.coupangSheets(7, ['INSTRUCT', 'DEPARTURE', 'DELIVERING']); } catch (e) { return res.status(502).json({ ok: false, error: '쿠팡 발주서를 못 읽었어요(' + String((e && e.message) || e).slice(0, 80) + ') — 바꾼 것 없음 · 잠시 뒤 다시' }); }
+            const cnt = { sent: 0, failed: 0, unknown: 0 }, items = [];
+            for (const r of rows) {
+                const box = String(r.order_key || '').split('|')[0], j = recheckJudge(r, sheets.get(box));
+                if (j.state !== 'unknown') await pool.query(`UPDATE invoice_auto_items SET state = $2, error_text = $3, updated_at = now() WHERE idem_key = $1 AND state = 'unknown'`, [r.idem_key, j.state, '#1339 다시 확인: ' + j.why]);
+                cnt[j.state]++; items.push({ idem: r.idem_key, box_id: box, state: j.state, why: j.why, diff: !!j.diff });
+            }
+            await writeAudit({ action: 'invoice_auto_recheck', targetType: 'invoice_auto_items', targetId: null, changes: { checked: rows.length, ...cnt }, source: 'invoice-auto', actor: adminActor(req) });
+            res.json({ ok: true, checked: rows.length, ...cnt, items });
+        } catch (e) { log.error('[#1339 다시 확인] 실패:', e && e.message); res.status(500).json({ ok: false, error: '다시 확인에 실패했어요 — 잠시 뒤 다시' }); }
+        finally { _busy = false; }
     });
 
     // 실패·모름·수기 줄 엑셀(손님 이름 가림 · 번호·주소 0) — 네이버 「발송처리」 시트 = 센터 엑셀 일괄발송 4칸 꼴

@@ -3402,10 +3402,10 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             <p class="fo-hint"><b>${esc(r.ship_date || '')} 발송분</b>${r.ship_date_src === 'picked' ? '(고른 날짜)' : r.ship_date_src === 'file' ? '(파일 이름에서 읽음)' : r.ship_date_src === 'today' ? '(파일 이름에 날짜가 없어 오늘로)' : ''} · ${files || '파일 없음'} · 운송장 ${s.shipments || 0}개 · 금일 미발송건 ${Number(r.orders_without_tracking) || 0}건(지정일 안 보낸 줄)${r.marks && r.marks.source === 'server' && r.marks.differs ? ` · 서버 표식 사용(${r.marks.local === 'none' ? '이 브라우저엔 표식 없음' : '이 브라우저 값과 달라 마지막 저장 기준'}${marksWho(r.marks)})` : ''}</p>
             ${fetchErr.length ? `<p class="fo-hint err" role="alert">${fetchErr.map(c => `${CH_LABEL[c]} 주문을 못 불러왔어요(${esc(r.fetch[c].error || '오류')}) — 그 채널 운송장은 「주문 없음」으로 남아요`).join('<br>')}</p>` : ''}
             <div class="fo-sum fo-ia-sum">
-                <span>자동 <b>${s.auto || 0}</b></span><span class="${todo.length ? 'warn' : ''}">할 일 <b>${todo.length}</b></span><span>현금(송장만) <b>${s.cash || 0}</b></span><span>수량2 <b>${qty2}</b></span><span>다른 주소 박스 <b>${s.extra || 0}</b></span><span>주문 없음 <b>${s.unmatched || 0}</b></span>
+                <span>자동 <b>${s.auto || 0}</b></span><span class="${todo.length ? 'warn' : ''}">할 일 <b>${todo.length}</b></span><span>현금(송장만) <b>${s.cash || 0}</b></span><span>수량2 <b>${qty2}</b></span><span>다른 주소 박스 <b>${s.extra || 0}</b></span><span${fetchErr.length && s.unmatched ? ' class="warn"' : ''}>주문 없음 <b>${s.unmatched || 0}</b></span>
             </div>
             <ul class="fo-ch fo-ia-ch">${DCH.filter(c => c !== 'biz' || bz).map(chRow).join('')}</ul>
-            <div class="fo-ia-todo" id="fo-ia-todo">${todo.length ? todo.map(cardHtml).join('') : '<p class="fo-done">고를 것이 없어요 · 전부 자동으로 짝이 맞았어요</p>'}</div>
+            <div class="fo-ia-todo" id="fo-ia-todo">${todo.length ? todo.map(cardHtml).join('') : fetchErr.length ? '' : '<p class="fo-done">고를 것이 없어요 · 전부 자동으로 짝이 맞았어요</p>'}${fetchErr.length ? `<p class="fo-hint err fo-ia-fetchbad" role="alert"><b>⚠ ${fetchErr.map(c => CH_LABEL[c]).join('·')} 주문을 못 불러와 운송장 ${Number(s.unmatched) || 0}개가 안 붙었어요</b> — 같은 파일로 [짝 맞추기]를 다시 눌러 주세요</p>` : ''}</div>
             ${listHtml(`자동 ${auto.length}`, auto, !todo.length, x => [labOf(x), who(x), `${x.option || ''}${x.qty > 1 ? ' × ' + x.qty : ''}`, trk(x), RULE[x.rule] || x.rule])}
             ${listHtml(`현금(송장만) ${(r.cash || []).length}`, r.cash || [], false, x => ['', who(x), x.product, tno(x.tracking), x.why])}
             ${listHtml(`다른 주소 박스 ${(r.extra || []).length}`, r.extra || [], false, x => ['', who(x), x.product || '', tno(x.tracking), x.why])}
@@ -3457,7 +3457,8 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
     //   #841(대표 10/25): [등록]은 묻지 않고 바로 준비 조회 · 보내기 확인(주황)만 남김
     function askSend() {
         const box = $('fo-ia-confirm'), g = ia.reg, biz = bizIds(), rd0 = (g && g.ready) || {}, tot = CH.reduce((a, c) => a + (rd0[c] || 0), 0), rd = splitCount(rd0, g && g.items, 'ready', biz);   // #1253 직영몰 건수 따로(합계 = 서버 수 그대로)
-        box.innerHTML = `<p id="fo-ia-q"><b>채널에 실제로 보내요 · 되돌릴 수 없어요.</b> ${dchShow(biz).map(ch => `${DLABEL[ch]} ${rd[ch] || 0}건`).join(' · ')} = ${tot}건을 발송처리해요. 틀린 송장은 채널에서 취소할 수 없어요.</p>
+        const fe = fetchBad();   // #1339 못 불러온 채널 = 이번에 안 나감(되묻기에 한 줄)
+        box.innerHTML = `<p id="fo-ia-q"><b>채널에 실제로 보내요 · 되돌릴 수 없어요.</b> ${dchShow(biz).map(ch => `${DLABEL[ch]} ${rd[ch] || 0}건`).join(' · ')} = ${tot}건을 발송처리해요. 틀린 송장은 채널에서 취소할 수 없어요.${fe.length ? `<br><b class="fo-ia-fetchbad">${fe.map(c => CH_LABEL[c]).join('·')} 주문을 못 불러와 이번에 안 나가요</b> — 보낸 뒤 같은 파일로 [짝 맞추기]를 다시 눌러 주세요` : ''}</p>
             <div class="fo-acts"><button type="button" class="fo-btn primary" id="fo-ia-send-yes">보내기</button><button type="button" class="fo-btn" id="fo-ia-no">취소</button></div>`;
         $('fo-ia-send').closest('.fo-acts').after(box);
         box.hidden = false;
@@ -3502,6 +3503,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         todoRows().filter(x => ia.picks.get(x.id) === 'manual' && !seen.has(x.id)).forEach(x => { ia.failExtra = true; out.push([labOf(x), x.order_key, who(x), x.option || '', '', '수기로 둠 · ' + (RULE[x.rule] || x.rule || NOWHY)]); });
         return out;
     }
+    const fetchBad = () => { const r = ia.res; return r && r.fetch ? CH.filter(c => r.fetch[c] && !r.fetch[c].ok) : []; };   // #1339 짝 맞출 때 못 불러온 채널
     // #961 주문에 안 붙은 운송장 = 전송 실패 아님(확인만) · 이유 = 서버 판정 글
     const unmatchedRows = () => ((ia.res && ia.res.unmatched) || []).map(x => ({ x, why: x.why || '이유 미상 · 총괄 확인' }));
     function drawResult() {
@@ -3538,8 +3540,11 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
                 : `<div class="fo-acts"><span class="fo-msg" id="fo-ia-send-msg" role="status">${ia.sent ? '' : '지금은 채널 전송이 꺼져 있어요 — 준비만 저장했어요'}</span></div>`;
             extra = mk + heldHtml() + extra;
         }
+        const cpUnk = items.some(it => it.channel === 'coupang' && (it.state === 'unknown' || (it.state === 'already' && it.prev_state === 'unknown')));   // #1339-2 · 다시 확인이 보는 줄(state unknown)과 같게(sending 은 10분 뒤 unknown 이 된 뒤에)
+        const rcm = ia.recheckMsg && ia.res && ia.recheckMsg.run === ia.res.run_id ? ia.recheckMsg : null;   // #1339-2 다시 확인 결과 글 = 모름이 0 이 돼도 남김(단추만 모름 있을 때)
+        if (cpUnk || rcm) extra += `<div class="fo-acts">${cpUnk ? '<button type="button" class="fo-btn" id="fo-ia-recheck">쿠팡 「모름」 다시 확인</button>' : ''}<span class="fo-msg${rcm && rcm.err ? ' err' : ''}" id="fo-ia-recheck-msg" role="status">${esc(rcm ? rcm.t : '쿠팡 발주서를 읽어 들어갔는지만 봐요(보내는 것 없음)')}</span></div>`;
         box.innerHTML = `${head}<div class="fo-ia-scroll fo-ia-ctab"><table>${table}</table></div>${unkHtml}${extra}
-            <div class="fo-acts">${fails.length ? `<button type="button" class="fo-btn" id="fo-ia-dl">실패 줄 내려받기 (${fails.length})</button>` : '<span class="fo-done">실패·수기 줄 없음</span>'}<span class="fo-msg" id="fo-ia-dl-msg" role="status"></span></div>
+            <div class="fo-acts">${fails.length ? `<button type="button" class="fo-btn" id="fo-ia-dl">실패 줄 내려받기 (${fails.length})</button>` : '<span class="fo-done">실패·수기 줄 없음</span>'}${fetchBad().length ? `<span class="fo-hint err fo-ia-fetchbad">주문 없음 ${ums.length} · 못 불러온 채널 ${fetchBad().map(c => CH_LABEL[c]).join('·')}</span>` : ''}<span class="fo-msg" id="fo-ia-dl-msg" role="status"></span></div>
             ${ums.length ? `<div class="fo-ia-um" id="fo-ia-um"><p class="fo-hint"><b>주문에 안 붙은 운송장 ${ums.length} (확인만)</b> · 전송 실패가 아니에요</p><ul class="fo-ia-bad">${ums.map(u => `<li data-k="um"><b>${esc(u.why)}</b><span>${esc(who(u.x))} · ${esc(u.x.product || '')} · ${esc(tno(u.x.tracking))}</span></li>`).join('')}</ul><div class="fo-acts"><button type="button" class="fo-btn" id="fo-ia-dl-um">이 줄 내려받기 (${ums.length})</button></div></div>` : ''}`;
         box.hidden = false; regNote();
         box.scrollIntoView({ block: 'nearest' });
@@ -3580,6 +3585,22 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         else if (b.id === 'fo-ia-no') { $('fo-ia-confirm').hidden = true; const back = $('fo-ia-send') || $('fo-ia-reg'); if (back) back.focus({ preventScroll: true }); }
         else if (b.id === 'fo-ia-dl') download();
         else if (b.id === 'fo-ia-dl-um') downloadUm();
+        else if (b.id === 'fo-ia-recheck') recheck(b);
+    }
+    // #1339-2 쿠팡 「모름」 다시 확인 — 서버가 쿠팡 발주서를 읽어 들어감(sent)·안 들어감(failed)으로 바꿈 · 쿠팡에 보내는 것 0
+    async function recheck(btn) {
+        if (ia.busy) return; ia.busy = true; sync(); const m = $('fo-ia-recheck-msg'); if (m) { m.classList.remove('err'); m.textContent = '쿠팡에서 다시 확인하는 중'; }
+        try {
+            const r = await call('recheck', {});
+            if (!r || !r.ok) throw new Error((r && r.error) || '결과를 받지 못했어요');
+            const by = new Map((r.items || []).map(x => [String(x.box_id), x]));
+            ((ia.reg && ia.reg.items) || []).forEach(it => { const x = it.channel === 'coupang' ? by.get(String(it.box_id)) : null; if (!x || x.state === 'unknown') return; if (it.state === 'unknown') { it.state = x.state; it.error = x.why; } else if (it.state === 'already') it.prev_state = x.state; });
+            if (ia.reg && ia.reg.dry === false) { const c = ia.reg.unknown || (ia.reg.unknown = {}); const k = (r.items || []).filter(x => x.state !== 'unknown' && ((ia.reg.items || []).some(it => it.channel === 'coupang' && String(it.box_id) === String(x.box_id) && it.state === x.state))).length; c.coupang = Math.max(0, (c.coupang || 0) - k); ['sent', 'failed'].forEach(s => { const o = ia.reg[s] || (ia.reg[s] = {}); o.coupang = (o.coupang || 0) + (r.items || []).filter(x => x.state === s && (ia.reg.items || []).some(it => it.channel === 'coupang' && String(it.box_id) === String(x.box_id) && it.state === s)).length; }); }
+            const diff = (r.items || []).filter(x => x.diff).length;
+            ia.recheckMsg = { run: ia.res && ia.res.run_id, t: r.checked ? `쿠팡에서 다시 확인했어요 — 들어감 ${r.sent} · 안 들어감 ${r.failed}${r.unknown ? ` · 그대로 모름 ${r.unknown}${diff ? `(운송장 다름 ${diff})` : ''}` : ''}${r.failed ? ' · 안 들어간 줄은 같은 파일로 [짝 맞추기]→[등록]→[채널에 보내기]' : ''}` : (r.note || '쿠팡 「모름」 줄이 없어요') };
+            drawResult();   // 결과 글은 ia.recheckMsg 로 그려짐(모름이 다 풀려 단추가 없어져도)
+        } catch (err) { ia.recheckMsg = { run: ia.res && ia.res.run_id, t: '⚠️ ' + (err && err.message ? err.message : String(err)), err: true }; const m2 = $('fo-ia-recheck-msg'); if (m2) { m2.textContent = ia.recheckMsg.t; m2.classList.add('err'); } }
+        finally { ia.busy = false; sync(); }
     }
 
     // #841 보낸 결과 팝업 — 전부 성공이면 한 줄 · 실패·모름이 있으면 성공 수 + 그 줄 목록 + [수기 파일 내려받기] · Esc·바깥·[닫기]로 닫힘

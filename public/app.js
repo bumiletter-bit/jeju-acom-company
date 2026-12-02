@@ -755,15 +755,16 @@ async function renderScheduleBrief() {
 // ---------- #1235 오늘 챙길 일 띠(일정 맨 위) · 메뉴 숫자 배지 ----------
 //   숫자 = 서버 /api/today-summary(그 메뉴 화면 API 를 같은 계정으로 다시 불러 화면과 같은 판정 · today-rules.js) · 오늘 일정만 위 칩 셈
 //   2분마다 + 화면 돌아올 때 · 실패·끔(설정 today_summary {enabled:false}) = 띠·배지 조용히 숨김 · 세무사 = 안 돎
-const TS = { d: null, at: 0, busy: false, timer: null, readSeq: 0 };
+const TS = { d: null, at: 0, busy: false, timer: null, readSeq: 0, why: null, ml: null, whyOpen: false };   /* #1341 why = 배지 까닭 줄 · ml = 메모함 화면이 방금 센 값 { n, list, at } */
 const tsIsOwner = () => !!currentUser && currentUser.role === 'admin' && currentUser.position === '대표';
 const tsN = v => (typeof v === 'number' && v > 0) ? v : 0;
 async function tsLoad(force) {
     if (!currentUser || TS.busy || (!force && Date.now() - TS.at < 55000)) return;
     TS.busy = true; const seq = TS.readSeq;
-    try { const r = await api('/api/today-summary'); TS.d = (r && r.ok && !r.off) ? (r.counts || {}) : null; }
-    catch (e) { TS.d = null; }
+    try { const r = await api('/api/today-summary'); TS.d = (r && r.ok && !r.off) ? (r.counts || {}) : null; TS.why = TS.d ? ((r.why && r.why.memo) || null) : null; }
+    catch (e) { TS.d = null; TS.why = null; }
     finally { TS.busy = false; TS.at = Date.now(); }
+    if (TS.d && TS.ml && Date.now() - TS.ml.at < 70000) { TS.d.memo = TS.ml.n; TS.why = TS.ml.list; }   /* #1341 메모함 화면이 방금 센 값이 서버 60초 한 벌보다 새로움 */
     if (seq !== TS.readSeq && TS.d && TS.d.recon) TS.d.recon = { status: 'read' };   /* #1333 읽음 저장 전에 떠난 조회 = 옛 값 */
     tsRender();
 }
@@ -816,14 +817,55 @@ function tsRender() {
     tsBadge('inquiry', c ? tsN(c.inq) : 0, false, c ? `미답 문의 ${tsN(c.inq)}건` : '');
     tsBadge('settlement', c && c.recon && (c.recon.status === 'warn' || c.recon.status === 'unpaid') ? '!' : 0, true, '네이버 정산 대조 확인 필요');
     ssReconMarkRender();   /* #1333 */
+    aoWhyRender();   /* #1341 */
 }
+// ---------- #1341(대표 12/2 「에이전트 오피스 배지가 무엇 때문에 1인지」) 에이전트 오피스 맨 위 까닭 띠 ----------
+//   줄 = 승인 대기 한 줄(대표만 · 맨 위) + 메모함 빨강 줄 하나씩(서버 why.memo · today-rules.js memoWhyList = 배지 숫자와 같은 걸음) · 누르면 메모함 그 줄 / 승인 카드 탭
+//   꼴 = 정산 까닭 띠(.ss-why) 그대로 · 읽음 없음(줄을 고쳐야 꺼짐 · 배지 셈 무변경) · 5줄 넘으면 접음 · 서버 실패·끔 = 띠 없음
+const AO_WHY_MAX = 5;
+function aoWhyItems() {
+    const c = TS.d; if (!c) return [];
+    const memo = tsN(c.memo), appr = tsIsOwner() ? tsN(c.appr) : 0, out = [];
+    const list = Array.isArray(TS.why) ? TS.why : null;
+    if (appr) out.push({ k: 'appr', id: '', t: `승인 대기 ${appr}건`, s: '눌러서 승인 카드 보기' });   /* 맨 위 = 빨강 줄이 많아 접혀도 항상 보임 */
+    if (memo && list && list.length) {
+        list.forEach(w => out.push({ k: 'memo', id: w.id, t: '발주 메모함 · ' + w.text, s: (w.tail ? '번호 끝 ' + w.tail + ' · ' : '') + '눌러서 그 줄로' }));
+        if (memo > list.length) out.push({ k: 'memo', id: '', t: `발주 메모함 · 그 밖 빨강 줄 ${memo - list.length}줄`, s: '눌러서 메모함 열기' });
+    } else if (memo) out.push({ k: 'memo', id: '', t: `발주 메모함 · 빨강 줄 ${memo}줄`, s: '눌러서 메모함 열기' });   /* 까닭 줄을 못 받은 때(옛 서버) = 숫자만 */
+    return out;
+}
+function aoWhyRender() {
+    const root = document.getElementById('ao-desk-root'); if (!root) return;
+    let bar = document.getElementById('ao-why-bar');
+    const items = aoWhyItems();
+    if (!items.length) { if (bar) bar.remove(); TS.whyOpen = false; return; }
+    const fold = items.length > AO_WHY_MAX && !TS.whyOpen, show = fold ? items.slice(0, AO_WHY_MAX) : items;
+    const html = show.map(x => `<button type="button" class="ss-why ao-why" data-aowhy="${x.k}" data-id="${escapeHtml(String(x.id == null ? '' : x.id))}"><span class="ss-why-t">${escapeHtml(x.t)}</span><span class="ss-why-go">${escapeHtml(x.s)}</span></button>`).join('')
+        + (items.length > AO_WHY_MAX ? `<button type="button" class="ao-why-more" data-aowhy="more" aria-expanded="${fold ? 'false' : 'true'}">${fold ? (items.length - AO_WHY_MAX) + '줄 더 보기' : '접기'}</button>` : '');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'ao-why-bar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '메뉴 숫자 배지의 까닭'); root.insertAdjacentElement('beforebegin', bar); }
+    if (bar._html !== html) { bar._html = html; bar.innerHTML = html; }   /* 바뀐 때만 다시 그림(2분마다 도는 조회가 누르는 중인 단추를 갈아치우지 않게) */
+}
+/* 메모함 화면이 목록을 읽을 때마다 부름(ao-ordermemo.js load) = 저장·고침 직후 띠·배지를 바로 맞춤 · 같은 함수(memoWhyList)·같은 자료(/api/order-memo) */
+function tsMemoLocal(entries) {
+    if (!TS.d || !window.AKMToday || !AKMToday.memoWhyList) return;
+    const m = AKMToday.memoWhyList(entries); TS.ml = { n: m.n, list: m.list, at: Date.now() }; TS.d.memo = m.n; TS.why = m.list; tsRender();
+}
+window.tsMemoLocal = tsMemoLocal;
+const tsMemoOpen = id => { const until = fn => { let w = 0; const t = () => { try { if (fn()) return; } catch (_) { return; } if ((w += 100) <= 5000) setTimeout(t, 100); }; t(); }; until(() => { if (!window.AkmOrderMemo) return false; window.AkmOrderMemo.open(id ? { focusId: id, noFocus: true } : undefined); return true; }); };
+document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('#ao-why-bar [data-aowhy]') : null; if (!b) return;
+    const k = b.dataset.aowhy;
+    if (k === 'more') { TS.whyOpen = !TS.whyOpen; aoWhyRender(); const f = document.querySelector('#ao-why-bar .ao-why-more'); if (f) f.focus({ preventScroll: true }); return; }
+    if (k === 'appr') return tsGo('appr');
+    tsMemoOpen(b.dataset.id);
+});
 function tsGo(k) {
     const until = fn => { let w = 0; const t = () => { try { if (fn()) return; } catch (_) { return; } if ((w += 100) <= 5000) setTimeout(t, 100); }; t(); };
     if (k === 'recon') return notiGo('settlement:settlement-status');
     if (k === 'appr') { notiGo('agent-office'); return until(() => { const t = document.querySelector('#desk-tabs .desk-tab[data-tab="all"]'); if (!t || !t.offsetParent) return false; t.click(); return true; }); }   /* 승인 카드가 보이는 「이전 채팅 이력」(모두) 탭 — 옛 「대표 확인함」 탭은 #566 에서 없어짐 */
     if (k === 'inq') return notiGo('inquiry');
     if (k === 'today') { const td = document.querySelector('#schedule-calendar-body td.today'); if (td) td.scrollIntoView({ block: 'center' }); return; }
-    if (k === 'memo') return until(() => { if (!window.AkmOrderMemo) return false; window.AkmOrderMemo.open(); return true; });
+    if (k === 'memo') return tsMemoOpen(Array.isArray(TS.why) && TS.why[0] ? TS.why[0].id : '');   /* #1341 첫 빨강 줄로(까닭 줄을 못 받았으면 종전처럼 열기만) */
     if (k === 'exp') return until(() => { if (!window.AkmExp) return false; if (!window.AkmExp.isOpen()) window.AkmExp.open(); const p = document.getElementById('xp-nophone'); if (p && !p.hidden && !p.classList.contains('none')) { p.click(); return true; } return false; });
 }
 document.addEventListener('click', e => { const b = e.target && e.target.closest ? e.target.closest('#today-band .tb-item') : null; if (b) tsGo(b.dataset.ts); });

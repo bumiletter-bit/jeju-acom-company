@@ -56,11 +56,11 @@ module.exports = function mountTodaySummary(app, deps) {
         const today = R.kstToday(), sp = monthSpan(today);
         const [inq, memo, exp] = await Promise.all([
             one('미답 문의', async () => R.inqOpen(await subGet(port, '/api/agent-office/response-stats?days=7', auth))),
-            one('메모함', async () => { const d = await subGet(port, '/api/order-memo', auth); let n = 0; for (const e of (d.entries || [])) for (const r of (e.rows || [])) if (R.memoRowBad(r)) n++; return n; }),
+            one('메모함', async () => R.memoWhyList((await subGet(port, '/api/order-memo', auth)).entries)),   /* #1341 { n 빨강 줄 수 · list 까닭 줄(끝 4자리만) } — 같은 걸음에서 세고 적음(띠 줄 수 = 배지 숫자) */
             one('체험 번호', async () => { const d = await subGet(port, `/api/agent-office/experience?from=${sp.from}&to=${sp.to}`, auth); return (d.items || []).filter(b => R.expNoPhone(b, today)).length; }),
         ]);
         if (!firstLogged) { firstLogged = true; const okN = [inq, memo, exp].filter(v => v !== null).length; log.error('[#1235 오늘 챙길 일] 기동 뒤 첫 안쪽 호출: ' + (okN === 3 ? '성공' : okN ? '일부 실패' : '실패')); }
-        return { inq, memo, exp };
+        return { inq, memo: memo ? memo.n : null, memoWhy: memo ? memo.list : null, exp };
     }
     function getShared(port, auth) {   /* 공용 한 벌 60초 · 진행 중이면 그 약속을 같이 기다림 */
         if (shared && Date.now() - shared.at < TTL) return Promise.resolve(shared.v);
@@ -100,7 +100,7 @@ module.exports = function mountTodaySummary(app, deps) {
                 owner ? one('승인 대기', async () => Number((await pool.query(`SELECT COUNT(*)::int AS n FROM pending_orders WHERE status = '승인대기' AND is_deleted = false AND result->>'type' = 'approval_request'`)).rows[0].n) || 0) : null,
                 owner ? getRecon(port, auth).then(v => dropRead(u, v)) : null,
             ]);
-            res.json({ ok: true, counts: { inq: sh.inq, memo: sh.memo, exp: sh.exp, appr, recon }, at: new Date().toISOString() });
+            res.json({ ok: true, counts: { inq: sh.inq, memo: sh.memo, exp: sh.exp, appr, recon }, why: { memo: sh.memoWhy || null }, at: new Date().toISOString() });   /* #1341 why.memo = 메모함 빨강 줄 까닭(에이전트 오피스 맨 위 띠 · 번호 끝 4자리만) */
         } catch (e) { warn('전체', e); res.json({ ok: false }); }
     });
     return { _t: { reconPick, monthSpan, clear: () => { shared = null; sharedP = null; reconC = null; reconP = null; } } };   /* clear = 검증용(캐시 비우기) */
