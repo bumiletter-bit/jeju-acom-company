@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 107 · 시퀀스 87 · 인덱스(제약 밖) 53 · 외래 키 36
+-- 표 109 · 시퀀스 89 · 인덱스(제약 밖) 53 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -44,6 +44,8 @@ CREATE SEQUENCE "lucky_events_v943_assets_id_seq" AS integer START WITH 1 INCREM
 CREATE SEQUENCE "lucky_events_v943_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_vhead_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_vtest_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "lucky_events_vui_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "lucky_events_vui_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "mail_index_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "mall_game_invites_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "mall_game_scores_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -789,6 +791,33 @@ CREATE TABLE "lucky_events_vtest_assets" (
     "purged_at" timestamp without time zone,
     CONSTRAINT "lucky_events_vtest_assets_pkey" PRIMARY KEY (id)
 );
+CREATE TABLE "lucky_events_vui" (
+    "id" integer DEFAULT nextval('lucky_events_vui_id_seq'::regclass) NOT NULL,
+    "title" text,
+    "data" jsonb NOT NULL,
+    "is_current" boolean DEFAULT true,
+    "created_at" timestamp without time zone DEFAULT now(),
+    "updated_at" timestamp without time zone DEFAULT now(),
+    "archived_at" timestamp without time zone,
+    CONSTRAINT "lucky_events_vui_pkey" PRIMARY KEY (id)
+);
+CREATE TABLE "lucky_events_vui_assets" (
+    "id" integer DEFAULT nextval('lucky_events_vui_assets_id_seq'::regclass) NOT NULL,
+    "round_id" integer,
+    "slot" text NOT NULL,
+    "label" text,
+    "mime" text NOT NULL,
+    "bytes" bytea,
+    "size" integer DEFAULT 0 NOT NULL,
+    "width" integer,
+    "height" integer,
+    "sha1" text,
+    "source" text,
+    "created_by" integer,
+    "created_at" timestamp without time zone DEFAULT now(),
+    "purged_at" timestamp without time zone,
+    CONSTRAINT "lucky_events_vui_assets_pkey" PRIMARY KEY (id)
+);
 CREATE TABLE "mail_index" (
     "id" integer DEFAULT nextval('mail_index_id_seq'::regclass) NOT NULL,
     "folder" text NOT NULL,
@@ -1115,6 +1144,8 @@ CREATE TABLE "pending_orders" (
     "file_name" text,
     "hist_hidden" boolean DEFAULT false,
     "image_more" jsonb,
+    "thread_name" text,
+    "thread_name_set" boolean DEFAULT false,
     CONSTRAINT "pending_orders_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "phone_view_log" (
@@ -1632,6 +1663,8 @@ ALTER SEQUENCE "lucky_events_v943_assets_id_seq" OWNED BY "lucky_events_v943_ass
 ALTER SEQUENCE "lucky_events_v943_id_seq" OWNED BY "lucky_events_v943"."id";
 ALTER SEQUENCE "lucky_events_vhead_assets_id_seq" OWNED BY "lucky_events_vhead_assets"."id";
 ALTER SEQUENCE "lucky_events_vtest_assets_id_seq" OWNED BY "lucky_events_vtest_assets"."id";
+ALTER SEQUENCE "lucky_events_vui_assets_id_seq" OWNED BY "lucky_events_vui_assets"."id";
+ALTER SEQUENCE "lucky_events_vui_id_seq" OWNED BY "lucky_events_vui"."id";
 ALTER SEQUENCE "mail_index_id_seq" OWNED BY "mail_index"."id";
 ALTER SEQUENCE "mall_game_invites_id_seq" OWNED BY "mall_game_invites"."id";
 ALTER SEQUENCE "mall_game_scores_id_seq" OWNED BY "mall_game_scores"."id";
