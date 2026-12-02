@@ -1,3 +1,14 @@
+## v5.9.877 (2026-12-02) — #1347 이벤트 관리 말로 세팅(창구 문) · #1348-A 네이버 추가 사진 · #1349 스토어 배너 그림 바꾸기 · #1346 네이버 대표 사진 실측 통과
+
+- **#1347 lucky-event.js(창구 문 · 화면 길 무변경)**: 헤더 X-Desk-Token = 설정 event_desk {enabled, token(32자 이상)} · 허용 = state·rounds·event·bot-preview·products·assets 올리기/목록·go-live·copy-round·preview-key·new-round / 막음(403 DESK_BLOCKED) = orders·remove·draw·publish·reset·restore·assets 지우기 · 진행 중 회차의 new/copy = 409 · 진행 중 내리기(down·draft)는 live_down_ok 가 있을 때만 · 열림·예약·응모/당첨 있음·추첨 뒤에는 start·end·announce·경품 이름/인원·제외 품목 = 409 DESK_LOCKED_FIELDS · 창구가 보낸 excluded 무시 · 창구 응답은 orders·winners·excluded·uploads 를 빈 목록 + counts. 새 scripts/desk/event.js(show·plan·apply·revert·live·copy·new·asset·rounds·products·preview·end-plan). 발단 = 대표 12/2 「이벤트 관리는 말로 세팅되도록」 · 11/27 교훈(안내 카드 끝 날짜·종료 때 끌 것)을 plan·end-plan 이 경고·나열.
+- **#1348-A server.js(NPW 구간) · naver-detail.js**: 네이버 추가 사진 optional_images 통째 0~9장 · --opt-images / --opt-image-add / --opt-image-del / --opt-image-order · 새 주소만 upload 기록 검사(30일 · 같은 스토어) · revert = 빠진 그림만 다시 올림(하나라도 못 하면 PUT 0). 실측 전.
+- **#1349 scripts/vm/store-home.js · vm-watch.js · scripts/desk/store-home.js**: 스토어 홈 배너 그림 바꾸기(banner-plan <읽기> <칸> image --mobile 750×1308 / --pc 1920×860) · 옛 그림을 report_files 에 보관한 뒤에만 · VM 이 판 안 [적용하기]와 본 화면 [적용하기]를 영역·개수로 가름 · verify = 그 칸의 계획한 쪽 그림 칸만 달라짐. 실물 시험 전(첫 시험은 --dry 로).
+- **#1346 실측(시험 상품 13817259794)**: 네이버가 대표 사진 PUT 을 받음 · changed = representativeImage.url 하나 · revert 는 같은 파일을 다시 올리면 원래 주소가 그대로 돌아옴. 직영몰은 시험 상품이 없어 미실측.
+- **스토리**: 12/2 「감귤데이」 글 hide 로 VM 갈래 실물 첫 실행 통과(설정 vm_jobs.store_story 켬).
+- **창구 문서**: 이벤트 관리 세팅 줄 · 네이버 대표 사진 · 가격을 한 곳만 바꿀 때 다른 곳 가격을 알리고 묻기(차이는 오류 아님) · 직영몰은 품목 추가·가격 변경·품절 때 꼭 묻기 · 할인율 50% 아래 기본·예외 · 기준 무게 · 0원 멈춤.
+- **검증**: 1347-event-desk 48/48 · 720-write 294/294 · 1335-store-home 272/272 · 1334-option-add 224/224 · 773-npw 85 · 842-weight 52 · 1334-biz-create 58 · 1335-open 66 · 읽기 전용 기동 1회 · 읽기 점검(1347 = 워커2 두 번 · 1348-A = 워커1 · 1349 = 워커3) 막을 것 0.
+- **못 본 것·남는 것**: 추가 사진·배너 그림 실물 · 이벤트 창구 문 실서버(설정·나스 토큰은 배포 뒤 총괄) · 창구가 열린 회차의 page_until 을 지난 날짜로 바꾸면 내리기와 같은 결과(다음에 막기).
+
 ## v5.9.876 (2026-12-02) — #1345 상품 쓰기 막이 = 매일 08:00~09:00 · #1346 네이버·직영몰 대표 사진(실측 전) · #1343 자사몰·쿠팡 대표 사진 실측 통과 · 스토어 홈 배너 창구에 엶
 
 - **#1345(대표 12/2 「발주 나가는 날은 8~9시 · 발주에 지장 없으면 상관없어」)**: 창구 도구의 쓰기 막이가 8곳에 「평일 08:30~10:30」으로 복붙돼 있던 것 → 새 scripts/desk/_busy.js 한 곳(매일 08:00~09:00 KST · 요일·달력 안 봄 · 9시 정각부터 됨) · naver-detail · coupang-item · mall-home · mall-image · mall-product · mall-option-add · store-home · vm/vm-watch 가 require · 안내 글 「매일 08:00~09:00(직원 발주 시간)엔 바꾸지 않아요 — 9시 뒤에 같은 명령으로」 · --owner-now 길 그대로 · 카나나·db-vacuum·알림톡 8~9시 보류 무접촉. 🔴 VM 은 git pull + 러너 재시작 뒤에 바뀜.

@@ -25,7 +25,7 @@
 'use strict';
 const crypto = require('crypto');
 
-module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly, writeAudit, table, sync, now, secret, tick, products }) {
+module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly, writeAudit, table, sync, now, secret, tick, products, deskCfg }) {
   if (!table && process.env.LUCKY_TABLE && !process.env.RENDER) table = process.env.LUCKY_TABLE;   // 로컬 실서버 통합 확인용(env · 라이브 Render 에선 무시) — 가짜 표 + 동기화·틱 기본 꺼짐이 같이 걸린다
   if (table && !/^[a-z][a-z0-9_]*$/.test(table)) throw new Error('lucky-event: 표 이름이 틀려요 — ' + table);
   if (table === 'lucky_events' || table === 'lucky_assets') throw new Error('lucky-event: 검증 표 이름이 운영 표와 같아요 — ' + table);   // 🔴 검증이 준 표 이름이 틀리면 운영 표로 떨어지지 않게 멈춘다(10/15 실사고: 숫자 든 이름이 가드를 못 넘어 운영 lucky_events 에 시험 줄 2행)
@@ -442,13 +442,46 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
 
   /* ═════════ 관리 API (회사 로그인 · 직원 가능) ═════════ */
   const A = '/api/agent-office/lucky';
+  /* #1347(대표 12/2 「이벤트 관리는 말로 세팅되도록」) 창구 문 — 헤더 x-desk-token(설정 agent_office_config 'event_desk' {enabled:true, token}) = 로그인 대신 창구(scripts/desk/event.js)
+   *   허용 = 준비 단계(state·rounds·event·bot-preview·products·assets 올리기·목록·go-live·copy-round·preview-key·new-round) · 막음(403 DESK_BLOCKED) = 송장 올리기·빼기·추첨·발표·초기화·복원·그림 지우기
+   *   진행 중 회차(liveBusy · 열림·예약·응모 있음·발표 전 당첨)를 닫는 new-round·copy-round 는 창구가 못 함(live_ok 를 보내도 무시 · 409 LIVE_ROUND) = 화면에서 두 번 확인 #1270
+   *   감사 기록 이름 = 「클코(창구) · <x-desk-by>」 · 토큰 값은 기록·로그에 안 씀 · 헤더가 없으면 종전 로그인 길 그대로(화면 무변경) */
+  const DESK_KEY = 'event_desk';
+  async function deskConf() {
+    if (typeof deskCfg === 'function') return deskCfg();
+    if (table) return null;   // 검증(가짜 표)은 받이를 준 때만
+    try { const r = await pool.query(`SELECT value FROM agent_office_config WHERE key = $1`, [DESK_KEY]); return r.rows.length ? r.rows[0].value : null; } catch (_) { return null; }
+  }
+  const deskGot = req => String((req.headers && req.headers['x-desk-token']) || '');
+  async function deskOk(req) {
+    const got = deskGot(req), c = await deskConf();
+    if (!got || !c || c.enabled !== true || typeof c.token !== 'string' || c.token.length < 32) return false;   // 워커2 점검: 32자 이상
+    const a = Buffer.from(got), b = Buffer.from(c.token);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  const deskOr = (req, res, next) => {
+    if (!deskGot(req)) return authMiddleware(req, res, next);
+    deskOk(req).then(ok => {
+      if (!ok) return res.status(401).json({ error: 'DESK_TOKEN', message: '창구 문이 꺼져 있거나 토큰이 틀렸어요(설정 event_desk)' });
+      let by = String(req.headers['x-desk-by'] || ''); try { by = decodeURIComponent(by); } catch (_) { /* 글자 그대로 */ }   // 창구가 한글 이름을 퍼센트 꼴로 보냄(머리글은 라틴 글자만)
+      by = by.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40);
+      req.user = { id: null, name: '클코(창구)' + (by ? ' · ' + by : ''), role: 'desk', desk: true };
+      const j0 = res.json.bind(res);   // 워커2 점검 ④ 창구 응답 = 손님 이름·번호·송장 대신 건수(db.counts)
+      res.json = body => {
+        if (body && body.db && typeof body.db === 'object') { const d = body.db; body = Object.assign({}, body, { db: Object.assign({}, d, { orders: [], winners: [], excluded: [], uploads: [], counts: { orders: (d.orders || []).length, winners: (d.winners || []).length, excluded: (d.excluded || []).length, uploads: (d.uploads || []).length } }) }); }
+        return j0(body);
+      };
+      next();
+    }).catch(() => res.status(500).json({ error: 'SERVER' }));
+  };
+  const deskNo = (req, res, next) => deskGot(req) ? res.status(403).json({ error: 'DESK_BLOCKED', message: '이 일은 이벤트 관리 화면에서 사람이 해요(송장 올리기·추첨·발표·초기화·복원·그림 지우기)' }) : authMiddleware(req, res, next);
 
-  app.get(A + '/state', authMiddleware, async (_req, res) => {
+  app.get(A + '/state', deskOr, async (_req, res) => {
     try { const db = await loadCurrent(true); res.json(await withMeta(db, { id: cacheId })); } catch (e) { fail(res, e); }
   });
 
   // 지난 회차 목록 (개인정보 없이 요약만 · #708 state·page_until 추가)
-  app.get(A + '/rounds', authMiddleware, async (_req, res) => {
+  app.get(A + '/rounds', deskOr, async (_req, res) => {
     try {
       await ensureTable();
       const r = await pool.query(`SELECT id, title, is_current, created_at, updated_at, archived_at, data,
@@ -459,7 +492,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
     } catch (e) { fail(res, e); }
   });
 
-  app.post(A + '/orders', authMiddleware, async (req, res) => {
+  app.post(A + '/orders', deskNo, async (req, res) => {
     try {
       const out = await withLock(async () => {
         const db = await loadCurrent(true);
@@ -486,7 +519,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
     } catch (e) { fail(res, e); }
   });
 
-  app.post(A + '/remove', authMiddleware, async (req, res) => {
+  app.post(A + '/remove', deskNo, async (req, res) => {
     try {
       const out = await withLock(async () => {
         const db = await loadCurrent(true);
@@ -541,26 +574,38 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
       bot: { text: br.custom && br.response ? br.response : autoBot(db), custom: !!(br.custom && br.response), keywords: (br.custom && Array.isArray(br.keywords) && br.keywords.length ? br.keywords : BOT_KEYWORDS).slice(0, 20), enabled: br.enabled !== false }
     };
   }
-  app.post(A + '/event', authMiddleware, async (req, res) => {
+  app.post(A + '/event', deskOr, async (req, res) => {
     try {
       const r = await withLock(async () => {
         const db = await loadCurrent(true);
         // #1310 C 낡은 화면 저장 막이 — 화면이 읽은 updatedAt(base_updated_at)보다 서버 것이 새로우면 409(그 사이 다른 곳 저장을 옛 값으로 덮지 않게) · 값이 없으면(옛 화면) 종전대로 통과
         const base = req.body && req.body.base_updated_at;
         if (typeof base === 'string' && base && db.updatedAt && Date.parse(db.updatedAt) > Date.parse(base)) return { stale: true };
-        applyEventPatch(db, req.body.event || {}, req.body.excluded);
+        const isDesk = !!(req.user && req.user.desk);
+        if (isDesk) {   // #1347 워커2 점검 ② 열렸거나 응모·추첨이 생긴 회차 = 추첨 결과를 바꾸는 칸은 창구가 못 바꿈(문구·카드·봇 글·그림·내리는 날만) · 준비 중 = 전부
+          const ev = req.body.event || {}, cur = db.event;
+          if (isOpen(stateOf(db)) || cur.live_mode === 'scheduled' || (db.orders || []).length > 0 || (db.winners || []).length > 0 || !!cur.drawnAt) {
+            const bad = [];
+            ['start', 'end', 'announce'].forEach(k => { if (ev[k] != null && String(ev[k]).slice(0, 80) !== String(cur[k] || '')) bad.push(k); });
+            if (Array.isArray(ev.excludeProducts) && JSON.stringify(ev.excludeProducts.map(x => String(x).trim()).filter(Boolean)) !== JSON.stringify(cur.excludeProducts || [])) bad.push('excludeProducts');
+            if (Array.isArray(ev.prizes)) { const key = l => JSON.stringify((l || []).filter(p => p && p.name).map(p => [String(p.name).slice(0, 60), Math.max(0, Number(p.count) || 0)])); if (key(ev.prizes) !== key(cur.prizes)) bad.push('prizes'); }
+            if (bad.length) return { locked: bad };
+          }
+        }
+        applyEventPatch(db, req.body.event || {}, isDesk ? undefined : req.body.excluded);   // ③ 창구는 손님 번호 목록(excluded)을 못 씀
         await save(db);
         const synced = isOpen(stateOf(db)) ? await syncOut(db, req) : { card: false, bot: false };
         return { db, synced };
       });
       if (r.stale) return res.status(409).json({ error: 'STALE' });
+      if (r.locked) return res.status(409).json({ error: 'DESK_LOCKED_FIELDS', fields: r.locked, message: '열렸거나 응모·추첨이 있는 회차라 응모 기간·발표일·경품·응모 제외 품목은 창구가 못 바꿔요(이벤트 관리 화면에서)' });
       audit(req, 'lucky_event_settings', { title: r.db.event.title, start: r.db.event.start, end: r.db.event.end, announce: r.db.event.announce, page_until: pageUntilOf(r.db.event), prizes: r.db.event.prizes.map(p => ({ name: p.name, count: p.count })), excludeProducts: r.db.event.excludeProducts, excludedCount: r.db.excluded.length, state: stateOf(r.db) });
       res.json(await withMeta(r.db, { synced: r.synced }));
     } catch (e) { fail(res, e); }
   });
 
   // #711 봇 답·/guide 카드 미리보기 — 초안을 현재 회차 사본에 얹어 저장 때와 같은 글을 만든다(저장 0 · 동기화 0 · 감사 0) · 화면이 300ms 디바운스로 부름
-  app.post(A + '/bot-preview', authMiddleware, async (req, res) => {
+  app.post(A + '/bot-preview', deskOr, async (req, res) => {
     try {
       if (limited(req.user && req.user.id ? 'u' + req.user.id : ipOf(req), 'botpv', 300)) return res.status(429).json({ error: 'RATE' });   // 사람(로그인 id)마다 분당 300 — 사무실 공인 IP 하나로 여럿이 ④ 를 고쳐도 429 안 남(워커2 점검)
       const body = req.body || {}; const e = body.event;
@@ -573,12 +618,12 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // #711 판매현황 품목 묶음(응모 제외 품목 칩 고르기) — 읽기만 · 30초 기억 · 개인정보·금액 없음
-  app.get(A + '/products', authMiddleware, async (_req, res) => {
+  app.get(A + '/products', deskOr, async (_req, res) => {
     try { res.json({ ok: true, groups: await productGroups() }); } catch (e) { fail(res, e); }
   });
 
   // #708 그림 올리기(브라우저가 webp 로 줄여 base64 로) · 목록 · 지우기
-  app.post(A + '/assets', authMiddleware, async (req, res) => {
+  app.post(A + '/assets', deskOr, async (req, res) => {
     try {
       const b = req.body || {};
       const slot = String(b.slot || ''); if (!ASSET_SLOTS.includes(slot)) return res.status(400).json({ error: 'SLOT' });
@@ -595,7 +640,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
       res.json({ ok: true, asset: { id, url: `/api/lucky/asset/${id}?v=${sha1.slice(0, 8)}`, slot, mime, size: buf.length, width: intOrNull(b.width), height: intOrNull(b.height), label: cut(b.label, 60) || null, created_at: r.rows[0].created_at } });
     } catch (e) { fail(res, e); }
   });
-  app.get(A + '/assets', authMiddleware, async (req, res) => {
+  app.get(A + '/assets', deskOr, async (req, res) => {
     try {
       await ensureTable();
       const slot = String((req.query && req.query.slot) || '');
@@ -603,7 +648,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
       res.json({ ok: true, assets: r.rows.map(x => ({ id: x.id, url: `/api/lucky/asset/${x.id}?v=${String(x.sha1 || '').slice(0, 8)}`, slot: x.slot, label: x.label, mime: x.mime, size: x.size, width: x.width, height: x.height, source: x.source, round_id: x.round_id, created_at: x.created_at })) });
     } catch (e) { fail(res, e); }
   });
-  app.delete(A + '/assets/:id', authMiddleware, async (req, res) => {
+  app.delete(A + '/assets/:id', deskNo, async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10); if (!(id > 0 && id <= INT_MAX)) return res.status(400).json({ error: 'ID' });
       const db = await loadCurrent(true);
@@ -615,7 +660,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // #708 열기·예약·내리기 — 열기 전 체크리스트(①~③) 미완이면 거절 · 열리는 순간/열림에서 벗어나는 순간 동기화 1회
-  app.post(A + '/go-live', authMiddleware, async (req, res) => {
+  app.post(A + '/go-live', deskOr, async (req, res) => {
     try {
       const mode = String((req.body && req.body.mode) || '');
       if (!['live', 'scheduled', 'down', 'draft'].includes(mode)) return res.status(400).json({ error: 'MODE' });
@@ -627,6 +672,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
           if (!cl.ready) return { err: { status: 400, body: { error: 'NOT_READY', missing: cl.missing } } };
           if (mode === 'scheduled' && !isDate(db.event.start)) return { err: { status: 400, body: { error: 'NOT_READY', missing: ['응모 시작일'] } } };
         }
+        if ((mode === 'down' || mode === 'draft') && req.user && req.user.desk && cacheId && liveBusy(db) && req.body.live_down_ok !== 'LIVE') return { err: { status: 409, body: { error: 'LIVE_ROUND', message: '진행 중인 이벤트를 내리려면 되묻기 뒤 명시 확인(live_down_ok)이 필요해요' } } };   // #1347 워커2 점검 ①
         if (mode === 'down' && !isDate(db.event.page_until)) db.event.page_until = kstToday();   // 내리는 날을 오늘로 적어 틱·카드가 같은 날짜를 보게
         db.event.live_mode = mode;
         db.event.live_at = mode === 'live' ? new Date(nowMs()).toISOString() : (mode === 'scheduled' ? db.event.start + 'T00:00:00+09:00' : db.event.live_at);
@@ -642,12 +688,13 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // #708 지난 회차 복사 — 설정·문구·그림 참조만 · 주문·당첨·제외·올린 기록 비움 · 날짜 비움 · 초안으로 시작 · 지금 회차가 열려 있으면 거절
-  app.post(A + '/copy-round', authMiddleware, async (req, res) => {
+  app.post(A + '/copy-round', deskOr, async (req, res) => {
     try {
       const fromId = parseInt(req.body && req.body.from_id, 10); if (!(fromId > 0)) return res.status(400).json({ error: 'FROM' });
       const r = await withLock(async () => {
         const cur = await loadCurrent(true);
         if (cacheId && isOpen(stateOf(cur))) return { err: { status: 409, body: { error: 'LIVE' } } };
+        if (cacheId && req.user && req.user.desk && liveBusy(cur)) return { err: { status: 409, body: { error: 'LIVE_ROUND', message: '진행 중 회차(예약·응모 있음·발표 전 당첨)는 창구가 닫지 않아요 — 이벤트 관리 화면에서' } } };   // #1347
         const src = await pool.query(`SELECT data FROM ${T} WHERE id = $1`, [fromId]);
         if (!src.rows.length) return { err: { status: 404, body: { error: 'NOT_FOUND' } } };
         const from = merge(src.rows[0].data);
@@ -668,7 +715,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // #708 미리보기 키(1시간 · 현재 회차만)
-  app.get(A + '/preview-key', authMiddleware, async (_req, res) => {
+  app.get(A + '/preview-key', deskOr, async (_req, res) => {
     try {
       await loadCurrent(true);
       if (!SECRET) return res.status(500).json({ error: 'NO_SECRET' });
@@ -694,7 +741,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   }
   const failBusy = (res, e) => { if (e && e.dbBusy) { console.error('[lucky] DB 일시 오류 — 다시 해도 실패:', e.code || e.message); return res.status(503).json({ error: 'DB_BUSY' }); } fail(res, e); };
 
-  app.post(A + '/draw', authMiddleware, async (req, res) => {
+  app.post(A + '/draw', deskNo, async (req, res) => {
     try {
       const out = await lockRetryBeforeSave(async mark => {
         const db = await loadCurrent(true); const eligible = eligibleOf(db);
@@ -720,7 +767,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
     } catch (e) { failBusy(res, e); }
   });
 
-  app.post(A + '/publish', authMiddleware, async (req, res) => {
+  app.post(A + '/publish', deskNo, async (req, res) => {
     try {
       const db = await lockRetryBeforeSave(async mark => { const db = await loadCurrent(true); db.event.published = !!req.body.published; mark(); await save(db); return db; });
       audit(req, 'lucky_publish', { published: db.event.published, winners: db.winners.length });
@@ -729,7 +776,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // 옛 사이트 백업 JSON(또는 이 화면의 백업 파일)으로 현재 회차를 덮어쓰기 — 관리자만(#708 에서도 그대로)
-  app.post(A + '/restore', authMiddleware, adminOnly, async (req, res) => {
+  app.post(A + '/restore', deskNo, adminOnly, async (req, res) => {
     try {
       const d = req.body.db; if (!d || !Array.isArray(d.orders)) return res.status(400).json({ error: 'BAD' });
       const db = await withLock(async () => { await loadCurrent(true); const db = merge(d); await save(db); return db; });
@@ -741,7 +788,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   // #1270 열린·예약·응모 중·발표 전 회차를 닫는 단추(새 회차·초기화)는 화면이 두 번 물은 뒤 live_ok 'LIVE' 를 같이 보낼 때만
   const liveBusy = db => { const e = db.event || {}; return isOpen(stateOf(db)) || e.live_mode === 'scheduled' || (db.orders || []).length > 0 || ((db.winners || []).length > 0 && !e.published); };
   // 전체 초기화 — 직원 가능(#708 · 대표 10/15 · 화면이 확인 창 1번 뒤 confirm 글자를 넣어 보냄 · 원본 동일: confirm 'RESET')
-  app.post(A + '/reset', authMiddleware, async (req, res) => {
+  app.post(A + '/reset', deskNo, async (req, res) => {
     try {
       if (req.body.confirm !== 'RESET') return res.status(400).json({ error: 'CONFIRM' });
       const before = await loadCurrent(true);
@@ -754,12 +801,12 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
   });
 
   // 새 회차 시작 — 현재 회차는 보관(삭제 안 함), 빈 회차를 새로 만든다 · 직원 가능(#708) · 새 회차는 초안(preparing)으로 시작
-  app.post(A + '/new-round', authMiddleware, async (req, res) => {
+  app.post(A + '/new-round', deskOr, async (req, res) => {
     try {
       if (req.body.confirm !== 'NEW') return res.status(400).json({ error: 'CONFIRM' });
       const r = await withLock(async () => {
         const cur = await loadCurrent(true); const wasOpen = isOpen(stateOf(cur)) && !!cacheId;
-        if (cacheId && liveBusy(cur) && req.body.live_ok !== 'LIVE') return { err: { status: 409, body: { error: 'LIVE_ROUND' } } };
+        if (cacheId && liveBusy(cur) && (req.body.live_ok !== 'LIVE' || (req.user && req.user.desk))) return { err: { status: 409, body: { error: 'LIVE_ROUND' } } };   // #1347 창구는 live_ok 를 보내도 못 닫음
         if (cacheId) await pool.query(`UPDATE ${T} SET is_current=FALSE, archived_at=NOW() WHERE id=$1`, [cacheId]);
         cacheId = null;
         const db = DEFAULT();
@@ -800,5 +847,5 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
     const t = setInterval(() => { tickOnce().catch(() => { }); }, 3600e3); if (t.unref) t.unref();
   }
 
-  return { tickOnce, stateOf, checklistOf, pkValid, makePk, _assetTable: AT, _itemGroups: ITEM_GROUPS, groupProducts, composeOut };
+  return { tickOnce, stateOf, checklistOf, pkValid, makePk, _assetTable: AT, _itemGroups: ITEM_GROUPS, groupProducts, composeOut, _deskKey: DESK_KEY };
 };
