@@ -12,6 +12,7 @@
 //   node scripts/desk/naver-detail.js apply <backup_id> <지시 id> (plan 과 같은 인자)   실행 → 서버가 재조회해 바뀐 경로 대조 → 결과 카드
 //   node scripts/desk/naver-detail.js revert <backup_id> <지시 id> [--force]   보관해 둔 전체로 되돌림(적용 뒤 또 바뀐 곳이 있으면 멈춤 · 그래도 덮는 --force 는 되묻기 1회 뒤 · 누구든 #727)
 //   node scripts/desk/naver-detail.js upload <지시 id> [지시 id …]              지시에 붙은 그림을 네이버에 올려 주소 목록(상세 HTML 에는 이 주소만)
+//   node scripts/desk/naver-detail.js upload <지시 id> --from-product <스토어 상품번호> [--which rep|opt:<1~9>] [--store biz]   #1356 그 상품의 대표(기본)·추가 사진을 이 스토어 열쇠로 다시 올려 새 주소(직영몰 상품에 스토어 사진 = --store biz) → plan --rep-image / --opt-image-add
 //   #815 다른 곳으로 가는 링크(예약·지도·블로그·다른 상품)는 글이 아니라 버튼 그림(#802) — `detail-button.js make` 로 PNG → upload → `detail-button.js tag` 로 <a href><img> 덩이 → plan --detail
 //   #736 plan … --detail <html> 은 미리보기 그림 2장(PC 860 · 폰 390 · 한 장에 「지금 | 새」 좌우 · JPEG)을 만들어 preview[] 로 준다(--no-preview 로 끔) — 창구는 respond attachments 로 붙여 되묻기
 //   node scripts/desk/naver-detail.js draft <backup_id> <지시 id> --img <공유폴더 경로|https 주소> [--link <상품 주소>] … --text "<글>" … [--place replace|top|bottom] [--no-preview]
@@ -84,6 +85,8 @@ function parseOpts(args) {
         else if (a === '--no-preview') o.noPreview = true;
         else if (a === '--place') o.place = args[++i];
         else if (a === '--ref') o.ref = args[++i];
+        else if (a === '--from-product') o.fromProduct = args[++i];            // #1356 upload = 그 상품 사진을 가져와 다시 올림
+        else if (a === '--which') o.which = args[++i];                         // #1356 rep(대표 · 기본) | opt:<1~9>(추가 사진 순서)
         else if (a === '--img') (o.parts = o.parts || []).push({ img: args[++i] });   // #736 재료는 적은 순서 그대로
         else if (a === '--text') (o.parts = o.parts || []).push({ text: args[++i] });
         else if (a === '--opt-images') o.optImages = args[++i];                // #1348-A 추가 그림 통째 「주소,주소,…」(0~9장 · 빈 글 = 전부 빼기 · 순서 그대로)
@@ -760,6 +763,8 @@ async function main(argv, deps) {
     // #1203-2 직영몰(store 'biz') — 요청 줄 맨 위에 store:'biz' 한 칸(없으면 종전 꼴 그대로 · 워커1 server.js 러너와 약속) · show 는 인자로 정하고 plan·apply·revert 는 보관본의 store 를 따른다(다른 값을 주면 멈춤)
     if (o.store !== undefined && o.store !== 'biz') throw new Error('--store 는 biz(직영몰)만 써요 — 스마트스토어는 --store 없이');
     if (o.store === 'biz' && !['show', 'plan', 'apply', 'revert', 'create', 'upload'].includes(cmd)) throw new Error('--store biz 는 show · plan · apply · revert · create · upload 에서만 써요');   // #1346 upload --store biz = 직영몰 열쇠로 올림(직영몰 대표 그림용)
+    if (o.fromProduct !== undefined && cmd !== 'upload') throw new Error('--from-product 는 upload 에서만 써요');   // #1356
+    if (o.which !== undefined && o.fromProduct === undefined) throw new Error('--which 는 upload --from-product 와 같이 써요');
     if (o.contentFrom !== undefined && !(cmd === 'create' && o.store === 'biz')) throw new Error('--content-from 은 create --store biz(직영몰 새 상품)에서만 써요');
     const stOf = row => { const rs = row && row.store === 'biz' ? 'biz' : null; if (o.store === 'biz' && rs !== 'biz') throw new Error('이 보관본은 직영몰 것이 아니에요(--store biz 를 빼거나 직영몰 보관본 번호로)'); return rs ? { store: 'biz' } : {}; };
 
@@ -1060,6 +1065,15 @@ async function main(argv, deps) {
             card: card('상세 초안(아직 안 바꿈)', row.product_no, op.name, P.rows, L),
             next: `고칠 말이 오면 같은 draft 를 고친 재료로 다시(올린 그림은 다시 안 올림) · 「응/진행」이면 apply ${row.id} <지시 id> --detail "${file}"`,
             note: '초안 — 네이버 상세는 아직 그대로 · preview 그림을 respond attachments 로 붙여 카드와 함께 question 으로 되묻기' });
+    }
+    if (cmd === 'upload' && o.fromProduct !== undefined) {   // #1356 다른 상품(스토어)의 대표·추가 사진을 이 스토어 열쇠로 다시 올려 새 주소 — 직영몰 상품에 스토어 사진 넣기·A 상품 사진을 B 상품에
+        const orderId = oid(rest[0]); if (rest.length > 1) throw new Error('upload --from-product 는 지시 id 하나만');
+        const spno = String(o.fromProduct || '').replace(/\D/g, ''); if (!/^\d{6,15}$/.test(spno)) throw new Error('--from-product <네이버 상품번호(스토어)>');
+        const which = o.which === undefined ? 'rep' : String(o.which); if (!/^(rep|opt:[1-9])$/.test(which)) throw new Error("--which 는 rep(대표 · 기본) 또는 opt:1~opt:9(추가 사진 순서)");
+        const res = await R.send({ ...(o.store === 'biz' ? { store: 'biz' } : {}), op: 'upload_image', order_id: orderId, from_product: { product_no: spno, which }, created_by: await R.orderBy(orderId) });
+        if (!res.ok) return out({ ok: false, error: res.error || '그림 가져오기 실패', code: res.code || null, note: '올린 것 없음(또는 주소를 못 받음) — 그대로 전하기' });
+        return out({ ok: true, urls: res.urls || [], from_product: spno, which, source_url: res.source_url || null, ...(o.store === 'biz' ? { store: 'biz' } : {}),
+            note: `${spno} 의 ${which === 'rep' ? '대표 사진' : '추가 사진 ' + which.slice(4) + '번'}을 ${o.store === 'biz' ? '직영몰' : '스토어'} 열쇠로 다시 올렸어요 · 대표로 = plan <backup_id> <지시 id> --rep-image <위 주소>${o.store === 'biz' ? ' --store biz' : ''} · 추가로 = --opt-image-add <위 주소>` });
     }
     if (cmd === 'upload') {
         const ids = rest.map(n => parseInt(n, 10)).filter(n => n > 0);

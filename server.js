@@ -18877,6 +18877,41 @@ async function naverProductWriteRun(req, deps) {
         return fail(`네이버 ${where} 실패`, { code: (e && e.status) || null, ...(extra || {}) });
     };
 
+    if (op === 'upload_image' && req.from_product != null) {
+        // #1356(12/2 #1354 시험에서 막힘) 다른 상품의 대표·추가 사진을 이 요청의 스토어 열쇠로 다시 올림 — 「직영몰 상품 대표 사진을 스토어 것과 같게」·「A 상품 사진을 B 상품에도」
+        //   읽기 = 스토어 열쇠(call 그대로 · 직영몰 요청이어도 원본은 스토어 상품) · 받기 = 서버 fetchImage(우리 CDN shop-phinf 만 · 넘김 안 따라감 · 10MB) · 올리기 = 요청 열쇠(callG · biz 면 직영몰) · 기록 = 종전 upload 와 같은 audit(store 칸)
+        if (req.files != null || req.order_ids != null) return fail('from_product 는 files·order_ids 와 같이 못 써요');
+        const fp = req.from_product;
+        if (!fp || typeof fp !== 'object' || Array.isArray(fp)) return fail('from_product 는 { product_no, which }');
+        const ex = Object.keys(fp).filter(k => !['product_no', 'which'].includes(k)); if (ex.length) return fail('from_product 칸은 product_no·which 만: ' + ex.join(', '));
+        const spno = String(fp.product_no == null ? '' : fp.product_no).replace(/\D/g, '');
+        if (!/^\d{6,15}$/.test(spno)) return fail('from_product.product_no = 네이버 상품번호(숫자)');
+        const which = String(fp.which == null ? 'rep' : fp.which), wm = /^opt:([1-9])$/.exec(which);
+        if (which !== 'rep' && !wm) return fail("from_product.which 는 'rep'(대표) 또는 'opt:1'~'opt:9'(추가 사진 순서)");
+        let src;
+        { const w = lastAt + gap - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w)); }
+        try { src = await call({ method: 'GET', path: NPW_PRODUCT_PATH(spno) }); } catch (e) { lastAt = Date.now(); return naverErr(e, '원본 상품 조회'); }
+        lastAt = Date.now();
+        const imgs = (src && src.originProduct && src.originProduct.images) || {};
+        const su = which === 'rep' ? (imgs.representativeImage && imgs.representativeImage.url) : ((Array.isArray(imgs.optionalImages) ? imgs.optionalImages : [])[Number(wm[1]) - 1] || {}).url;
+        if (!su) return fail(which === 'rep' ? '그 상품에 대표 사진이 없어요' : `그 상품에 추가 사진 ${wm[1]}번이 없어요`);
+        if (!NPW_IMG_HOST_RE.test(String(su))) return fail('그 상품 사진 주소가 우리 그림 CDN 이 아니라 받지 않아요');
+        if (typeof deps.fetchImage !== 'function') return fail('그림을 받을 수 없어요(fetchImage 없음)');
+        let im;
+        try { im = await deps.fetchImage(String(su).split('?')[0]); } catch (e) { console.error('[#1356 사진 가져오기] 받기 실패:', e && e.message); return fail('그 상품 사진 받기 실패'); }   // 꼬리(?type=m510 등 = 줄인 그림) 떼고 원본을 받음(워커1 점검)
+        const mm = String(im && im.mime || '').toLowerCase();
+        if (!/^image\/(jpeg|png|gif|bmp)$/.test(mm) || !im.b64 || im.b64.length * 3 / 4 > NPW_MAX_IMAGE_BYTES) return fail('그 상품 사진 꼴(jpg·png·gif·bmp)·크기(10MB)가 맞지 않아요');
+        if (npwInFlight.has('image')) return fail('다른 그림 올리기가 진행 중이에요');
+        npwInFlight.add('image');
+        const fname = `akkome-${spno}-${which.replace(':', '')}.${mm.split('/')[1].replace('jpeg', 'jpg')}`;
+        let up;
+        try { up = await callG({ method: 'POST', path: NPW_IMAGE_PATH, body: { __multipart: { field: NPW_IMAGE_FIELD, files: [{ name: fname, mime: mm, b64: im.b64 }] } }, timeoutMs: 60000 }); }
+        catch (e) { return naverErr(e, '그림 올리기'); }
+        finally { npwInFlight.delete('image'); }
+        const u = (Array.isArray(up && up.images) && up.images[0] && up.images[0].url) || '';
+        await auditW('naver_product_image_upload', { order_ids: [orderId], urls: u ? [u] : [], files: [fname], from_product: spno, which, source_url: String(su).split('?')[0], ...(isBiz ? { store: 'biz' } : {}) });
+        return { ok: !!u, op, urls: u ? [u] : [], from_product: spno, which, source_url: String(su).split('?')[0], ...(isBiz ? { store: 'biz' } : {}), ...(u ? {} : { error: '올렸지만 주소를 못 받았어요' }) };
+    }
     if (op === 'upload_image') {
         // #736 그림을 요청에 바로 실어 보내는 길 — files:[{ name, mime, b64(data: 없이) }] · order_ids 와 둘 중 하나 · order_id 는 기록용(위에서 이미 검사)
         //   쓰임 = 공유폴더 사진·힉스필드 그림을 상세에 넣기(워커2 도구가 3~4장씩 나눠 보냄) · 결과 urls 순서 = files 순서

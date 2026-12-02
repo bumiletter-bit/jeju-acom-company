@@ -1054,6 +1054,49 @@ const mk = (product, opts) => { const db = fakePool(ORDERS), nv = fakeNaver(prod
         ok(pr.rows.some(r => r.field === '대표 그림' && r.before === OLD && r.after === NEW) && pr.warns.some(w => /썸네일/.test(w)) && ps.stops.some(s => /이미 그 주소/.test(s)), '계획 카드 = 전/후 · 썸네일 안내 · 같은 주소 멈춤', [pr, ps.stops]);
     }
 
+    console.log('#1356 upload from_product — 다른 상품(스토어) 대표·추가 사진을 이 요청 열쇠로 다시 올림');
+    {
+        const REP = 'https://shop-phinf.pstatic.net/src/rep.jpg', O1 = 'https://shop-phinf.pstatic.net/src/o1.jpg', O2 = 'https://shop-phinf.pstatic.net/src/o2.jpg';
+        const PS = JSON.parse(JSON.stringify(PRODUCT)); PS.originProduct.images = { representativeImage: { url: REP + '?type=m510' }, optionalImages: [{ url: O1 }, { url: O2 }] };
+        const mkF = (o = {}) => {
+            const k = mk(o.product || PS); let n = o.start || 500; const fetched = [], calls = [];
+            const call = async (r) => { calls.push({ method: r.method, path: r.path, store: r.store || null }); if (r.method === 'POST' && r.path === '/external/v1/product-images/upload') { n++; if (o.noUrl) return { images: [] }; return { images: [{ url: `https://shop-phinf.pstatic.net/up/${n}.jpg` }] }; } return k.nv.call(r); };
+            k.deps = { ...k.deps, call, fetchImage: async (u) => { fetched.push(u); if (o.fetchFail) throw new Error('image_http_404'); return { mime: o.mime || 'image/jpeg', b64: o.b64 || 'QUJD' }; } };
+            k.fetched = fetched; k.calls = calls; return k;
+        };
+        const k = mkF(), n0 = audits.length;
+        const r1 = await run({ op: 'upload_image', order_id: 201, from_product: { product_no: CH, which: 'rep' } }, k.deps);
+        const A1 = audits.slice(n0).find(x => x.action === 'naver_product_image_upload');
+        ok(r1.ok && r1.urls[0] === 'https://shop-phinf.pstatic.net/up/501.jpg' && r1.source_url === REP && k.fetched[0] === REP, '스토어 = 원본 상품 대표 사진을 받아 다시 올림 · 새 주소 · 꼬리(?type=m510) 떼고 원본을 받음', [r1, k.fetched]);
+        ok(k.calls.length === 2 && k.calls[0].method === 'GET' && k.calls[0].path.endsWith(CH) && !k.calls[0].store && k.calls[1].path === '/external/v1/product-images/upload' && !k.calls[1].store, '호출 = 원본 GET 1 + 올리기 1 · 둘 다 스토어 열쇠', k.calls);
+        ok(A1 && A1.changes.urls[0] === r1.urls[0] && A1.changes.from_product === CH && A1.changes.which === 'rep' && !('store' in A1.changes), '기록 = 종전 upload 와 같은 action · 원본 상품·어느 사진 · store 칸 없음', A1 && A1.changes);
+        const kb = mkF(), nb = audits.length;
+        const r2 = await run({ store: 'biz', op: 'upload_image', order_id: 201, from_product: { product_no: CH, which: 'opt:2' } }, kb.deps);
+        const A2 = audits.slice(nb).find(x => x.action === 'naver_product_image_upload');
+        ok(r2.ok && r2.store === 'biz' && kb.fetched[0] === O2 && !kb.calls[0].store && kb.calls[1].store === 'biz' && A2 && A2.changes.store === 'biz', '직영몰 = 원본 읽기는 스토어 열쇠 · 올리기는 직영몰 열쇠 · 기록 store biz(→ 직영몰 rep_image apply 가 인정)', [r2, kb.calls, A2 && A2.changes]);
+        const rj = async (req, re, name, o) => { const kk = mkF(o); const x = await run({ op: 'upload_image', order_id: 201, ...req }, kk.deps); ok(!x.ok && re.test(x.error || '') && !kk.calls.some(c => c.method === 'POST'), name, [x, kk.calls]); };
+        await rj({ from_product: { product_no: CH, which: 'opt:3' } }, /추가 사진 3번이 없어요/, '없는 추가 사진 번호 = 거절 · 올리기 0');
+        await rj({ from_product: { product_no: CH, which: 'opt:0' } }, /which/, 'which 꼴 틀림 = 거절');
+        await rj({ from_product: { product_no: 'abc' } }, /상품번호/, '상품번호 아님 = 거절');
+        await rj({ from_product: { product_no: CH, url: 'https://x.com/a.jpg' } }, /product_no·which 만/, '모르는 칸(url) = 거절');
+        await rj({ from_product: { product_no: CH }, files: [] }, /같이 못 써요/, 'files 와 같이 = 거절');
+        const PX = JSON.parse(JSON.stringify(PS)); PX.originProduct.images.representativeImage.url = 'https://evil.example.com/a.jpg';
+        await rj({ from_product: { product_no: CH } }, /우리 그림 CDN 이 아니라/, '원본 사진이 바깥 주소 = 받지 않음', { product: PX });
+        await rj({ from_product: { product_no: CH } }, /받기 실패/, '사진 받기 실패 = 올리기 0', { fetchFail: true });
+        await rj({ from_product: { product_no: CH } }, /꼴/, 'webp 등 4종 밖 = 거절', { mime: 'image/webp' });
+        await rj({ from_product: { product_no: CH } }, /크기/, '10MB 넘음 = 거절', { b64: 'A'.repeat(14 * 1024 * 1024) });
+        const kn = mkF({ noUrl: true }); const rn = await run({ op: 'upload_image', order_id: 201, from_product: { product_no: CH } }, kn.deps);
+        ok(!rn.ok && /주소를 못 받았어요/.test(rn.error), '올렸는데 주소 없음 = 실패로', rn);
+        const nd = require(path.join(__dirname, 'desk', 'naver-detail.js'));
+        let sent = null, outv = null; const fakeR = { pool: { query: async () => ({ rows: [{ created_by: '시험' }] }) }, sleep: async () => {}, now: () => Date.parse('2026-12-02T05:00:00Z'), out: v => { outv = v; } };
+        const origMk = nd.makeRunner; let e1 = null;
+        try { await nd.main(['upload', '4117', '--from-product', '13817259794', '--which', 'opt:9x'], fakeR); } catch (e) { e1 = e.message; }
+        let e2 = null; try { await nd.main(['plan', '509', '4117', '--from-product', '1'], fakeR); } catch (e) { e2 = e.message; }
+        let e3 = null; try { await nd.main(['upload', '4117', '--which', 'rep'], fakeR); } catch (e) { e3 = e.message; }
+        ok(/--which 는 rep/.test(e1 || '') && /upload 에서만/.test(e2 || '') && /--from-product 와 같이/.test(e3 || ''), '창구 도구 인자 막이(which 꼴 · upload 밖 · which 단독)', [e1, e2, e3]);
+        void sent; void outv; void origMk;
+    }
+
     console.log('#1348-A 추가 그림(optional_images) — 목록 통째 · 새 주소만 upload 기록 검사 · 되돌리기 = 빠진 그림만 다시 올림');
     {
         const REP = 'https://shop-phinf.pstatic.net/old/rep.jpg', O1 = 'https://shop-phinf.pstatic.net/old/o1.jpg', O2 = 'https://shop-phinf.pstatic.net/old/o2.jpg', O3 = 'https://shop-phinf.pstatic.net/old/o3.jpg';
