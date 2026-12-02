@@ -16,8 +16,49 @@ const src = pos[0] ? path.resolve(pos[0]) : '';
 const out = (o) => { console.log(JSON.stringify(o)); process.exit(o.ok ? 0 : 1); };
 if (!src || !fs.existsSync(src)) out({ ok: false, error: '엑셀 파일 경로를 주세요(없음: ' + src + ')' });
 if (!/\.xlsx?$/i.test(src)) out({ ok: false, error: 'xlsx·xls 만 됩니다' });
-// #916 엑셀이 없는 컴퓨터(나스 리눅스 창구 · 또는 env XLSX_IMAGE_NO_EXCEL=1 로 흉내) = 그림·PDF 는 만들지 않는다 → 엑셀 파일만 첨부(LibreOffice 는 후보)
-if (process.platform !== 'win32' || process.env.XLSX_IMAGE_NO_EXCEL === '1') out({ ok: true, files: [], no_excel: true, xlsx: src, note: '이 컴퓨터엔 엑셀이 없어 그림·PDF 는 만들지 않았어요 — attachments 에 엑셀 파일만 넣고, 답 글에 「그림 미리 보기 없이 엑셀 파일만 첨부했어요」 한 줄을 적어 주세요' });
+// #916 엑셀이 없는 컴퓨터(나스 리눅스 창구 · 또는 env XLSX_IMAGE_NO_EXCEL=1 로 흉내) = 그림·PDF 는 만들지 않는다 → 엑셀 파일만 첨부
+// #1362 엑셀이 없어도 LibreOffice(soffice)가 있으면 = xlsx → PDF(soffice) → 쪽마다 PNG(PyMuPDF) · 실패하면 종전처럼 엑셀만(no_excel) + 사유 한 칸
+if (process.platform !== 'win32' || process.env.XLSX_IMAGE_NO_EXCEL === '1') loRun();
+function noExcel(why) { out(Object.assign({ ok: true, files: [], no_excel: true, xlsx: src, note: '이 컴퓨터엔 엑셀이 없어 그림·PDF 는 만들지 않았어요 — attachments 에 엑셀 파일만 넣고, 답 글에 「그림 미리 보기 없이 엑셀 파일만 첨부했어요」 한 줄을 적어 주세요' }, why ? { lo_error: String(why).replace(/\s+/g, ' ').slice(0, 300) } : {})); }
+function loRun() {
+    const os = require('os');
+    const which = c => { try { const r = spawnSync('sh', ['-c', 'command -v ' + c], { encoding: 'utf8' }); return r.status === 0 ? String(r.stdout).trim() : ''; } catch (_) { return ''; } };
+    const soffice = process.env.XLSX_IMAGE_NO_SOFFICE === '1' ? '' : (process.env.XLSX_IMAGE_SOFFICE || which('soffice'));
+    if (!soffice) noExcel();   // LibreOffice 없음 = 종전 그대로(사유 칸 없음)
+    const py = process.env.PYTHON || which('python3') || 'python3';
+    const outDir = path.resolve(opt.out || path.join(ROOT, '★에이전트오피스', '받은파일'));
+    const base = path.basename(src).replace(/\.xlsx?$/i, '');
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'akm-x1362-')), t0 = Date.now();
+    const done = () => { spawnSync('pkill', ['-9', '-f', work], { timeout: 5000 }); try { fs.rmSync(work, { recursive: true, force: true }); } catch (_) { } };   // 우리 임시 프로필로 뜬 soffice 만 정리
+    try {
+        fs.mkdirSync(outDir, { recursive: true });
+        const ext = path.extname(src).toLowerCase(), inp = path.join(work, 'in' + ext);
+        fs.copyFileSync(src, inp);   // 원본은 그대로 · 사본만 손질
+        // ① 셀 메모 숨김(xlsx 의 「항상 보이기」 메모가 PDF 에 쪽지로 찍힘 = 윈도 길이 메모를 지우는 것과 같게) · 실패해도 계속
+        const PY_PREP = 'import sys,zipfile,re,shutil\np=sys.argv[1];t=p+".t"\nz=zipfile.ZipFile(p);o=zipfile.ZipFile(t,"w",zipfile.ZIP_DEFLATED)\nfor i in z.infolist():\n  d=z.read(i.filename)\n  if i.filename.lower().endswith(".vml"): d=re.sub(rb"<x:Visible\\s*/>|<x:Visible>\\s*</x:Visible>",b"",d).replace(b"visibility:visible",b"visibility:hidden")\n  o.writestr(i,d)\no.close();z.close();shutil.move(t,p)\n';
+        if (ext === '.xlsx') spawnSync(py, ['-c', PY_PREP, inp], { encoding: 'utf8', timeout: 20000 });
+        // ② PDF(임시 프로필 · 60초 상한)
+        const r = spawnSync(soffice, ['-env:UserInstallation=file://' + path.join(work, 'prof'), '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', work, inp],
+            { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL', env: Object.assign({}, process.env, { HOME: work }) });
+        const pdfTmp = path.join(work, 'in.pdf');
+        if (r.error || !fs.existsSync(pdfTmp)) throw new Error('PDF 변환 실패: ' + String((r.error && r.error.message) || r.stderr || r.stdout || '').slice(0, 200));
+        // ③ 빈 쪽(글·그림·선 없음) 빼고 PDF 저장 + 쪽마다 PNG(긴 변 1,600 이하 · 150dpi 이하 = 업무지식 첨부 용량 규칙)
+        const pdfOut = path.join(outDir, base + '.pdf');
+        const PY_PNG = 'import sys,json,pymupdf\nsrc,pdf,stem,keep=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]=="1"\nd=pymupdf.open(src)\nfor i in range(d.page_count-1,-1,-1):\n  p=d[i]\n  if not p.get_text().strip() and not p.get_images() and not p.get_drawings(): d.delete_page(i)\nif d.page_count==0: print(json.dumps({"err":"빈 문서"}));sys.exit(0)\nd.save(pdf,garbage=3,deflate=True)\nout=[]\nfor i,p in enumerate(d):\n  dpi=int(min(150,1600*72/max(p.rect.width,p.rect.height)))\n  f=stem+"_p"+str(i+1)+".png"; p.get_pixmap(dpi=dpi).save(f); out.append(f)\nprint(json.dumps({"pngs":out}))\n';
+        const r2 = spawnSync(py, ['-c', PY_PNG, pdfTmp, pdfOut, path.join(outDir, base), '1'], { encoding: 'utf8', timeout: 60000 });
+        let j = null; try { j = JSON.parse(String(r2.stdout).trim().split('\n').pop()); } catch (_) { }
+        if (!j || j.err || !Array.isArray(j.pngs) || !j.pngs.length) throw new Error('PNG 만들기 실패: ' + String((j && j.err) || r2.stderr || r2.stdout || '').replace(/\s+/g, ' ').slice(-200));
+        const kb = f => Math.round(fs.statSync(f).size / 1024);
+        const keepPdf = !opt.noPdf; if (!keepPdf) { try { fs.unlinkSync(pdfOut); } catch (_) { } }
+        const files = j.pngs.map((png, i) => ({ sheet: '쪽' + (i + 1), png, pdf: keepPdf && i === 0 ? pdfOut : null, png_kb: kb(png), pdf_kb: keepPdf && i === 0 ? kb(pdfOut) : null }));
+        done();
+        out({ ok: true, source: src, files, engine: 'libreoffice', note: 'LibreOffice 로 만든 PDF 1개(모든 시트 · 빈 쪽 뺌) + 쪽마다 PNG — png·pdf 경로를 respond.js attachments 에 그대로 넣으면 카드에 그림 미리 보기 + 내려받기 버튼' + (opt.sheet ? ' · --sheet 는 이 길에선 안 먹어요(전체 시트)' : '') });
+    } catch (e) {
+        done();
+        try { for (const f of fs.readdirSync(outDir)) if ((f === base + '.pdf' || (f.startsWith(base + '_p') && /^_p\d+\.png$/.test(f.slice(base.length)))) && fs.statSync(path.join(outDir, f)).mtimeMs >= t0 - 2000) fs.unlinkSync(path.join(outDir, f)); } catch (_) { }   // 이번에 만든 반쪽 결과만 거둠(엑셀만 첨부로 떨어질 때)
+        noExcel(e.message || e);
+    }
+}
 const outDir = path.resolve(opt.out || path.join(ROOT, '★에이전트오피스', '받은파일'));
 fs.mkdirSync(outDir, { recursive: true });
 const base = path.basename(src).replace(/\.xlsx?$/i, '');
