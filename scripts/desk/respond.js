@@ -50,7 +50,7 @@ async function uploadAttachments(list, runId) {
 const AO_ARCHIVE = process.env.AKM_AO_ARCHIVE || '/share-ao';
 function archiveAttachments(list, id) {
     const out = [];
-    try { if (!fs.statSync(AO_ARCHIVE).isDirectory()) return out; } catch (e) { return out; }
+    try { if (!fs.statSync(AO_ARCHIVE).isDirectory()) return null; } catch (e) { return null; }   // #1360 빈 배열([])은 참이라 끝 글이 「› undefined」로 붙었음 → 폴더 없음 = null(끝 글 없음)
     const ym = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);   // KST 달
     for (const p of (Array.isArray(list) ? list : []).slice(0, 5)) {
         try {
