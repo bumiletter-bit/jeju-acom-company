@@ -5,6 +5,8 @@
 //                                       | --add-opt "<이름1>[|<이름2>[|<이름3>]]=<추가금>[=<재고>]" (#733 새 옵션 · 여러 번 · 재고 기본 99999 · 끝에 붙음 · 되돌리기 = 숨김)
 //                                         [--opt-order "<옵션 id>,+1,<옵션 id>,+2,…"](#1177 · --add-opt 와 같이만 · 지금 옵션 전부(숨김 포함) + 새 옵션 전부를 화면 순서대로 · +n = n번째 --add-opt · 되돌리기 = 보관본 순서)
 //                                       | --group-name1|2|3 "<묶음 이름>" | --discount <원|n%> | --custom-name <입력형 옵션 id>=<새 이름> (#773 · 여러 번 가능) | --weight <kg>(#842 상품 무게) | --page-title "<글>" --tags "<글#번호,…>"(#842 검색 설정 · 태그는 통째)
+//                                       | --rep-image <주소>(#1346 대표 그림) | --opt-images "<주소>,…"(#1348-A 추가 그림 통째 0~9장) | --opt-image-add <주소> · --opt-image-del <n> · --opt-image-order "3,1,2"(지금 번호 기준)
+//                                         주소 = upload(직영몰은 upload --store biz)가 돌려준 https://shop-phinf.pstatic.net/… 만 · 되돌리기 = revert(보관본 그림을 다시 올려 넣음)
 //                                       [--card-fix](상세의 링크 카드를 글 링크로 바꿔 보냄 · 없으면 카드가 있을 때 멈춤) [--accept-impact](묶음 이름 영향 🔴 을 되묻고 「응」 받은 뒤만)
 //                                                                              바뀌는 곳만 전/후 표 + 카드 글(보내지 않음 · 쓰기 0)
 //   node scripts/desk/naver-detail.js apply <backup_id> <지시 id> (plan 과 같은 인자)   실행 → 서버가 재조회해 바뀐 경로 대조 → 결과 카드
@@ -84,6 +86,10 @@ function parseOpts(args) {
         else if (a === '--ref') o.ref = args[++i];
         else if (a === '--img') (o.parts = o.parts || []).push({ img: args[++i] });   // #736 재료는 적은 순서 그대로
         else if (a === '--text') (o.parts = o.parts || []).push({ text: args[++i] });
+        else if (a === '--opt-images') o.optImages = args[++i];                // #1348-A 추가 그림 통째 「주소,주소,…」(0~9장 · 빈 글 = 전부 빼기 · 순서 그대로)
+        else if (a === '--opt-image-add') (o.optImgAdd = o.optImgAdd || []).push(args[++i]);   // #1348-A 추가 그림 한 장 끝에 더하기(upload 로 받은 주소 · 여러 번)
+        else if (a === '--opt-image-del') (o.optImgDel = o.optImgDel || []).push(args[++i]);   // #1348-A 지금 n번째 추가 그림 빼기(show 의 번호 · 여러 번)
+        else if (a === '--opt-image-order') o.optImgOrder = args[++i];          // #1348-A 남는 추가 그림 순서 「3,1,2」(지금 번호 · 빼고 남은 것 전부)
         else if (a === '--rep-image') o.repImage = args[++i];                  // #1346 대표 그림 = upload 가 돌려준 https://shop-phinf.pstatic.net/… 주소(그 스토어 열쇠로 올린 것 · 직영몰은 upload --store biz)
         else if (a === '--as-guide') o.asGuide = args[++i];                     // #1203-2 A/S 안내 글(detailAttribute.afterServiceInfo.afterServiceGuideContent · 줄바꿈 = 글자 \n)
         else if (a === '--store') o.store = args[++i];                          // #1203-2 'biz' = 사업자몰 직영몰(중계서버 NAVER2_* 열쇠) · 없으면 스마트스토어(종전)
@@ -184,6 +190,20 @@ function buildPatch(o) {
     if (o.shopping != null) { const v = onOff(o.shopping, '--shopping'); if (v !== null) patch.shopping = v; }
     if (o.open && o.close) errs.push('--open 과 --close 를 같이 줄 수 없어요');
     if ((o.open || o.close) && o.display != null) errs.push('--open·--close 는 --display 와 같이 쓰지 않아요');
+    {   // #1348-A 추가 그림 — 통째(--opt-images) 또는 더하기·빼기·순서(main 이 보관본 목록으로 통째 목록을 만듦) · 둘을 같이 쓰지 않음
+        const IMG_RE = /^https:\/\/shop-phinf\.pstatic\.net\/[^\s"'<>]{1,480}$/, ops = o.optImgAdd || o.optImgDel || o.optImgOrder != null;
+        if (o.optImages != null && ops) errs.push('--opt-images(통째)와 --opt-image-add·del·order 는 같이 쓰지 않아요');
+        else if (o.optImages != null) {
+            const list = String(o.optImages).split(',').map(x => x.trim()).filter(Boolean);
+            if (list.length > 9) errs.push(`추가 그림은 9장까지예요(${list.length}장)`);
+            else if (list.some(u => !IMG_RE.test(u))) errs.push('--opt-images 주소는 upload 가 돌려준 https://shop-phinf.pstatic.net/… 만(먼저 upload)');
+            else if (new Set(list).size !== list.length) errs.push('--opt-images 에 같은 주소가 두 번 있어요');
+            else patch.optional_images = list;
+        }
+        for (const u of (o.optImgAdd || [])) if (!IMG_RE.test(String(u || '').trim())) errs.push('--opt-image-add 주소는 upload 가 돌려준 https://shop-phinf.pstatic.net/… 만');
+        for (const n of (o.optImgDel || [])) if (!/^\d+$/.test(String(n || '').trim()) || Number(n) < 1) errs.push(`--opt-image-del 「${n}」: show 의 추가 그림 번호(1부터)`);
+        if (o.optImgOrder != null && !String(o.optImgOrder).split(',').map(x => x.trim()).filter(Boolean).every(x => /^\d+$/.test(x) && Number(x) >= 1)) errs.push('--opt-image-order 는 「3,1,2」처럼 지금 추가 그림 번호를 쉼표로');
+    }
     if (o.repImage != null) {   // #1346 대표 그림 — 주소 꼴만 여기서(같은 스토어 upload 기록인지는 서버가 audit 로)
         const u = String(o.repImage).trim();
         if (!/^https:\/\/shop-phinf\.pstatic\.net\/[^\s"'<>]{1,480}$/.test(u)) errs.push('--rep-image 는 upload 가 돌려준 https://shop-phinf.pstatic.net/… 주소만(먼저 node scripts/desk/naver-detail.js upload <그림 붙은 지시 id>)'); else patch.rep_image = u;
@@ -210,7 +230,7 @@ function buildPatch(o) {
         else patch.weight = { value: t, value_seq: seq, total: Math.round(Number(t) * 1000) };
     }
     if (o.name != null) { const t = String(o.name).trim(); if (!t) errs.push('상품명이 비었어요'); else if (t.length > NAME_MAX) errs.push(`상품명은 ${NAME_MAX}자까지예요(${t.length}자)`); else patch.name = t; }
-    if (!errs.length && !Object.keys(patch).length && !o.open && !o.close) errs.push('바꿀 것을 주세요: --status <판매중|판매중지|품절> · --opt <옵션 id> <칸>=<값> · --add-opt "<이름1>|<이름2>=<추가금>=<재고>" · --sale-price <원> · --name "<글>" · --detail <html파일> · --group-name1 "<묶음 이름>" · --discount <원|n%> · --custom-name <id>=<새 이름> · --weight <kg> · --page-title "<글>" · --tags "<글#번호,글,…>"');
+    if (!errs.length && !Object.keys(patch).length && !o.open && !o.close && !o.optImgAdd && !o.optImgDel && o.optImgOrder == null) errs.push('바꿀 것을 주세요: --status <판매중|판매중지|품절> · --opt <옵션 id> <칸>=<값> · --add-opt "<이름1>|<이름2>=<추가금>=<재고>" · --sale-price <원> · --name "<글>" · --detail <html파일> · --group-name1 "<묶음 이름>" · --discount <원|n%> · --custom-name <id>=<새 이름> · --weight <kg> · --page-title "<글>" · --tags "<글#번호,글,…>"');
     return { patch, errs };
 }
 
@@ -474,6 +494,18 @@ function planRows(before, patch, opt) {
         else { rows.push({ field: '대표 그림', before: cur, after: patch.rep_image });
             warns.push('대표 그림을 바꾸면 스토어·네이버쇼핑 목록과 검색 썸네일이 바뀌어요(추가 그림·상세는 그대로) · 권장 = 정사각 1000×1000 안팎 · jpg·png · 되돌리기 = revert(보관본 그림을 다시 올려 넣음)'); }
     }
+    if ('optional_images' in patch) {   // #1348-A 추가 그림 — 전/후 목록(번호 · 주소 끝) · 새로 들어가는 장 수
+        const cur = ((op.images || {}).optionalImages || []).map(x => (x && x.url) || ''), nu = patch.optional_images, rep = ('rep_image' in patch ? patch.rep_image : ((op.images || {}).representativeImage || {}).url) || '';
+        const lab = l => l.length ? l.map((u, i) => `${i + 1}. …${String(u).slice(-28)}`).join(' / ') : '(없음)';
+        if (nu.length > 9) stops.push(`추가 그림은 9장까지예요(${nu.length}장)`);
+        else if (JSON.stringify(nu) === JSON.stringify(cur)) stops.push('추가 그림이 지금과 같아요(주소·순서)');
+        else if (rep && nu.includes(rep)) stops.push('대표 그림과 같은 주소를 추가 그림에 넣을 수 없어요');
+        else {
+            rows.push({ field: `추가 그림(${cur.length}장 → ${nu.length}장)`, before: lab(cur), after: lab(nu) });
+            const added = nu.filter(u => !cur.includes(u)).length, gone = cur.filter(u => !nu.includes(u)).length;
+            warns.push(`추가 그림 = 새로 ${added}장 · 빠짐 ${gone}장${added ? ' · 새 주소는 upload 로 받은 것만 서버가 받아요' : ''} · 대표 그림·상세는 그대로 · 되돌리기 = revert(빠진 그림은 보관본에서 다시 올려 넣음)`);
+        }
+    }
     if ('after_service_guide' in patch) {   // #1203-2 A/S 안내 — 전/후
         const cur = ((op.detailAttribute || {}).afterServiceInfo || {}).afterServiceGuideContent || '';
         if (cur === patch.after_service_guide) stops.push('A/S 안내 글이 이미 그 글이에요'); else rows.push({ field: 'A/S 안내', before: cur || '(없음)', after: patch.after_service_guide });
@@ -508,7 +540,7 @@ function planRows(before, patch, opt) {
     return { rows: stops.length ? [] : rows, warns, stops };
 }
 // 통째 PUT 을 타는 patch(서버 usesPut 과 같음) — 설정 'naver_product_write'.put_enabled 가 true 일 때만 서버가 받음(#721-B · 판매중지·재개는 늘 열림)
-const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842 · #1346)
+const PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image', 'optional_images'];   // 서버 NPW_PUT_KEYS 와 같게(#773 · #842 · #1346 · #1348-A)
 const PUT_LOCK_TEXT = '통째 수정은 대표 확정 대기 — 지금은 판매중지/재개만';
 function usesPut(before, patch) {
     const st = (((before || {}).originProduct) || {}).statusType;
@@ -768,6 +800,22 @@ async function main(argv, deps) {
                 if (!shopSaid && !isBiz && ch.naverShoppingRegistration === false) patch.shopping = true;   // 스토어 = 쇼핑 노출 켬(지금 파는 상품 전부 켬) · 직영몰 = 지금 값 그대로(전부 끔)
             }
             if (!Object.keys(patch).length) return out({ ok: true, changed: false, product_no: row.product_no, backup_id: row.id, note: o.close ? '이미 전시가 꺼져 있어요 — 바꿀 것 없음' : '이미 열려 있어요(전시 중 · 판매 상태 ' + stKo(op.statusType) + ') — 바꿀 것 없음' });
+        }
+        if (o.optImgAdd || o.optImgDel || o.optImgOrder != null) {   // #1348-A 더하기·빼기·순서 = 보관본 추가 그림 목록에서 통째 목록을 만들어 보냄(번호 = show 의 지금 번호)
+            const cur = ((op.images || {}).optionalImages || []).map(x => (x && x.url) || ''), bad = [];
+            const del = new Set((o.optImgDel || []).map(n => Number(String(n).trim())));
+            for (const n of del) if (n > cur.length) bad.push(`--opt-image-del ${n}: 지금 추가 그림은 ${cur.length}장이에요`);
+            let keep = cur.map((u, i) => [i + 1, u]).filter(([n]) => !del.has(n));
+            if (o.optImgOrder != null) {
+                const ord = String(o.optImgOrder).split(',').map(x => Number(x.trim())).filter(Boolean), left = keep.map(([n]) => n);
+                if (ord.length !== left.length || new Set(ord).size !== ord.length || ord.some(n => !left.includes(n))) bad.push(`--opt-image-order 는 남는 추가 그림 번호 전부를 한 번씩: ${left.join(',') || '(없음)'}`);
+                else keep = ord.map(n => keep.find(([m]) => m === n));
+            }
+            const list = keep.map(([, u]) => u).concat((o.optImgAdd || []).map(u => String(u).trim()));
+            if (list.length > 9) bad.push(`추가 그림은 9장까지예요(만들면 ${list.length}장)`);
+            if (new Set(list).size !== list.length) bad.push('더하려는 주소가 이미 추가 그림에 있어요');
+            if (bad.length) throw new Error(bad.join(' · '));
+            patch.optional_images = list;
         }
         const discMax = await R.discMaxOf(row.product_no);   /* #1260 */
         const P = planRows(row.before_json, patch, { discMax, biz: stTag.store === 'biz' });

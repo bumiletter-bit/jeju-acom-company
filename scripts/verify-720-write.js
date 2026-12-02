@@ -1054,6 +1054,64 @@ const mk = (product, opts) => { const db = fakePool(ORDERS), nv = fakeNaver(prod
         ok(pr.rows.some(r => r.field === '대표 그림' && r.before === OLD && r.after === NEW) && pr.warns.some(w => /썸네일/.test(w)) && ps.stops.some(s => /이미 그 주소/.test(s)), '계획 카드 = 전/후 · 썸네일 안내 · 같은 주소 멈춤', [pr, ps.stops]);
     }
 
+    console.log('#1348-A 추가 그림(optional_images) — 목록 통째 · 새 주소만 upload 기록 검사 · 되돌리기 = 빠진 그림만 다시 올림');
+    {
+        const REP = 'https://shop-phinf.pstatic.net/old/rep.jpg', O1 = 'https://shop-phinf.pstatic.net/old/o1.jpg', O2 = 'https://shop-phinf.pstatic.net/old/o2.jpg', O3 = 'https://shop-phinf.pstatic.net/old/o3.jpg';
+        const PI = JSON.parse(JSON.stringify(PRODUCT)); PI.originProduct.images = { representativeImage: { url: REP }, optionalImages: [{ url: O1 }, { url: O2 }, { url: O3 }] };
+        const mkI = (o = {}) => {
+            const k = mk(PI); let n = o.start || 200; const fetched = [];
+            const call = async (r) => { if (r.method === 'POST' && r.path === '/external/v1/product-images/upload') { n++; k.ups = (k.ups || []).concat([{ store: r.store || null, n }]); return { images: [{ url: `https://shop-phinf.pstatic.net/up/${n}.jpg` }] }; } return k.nv.call(r); };
+            k.deps = { ...k.deps, call, fetchImage: async (u) => { fetched.push(u); if (o.fetchFail) throw new Error('image_http_404'); return { mime: 'image/jpeg', b64: 'QUJD' }; } };
+            k.fetched = fetched;
+            k.db.query = ((q0) => async (sql, p = []) => /FROM audit_logs WHERE action = 'naver_product_image_upload'/.test(sql) ? { rows: audits.some(x => x.action === 'naver_product_image_upload' && (x.changes.urls || []).includes(p[1]) && String(x.changes.store || '') === p[2]) ? [{ x: 1 }] : [] } : q0(sql, p))(k.db.query.bind(k.db));
+            return k;
+        };
+        const k = mkI();
+        const up = await run({ op: 'upload_image', order_id: 201, order_ids: [201] }, k.deps); const N1 = up.urls[0];
+        const b = await run({ op: 'backup', product_no: CH, order_id: 101 }, k.deps);
+        const LIST = [O3, O1, N1];   // O2 빼기 · 순서 3,1 · 새 그림 더하기
+        const a = await run({ op: 'apply', order_id: 101, backup_id: b.backup_id, patch: { optional_images: LIST } }, k.deps);
+        const put = k.nv.puts[0];
+        ok(a.ok && put && JSON.stringify(put.originProduct.images.optionalImages.map(x => x.url)) === JSON.stringify(LIST) && put.originProduct.images.representativeImage.url === REP, 'apply = 추가 그림 목록 통째(빼기·순서·더하기) · 대표 그림 그대로', [a.error, put && put.originProduct.images]);
+        ok(a.changed_paths.length > 0 && a.changed_paths.every(p => /^originProduct\.images\.optionalImages/.test(p)) && !a.unexpected_paths.length && !a.not_applied.length, 'changed = 추가 그림 칸만 · 뜻밖 0 · 안 먹음 0', a.changed_paths);
+        ok(a.optional_images && JSON.stringify(a.optional_images.before) === JSON.stringify([O1, O2, O3]) && JSON.stringify(a.optional_images.after) === JSON.stringify(LIST) && a.sale_ok.ok === true, '결과 = 전/후 목록 · 판매 정상 ✓', a.optional_images);
+        const rv = await run({ op: 'revert', order_id: 101, backup_id: b.backup_id }, k.deps);
+        const rput = k.nv.puts[1];
+        ok(rv.ok && JSON.stringify(k.fetched) === JSON.stringify([O2]) && rput && rput.originProduct.images.optionalImages.map(x => x.url).join() === [O1, 'https://shop-phinf.pstatic.net/up/202.jpg', O3].join(), '되돌리기 = 보관본 순서 · 남아 있던 O1·O3 그대로 · 빠진 O2 만 받아 다시 올림', [rv.error, k.fetched, rput && rput.originProduct.images.optionalImages]);
+        ok(rv.same_as_before === true && rv.residual_paths.length === 0 && rv.optional_images_restored && rv.optional_images_restored.now.length === 3, '되돌린 뒤 잔여 0 · 결과 optional_images_restored', rv);
+        // 전부 빼기(0장)
+        const k0 = mkI(); const b0 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k0.deps);
+        const a0 = await run({ op: 'apply', order_id: 101, backup_id: b0.backup_id, patch: { optional_images: [] } }, k0.deps);
+        ok(a0.ok && k0.nv.puts[0].originProduct.images.optionalImages.length === 0 && !a0.not_applied.length, '0장 = 추가 그림 전부 빼기', a0);
+        // 거절
+        const k2 = mkI(); const b2 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k2.deps);
+        const rj = async (patch, re, name) => { const x = await run({ op: 'apply', order_id: 101, backup_id: b2.backup_id, patch }, k2.deps); ok(!x.ok && re.test(x.error) && k2.nv.puts.length === 0, name, x); };
+        await rj({ optional_images: Array.from({ length: 10 }, (_, i) => `https://shop-phinf.pstatic.net/a/${i}.jpg`) }, /0~9장/, '10장 = 거절');
+        await rj({ optional_images: [O1, O1] }, /두 번/, '같은 주소 두 번 = 거절');
+        await rj({ optional_images: [O1, REP] }, /대표 그림과 같은/, '대표 그림 주소 = 거절');
+        await rj({ optional_images: [O1, O2, O3] }, /지금과 같아요/, '지금과 같은 목록 = 거절');
+        await rj({ optional_images: [O1, 'https://shop-phinf.pstatic.net/never/x.jpg'] }, /추가 그림 주소가 최근 30일/, '새 주소인데 올린 기록 없음 = 거절');
+        await rj({ optional_images: ['https://example.com/a.jpg'] }, /shop-phinf/, '바깥 주소 = 거절');
+        await rj({ optional_images: 'x' }, /0~9장/, '목록 아님 = 거절');
+        // 되돌릴 그림을 못 받으면 되돌리지 않음
+        const k3 = mkI({ fetchFail: true }); const b3 = await run({ op: 'backup', product_no: CH, order_id: 101 }, k3.deps);
+        await run({ op: 'apply', order_id: 101, backup_id: b3.backup_id, patch: { optional_images: [O1] } }, k3.deps);
+        const n3 = k3.nv.puts.length, rv3 = await run({ op: 'revert', order_id: 101, backup_id: b3.backup_id }, k3.deps);
+        ok(!rv3.ok && /받기 실패/.test(rv3.error) && k3.nv.puts.length === n3, '빠진 그림 받기 실패 = 되돌리지 않음 · PUT 0', rv3);
+        // 창구 도구: 인자·카드·더하기/빼기/순서(main plan · 가짜 pool)
+        const nd = require(path.join(__dirname, 'desk', 'naver-detail.js'));
+        const bp = nd.buildPatch({ optImages: `${O3},${O1}` }), bpe = nd.buildPatch({ optImages: '' }), bpx = nd.buildPatch({ optImages: O1, optImgAdd: [N1] }), bpd = nd.buildPatch({ optImgDel: ['0'] });
+        ok(JSON.stringify(bp.patch.optional_images) === JSON.stringify([O3, O1]) && JSON.stringify(bpe.patch.optional_images) === '[]' && bpx.errs.some(e => /같이 쓰지 않아요/.test(e)) && bpd.errs.some(e => /1부터/.test(e)) && !nd.buildPatch({ optImgAdd: [N1] }).errs.length, '--opt-images 통째·빈 글 = 0장 · 통째+더하기 같이 = 멈춤 · 번호 검사 · 더하기만 = 통과', [bp, bpe.patch, bpx.errs, bpd.errs]);
+        const pr = nd.planRows(PI, { optional_images: LIST }), ps = nd.planRows(PI, { optional_images: [O1, O2, O3] });
+        ok(pr.rows.some(r => /추가 그림\(3장 → 3장\)/.test(r.field)) && pr.warns.some(w => /새로 1장 · 빠짐 1장/.test(w)) && ps.stops.some(s => /지금과 같아요/.test(s)), '계획 카드 = 전/후 목록 · 새로/빠짐 수 · 같은 목록 멈춤', [pr, ps.stops]);
+        const outs = []; const fp = { query: async (sql, p = []) => { if (/FROM naver_product_backups b WHERE id = \$1/.test(sql)) return { rows: [{ id: 9, product_no: CH, order_id: 101, before_json: PI, applied_at: null, reverted_at: null, store: null }] }; return { rows: [] }; } };
+        const runPlan = async (args) => { outs.length = 0; try { await nd.main(['plan', '9', ...args], { pool: fp, now: () => Date.parse('2026-12-02T14:00:00+09:00'), sleep: async () => {}, out: o => outs.push(o) }); return outs[0]; } catch (e) { return { thrown: e.message }; } };
+        const m1 = await runPlan(['--opt-image-del', '2', '--opt-image-order', '3,1', '--opt-image-add', N1]);
+        ok(m1 && m1.ok && (m1.changes || []).some(r => /추가 그림\(3장 → 3장\)/.test(r.field) && /1\. …/.test(r.after) && r.after.includes(O3.slice(-20)) && r.after.includes(N1.slice(-20))), 'main plan = 빼기(2)·순서(3,1)·더하기로 통째 목록 [O3, O1, 새]', m1);
+        const m2 = await runPlan(['--opt-image-order', '1,2']), m3 = await runPlan(['--opt-image-del', '5']);
+        ok(m2 && /남는 추가 그림 번호 전부/.test(m2.thrown || '') && m3 && /지금 추가 그림은 3장/.test(m3.thrown || ''), '순서에 빠진 번호 = 멈춤 · 없는 번호 빼기 = 멈춤', [m2, m3]);
+    }
+
     console.log(`\n결과 ${pass}/${pass + failN}`);
     process.exit(failN ? 1 : 0);
 })().catch(e => { console.error('검증 중단:', e); process.exit(1); });

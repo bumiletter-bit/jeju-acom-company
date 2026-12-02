@@ -18398,7 +18398,10 @@ function npwFixCards(html) {
 const NPW_DISP_PATH = ['smartstoreChannelProduct', 'channelProductDisplayStatusType'], NPW_SHOP_PATH = ['smartstoreChannelProduct', 'naverShoppingRegistration'], NPW_DISP_OK = ['ON', 'SUSPENSION'];
 // #1346(대표 12/2 「대표 사진 바꾸기는 되도록 해야 해」) 대표 그림 한 칸 — 공식 「대표·추가 이미지 URL 은 상품 이미지 다건 등록 API 가 돌려준 URL 로만」(#1964) → 이 러너의 upload_image 가 30일 안에 돌려준 우리 그림 CDN 주소만(같은 스토어 열쇠) · 추가 그림은 다음 단계
 const NPW_REP_PATH = ['originProduct', 'images', 'representativeImage', 'url'], NPW_REP_RE = /^https:\/\/shop-phinf\.pstatic\.net\/[^\s"'<>]{1,480}$/, NPW_REP_DAYS = 30;
-const NPW_PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image'];   // 통째 PUT 을 타는 patch 칸(#773 묶음 이름·즉시할인·입력형 옵션 추가 · #1346 대표 그림)
+// #1348-A(대표 12/2 「네이버 추가 사진도 넣을 수 있도록」) 추가 그림 = 주소 목록 통째(0~9장 · 순서 그대로) · 지금 상품에 없던 주소만 upload 기록 검사(있던 주소는 순서·빼기에 그대로 씀)
+const NPW_OPT_IMG_PATH = ['originProduct', 'images', 'optionalImages'], NPW_OPT_IMG_MAX = 9, NPW_OPT_IMG_RE = /^originProduct\.images\.optionalImages(\[\d+\](\.url)?)?$/;
+const npwOptImgs = (j) => { const a = npwGet(j, NPW_OPT_IMG_PATH); return Array.isArray(a) ? a.map(x => (x && x.url) || '') : []; };
+const NPW_PUT_KEYS = ['detail_html', 'sale_price', 'name', 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image', 'optional_images'];   // 통째 PUT 을 타는 patch 칸(#773 묶음 이름·즉시할인·입력형 옵션 추가 · #1346 대표 그림 · #1348-A 추가 그림)
 const NPW_TEST_UID_MIN = 990000;   // = DESK_TEST_UID_MIN(시험 번호 계정 · 라이브 창구는 그 계정 지시를 안 집음)
 const npwInFlight = new Set();
 
@@ -18543,6 +18546,10 @@ function npwApplyPatch(j, patch) {
     if ('display' in patch) npwSet(j, NPW_DISP_PATH, patch.display);     // #1335-A 전시 상태 한 칸
     if ('shopping' in patch) npwSet(j, NPW_SHOP_PATH, patch.shopping);   // #1335-A 네이버쇼핑 노출 한 칸
     if ('rep_image' in patch) npwSet(j, NPW_REP_PATH, patch.rep_image);   // #1346 대표 그림 주소 한 칸(추가 그림·나머지 images 칸 그대로)
+    if (Array.isArray(patch.optional_images)) {   // #1348-A 추가 그림 목록 통째 — 있던 주소는 그 칸 객체 그대로(다른 칸 보존) · 새 주소는 { url }
+        const cur = npwGet(j, NPW_OPT_IMG_PATH), list = Array.isArray(cur) ? cur : [];
+        npwSet(j, NPW_OPT_IMG_PATH, patch.optional_images.map(u => { const o = list.find(x => x && x.url === u); return o ? npwClone(o) : { url: u }; }));
+    }
     return j;
 }
 // 결제가 = 판매가 − 즉시할인 + 옵션 추가금 · 즉시할인 PERCENT = floor(판매가 × 값 / 100) · 그 밖 = 값(원) — PERCENT 끝자리는 실조회로 확정 예정(문서 2차-2)
@@ -18580,7 +18587,15 @@ function npwCheckPatch(patch, before, opt) {
     const keys = Object.keys(patch);
     if (!keys.length) return 'patch 가 비었어요';
     if (keys.includes('stock')) return NPW_STOCK_MSG;
-    const allowed = [...Object.keys(NPW_FIELDS), 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image'];
+    const allowed = [...Object.keys(NPW_FIELDS), 'options', 'options_add', 'options_order', 'group_names', 'discount', 'custom_options', 'weight', 'seo', 'after_service_guide', 'display', 'shopping', 'rep_image', 'optional_images'];
+    if ('optional_images' in patch) {   // #1348-A 추가 그림 — 주소 목록 0~9장 · 우리 그림 CDN 꼴 · 같은 주소 두 번 X · 대표 그림 주소와 겹침 X · 지금 목록과 같으면 거절
+        const v = patch.optional_images, rep = 'rep_image' in patch ? patch.rep_image : npwGet(before, NPW_REP_PATH);
+        if (!Array.isArray(v) || v.length > NPW_OPT_IMG_MAX) return `추가 그림은 주소 목록 0~${NPW_OPT_IMG_MAX}장`;
+        if (v.some(u => typeof u !== 'string' || !NPW_REP_RE.test(u))) return '추가 그림 주소는 그림 올리기(upload)가 돌려준 https://shop-phinf.pstatic.net/… 주소만';
+        if (new Set(v).size !== v.length) return '추가 그림에 같은 주소가 두 번 들어 있어요';
+        if (rep && v.includes(rep)) return '대표 그림과 같은 주소를 추가 그림에 넣을 수 없어요';
+        if (JSON.stringify(v) === JSON.stringify(npwOptImgs(before))) return '추가 그림이 지금과 같아요(주소·순서)';
+    }
     if ('rep_image' in patch) {   // #1346 대표 그림 — 우리 그림 CDN 주소 꼴만 · 지금 대표 그림이 있는 상품만 · 지금과 같으면 거절(upload 가 돌려준 주소인지는 apply 가 기록으로 한 번 더)
         const v = patch.rep_image, cur = npwGet(before, NPW_REP_PATH);
         if (typeof v !== 'string' || !NPW_REP_RE.test(v)) return '대표 그림 주소는 그림 올리기(upload)가 돌려준 https://shop-phinf.pstatic.net/… 주소만';
@@ -18809,6 +18824,7 @@ function npwExpected(patch, base, allStock) {
     if ('display' in patch) exp.push(npwPathStr(NPW_DISP_PATH));     // #1335-A
     if ('shopping' in patch) exp.push(npwPathStr(NPW_SHOP_PATH));    // #1335-A
     if ('rep_image' in patch) exp.push(npwPathStr(NPW_REP_PATH));    // #1346
+    if ('optional_images' in patch) exp.push(NPW_OPT_IMG_RE);        // #1348-A 목록 칸 전부(자리 번호 · 늘고 줄어든 자리)
     if (patch.seo && typeof patch.seo === 'object') { if ('page_title' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.pageTitle'); if ('seller_tags' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.sellerTags'); }   // #842
     if ('weight' in patch) { const i = npwKgAttrIdx(base || {}); if (i >= 0) exp.push(`${npwPathStr(NPW_ATTR_PATH)}[${i}]`); exp.push(npwPathStr(NPW_UCAP_PATH) + '.totalCapacityValue'); }   // #842
     const cu = npwCustoms(base || {});
@@ -19194,10 +19210,14 @@ async function naverProductWriteRun(req, deps) {
             try { const cr = await db.query(`SELECT value FROM agent_office_config WHERE key = $1`, [NPW_DISC_OVER_KEY]); discMax = npwDiscMax(cr && cr.rows && cr.rows[0] ? cr.rows[0].value : null, row.product_no); } catch (_) { discMax = NPW_DISC_MAX_RATE; }
             const perr = npwCheckPatch(patch, before, { discMax });
             if (perr) return fail(perr);
-            if ('rep_image' in patch) {   // #1346 「upload API 가 돌려준 URL 만」 = 이 러너 그림 올리기 기록(30일 · 같은 스토어 열쇠)에 있는 주소만 · 못 읽으면 보내지 않음
-                let hit = false;
-                try { hit = (await db.query(`SELECT 1 FROM audit_logs WHERE action = 'naver_product_image_upload' AND created_at > NOW() - ($1::int * INTERVAL '1 day') AND changes->'urls' ? $2::text AND COALESCE(changes->>'store', '') = $3::text LIMIT 1`, [NPW_REP_DAYS, patch.rep_image, isBiz ? 'biz' : ''])).rows.length > 0; } catch (e) { return fail('그림 올리기 기록을 못 읽었어요 — 보내지 않았어요'); }
-                if (!hit) return fail(`대표 그림 주소가 최근 ${NPW_REP_DAYS}일 이 ${isBiz ? '직영몰' : '스토어'} 그림 올리기 기록에 없어요 — 먼저 naver-detail.js upload${isBiz ? ' --store biz' : ''} 로 올려 받은 주소를 쓰세요`);
+            {   // #1346·#1348-A 「upload API 가 돌려준 URL 만」 = 이 러너 그림 올리기 기록(30일 · 같은 스토어 열쇠)에 있는 주소만 · 못 읽으면 보내지 않음 · 추가 그림은 지금 상품에 없던 주소만 검사
+                const curOpt = npwOptImgs(before);
+                const need = [...('rep_image' in patch ? [['대표 그림', patch.rep_image]] : []), ...(Array.isArray(patch.optional_images) ? patch.optional_images.filter(u => !curOpt.includes(u)).map(u => ['추가 그림', u]) : [])];
+                for (const [what, u] of need) {
+                    let hit = false;
+                    try { hit = (await db.query(`SELECT 1 FROM audit_logs WHERE action = 'naver_product_image_upload' AND created_at > NOW() - ($1::int * INTERVAL '1 day') AND changes->'urls' ? $2::text AND COALESCE(changes->>'store', '') = $3::text LIMIT 1`, [NPW_REP_DAYS, u, isBiz ? 'biz' : ''])).rows.length > 0; } catch (e) { return fail('그림 올리기 기록을 못 읽었어요 — 보내지 않았어요'); }
+                    if (!hit) return fail(`${what} 주소가 최근 ${NPW_REP_DAYS}일 이 ${isBiz ? '직영몰' : '스토어'} 그림 올리기 기록에 없어요 — 먼저 naver-detail.js upload${isBiz ? ' --store biz' : ''} 로 올려 받은 주소를 쓰세요(…${String(u).slice(-24)})`);
+                }
             }
             if (discMax > NPW_DISC_MAX_RATE && patch && ('discount' in patch || 'sale_price' in patch)) {
                 try { const ex = npwApplyPatch(npwClone(before), patch), sp = Number(npwGet(ex, NPW_FIELDS.sale_price)) || 0, dd = npwDiscount(ex), off = dd.unitType === 'PERCENT' ? Math.floor(sp * dd.value / 100) : dd.value;
@@ -19319,6 +19339,7 @@ async function naverProductWriteRun(req, deps) {
             if ('display' in patch && npwGet(after, NPW_DISP_PATH) !== patch.display) not_applied.push('display');       // #1335-A
             if ('shopping' in patch && npwGet(after, NPW_SHOP_PATH) !== patch.shopping) not_applied.push('shopping');   // #1335-A(광고주가 아니면 네이버가 false 로 저장 = 여기 걸림)
             if ('rep_image' in patch && npwGet(after, NPW_REP_PATH) !== patch.rep_image) not_applied.push('rep_image');   // #1346
+            if (Array.isArray(patch.optional_images) && JSON.stringify(npwOptImgs(after)) !== JSON.stringify(patch.optional_images)) not_applied.push('optional_images');   // #1348-A 주소·순서 그대로인지
             if (patch.weight) { const i = npwKgAttrIdx(after), a = i >= 0 ? npwGet(after, NPW_ATTR_PATH)[i] : null, u = npwGet(after, NPW_UCAP_PATH) || {};   // #842
                 if (!a || String(a.attributeRealValue) !== patch.weight.value || a.attributeValueSeq !== patch.weight.value_seq) not_applied.push('weight.value'); if (u.totalCapacityValue !== patch.weight.total) not_applied.push('weight.total'); }
             for (const p of (Array.isArray(patch.custom_options) ? patch.custom_options : [])) { const c = npwCustoms(after).find(x => String(x.id) === String(p.id)); if (!c || c.groupName !== p.name) not_applied.push('custom_options.' + p.id); }
@@ -19349,7 +19370,7 @@ async function naverProductWriteRun(req, deps) {
             await auditW('naver_product_apply', { product_no: pno, order_id: orderId, backup_id: row.id, patch_keys: Object.keys(patch), steps, auto_sale, changed_paths: changed, unexpected_paths: unexpected, not_applied, sale_ok, price_basis });
             return { ok: true, op, product_no: pno, backup_id: row.id, steps, auto_sale, changed_paths: changed, unexpected_paths: unexpected, not_applied, stock_paths, sale_ok, sale_attempts,
                 options_table, price_basis, option_ids_kept, links_converted, links_after: npwHrefCount(after), detail_filtered, before_summary: npwSummary(before), after_summary: npwSummary(after), ...(adds.length ? { new_options } : {}), ...(stayOut ? { stay_out: true } : {}), ...x773,
-                ...(('display' in patch || 'shopping' in patch) ? { shown: { status: npwGet(after, NPW_FIELDS.status) ?? null, display: npwGet(after, NPW_DISP_PATH) ?? null, shopping: npwGet(after, NPW_SHOP_PATH) ?? null } } : {}), ...('rep_image' in patch ? { rep_image: { before: npwGet(before, NPW_REP_PATH) ?? null, after: npwGet(after, NPW_REP_PATH) ?? null } } : {}) };   /* #1346 대표 그림 전/후 · #1335-A 전시·쇼핑을 바꾼 apply 만 지금 값 세 칸을 따로 실음(그 밖 apply 결과는 글자 그대로) */
+                ...(('display' in patch || 'shopping' in patch) ? { shown: { status: npwGet(after, NPW_FIELDS.status) ?? null, display: npwGet(after, NPW_DISP_PATH) ?? null, shopping: npwGet(after, NPW_SHOP_PATH) ?? null } } : {}), ...('rep_image' in patch ? { rep_image: { before: npwGet(before, NPW_REP_PATH) ?? null, after: npwGet(after, NPW_REP_PATH) ?? null } } : {}), ...('optional_images' in patch ? { optional_images: { before: npwOptImgs(before), after: npwOptImgs(after) } } : {}) };   /* #1346 대표 그림 전/후 · #1335-A 전시·쇼핑을 바꾼 apply 만 지금 값 세 칸을 따로 실음(그 밖 apply 결과는 글자 그대로) */
         }
         // revert — 적용한 보관본만 · 적용 뒤 또 바뀌었으면 force 없이는 안 덮음(재고 칸은 판매로 움직이니 제외)
         if (!row.applied_at) return fail('아직 적용하지 않은 보관본이에요');
@@ -19383,25 +19404,40 @@ async function naverProductWriteRun(req, deps) {
         if ('display' in patch) { const bv = npwGet(before, NPW_DISP_PATH); if (NPW_DISP_OK.includes(bv) && npwGet(body, NPW_DISP_PATH) !== bv) { npwSet(body, NPW_DISP_PATH, bv); needPut = true; } }           // #1335-A 전시 상태 = 보관본 값으로
         if ('shopping' in patch) { const bv = npwGet(before, NPW_SHOP_PATH); if (typeof bv === 'boolean' && npwGet(body, NPW_SHOP_PATH) !== bv) { npwSet(body, NPW_SHOP_PATH, bv); needPut = true; } }          // #1335-A 네이버쇼핑 노출 = 보관본 값으로
         // #1346 대표 그림 = 보관본 그림을 받아 이 스토어 열쇠로 다시 올린 새 주소로(옛 주소를 그대로 넣으면 「upload 가 돌려준 URL 만」에 걸릴 수 있음 · create 의 대표 그림과 같은 길) · 못 받거나 못 올리면 되돌리지 않음(호출 0 · 보관본 그대로)
-        let repBack = null;
-        if ('rep_image' in patch) {
-            const bu = npwGet(before, NPW_REP_PATH);
-            if (!bu || !NPW_IMG_HOST_RE.test(String(bu))) return fail('보관본 대표 그림 주소가 우리 그림 CDN 이 아니라 되돌릴 그림을 못 받아요 — 스마트스토어센터에서');
-            if (typeof deps.fetchImage !== 'function') return fail('보관본 대표 그림을 받을 수 없어요(fetchImage 없음)');
+        //   reup = 보관본 그림 한 장을 받아 이 스토어 열쇠로 다시 올린 주소 · 실패 = { err } (호출 전 멈춤 · PUT 0) · 실측(12/2) = 같은 파일이면 네이버가 원래 주소를 그대로 돌려줌
+        const reup = async (bu, label, tag) => {
+            if (!bu || !NPW_IMG_HOST_RE.test(String(bu))) return { err: fail(`보관본 ${label} 주소가 우리 그림 CDN 이 아니라 되돌릴 그림을 못 받아요 — 스마트스토어센터에서`) };
+            if (typeof deps.fetchImage !== 'function') return { err: fail(`보관본 ${label}을 받을 수 없어요(fetchImage 없음)`) };
             let im;
-            try { im = await deps.fetchImage(String(bu)); } catch (e) { console.error('[#1346 대표 그림 되돌리기] 받기 실패:', e && e.message); return fail('보관본 대표 그림 받기 실패 — 되돌리지 않았어요'); }
+            try { im = await deps.fetchImage(String(bu)); } catch (e) { console.error(`[#1346 ${label} 되돌리기] 받기 실패:`, e && e.message); return { err: fail(`보관본 ${label} 받기 실패 — 되돌리지 않았어요`) }; }
             const mm = String(im && im.mime || '').toLowerCase();
-            if (!/^image\/(jpeg|png|gif|bmp)$/.test(mm) || !im.b64 || im.b64.length * 3 / 4 > NPW_MAX_IMAGE_BYTES) return fail('보관본 대표 그림 꼴·크기가 맞지 않아요 — 되돌리지 않았어요');
-            if (npwInFlight.has('image')) return fail('다른 그림 올리기가 진행 중이에요 — 잠시 뒤 다시');
+            if (!/^image\/(jpeg|png|gif|bmp)$/.test(mm) || !im.b64 || im.b64.length * 3 / 4 > NPW_MAX_IMAGE_BYTES) return { err: fail(`보관본 ${label} 꼴·크기가 맞지 않아요 — 되돌리지 않았어요`) };
+            if (npwInFlight.has('image')) return { err: fail('다른 그림 올리기가 진행 중이에요 — 잠시 뒤 다시') };
             npwInFlight.add('image');
             let up;
-            try { up = await callG({ method: 'POST', path: NPW_IMAGE_PATH, body: { __multipart: { field: NPW_IMAGE_FIELD, files: [{ name: `akkome-rep-back.${mm.split('/')[1].replace('jpeg', 'jpg')}`, mime: mm, b64: im.b64 }] } }, timeoutMs: 60000 }); }
-            catch (e) { return naverErr(e, '되돌릴 대표 그림 올리기'); }
+            try { up = await callG({ method: 'POST', path: NPW_IMAGE_PATH, body: { __multipart: { field: NPW_IMAGE_FIELD, files: [{ name: `akkome-${tag}.${mm.split('/')[1].replace('jpeg', 'jpg')}`, mime: mm, b64: im.b64 }] } }, timeoutMs: 60000 }); }
+            catch (e) { return { err: naverErr(e, `되돌릴 ${label} 올리기`) }; }
             finally { npwInFlight.delete('image'); }
-            repBack = (Array.isArray(up && up.images) && up.images[0] && up.images[0].url) || '';
-            if (!repBack) return fail('되돌릴 대표 그림을 올렸지만 주소를 못 받았어요 — 되돌리지 않았어요');
-            await auditW('naver_product_image_upload', { order_ids: [orderId], urls: [repBack], files: ['akkome-rep-back'], note: '#1346 대표 그림 되돌리기 · 보관본 ' + row.id, ...(isBiz ? { store: 'biz' } : {}) });
-            npwSet(body, NPW_REP_PATH, repBack); needPut = true;
+            const u = (Array.isArray(up && up.images) && up.images[0] && up.images[0].url) || '';
+            if (!u) return { err: fail(`되돌릴 ${label}을 올렸지만 주소를 못 받았어요 — 되돌리지 않았어요`) };
+            await auditW('naver_product_image_upload', { order_ids: [orderId], urls: [u], files: ['akkome-' + tag], note: `#1346 ${label} 되돌리기 · 보관본 ${row.id}`, ...(isBiz ? { store: 'biz' } : {}) });
+            return { url: u };
+        };
+        let repBack = null, optBack = null;
+        if ('rep_image' in patch) {
+            const r = await reup(npwGet(before, NPW_REP_PATH), '대표 그림', 'rep-back'); if (r.err) return r.err;
+            repBack = r.url; npwSet(body, NPW_REP_PATH, repBack); needPut = true;
+        }
+        // #1348-A 추가 그림 = 보관본 목록 · 지금 상품에 그대로 있는 주소는 그대로 · 빠진 주소만 다시 올려 받은 주소로(하나라도 못 하면 되돌리지 않음)
+        if (Array.isArray(patch.optional_images)) {
+            const bl = npwGet(before, NPW_OPT_IMG_PATH), bList = Array.isArray(bl) ? bl : [], curUrls = npwOptImgs(cur), out = [];
+            for (const [i, o] of bList.entries()) {
+                const bu = o && o.url;
+                if (bu && curUrls.includes(bu)) { out.push(npwClone(o)); continue; }
+                const r = await reup(bu, `추가 그림 ${i + 1}`, `opt-back${i + 1}`); if (r.err) return r.err;
+                out.push({ ...npwClone(o || {}), url: r.url });
+            }
+            optBack = out; npwSet(body, NPW_OPT_IMG_PATH, out); needPut = true;
         }
         if (patch.seo) {   // #842 검색 설정 = 준 칸만 보관본 값으로
             const so = npwGet(body, NPW_SEO_PATH), bs = npwGet(before, NPW_SEO_PATH);
@@ -19490,6 +19526,7 @@ async function naverProductWriteRun(req, deps) {
         const backHidden = npwOptions(back).filter(o => hidden.includes(String(o.id)));
         const refBack = npwClone(before);
         if (repBack) npwSet(refBack, NPW_REP_PATH, repBack);   // #1346 되돌린 대표 그림 = 같은 그림을 다시 올린 새 주소(보관본 주소와 글자가 다른 게 정상)
+        if (optBack) npwSet(refBack, NPW_OPT_IMG_PATH, npwClone(optBack));   // #1348-A 되돌린 추가 그림 목록 = 보낸 목록
         if (backHidden.length) { const oc = npwGet(refBack, ['originProduct', 'detailAttribute', 'optionInfo', 'optionCombinations']); if (Array.isArray(oc)) for (const o of backHidden) oc.push(npwClone({ ...o, usable: false })); }
         const rview = (j) => radds.length ? npwSortOpts(npwStripVolatile(j)) : npwStripVolatile(j);
         const allBack = npwDiff(rview(refBack), rview(back));
@@ -19503,7 +19540,7 @@ async function naverProductWriteRun(req, deps) {
         await auditW('naver_product_revert', { product_no: pno, order_id: orderId, backup_id: row.id, steps, residual_paths: residual, forced_over: since.slice(0, 50), sale_ok });
         const cards_kept = Number((row.result_json || {}).cards_fixed) || 0;   // #773 apply 때 글 링크로 바꾼 카드는 되돌리지 않음(카드로 되돌리면 코드 글자)
         return { ok: true, op, product_no: pno, backup_id: row.id, steps, same_as_before: residual.length === 0, residual_paths: residual, stock_paths, status_after_put, sale_attempts, sale_ok,
-            options_table, price_basis, option_ids_kept: npwOptRegen(before, back).length === 0, links_converted, links_after: npwHrefCount(back), detail_filtered, after_summary: npwSummary(back), ...(radds.length ? { hidden_options: hidden } : {}), ...(cards_fixed ? { cards_fixed, cards_fixed_list } : {}), ...(cards_kept ? { cards_kept } : {}), ...(repBack ? { rep_image_restored: { from_backup: npwGet(before, NPW_REP_PATH) ?? null, uploaded: repBack, now: npwGet(back, NPW_REP_PATH) ?? null } } : {}) };   // #1346
+            options_table, price_basis, option_ids_kept: npwOptRegen(before, back).length === 0, links_converted, links_after: npwHrefCount(back), detail_filtered, after_summary: npwSummary(back), ...(radds.length ? { hidden_options: hidden } : {}), ...(cards_fixed ? { cards_fixed, cards_fixed_list } : {}), ...(cards_kept ? { cards_kept } : {}), ...(repBack ? { rep_image_restored: { from_backup: npwGet(before, NPW_REP_PATH) ?? null, uploaded: repBack, now: npwGet(back, NPW_REP_PATH) ?? null } } : {}), ...(optBack ? { optional_images_restored: { from_backup: npwOptImgs(before), sent: optBack.map(o => o.url), now: npwOptImgs(back) } } : {}) };   // #1346 · #1348-A
     } finally { npwInFlight.delete(pno); }
 }
 // #720-B 끝
