@@ -43,6 +43,12 @@ RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} playwright@$
 # 힉스필드 CLI(#920 · 노트북과 같은 판 · 바이너리는 꾸러미 vendor/hf 에 들어 있음 · 로그인 = 볼륨 /home/akkome/.config/higgsfield)
 RUN npm install -g --allow-scripts=@higgsfield/cli @higgsfield/cli@${HIGGSFIELD_VERSION} && npm cache clean --force
 
+# #1362 엑셀 서류 → PDF·PNG(scripts/desk/xlsx-image.js 리눅스 갈래) = LibreOffice Calc(화면 없는 판 · 약 300MB) + 윈도 글꼴 이름 → 나눔 대체 · PNG 는 위 PyMuPDF
+COPY 99-akm-fonts.conf /etc/fonts/conf.d/99-akm-fonts.conf
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-calc-nogui \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
+
 # 컨테이너 안 계정 = 나스 akkome(uid 1001 · gid 100 users) 와 같은 번호 → /share·/work 에 남는 파일의 임자가 나스 쪽과 같다
 RUN (getent group ${GID} >/dev/null || groupadd -g ${GID} akkome) \
     && useradd -m -u ${UID} -g ${GID} -s /bin/bash akkome \

@@ -228,7 +228,7 @@ function loRun() {
         for (const x of P.j.pick) {
             const pdfTmp = x.file.replace(/\.xlsx$/, '.pdf');
             if (!fs.existsSync(pdfTmp)) throw new Error('PDF 변환 실패(' + x.name + '): ' + String(r.stderr || r.stdout || '').replace(/\s+/g, ' ').slice(0, 200));
-            const stem = base + '_' + String(x.name).replace(/[\\/:*?"<>|]/g, '_');
+            const stem = P.j.pick.length === 1 ? base : base + '_' + String(x.name).replace(/[\\/:*?"<>|]/g, '_');   // 시트 하나만 나가면 꼬리 없음(거래처가 「_견적서」 같은 양식 시트 이름을 보지 않게 · 4166) · 둘 이상일 때만 _<시트>
             const G = pyRun(LO_PNG, [pdfTmp, path.join(res, stem + '.pdf'), path.join(res, stem)]);
             if (!G.j || G.j.err || !Array.isArray(G.j.pngs) || !G.j.pngs.length) throw new Error('PNG 만들기 실패(' + x.name + '): ' + String((G.j && G.j.err) || G.r.stderr || G.r.stdout || '').replace(/\s+/g, ' ').slice(-200));
             G.j.pngs.forEach((png, i) => files.push({ sheet: x.name, png: path.join(outDir, path.basename(png)), pdf: !opt.noPdf && i === 0 ? path.join(outDir, stem + '.pdf') : null, png_kb: kb(png), pdf_kb: !opt.noPdf && i === 0 ? kb(path.join(res, stem + '.pdf')) : null, page: i + 1, pages: G.j.pngs.length }));

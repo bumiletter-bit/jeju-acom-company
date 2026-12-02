@@ -18,7 +18,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'v1362-'));
         console.log('  걸린 시간', Date.now() - t, 'ms', j && j.lo_error ? '· lo_error ' + j.lo_error : '');
         ok('ok · engine libreoffice', j && j.ok && j.engine === 'libreoffice' && !j.no_excel);
         ok('PNG 1장 이상 · 파일 있음', j && j.files.length >= 1 && j.files.every(f => fs.existsSync(f.png) && f.png_kb > 0));
-        ok('파일 이름 = <이름>_<시트>.pdf/.png(쪽 여럿이면 _pN)', j && j.files.every(f => path.basename(f.png).startsWith(base + '_' + f.sheet) && (f.pages > 1 ? /_p\d+\.png$/.test(f.png) : path.basename(f.png) === base + '_' + f.sheet + '.png') && (!f.pdf || path.basename(f.pdf) === base + '_' + f.sheet + '.pdf')));
+        const nameOk = (jj, stemOf) => jj && jj.files.every(f => { const st = stemOf(f); return (f.pages > 1 ? path.basename(f.png) === st + '_p' + f.page + '.png' : path.basename(f.png) === st + '.png') && (!f.pdf || path.basename(f.pdf) === st + '.pdf'); });
+        ok('시트 하나 = <이름>.pdf/.png(시트 꼬리 없음 · 쪽 여럿이면 _pN)', j && new Set(j.files.map(f => f.sheet)).size === 1 && nameOk(j, () => base));
+        if (doc && skip) { const aa = runXI(XI, [x, '--out', path.join(tmp, 'on'), '--all'], {}).j; ok('시트 둘 이상(--all) = <이름>_<시트>', aa && new Set(aa.files.map(f => f.sheet)).size >= 2 && nameOk(aa, f => base + '_' + f.sheet)); }
         ok('PDF = 시트마다 첫 칸에만 · 파일 있음', j && j.files.every(f => (f.page === 1) === !!f.pdf && (!f.pdf || fs.existsSync(f.pdf))));
         ok('PNG 긴 변 1,600 이하', j && j.files.every(f => { const b = fs.readFileSync(f.png); return Math.max(b.readUInt32BE(16), b.readUInt32BE(20)) <= 1600; }));
         if (doc) ok(`기본 = 서류 시트 「${doc}」만`, j && j.files.every(f => f.sheet === doc));
@@ -64,12 +66,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'v1362-'));
     ok('soffice 없음 → 옛 no_excel 과 같은 JSON', a && b && JSON.stringify(a) === JSON.stringify(b) && b.no_excel === true);
     // ③ soffice 실패(가짜 = node 에 이상한 인자)
     const out = path.join(tmp, 'o'); fs.mkdirSync(out);
-    fs.writeFileSync(path.join(out, '시험 양식_서류.pdf'), 'old');
+    fs.writeFileSync(path.join(out, '시험 양식.pdf'), 'old');
     const c = runXI(XI, [x, '--out', out], { XLSX_IMAGE_NO_EXCEL: '1', XLSX_IMAGE_SOFFICE: process.execPath }).j;
     ok('soffice 실패 → ok true · no_excel · files 0', c && c.ok === true && c.no_excel === true && c.files.length === 0);
     ok('soffice 실패 → lo_error 「PDF 변환 실패」', c && /PDF 변환 실패/.test(c.lo_error || ''));
     ok('soffice 실패 → note 는 옛 글 그대로', c && b && c.note === b.note);
-    ok('전부터 있던 같은 이름 PDF 그대로 · 반쪽 파일 0', fs.readFileSync(path.join(out, '시험 양식_서류.pdf'), 'utf8') === 'old' && fs.readdirSync(out).length === 1);
+    ok('전부터 있던 같은 이름 PDF 그대로 · 반쪽 파일 0', fs.readFileSync(path.join(out, '시험 양식.pdf'), 'utf8') === 'old' && fs.readdirSync(out).length === 1);
     ok('임시 작업 폴더 남지 않음', !fs.readdirSync(os.tmpdir()).some(f => f.startsWith('akm-x1362-')));
     ok('xls(옛 형식) → 엑셀만 + 사유', (() => { const xx = path.join(tmp, 'a.xls'); fs.writeFileSync(xx, 'x'); const j = runXI(XI, [xx], { XLSX_IMAGE_NO_EXCEL: '1', XLSX_IMAGE_SOFFICE: process.execPath }).j; return j && j.no_excel && /xls/.test(j.lo_error || ''); })());
     // ④ LO_PREP 떼어 돌리기
