@@ -469,6 +469,17 @@ async function doJob(db, o) {
 //   스토리도 누르기 전 목록(전시기간)을 같은 자리에 보관 · 배너 저장 = ①읽기 → 원문 전체를 audit_logs 에 보관(못 남기면 안 누름) → ②누르기 → ③1분 뒤 다시 읽어 보관(판정은 창구 verify)
 const STORE_JOBS = { store_banner: '스토어 홈 배너', store_story: '쇼핑 스토리' };
 async function storeSnap(db, id, phase, j) { return (await db.query(`INSERT INTO audit_logs (action, target_type, target_id, changes, source, actor_name) VALUES ('store_home_snapshot', 'pending_order', $1, $2, 'vm', '클코(나스 VM)') RETURNING id`, [id, JSON.stringify(Object.assign({ phase }, j.setting ? { sha: j.sha, setting: j.setting } : { list: j.list }))])).rows[0].id; }
+// #1349 배너 그림 = 창구가 report_files 에 올려 둔 파일을 지시 폴더로(크기·sha 가 계획과 같을 때만) → 계획에 경로를 붙여 store-home.js 로 · 끝나면 지움
+async function storeFiles(db, dir, plan) {
+    const out = JSON.parse(JSON.stringify(plan)), made = [];
+    for (const k of Object.keys(out.image)) { const x = out.image[k];
+        if (!Number.isInteger(x.file_id) || !/^akm-bn-[0-9a-f]{12}-[mp]\.(png|jpg)$/.test(String(x.name || ''))) throw new Error(k + ' 그림 계획 꼴');
+        const r = (await db.query(`SELECT data FROM report_files WHERE id = $1 AND is_deleted = false`, [x.file_id])).rows[0]; if (!r || !r.data) throw new Error(k + ' 그림 파일이 없어요(' + x.file_id + ')');
+        const buf = Buffer.isBuffer(r.data) ? r.data : Buffer.from(r.data);
+        if (buf.length !== x.bytes || require('crypto').createHash('sha256').update(buf).digest('hex') !== x.sha) throw new Error(k + ' 그림 파일이 계획과 달라요');
+        const fp = path.join(dir, x.name); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(fp, buf); made.push(fp); x.path = fp; }
+    return { plan: out, drop: () => { for (const fp of made) { try { fs.unlinkSync(fp); } catch (e) { /* 없음 */ } } } };
+}
 async function doStore(db, o) {
     const p = o.payload, name = STORE_JOBS[p.job], fail = why => ({ ok: false, noRetry: true, why }), dir = claudeCwd(o.id), mark = path.join(dir, 'store-pressed.json');
     let on = false; try { const v = ((await db.query(`SELECT value FROM agent_office_config WHERE key = 'vm_jobs'`)).rows[0] || {}).value; on = !!(v && v[p.job] === true); } catch (e) { on = false; }
@@ -484,7 +495,9 @@ async function doStore(db, o) {
         if (p.job === 'store_banner' && (!p.plan || b.sha !== p.plan.base_sha)) return fail('홈 설정이 계획 때와 달라요 — 저장은 누르지 않았어요');
         try { ids.push('a' + await storeSnap(db, o.id, 'before', b)); } catch (e) { return fail('누르기 전 원문을 보관하지 못했어요 — 저장은 누르지 않았어요'); }
     }
-    const j = await go(p.op, p.plan), pressed = fs.existsSync(mark);
+    let planRun = p.plan, dropFiles = () => { };
+    if (p.job === 'store_banner' && p.plan && p.plan.image) { try { const sf = await storeFiles(db, dir, p.plan); planRun = sf.plan; dropFiles = sf.drop; } catch (e) { return fail(name + ' 멈춤: 그림을 받지 못했어요(' + clean(e && e.message, 120) + ') · 저장은 누르지 않았어요' + (ids.length ? ' · 기록 ' + ids.join('→') : '')); } }   // #1349
+    const j = await go(p.op, planRun), pressed = fs.existsSync(mark); dropFiles();
     if (pressed && p.job === 'store_banner') { await new Promise(r => setTimeout(r, Number(process.env.VM_STORE_WAIT_MS) || 60000)); const a = await go('read'); if (a.ok) { try { ids.push('a' + await storeSnap(db, o.id, 'after', a)); } catch (e) { /* 창구가 「뒤 값 없음」으로 봄 */ } } }
     if (!j.ok) return fail(name + ' 멈춤: ' + clean(j.stop, 200) + (pressed ? ' · 🔴 저장을 눌렀을 수 있어요 — 다시 누르지 않아요 · 됐는지는 창구가 확인(store-home.js verify)' : ' · 저장은 누르지 않았어요') + (ids.length ? ' · 기록 ' + ids.join('→') : '') + scr(j));
     if (p.op === 'dry') return { ok: true, title: name + ' 연습', files: [], answer: `값까지 넣고 대조한 뒤 적용 없이 닫았어요(저장 0 · 기록 ${ids.join('→')}).` };

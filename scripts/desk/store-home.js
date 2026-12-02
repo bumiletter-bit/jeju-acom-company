@@ -3,6 +3,8 @@
 //   node scripts/desk/store-home.js wait <VM 지시 id>                                  끝날 때까지(15분까지) · 읽기면 지금 값 표
 //   node scripts/desk/store-home.js banner-plan <읽기 VM id> <칸 번호> show|hide       보이기/숨기기
 //                                   banner-plan <읽기 VM id> <칸 번호> text [--title "첫줄\n둘째줄"] [--desc "…"]
+//                                   banner-plan <읽기 VM id> <칸 번호> image [--mobile <그림 파일>] [--pc <그림 파일>]   #1349 그림 바꾸기(모바일 750×1308 · PC 1920×860 · jpg·png · 10MB · 한쪽만도 됨 · 저장 1번)
+//                                     request 때 지금 그림을 받아 report_files 에 보관(못 받으면 안 함) + 새 그림을 report_files 에 → VM 이 받아 올림 · 되돌리기 = 보관한 옛 그림을 다시 올림(그림은 같고 주소는 새것)
 //                                   banner-plan <읽기 VM id> restore <되돌릴 VM id>     그 일이 바꾼 값을 그 전 값으로 · banner-plan <읽기 VM id> noop(무변경 저장 · 총괄 시험)
 //   node scripts/desk/store-home.js story-plan <읽기 VM id> <글 번호> hide|show        내리기(지금 시가 지나면 내려감)/다시 올리기
 //   node scripts/desk/store-home.js request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>   VM 지시 만들기(매일 08:00~09:00 안 함 · --dry = 적용 없이 연습)
@@ -11,10 +13,20 @@
 //   순서 규칙(대표) = 타이벡 → 황금향 → 감귤체험장 → 노지감귤 → 산하홍 → 레몬 → 선물세트 → 당일발송 · 보이는 1번이 타이벡이 아니게 되면 멈춤(대표 계정 지시이고 그 글에 순서를 직접 적은 때만 되묻기 뒤 --owner-order)
 //   🔴 배너 일을 맡긴 동안 사람은 센터 「브랜드스토어 관리 › 홈」 을 만지지 않는다([적용하기]가 홈 전체를 저장)
 'use strict';
-const crypto = require('crypto');
+const crypto = require('crypto'), fs = require('fs');
 const V = require('../vm/store-home.js');
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const one = s => String(s || '').replace(/\n/g, ' / ') || '(제목 없음)';
+// #1349 그림 파일 = 머리 바이트로 꼴·가로세로(확장자 글자를 믿지 않음) → { ext, w, h } | null
+function imgInfo(b) {
+    if (!Buffer.isBuffer(b) || b.length < 26) return null;
+    if (b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a && b.toString('latin1', 12, 16) === 'IHDR') return { ext: 'png', w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b[0] === 0xff && b[1] === 0xd8) { let i = 2; while (i + 9 < b.length) { if (b[i] !== 0xff) return null; const m = b[i + 1]; if (m === 0xff) { i++; continue; } if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { i += 2; continue; } const len = b.readUInt16BE(i + 2); if (len < 2) return null; if ((m >= 0xc0 && m <= 0xcf) && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { ext: 'jpg', w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) }; i += 2 + len; } }
+    return null;
+}
+const shaBuf = b => crypto.createHash('sha256').update(b).digest('hex');
+const imgName = (h, sd, ext) => `akm-bn-${h.slice(0, 12)}-${sd.tag}.${ext}`;
+async function fetchBuf(u) { if (!/^https:\/\/shop-phinf\.pstatic\.net\//.test(String(u))) throw new Error('우리 그림 주소가 아니에요'); const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); }
 const busy = now => require('./_busy').busyWindow(now);   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 const OWNER_ID = 1, SETTLE_SEC = 150;   // 대표 계정 · 저장 뒤 이만큼 지나 읽은 값으로만 확정(#1334-D6 에서 25초 만에 「같음」 오판)
 const ORDER = ['타이벡', '황금향', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송'];
@@ -41,36 +53,63 @@ const flag = (a, n) => { const i = a.indexOf(n); if (i < 0) return false; a.spli
 const nl = s => String(s).replace(/\\n/g, '\n').replace(/\r/g, '').normalize('NFC');
 
 async function makeBanner(M, args0) {
-    const a = args0.slice(), owner = flag(a, '--owner-order'), title = argN(a, '--title'), desc = argN(a, '--desc'), [rid, x, act] = a;
+    const a = args0.slice(), owner = flag(a, '--owner-order'), title = argN(a, '--title'), desc = argN(a, '--desc'), mob = argN(a, '--mobile'), pcf = argN(a, '--pc'), [rid, x, act] = a;
     const s = await readSnap(M, Number(rid), 'store_banner'), base = s.setting, its = V.itemsOf(base), stops = [], warns = [];
     if (V.shaOf(base) !== s.sha) throw new Error('보관한 읽기 값이 깨졌어요 — read 부터 다시');
-    let item = null, set = null, what = '';
+    let item = null, set = null, what = '', image = null; const files = {}, imgLines = [], curUrl = {};   // #1349 image = 그림 계획 · files = 새 그림 내용(request 가 올림) · curUrl = 지금 그림 주소(보관용)
+    if ((mob !== undefined || pcf !== undefined) && act !== 'image') throw new Error('--mobile · --pc 는 image 에서만');
     if (x === 'noop') what = '아무것도 안 고치고 [적용하기] 1번(무변경 저장 시험)';
     else if (x === 'restore') {
         const r = await vmRow(M, Number(act)), p = r.payload.plan, b = await snapOf(M, Number(act), 'before');
         if (r.payload.op !== 'apply' || !p || !p.item || !b) throw new Error('되돌릴 수 있는 배너 일이 아니에요: ' + act);
         const was = V.itemsOf(b.setting).find(y => y.id === p.item.id), i = its.findIndex(y => y.id === p.item.id); if (!was || i < 0) throw new Error('그 칸이 지금은 없어요 — 총괄에게');
+        if (p.image) {   // #1349 그림 일 되돌리기 = 그때 보관한 옛 그림 파일을 다시 올림(지금 그림이 그 일이 넣은 그림일 때만)
+            image = {};
+            for (const k of V.imgSides(p)) { const sd = V.IMG_SIDES[k], pv = p.image[k].prev, nowU = its[i][sd.key] && its[i][sd.key].url, nowB = V.baseName(nowU);
+                if (!pv || !Number.isInteger(pv.file_id) || !pv.name) { stops.push(sd.tab + ' 옛 그림 보관이 없어요 — 총괄에게'); continue; }
+                if (nowB === V.baseName(pv.url) || nowB === pv.name) continue;
+                if (nowB !== p.image[k].name) { stops.push('지금 ' + sd.tab + ' 그림이 그 일이 넣은 그림이 아니에요(그 뒤 누가 다시 바꿈) — 되돌리면 그 그림을 덮어요 · 총괄에게'); continue; }
+                image[k] = { file_id: pv.file_id, sha: pv.sha, bytes: pv.bytes, ext: pv.ext, name: pv.name }; curUrl[k] = nowU; imgLines.push(`${sd.tab} 그림: ${nowB} → 옛 그림(${V.baseName(pv.url)})`); }
+            if (!Object.keys(image).length && !stops.length) stops.push('이미 그 전 그림이에요');
+            item = { id: its[i].id, index: i, title: String(its[i].title || '') }; what = `VM ${act} 전 그림으로 되돌리기`;
+        } else {
         const nv = (y, k) => k === 'visible' ? !!y[k] : String(y[k] == null ? '' : y[k]);
         if (Object.keys(p.set).some(k => nv(its[i], k) !== p.set[k] && nv(its[i], k) !== nv(was, k))) stops.push('지금 값이 그 일이 넣은 값이 아니에요(그 뒤 누가 다시 고침) — 되돌리면 그 글을 덮어요 · 총괄에게');
         set = {}; for (const k of Object.keys(p.set)) if (nv(its[i], k) !== nv(was, k)) set[k] = nv(was, k);
-        if (!Object.keys(set).length) stops.push('이미 그 전 값이에요'); item = { id: its[i].id, index: i, title: String(its[i].title || '') }; what = `VM ${act} 전 값으로 되돌리기`;
+        if (!Object.keys(set).length) stops.push('이미 그 전 값이에요'); item = { id: its[i].id, index: i, title: String(its[i].title || '') }; what = `VM ${act} 전 값으로 되돌리기`; }
     } else {
         const i = Number(x) - 1; if (!/^\d{1,2}$/.test(String(x)) || !its[i]) throw new Error(`칸 번호는 1~${its.length}`);
         item = { id: its[i].id, index: i, title: String(its[i].title || '') };
         if (act === 'show' || act === 'hide') { set = { visible: act === 'show' }; what = act === 'show' ? '보이기' : '숨기기'; if (its[i].visible === set.visible) stops.push('이미 ' + (set.visible ? '보이는' : '숨긴') + ' 칸이에요'); if (title !== undefined || desc !== undefined) throw new Error('문구는 text 로 따로'); }
         else if (act === 'text') { set = {}; if (title !== undefined) set.title = nl(title); if (desc !== undefined) set.description = nl(desc); if (!Object.keys(set).length) throw new Error('--title 이나 --desc 를 주세요'); for (const k of Object.keys(set)) if (String(its[i][k] || '') === set[k]) delete set[k]; if (!Object.keys(set).length) stops.push('지금 글과 같아요'); what = '문구 바꾸기'; }
-        else throw new Error('show · hide · text · restore · noop 중 하나');
+        else if (act === 'image') {   // #1349 그림 바꾸기 — 파일을 읽어 꼴·크기·가로세로를 여기서 봄(VM 이 한 번 더)
+            if (title !== undefined || desc !== undefined) throw new Error('그림과 문구는 따로');
+            const src = { mobile: mob, pc: pcf }; if (mob === undefined && pcf === undefined) throw new Error('--mobile <그림 파일> 이나 --pc <그림 파일> 을 주세요');
+            image = {}; const cur = its[i];
+            if (cur.imageRegistrationType !== 'NORMAL') stops.push('이 칸은 모바일·PC 그림을 따로 넣는 꼴이 아니에요 — 총괄에게');
+            for (const k of Object.keys(V.IMG_SIDES)) { if (src[k] === undefined) continue; const sd = V.IMG_SIDES[k]; let buf;
+                try { buf = (M.readFile || fs.readFileSync)(src[k]); } catch (e) { throw new Error(sd.tab + ' 그림 파일을 못 읽었어요: ' + src[k]); }
+                const inf = imgInfo(buf); if (!inf) { stops.push(sd.tab + ' 그림은 jpg·png 파일만'); continue; }
+                if (buf.length > V.IMG_MAX) stops.push(sd.tab + ' 그림이 10MB 를 넘어요');
+                if (inf.w !== sd.w || inf.h !== sd.h) stops.push(`${sd.tab} 그림은 ${sd.w}×${sd.h} 이어야 해요(지금 ${inf.w}×${inf.h})`);
+                const h = shaBuf(buf), nowU = cur[sd.key] && cur[sd.key].url; image[k] = { sha: h, bytes: buf.length, ext: inf.ext, name: imgName(h, sd, inf.ext), w: inf.w, h: inf.h }; files[k] = buf; curUrl[k] = nowU;
+                if (!nowU) stops.push('이 칸엔 지금 ' + sd.tab + ' 그림이 없어요 — 총괄에게'); else if (V.baseName(nowU) === image[k].name) stops.push(sd.tab + ' 그림이 이미 그 파일이에요');
+                imgLines.push(`${sd.tab} 그림: ${V.baseName(nowU) || '(없음)'} → 새 그림 ${inf.w}×${inf.h} · ${Math.max(1, Math.round(buf.length / 1024))}KB`); }
+            what = '그림 바꾸기'; warns.push('손님 홈 맨 위 큰 배너 그림이 바뀌어요(숨긴 칸이면 손님에겐 안 보임) · 되돌리기 = 지금 그림을 보관해 두었다가 다시 올림(그림은 같고 주소는 새것)');
+        }
+        else throw new Error('show · hide · text · image · restore · noop 중 하나');
     }
     if (set) {
         stops.push(...(x === 'restore' ? [] : V.textBad(set)));
         const big = /(\d)$/.exec((its[item.index] || {}).titleTextSize || ''); if (set.title && big && Number(big[1]) >= 4 && set.title.split('\n').some(l => [...l].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.55 : 1), 0) > 7)) warns.push(`제목 크기 ${big[1]}단계에서 한 줄이 길면 폰에서 꺾일 수 있어요(한 줄 7자 안쪽 권함)`);
     }
-    const plan = { base_sha: s.sha, ...(item && set ? { item, set } : {}), ...(x === 'restore' ? { restore: true } : {}) };
+    const plan = { base_sha: s.sha, ...(item && image ? { item, image } : item && set ? { item, set } : {}), ...(x === 'restore' ? { restore: true } : {}) };
     if (!stops.length && item) { const w = V.expectOf(base, plan), o = orderCheck(w), o0 = orderCheck(base); if (o.first && !o0.first && !owner && x !== 'restore') stops.push('보이는 첫 칸이 타이벡이 아니게 돼요 — 대표가 그 지시 글에 순서를 직접 적은 때만(되묻기 뒤 --owner-order)'); if (o.first && (owner || o0.first || x === 'restore')) warns.push('🔴 보이는 첫 칸이 타이벡이 아니에요' + (o0.first ? '(지금도 그래요)' : owner ? '(대표 지시로 진행)' : '')); for (const t of o.warns) if (!o0.warns.includes(t)) warns.push('🔴 ' + t); if (V.itemsOf(w).filter(y => y.visible).length === 0) stops.push('보이는 칸이 0개가 돼요'); }
-    const op = x === 'noop' ? 'noop' : 'apply', chk = V.checkReq({ job: 'store_banner', op, plan }); if (!stops.length) stops.push(...chk.filter(z => !stops.includes(z)));
-    const lines = item && set ? Object.keys(set).map(k => `${{ visible: '보이기', title: '제목', description: '내용' }[k]}: ${k === 'visible' ? (its[item.index].visible ? '보임' : '숨김') : one(its[item.index][k])} → ${k === 'visible' ? (set[k] ? '보임' : '숨김') : one(set[k])}`) : [];
+    const planChk = image ? { ...plan, image: Object.fromEntries(Object.entries(image).map(([k, v]) => [k, { file_id: 1, ...v }])) } : plan;   /* 파일 번호는 request 가 붙임 */
+    const op = x === 'noop' ? 'noop' : 'apply', chk = V.checkReq({ job: 'store_banner', op, plan: planChk }); if (!stops.length) stops.push(...chk.filter(z => !stops.includes(z)));
+    const lines = image ? imgLines : item && set ? Object.keys(set).map(k => `${{ visible: '보이기', title: '제목', description: '내용' }[k]}: ${k === 'visible' ? (its[item.index].visible ? '보임' : '숨김') : one(its[item.index][k])} → ${k === 'visible' ? (set[k] ? '보임' : '숨김') : one(set[k])}`) : [];
     const ownerUsed = !!(owner && item && !stops.length && orderCheck(V.expectOf(base, plan)).first && !orderCheck(base).first);
-    return { job: 'store_banner', op, plan, ownerUsed, stops, warns, check: sha(JSON.stringify(['b', op, plan])).slice(0, 10), card: `━━━ 스토어 홈 배너 계획(아직 안 누름) ━━━\n${item ? `${item.index + 1}번 칸 「${one(item.title)}」 · ` : ''}${what}\n${lines.join('\n')}${warns.length ? '\n' + warns.map(w => '⚠ ' + w).join('\n') : ''}\n다른 칸·다른 홈 설정은 그대로 · 나스 VM 이 [적용하기]를 한 번 눌러요(4~6분) · 그동안 센터 「홈」 화면은 만지지 않기\n이대로 할까요?` };
+    return { job: 'store_banner', op, plan, files, curUrl, ownerUsed, stops, warns, check: sha(JSON.stringify(['b', op, plan])).slice(0, 10), card: `━━━ 스토어 홈 배너 계획(아직 안 누름) ━━━\n${item ? `${item.index + 1}번 칸 「${one(item.title)}」 · ` : ''}${what}\n${lines.join('\n')}${warns.length ? '\n' + warns.map(w => '⚠ ' + w).join('\n') : ''}\n다른 칸·다른 홈 설정은 그대로 · 나스 VM 이 [적용하기]를 한 번 눌러요(4~6분) · 그동안 센터 「홈」 화면은 만지지 않기\n이대로 할까요?` };
 }
 async function makeStory(M, args0, now) {
     const [rid, id, act] = args0, s = await readSnap(M, Number(rid), 'store_story'), stops = [];
@@ -116,8 +155,20 @@ async function request(M, args0, now) {
     const od = (await M.pool.query(`SELECT id, created_by, created_by_id FROM pending_orders WHERE id = $1 AND is_deleted = false`, [orderId])).rows[0]; if (!od) throw new Error('없는 지시입니다: ' + orderId);
     if (P.ownerUsed && Number(od.created_by_id) !== OWNER_ID) return no(['--owner-order 는 대표 계정이 보낸 지시에서만 — 그 지시 번호로']);
     if (P.op === 'noop' && !(Number(od.created_by_id) >= 990000 || /^클코\(/.test(String(od.created_by || '')))) return no(['무변경 저장(noop)은 총괄 시험에만']);
+    const made = [];   // #1349 그림 = ①지금 그림을 받아 보관(못 받으면 안 함 = 되돌릴 수 없음) ②새 그림을 report_files 에 → 계획에 파일 번호
+    if (P.plan.image) {
+        const put = async (name, buf) => { const id = (await M.pool.query(`INSERT INTO report_files (filename, run_id, data, size_bytes) VALUES ($1::text, NULL, $2, $3::int) RETURNING id`, [name, buf, buf.length])).rows[0].id; made.push(id); return id; };
+        const undo = async () => { if (made.length) await M.pool.query(`UPDATE report_files SET is_deleted = true WHERE id = ANY($1::int[])`, [made]).catch(() => { }); };
+        try {
+            for (const k of Object.keys(P.plan.image)) { const sd = V.IMG_SIDES[k], x = P.plan.image[k], u = P.curUrl[k];
+                let ob; try { ob = await (M.fetchBuf || fetchBuf)(u); } catch (e) { await undo(); return no([`지금 ${sd.tab} 그림을 보관하지 못했어요(${String(e && e.message || e).slice(0, 60)}) — 되돌릴 수 없어 하지 않았어요`]); }
+                const oi = imgInfo(ob); if (!oi || ob.length > V.IMG_MAX) { await undo(); return no([`지금 ${sd.tab} 그림 파일 꼴을 못 읽어 보관하지 못했어요 — 총괄에게`]); }
+                const oh = shaBuf(ob), on = imgName(oh, sd, oi.ext); x.prev = { file_id: await put(on, ob), sha: oh, bytes: ob.length, ext: oi.ext, name: on, w: oi.w, h: oi.h, url: String(u).split('?')[0] };
+                if (!Number.isInteger(x.file_id)) x.file_id = await put(x.name, P.files[k]); }
+        } catch (e) { await undo(); return no(['그림 파일을 올리지 못했어요: ' + String(e && e.message || e).slice(0, 80)]); }
+    }
     const op = dry ? 'dry' : P.op, vm = await enqueue(M, orderId, { job: P.job, op, plan: P.plan, ...(P.ownerUsed ? { owner_order: true } : {}) }, kind === 'banner' ? `스토어 홈 배너 · ${{ apply: '칸 바꾸기', noop: '무변경 저장', dry: '연습(적용 안 함)' }[op]}${P.plan.item ? ' · ' + one(P.plan.item.title) : ''}` : `쇼핑 스토리 ${op === 'hide' ? '내리기' : '다시 올리기'} · ${P.plan.title}`);
-    if (!vm) return no(['스토어 홈 일이 이미 대기·처리 중이에요 — 그것부터 wait']);
+    if (!vm) { if (made.length) await M.pool.query(`UPDATE report_files SET is_deleted = true WHERE id = ANY($1::int[])`, [made]).catch(() => { }); return no(['스토어 홈 일이 이미 대기·처리 중이에요 — 그것부터 wait']); }
     return { ok: true, vm_order: vm, card: P.card, warnings: P.warns, next: `wait ${vm} → ` + (op === 'dry' ? '연습 결과 확인' : kind === 'banner' ? `verify ${vm} <지시 id> → 2분 30초 뒤 read banner → verify ${vm} <지시 id> <읽은 VM id>` : `read story <지시 id> → verify ${vm} <지시 id> <읽은 VM id>`) };
 }
 async function wait(M, id, now) {
@@ -160,6 +211,15 @@ async function verify(M, id, orderId, rid, add, now) {
         let late = null; if (rid !== undefined && rid !== '') { if (!(Number(rid) > id)) throw new Error('VM 이 끝난 뒤에 새로 읽은 번호를 주세요(read banner)'); late = await readSnap(M, Number(rid), 'store_banner'); backup += ' → ' + late.ref; if (Number(r.age) - Number(late.age) < SETTLE_SEC) throw new Error('저장이 끝나고 2분 30초 지난 뒤에 읽은 번호로(센터 값이 늦게 보일 수 있음) — 조금 뒤 read banner 다시'); }
         const cur = late || a, again = `read banner <지시> → verify ${id} <지시> <읽은 VM id>(VM 이 끝나고 2분 30초 뒤)`;
         if (!cur) { state = 'unknown'; lines = ['눌렀을 수 있는데 뒤 값을 못 읽었어요 — ' + again]; }
+        else if (p && p.image) {   // #1349 그림 = 그 칸의 계획한 쪽 그림 칸만 달라지고(새 주소는 네이버가 매김) 그 끝 파일 이름이 올린 파일 · 그 밖은 글자까지 그대로
+            const idx = (V.itemsOf(b.setting) || []).findIndex(y => y.id === p.item.id), rn = renumber(b.setting, cur.setting), all = diffPaths(V.strip(b.setting), V.strip(rn.cur)), sides = V.imgSides(p);
+            const pre = k => `/widgets/promotionManageWidget/generalPromotion/items/${idx}/${V.IMG_SIDES[k].key}`, out = all.filter(d => !sides.some(k => d.startsWith(pre(k) + '/') || d.startsWith(pre(k) + ':')));
+            const urlOf = (st, k) => { const it = (V.itemsOf(st) || [])[idx] || {}, im = it[V.IMG_SIDES[k].key]; return String((im && im.url) || ''); }, good = k => /^https:\/\/shop-phinf\.pstatic\.net\//.test(urlOf(rn.cur, k)) && V.baseName(urlOf(rn.cur, k)) === p.image[k].name;
+            if (idx < 0 || out.length) { state = 'danger'; lines = ['계획과 다른 자리:', ...out]; }
+            else if (sides.every(good)) { state = late ? 'applied' : 'checking'; lines = sides.map(k => `${V.IMG_SIDES[k].tab} 그림: ${V.baseName(urlOf(b.setting, k))} → ${V.baseName(urlOf(rn.cur, k))}`); lines.push(...rn.notes); if (!late) lines.push('확정 = ' + again); }
+            else if (!all.length) { state = late ? 'nochange' : 'unknown'; lines = [late ? '눌렀는데 바뀌지 않았어요' : '아직 안 보여요(늦게 보일 수 있음) — ' + again]; }
+            else { state = 'danger'; lines = ['그림 칸이 계획과 달라요:', ...all]; }
+        }
         else {
             const want = V.expectOf(b.setting, p), rn = renumber(want, cur.setting), gap = diffPaths(V.strip(want), V.strip(rn.cur)), moved = diffPaths(V.strip(b.setting), V.strip(rn.cur));
             if (gap.length && moved.length) { state = 'danger'; lines = ['계획과 다른 자리:', ...gap]; }
@@ -181,7 +241,7 @@ async function verify(M, id, orderId, rid, add, now) {
     try { await M.audit('store_home_change', 'pending_order', id, { tool: 'store-home', order_id: orderId, job: r.payload.job, op, state, ...(r.payload.owner_order ? { owner_order: true } : {}), lines: lines.slice(0, 20) }, actor); } catch (e) { /* 기록 실패 무시 */ }
     return { ok: state === 'applied' || state === 'reserved' || state === 'checking', confirmed: state === 'applied', state, vm_status: r.status, backup, handover: ho, card: `━━━ ${r.payload.job === 'store_banner' ? '스토어 홈 배너' : '쇼핑 스토리'} 결과 ━━━\n${KO[state]}\n${lines.join('\n')}` };
 }
-module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, renumber, busy, view };
+module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, renumber, busy, view, imgInfo };
 
 if (require.main === module) (async () => {
     const M = require('./_mall'), [cmd, ...a] = process.argv.slice(2), n = s => /^\d{1,9}$/.test(s || '');
@@ -193,7 +253,7 @@ if (require.main === module) (async () => {
         else if (cmd === 'story-plan' && n(a[0])) out = await plan(M, 'story', a, Date.now());
         else if (cmd === 'request') out = await request(M, a, Date.now());
         else if (cmd === 'verify' && n(a[0]) && n(a[1])) out = await verify(M, Number(a[0]), Number(a[1]), a[2], require('./handover.js').add, Date.now());
-        else throw new Error('사용: store-home.js read banner|story <지시> | wait <VM> | banner-plan <읽기> <칸> show|hide|text… | story-plan <읽기> <글> hide|show | request <지시> --check <값> banner|story … | verify <VM> <지시>');
+        else throw new Error('사용: store-home.js read banner|story <지시> | wait <VM> | banner-plan <읽기> <칸> show|hide|text…|image --mobile <파일> --pc <파일> | story-plan <읽기> <글> hide|show | request <지시> --check <값> banner|story … | verify <VM> <지시>');
         console.log(JSON.stringify(out, null, 1)); if (out.ok === false) process.exitCode = 1;
     } catch (e) { console.log(JSON.stringify({ ok: false, error: e.message })); process.exitCode = 1; }
     try { await M.pool.end(); } catch (_) { /* 무시 */ }

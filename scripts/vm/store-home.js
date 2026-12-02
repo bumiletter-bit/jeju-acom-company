@@ -8,6 +8,9 @@
 //   멈춤 = 로그인 화면 · 다른 스토어 · 값 다름 · 단추 0·2개 · 대화상자(나가기 확인만 넘김) · 누르기 직전 바뀜 · 결과 글이 아는 글이 아님 · 적용 전 멈춤 = 탭만 닫음(무변경)
 //   「눌렀음」 표식 ~/.akkome/vm-out/<지시>/store-pressed.json 을 누르기 직전에 적음 → 다시 불리면 안 누름 · 재시도 0
 //   🔴 어사이드의 tabs 는 호출이 끝나야 새 창을 실음(#1334-D5) → 이 일은 새 창을 안 씀(상품 링크 바꾸기는 3차)
+//   #1349(대표 12/2 「배너 그림도 넣을 수 있도록」) 그림 바꾸기 = plan.image { mobile?, pc? }(문구·보이기와 한 일에 안 섞음) · 칸 [수정] → 「이미지 편집 및 적용」 판에 파일 → 판 [적용하기] → 본 화면 [적용하기] 1번
+//     파일 = vm-watch 가 report_files 에서 받아 지시 폴더에 둔 것(plan.image.<쪽>.path) → 어사이드 세션 폴더로 복사(repl 은 세션 폴더 밖 파일을 거절) · 새 그림 주소는 네이버가 새로 매김(파일 이름은 주소 끝에 남음 = 그 이름으로 확인)
+//     판 안 [적용하기]와 본 화면 [적용하기]는 글자가 같음 → 판 범위(파일 칸이 있고 칸 목록이 없는 상자) 안의 것만 누르고, 범위를 못 가리면 멈춤 · 본 화면 것은 판이 사라진 뒤(화면에 1개일 때)만
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const URL_HOME = 'https://sell.smartstore.naver.com/n/display-config/home', URL_ST = 'https://sell.smartstore.naver.com/#/story/search', CHANNEL = 100535383;
@@ -19,6 +22,17 @@ const strip = s => { const o = { ...s }; for (const k of RUNTIME) delete o[k]; r
 const shaOf = s => crypto.createHash('sha256').update(canon(strip(s))).digest('hex');
 const itemsOf = s => { const g = s && s.widgets && s.widgets.promotionManageWidget && s.widgets.promotionManageWidget.generalPromotion; return g && Array.isArray(g.items) ? g.items : null; };
 const SET_KEYS = ['visible', 'title', 'description'];
+// #1349 그림 쪽(칸 안 [수정] 단추 차례 = 모바일 → PC · 판 머리 글 · 판이 보여 주는 가로세로)
+const IMG_SIDES = { mobile: { key: 'mobileImage', at: 0, tab: '모바일', w: 750, h: 1308, tag: 'm' }, pc: { key: 'pcImage', at: 1, tab: 'PC', w: 1920, h: 860, tag: 'p' } };
+const IMG_NAME = /^akm-bn-[0-9a-f]{12}-[mp]\.(png|jpg)$/, IMG_MAX = 10 * 1024 * 1024;
+const imgSides = p => Object.keys(IMG_SIDES).filter(k => p && p.image && p.image[k]);
+const baseName = u => String(u || '').split('?')[0].split('/').pop();
+function imageBad(im) {
+    const bad = []; if (!im || typeof im !== 'object' || Array.isArray(im)) return ['그림 꼴'];
+    const ks = Object.keys(im); if (!ks.length || ks.some(k => !IMG_SIDES[k])) bad.push('그림 쪽');
+    for (const k of ks.filter(x => IMG_SIDES[x])) { const x = im[k] || {}; if (!Number.isInteger(x.file_id) || x.file_id < 1) bad.push(k + ' 파일 번호'); if (!/^[0-9a-f]{64}$/.test(String(x.sha || ''))) bad.push(k + ' sha'); if (!Number.isInteger(x.bytes) || x.bytes < 1 || x.bytes > IMG_MAX) bad.push(k + ' 크기'); if (!IMG_NAME.test(String(x.name || '')) || x.name !== `akm-bn-${String(x.sha).slice(0, 12)}-${IMG_SIDES[k].tag}.${x.ext}`) bad.push(k + ' 파일 이름'); if ('path' in x && typeof x.path !== 'string') bad.push(k + ' 경로'); }
+    return bad;
+}
 // 문구 규칙(센터 칸 상한) → [] | 까닭들
 function textBad(set) {
     const bad = [], ctl = /[\u0000-\u0009\u000b-\u001f\u007f]/;
@@ -38,8 +52,9 @@ function checkReq(q) {
     if (q.job === 'store_banner') {
         if (!['read', 'dry', 'noop', 'apply'].includes(q.op)) bad.push('op'); if (q.op === 'read') return bad;
         if (!/^[0-9a-f]{64}$/.test(String(p.base_sha || ''))) bad.push('원본 sha');
-        if (q.op === 'noop') { if (p.item || p.set) bad.push('무변경 저장에 값이 있음'); return bad; }
+        if (q.op === 'noop') { if (p.item || p.set || p.image) bad.push('무변경 저장에 값이 있음'); return bad; }
         if (!p.item || !Number.isInteger(p.item.id) || !Number.isInteger(p.item.index) || typeof p.item.title !== 'string') bad.push('대상 칸');
+        if ('image' in p) { if ('set' in p) bad.push('그림과 문구·보이기를 한 일에'); bad.push(...imageBad(p.image)); return bad; }   // #1349 그림 일 = 그림만
         const ks = Object.keys(p.set || {}); if (!ks.length || ks.some(k => !SET_KEYS.includes(k))) bad.push('바꿀 값'); else { if ('visible' in p.set && typeof p.set.visible !== 'boolean') bad.push('보이기 꼴'); if (p.restore === true) { if (['title', 'description'].some(k => k in p.set && (typeof p.set[k] !== 'string' || p.set[k].length > 150 || /[\u0000-\u0009\u000b-\u001f]/.test(p.set[k])))) bad.push('되돌릴 글 꼴'); } else bad.push(...textBad(p.set)); }   // restore = 원래 있던 글(빈 제목·링크·끝 빈칸)로 되돌리기만 문구 규칙을 안 봄
         return bad;
     }
@@ -51,9 +66,18 @@ function checkReq(q) {
 const AL = { TOP: '상단', MIDDLE: '중앙', CENTER: '중앙', BOTTOM: '하단', LEFT: '좌측', RIGHT: '우측' };
 const u0 = u => String(u || '').split('?')[0];
 const domOf = x => ({ id: String(x.id), title: String(x.title || ''), desc: String(x.description || ''), show: !!x.visible, dim: x.imageDimType, link: x.linkType, color: x.textColor, btn: x.buttonUsageType, lv: [/(\d)$/.exec(x.titleTextSize || ''), /(\d)$/.exec(x.contentTextSize || '')].map(m => m ? m[1] : '').join('/'), pos: [AL[x.verticalAlign] || '', AL[x.horizontalAlign] || ''].join('/'), imgs: x.imageRegistrationType === 'NORMAL' ? [u0(x.mobileImage && x.mobileImage.url), u0(x.pcImage && x.pcImage.url)].filter(Boolean).join(' ') : null, prod: x.productNo ? String(x.productNo) : '' });
-function domDiff(dom, setting) {
+function domDiff(dom, setting, skipImg) {   // skipImg = 그림 칸을 안 보는 자리 번호(#1349 그림을 바꾼 칸 · 그림은 imgCheck 가 따로)
     const it = itemsOf(setting); if (!Array.isArray(dom) || dom.length !== it.length) return `칸 수가 달라요(화면 ${dom && dom.length} · 원본 ${it.length})`;
-    for (let i = 0; i < it.length; i++) { const w = domOf(it[i]), d = dom[i]; for (const k of Object.keys(w)) { if (w[k] === null || (k === 'pos' && /^\/|\/$/.test(w.pos))) continue; if (String(w[k]) !== String(d[k])) return `${i + 1}번째 칸 ${k} 가 달라요(화면 ${JSON.stringify(d[k]).slice(0, 60)} · 원본 ${JSON.stringify(w[k]).slice(0, 60)})`; } }
+    for (let i = 0; i < it.length; i++) { const w = domOf(it[i]), d = dom[i]; for (const k of Object.keys(w)) { if (w[k] === null || (k === 'pos' && /^\/|\/$/.test(w.pos)) || (k === 'imgs' && i === skipImg)) continue; if (String(w[k]) !== String(d[k])) return `${i + 1}번째 칸 ${k} 가 달라요(화면 ${JSON.stringify(d[k]).slice(0, 60)} · 원본 ${JSON.stringify(w[k]).slice(0, 60)})`; } }
+    return '';
+}
+// #1349 그림을 바꾼 칸의 화면 그림 2장 = 계획한 쪽은 새 파일 이름(우리 그림 CDN) · 안 바꾼 쪽은 원본 그대로 → '' | 까닭
+function imgCheck(dom, base, plan) {
+    const i = plan.item.index, x = itemsOf(base)[i], d = dom && dom[i], got = String((d && d.imgs) || '').split(' ').filter(Boolean);
+    if (!x || got.length !== 2) return `${i + 1}번째 칸 그림이 2장이 아니에요(${got.length})`;
+    for (const k of Object.keys(IMG_SIDES)) { const sd = IMG_SIDES[k], u = got[sd.at], im = plan.image[k];
+        if (im) { if (!/^https:\/\/shop-phinf\.pstatic\.net\//.test(u) || baseName(u) !== im.name) return `${sd.tab} 그림이 올린 파일이 아니에요(${baseName(u).slice(0, 40)})`; }
+        else if (u !== u0(x[sd.key] && x[sd.key].url)) return `${sd.tab} 그림은 안 바꾸는데 달라졌어요`; }
     return '';
 }
 
@@ -119,6 +143,58 @@ async function bnEdit(env, A, G) {
     if ('visible' in set) { const now = await t.evaluate(s => { const a = document.querySelectorAll(s); return a.length === 1 ? a[0].checked : null; }, q[0]); if (now === null) return stop('보이기 칸이 1개가 아니에요'); if (now !== set.visible) { const e1 = await press(t, q[1], null, '보이기 단추'); if (e1) return stop(e1); await wait(800); } }
     if (dlg()) return stop(dlg());
     return { ok: true };
+}
+// #1349 어사이드 세션 폴더(repl 의 path.resolve('.') · 파일 올리기는 이 폴더 안 파일만 받음)
+async function bnPwd(env, A, G) { /*LIB*/ let d = ''; try { d = typeof path !== 'undefined' && path && typeof path.resolve === 'function' ? String(path.resolve('.')) : ''; } catch (e) { d = ''; } if (!d) return stop('어사이드 세션 폴더를 못 읽었어요'); return { ok: true, dir: d }; }
+// #1349 대상 칸의 한쪽 그림(모바일·PC)을 새 파일로 — 칸 [수정] → 「이미지 편집 및 적용」 판 → 파일 → 판 [적용하기](아직 홈 저장 아님)
+async function bnImage(env, A, G) {
+    /*LIB*/
+    const t = S.main, id = String(A.plan.item.id), sd = A.sd, name = A.name;
+    if (!/^\d{1,9}$/.test(id) || !/^akm-bn-[0-9a-f]{12}-[mp]\.(png|jpg)$/.test(name) || !sd || ![0, 1].includes(sd.at)) return stop('그림 일 내용');
+    // 판 찾기 = 머리 글 「이미지 편집 및 적용」 1개 → 파일 칸과 [적용하기] 1개를 가진 가장 안쪽 상자 · 칸 목록(펼침 단추)을 품으면 판이 아님
+    const modal = () => t.evaluate(() => { document.querySelectorAll('[data-akm-modal],[data-akm-up],[data-akm-mok]').forEach(x => { x.removeAttribute('data-akm-modal'); x.removeAttribute('data-akm-up'); x.removeAttribute('data-akm-mok'); });
+        const vis = e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }, tx = e => (e.innerText || '').replace(/\s+/g, ' ').trim();
+        const h = [...document.querySelectorAll('*')].filter(e => e.children.length === 0 && /^이미지 편집 및 적용/.test((e.textContent || '').trim()) && vis(e)); if (h.length !== 1) return { n: h.length };
+        let p = h[0], root = null; for (let k = 0; k < 14 && p && p !== document.body; k++, p = p.parentElement) { if (p.querySelectorAll('input[type=file]').length && [...p.querySelectorAll('button')].some(b => tx(b) === '적용하기' && vis(b))) { root = p; break; } }
+        if (!root) return { n: 1, bad: '판 범위를 못 찾았어요' };
+        if (root.querySelector('button.button_expand') || root.querySelector('textarea[name=title]')) return { n: 1, bad: '판 범위가 칸 목록까지 닿아요' };
+        const oks = [...root.querySelectorAll('button')].filter(b => tx(b) === '적용하기' && vis(b)), all = [...document.querySelectorAll('button')].filter(b => tx(b) === '적용하기' && vis(b));
+        if (oks.length !== 1) return { n: 1, bad: '판 안 적용하기가 ' + oks.length + '개예요' };
+        if (all.length !== 2) return { n: 1, bad: '화면의 적용하기가 ' + all.length + '개예요(판 1 + 본 화면 1 이어야 함)' };
+        const fu = [...root.querySelectorAll('input[type=file]')].filter(i => i.id === 'fileUpload'); if (fu.length !== 1) return { n: 1, bad: '판 안 파일 칸(fileUpload)이 ' + fu.length + '개예요' };
+        root.setAttribute('data-akm-modal', '1'); fu[0].setAttribute('data-akm-up', '1'); oks[0].setAttribute('data-akm-mok', '1');
+        const text = tx(root), side = (/^이미지 편집 및 적용 ?(모바일|PC)/.exec(text) || [])[1] || '', wh = /W ?(\d{2,5}) ?H ?(\d{2,5})/.exec(text);
+        const tabs = [...root.querySelectorAll('label')].filter(l => /^(모바일|PC) 편집$/.test(tx(l))).map(l => { const i = l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector('input'); return [tx(l), !!(i && i.checked)]; });
+        return { n: 1, side, tabs, w: wh ? Number(wh[1]) : 0, h: wh ? Number(wh[2]) : 0, imgs: [...root.querySelectorAll('img')].slice(0, 3).map(i => i.src.split('?')[0].split('/').pop()) }; });
+    const gone = () => t.evaluate(() => [...document.querySelectorAll('*')].filter(e => e.children.length === 0 && /^이미지 편집 및 적용/.test((e.textContent || '').trim()) && e.getBoundingClientRect().width > 0).length === 0);
+    if (!(await gone())) return stop('그림 판이 이미 떠 있어요');
+    // 칸 펼치기 → 그 칸 안 [수정] 2개(모바일 → PC 차례)
+    await t.evaluate(([id]) => { /*BOX*/ const b = e.querySelector('button.button_expand'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); document.querySelectorAll('[data-akm-ib]').forEach(x => x.removeAttribute('data-akm-ib')); }, [id]); await wait(1800);
+    const m = await t.evaluate(([id, at]) => { /*BOX*/ const tx = x => (x.innerText || '').replace(/\s+/g, ' ').trim(), b = [...e.querySelectorAll('button')].filter(x => tx(x) === '수정' && x.getBoundingClientRect().width > 0); if (b.length !== 2) return '수정 단추가 ' + b.length + '개예요'; const all = tx(e), i1 = all.indexOf('모바일 이미지'), i2 = all.indexOf('PC 이미지'); if (i1 < 0 || i2 < 0 || i1 > i2 || all.indexOf('모바일 이미지', i1 + 1) >= 0 || all.indexOf('PC 이미지', i2 + 1) >= 0) return '모바일·PC 그림 자리를 못 가렸어요'; if (e.querySelectorAll('img').length !== 2) return '칸 그림이 ' + e.querySelectorAll('img').length + '장이에요'; b[at].setAttribute('data-akm-ib', '1'); return 'ok'; }, [id, sd.at]);
+    if (m !== 'ok') return stop(m);
+    const e1 = await press(t, 'button[data-akm-ib]', '수정', sd.tab + ' 그림 수정 단추'); if (e1) return stop(e1);
+    let st = null; for (let i = 0; i < 12; i++) { await wait(700); st = await modal(); if (st && st.n === 1 && !st.bad && st.side) break; }
+    if (!st || st.n !== 1) return stop('그림 판(이미지 편집 및 적용)이 ' + (st ? st.n : 0) + '개예요');
+    if (st.bad) return stop(st.bad);
+    if (st.side !== sd.tab || !st.tabs.some(x => x[0] === sd.tab + ' 편집' && x[1]) || st.tabs.some(x => x[0] !== sd.tab + ' 편집' && x[1])) return stop('그림 판이 ' + sd.tab + ' 쪽으로 안 열렸어요(' + (st.side || '?') + ')');
+    if (dlg()) return stop(dlg());
+    try { await t.locator('input[data-akm-up]').setInputFiles(path.resolve(name)); } catch (e) { return stop('파일을 판에 못 넣었어요: ' + String(e && e.message || e).slice(0, 100)); }
+    let up = null; for (let i = 0; i < 30; i++) { await wait(1000); up = await modal(); if (up && up.n === 1 && !up.bad && up.imgs[0] === name && up.w === sd.w && up.h === sd.h) break; if (S.dl.length) break; }
+    if (dlg()) return stop(dlg());
+    if (!up || up.n !== 1 || up.bad) return stop('올린 뒤 그림 판을 못 읽었어요: ' + ((up && up.bad) || (up ? up.n + '개' : '없음')));
+    if (up.imgs[0] !== name) return stop('올린 그림이 판 맨 앞에 안 보여요(' + String(up.imgs[0] || '없음').slice(0, 40) + ')');
+    if (up.w !== sd.w || up.h !== sd.h) return stop('판이 보여 주는 크기가 ' + up.w + '×' + up.h + ' 예요(' + sd.w + '×' + sd.h + ' 이어야 함)');
+    if (up.side !== sd.tab) return stop('그림 판 쪽이 바뀌었어요');
+    const e2 = await press(t, 'button[data-akm-mok]', '적용하기', '그림 판의 적용하기'); if (e2) return stop(e2);
+    let closed = false; for (let i = 0; i < 15; i++) { await wait(700); if (await gone()) { closed = true; break; } if (S.dl.length) break; }
+    if (dlg()) return stop(dlg());
+    if (!closed) return stop('그림 판이 안 닫혔어요');
+    await wait(1200);
+    const box = await t.evaluate(([id]) => { /*BOX*/ return [...e.querySelectorAll('img')].map(i => i.src.split('?')[0]); }, [id]);
+    if (box.length !== 2 || box[sd.at].split('/').pop() !== name) return stop('칸 그림이 올린 파일로 안 바뀌었어요');
+    if (A.other && box[1 - sd.at] !== A.other) return stop('안 바꾸는 쪽 그림이 달라졌어요');
+    await t.evaluate(([id]) => { /*BOX*/ const b = e.querySelector('button.button_expand'); if (b.getAttribute('aria-expanded') === 'true') b.click(); }, [id]); await wait(800);
+    return { ok: true, url: box[sd.at] };
 }
 // 누르기 직전 서버 원본(같은 화면에서 GET · 저장 아님)
 async function bnFresh(env, A, G) {
@@ -192,7 +268,7 @@ async function stSave(env, A, G) {
     await closeMine();
     return { ok: !d && good, pressed: true, msg: m.slice(0, 120), ...(d || !good ? { stop: d || '[쇼핑 스토리 수정]을 눌렀을 수 있어요 — 끝 글이 아는 글이 아니에요: ' + (m || '없음').slice(0, 80) } : {}) };
 }
-const STAGES = { bnOpen, bnChunk, bnRead, bnEdit, bnFresh, bnApply, shClose, stOpen, stForm, stSave };
+const STAGES = { bnOpen, bnChunk, bnRead, bnEdit, bnPwd, bnImage, bnFresh, bnApply, shClose, stOpen, stForm, stSave };
 function codeOf(fn, A) {
     const body = fn.toString().replace('/*LIB*/', () => LIB).split('/*BOX*/').join(BOX);
     return `{ const __r = await (${body})({ tabs: () => [...tabs], openTab: u => openTab(u), closeTab: t => closeTab(t) }, ${JSON.stringify(A)}, globalThis);\nif (__r && __r.ok === false && !__r.diag && globalThis.__sh) { const g = globalThis.__sh; try { __r.diag = g.diag || (g.d ? await g.d() : null); } catch (e) { __r.diag = null; } }\nconsole.log(JSON.stringify(__r)); }`;
@@ -215,17 +291,27 @@ async function runJob(q, dep) {
         if (q.op === 'read') { await close(); return { ok: true, state: 'read', pressed, sha, setting: base, log }; }
         const p = q.plan; if (sha !== p.base_sha) return end({ stop: '홈 설정이 계획 때와 달라요(그 사이 누가 고쳤을 수 있음)' }, 'stopped');
         let want; try { want = expectOf(base, p); } catch (e) { return end({ stop: e.message }, 'stopped'); }
-        if (p.item) { const x = itemsOf(base)[p.item.index]; if (!x || x.id !== p.item.id || String(x.title || '') !== p.item.title) return end({ stop: '대상 칸이 계획과 달라요' }, 'stopped'); if (shaOf(want) === sha) return end({ stop: '바뀌는 것이 없어요' }, 'stopped'); }
+        const sides = imgSides(p), newUrl = {};
+        if (p.item) { const x = itemsOf(base)[p.item.index]; if (!x || x.id !== p.item.id || String(x.title || '') !== p.item.title) return end({ stop: '대상 칸이 계획과 달라요' }, 'stopped'); if (!sides.length && shaOf(want) === sha) return end({ stop: '바뀌는 것이 없어요' }, 'stopped');
+            if (sides.length) { if (x.imageRegistrationType !== 'NORMAL') return end({ stop: '이 칸은 모바일·PC 그림을 따로 넣는 꼴이 아니에요' }, 'stopped'); if (sides.some(k => baseName(x[IMG_SIDES[k].key] && x[IMG_SIDES[k].key].url) === p.image[k].name)) return end({ stop: '이미 그 그림이에요' }, 'stopped'); if (typeof dep.putFiles !== 'function') return end({ stop: '그림 파일을 놓을 길이 없어요' }, 'stopped'); } }
         r = await call('bnRead', {}); if (!r.ok) return end(r, 'stopped'); let d = domDiff(r.dom, base); if (d) return end({ stop: '화면이 원본과 달라요: ' + d }, 'stopped');
-        if (p.item) { r = await call('bnEdit', { plan: p }); if (!r.ok) return end(r, 'stopped'); r = await call('bnRead', {}); if (!r.ok) return end(r, 'stopped'); d = domDiff(r.dom, want); if (d) return end({ stop: '고친 뒤 화면이 계획과 달라요: ' + d }, 'stopped'); }
-        if (q.op === 'dry') { await close(); return { ok: true, state: 'dry', pressed, sha, want_sha: shaOf(want), log }; }
+        if (p.item && sides.length) {   // #1349 그림 = 세션 폴더에 파일 → 쪽마다 판에서 올림 → 화면 대조(그 칸 그림만 다름)
+            r = await call('bnPwd', {}); if (!r.ok) return end(r, 'stopped');
+            const sess = r.dir; try { dep.putFiles(sess, p.image); } catch (e) { return end({ stop: '그림 파일을 세션 폴더에 못 놓았어요: ' + String(e && e.message || e).slice(0, 120) }, 'stopped'); }
+            const drop = () => { try { if (typeof dep.dropFiles === 'function') dep.dropFiles(sess, p.image); } catch (e) { /* 남아도 해 없음 */ } };
+            const x = itemsOf(base)[p.item.index];
+            for (const k of sides) { const sd = IMG_SIDES[k], oth = Object.values(IMG_SIDES).find(z => z.at !== sd.at); r = await call('bnImage', { plan: { item: p.item }, sd: { at: sd.at, tab: sd.tab, w: sd.w, h: sd.h }, name: p.image[k].name, other: sides.length === 1 ? u0(x[oth.key] && x[oth.key].url) : '' }); if (!r.ok) { drop(); return end(r, 'stopped'); } newUrl[k] = r.url; }
+            drop();
+            r = await call('bnRead', {}); if (!r.ok) return end(r, 'stopped'); d = domDiff(r.dom, base, p.item.index) || imgCheck(r.dom, base, p); if (d) return end({ stop: '그림을 넣은 뒤 화면이 계획과 달라요: ' + d }, 'stopped');
+        } else if (p.item) { r = await call('bnEdit', { plan: p }); if (!r.ok) return end(r, 'stopped'); r = await call('bnRead', {}); if (!r.ok) return end(r, 'stopped'); d = domDiff(r.dom, want); if (d) return end({ stop: '고친 뒤 화면이 계획과 달라요: ' + d }, 'stopped'); }
+        if (q.op === 'dry') { await close(); return { ok: true, state: 'dry', pressed, sha, want_sha: shaOf(want), ...(sides.length ? { image: newUrl } : {}), log }; }
         r = await call('bnFresh', {}); if (!r.ok) return end(r, 'stopped'); t = await pull(r.len); let fresh = null; try { fresh = JSON.parse(t); } catch (e) { fresh = null; }
         if (!fresh || shaOf(fresh) !== p.base_sha) return end({ stop: '누르기 직전 홈 설정이 바뀌어 있어요(센터에서 누가 고치는 중일 수 있음)' }, 'stopped');
         try { dep.markWrite('banner'); } catch (e) { return end({ stop: '표식을 못 적어 누르지 않았어요: ' + e.message }, 'stopped'); }
         pressed = true; r = await call('bnApply', {});
         if (!r.ok && r.pressed === false) { pressed = false; dep.markClear(); return end(r, 'stopped'); }
         if (!r.ok) return end(r, 'unknown');
-        await close(); return { ok: true, state: 'applied', pressed, sha, want_sha: shaOf(want), msg: r.msg, log };
+        await close(); return { ok: true, state: 'applied', pressed, sha, want_sha: shaOf(want), msg: r.msg, ...(sides.length ? { image: newUrl } : {}), log };
     }
     const k = new Date(dep.now() + 9 * 3600e3).toISOString(), today = k.slice(0, 10), A1 = { url: URL_ST, today, channel: CHANNEL };
     if (q.op === 'hide') { if (k.slice(0, 13).replace('T', ' ') !== q.plan.hour) return { ok: false, state: 'stopped', pressed, stop: '계획한 시가 지났어요(' + q.plan.hour + '시) — 다시 plan' }; if (Number(k.slice(14, 16)) >= 54) return { ok: false, state: 'stopped', pressed, stop: '시가 바뀌기 직전이라 하지 않았어요 — 정각 뒤에 다시' }; }
@@ -247,13 +333,19 @@ function markFile(dir) {
         markWrite: stage => { fs.mkdirSync(dir, { recursive: true }); const fd = fs.openSync(f, 'w'); try { fs.writeSync(fd, JSON.stringify({ stage, at: new Date().toISOString() })); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } },
         markClear: () => { try { fs.unlinkSync(f); } catch (e) { /* 남아도 안 누를 뿐 */ } } };   // 단추를 못 찾아 「안 눌렀음」이 분명할 때만
 }
-module.exports = { runJob, checkReq, expectOf, shaOf, strip, canon, itemsOf, domOf, domDiff, textBad, codeOf, STAGES, markFile, CHANNEL, SET_KEYS };
+// #1349 그림 파일을 어사이드 세션 폴더로(파일 내용 sha 를 한 번 더 봄) · 끝나면 지움
+function fileDeps() {
+    const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+    return { putFiles: (dir, image) => { if (!dir || !path.isAbsolute(dir) || !fs.statSync(dir).isDirectory()) throw new Error('세션 폴더가 아니에요'); for (const k of Object.keys(image)) { const x = image[k]; if (!x.path || !path.isAbsolute(x.path)) throw new Error(k + ' 파일 경로 없음'); const b = fs.readFileSync(x.path); if (b.length !== x.bytes || sha(b) !== x.sha) throw new Error(k + ' 파일이 계획과 달라요'); fs.writeFileSync(path.join(dir, x.name), b); } },
+        dropFiles: (dir, image) => { for (const k of Object.keys(image)) { try { fs.unlinkSync(path.join(dir, image[k].name)); } catch (e) { /* 없음 */ } } } };
+}
+module.exports = { runJob, checkReq, expectOf, shaOf, strip, canon, itemsOf, domOf, domDiff, imgCheck, imageBad, imgSides, baseName, fileDeps, IMG_SIDES, IMG_NAME, IMG_MAX, textBad, codeOf, STAGES, markFile, CHANNEL, SET_KEYS };
 
 if (require.main === module) (async () => {
     const f = process.argv[2]; if (!f) { console.log(JSON.stringify({ ok: false, state: 'stopped', pressed: false, stop: '사용: store-home.js <req.json>' })); process.exit(1); }
     const q = JSON.parse(fs.readFileSync(f, 'utf8')), { Aside } = require('../desk/keyword-rank.js'), aside = new Aside(ASIDE_EXE, s => console.error(String(s).slice(0, 300))), mk = markFile(path.dirname(path.resolve(f)));
     let out;
-    try { if (q.op === 'read' || !mk.markRead()) await aside.start(); out = await runJob(q, { ...mk, now: () => Date.now(), repl: (n, code) => aside.replJson('#1335 스토어 홈 ' + n, code) }); }
+    try { if (q.op === 'read' || !mk.markRead()) await aside.start(); out = await runJob(q, { ...mk, ...fileDeps(), now: () => Date.now(), repl: (n, code) => aside.replJson('#1335 스토어 홈 ' + n, code) }); }
     catch (e) { const m = mk.markRead(); out = { ok: false, state: m ? 'unknown' : 'stopped', pressed: !!m, stop: '어사이드를 쓸 수 없어요: ' + String(e && e.message || e).slice(0, 160) }; }
     try { await aside.stop({ keepTabs: true }); } catch (e) { /* 무시 */ }
     console.log(JSON.stringify(out)); process.exit(out.ok ? 0 : 1);
