@@ -96,6 +96,15 @@ let pass = 0, fail = 0; const ok = (c, m, d) => { c ? pass++ : fail++; console.l
     r = await call('POST', '/event', { event: { coupon_text: '감사 쿠폰', page_until: '2026-12-21' }, excluded: ['01099998888'], base_updated_at: s.j.db.updatedAt }, DESK);
     const cur3 = (await q(`SELECT data FROM ${TABLE} WHERE is_current`)).rows[0].data;
     ok(r.status === 200 && cur3.event.coupon_text === '감사 쿠폰' && cur3.event.page_until === '2026-12-21' && (cur3.excluded || []).length === 0, '문구·내리는 날은 됨 · 창구가 보낸 excluded(손님 번호)는 무시', { st: r.status, ex: cur3.excluded });
+    {   // #1347-2 진행 중 회차 = 내리는 날을 지난 날짜로 못 바꿈(오늘 뒤는 됨 · 화면 길 그대로)
+        const kd = n => new Date(Date.now() + 9 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
+        r = await call('POST', '/event', { event: { page_until: kd(-1) } }, DESK); ok(r.status === 409 && r.j.error === 'DESK_PAST_UNTIL', '#1347-2 진행 중 + 내리는 날 어제 = 409', r.j);
+        r = await call('POST', '/event', { event: { page_until: kd(0) } }, DESK); ok(r.status === 200, '#1347-2 내리는 날 오늘 = 됨', r.j);
+        r = await call('POST', '/event', { event: { page_until: '2026-12-21' } }, DESK); ok(r.status === 200, '#1347-2 내리는 날 앞으로 = 됨');
+        { const s2 = await call('GET', '/state', null, DESK); await EV.main(['apply', '911', '--page-until', kd(-2), '--expect', s2.j.db.updatedAt], deps); } ok(!last.ok && /지난 날짜로 못 바꿔요/.test(last.error || ''), '#1347-2 event.js 오류 글', last);
+        r = await call('POST', '/event', { event: { page_until: kd(-1) } }, STAFF); ok(r.status === 200, '#1347-2 화면 길은 지난 날짜도 그대로 됨');
+        r = await call('POST', '/event', { event: { page_until: '2026-12-21' } }, STAFF);
+    }
     r = await call('POST', '/event', { event: { end: '2026-12-20' } }, STAFF); ok(r.status === 200, '화면 길은 종전 그대로(마감일 바꿈 됨)');
     s = await call('GET', '/state', null, DESK);
     await EV.main(['live', '910', '--mode', 'down'], deps); ok(last.plan && /🔴 지금 열려 있는\(진행 중\) 이벤트를 내려요/.test(last.card) && /--live-ok/.test(last.next), '진행 중 내리기 계획 = 🔴 줄 · next 에 --live-ok', last.card);

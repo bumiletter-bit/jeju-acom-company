@@ -591,6 +591,9 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
             if (Array.isArray(ev.prizes)) { const key = l => JSON.stringify((l || []).filter(p => p && p.name).map(p => [String(p.name).slice(0, 60), Math.max(0, Number(p.count) || 0)])); if (key(ev.prizes) !== key(cur.prizes)) bad.push('prizes'); }
             if (bad.length) return { locked: bad };
           }
+          // #1347-2(워커2 재점검) 진행 중 회차의 내리는 날을 지난 날짜로 = live_down_ok 없이 내리기와 같은 결과 → 막음(오늘·그 뒤는 됨)
+          const pu = ev.page_until;
+          if (liveBusy(db) && pu != null && /^\d{4}-\d{2}-\d{2}$/.test(String(pu)) && String(pu) !== String(cur.page_until || '') && String(pu) < kstToday()) return { pastUntil: true };
         }
         applyEventPatch(db, req.body.event || {}, isDesk ? undefined : req.body.excluded);   // ③ 창구는 손님 번호 목록(excluded)을 못 씀
         await save(db);
@@ -598,6 +601,7 @@ module.exports = function mountLuckyEvent(app, { pool, authMiddleware, adminOnly
         return { db, synced };
       });
       if (r.stale) return res.status(409).json({ error: 'STALE' });
+      if (r.pastUntil) return res.status(409).json({ error: 'DESK_PAST_UNTIL', message: '진행 중 이벤트는 내리는 날을 지난 날짜로 못 바꿔요 — 내리려면 live --mode down' });
       if (r.locked) return res.status(409).json({ error: 'DESK_LOCKED_FIELDS', fields: r.locked, message: '열렸거나 응모·추첨이 있는 회차라 응모 기간·발표일·경품·응모 제외 품목은 창구가 못 바꿔요(이벤트 관리 화면에서)' });
       audit(req, 'lucky_event_settings', { title: r.db.event.title, start: r.db.event.start, end: r.db.event.end, announce: r.db.event.announce, page_until: pageUntilOf(r.db.event), prizes: r.db.event.prizes.map(p => ({ name: p.name, count: p.count })), excludeProducts: r.db.event.excludeProducts, excludedCount: r.db.excluded.length, state: stateOf(r.db) });
       res.json(await withMeta(r.db, { synced: r.synced }));

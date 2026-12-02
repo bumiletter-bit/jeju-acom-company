@@ -1,3 +1,14 @@
+## v5.9.878 (2026-12-02) — #1355 창구 답 빠르게(조회 묶기·업무지식 절째 읽기) · #1348-B 네이버 즉시할인 기간 없이 처음 걸기 · #1347-2 이벤트 내리는 날 막이 · #1350 새 품목 한 번에 올리기
+
+- **#1355(대표 12/2 「에이전트 답이 다시 느려지면 안 됨」)**: 실측 = 오늘 작업으로 느려지지 않음(새 탭 조회 85 → 86초 · 첫 턴 입력 13.4만 → 13.9만 토큰) · 시간은 문서 무게보다 조회를 4~5번 따로 부르는 것(한 번 약 10초)·업무지식을 2~3걸음에 읽는 것·긴 결과 카드에서 감 → scripts/desk/q.js 가 SQL 여러 개를 한 번에(문장마다 읽기 전용 트랜잭션 · 확장 질의 queryMode extended + 조각에 ; 남으면 거절 = `…a$$; COMMIT; UPDATE…` 꼴 쓰기 틈을 읽기 점검에서 찾아 막음 · 로컬 PG 18 실증) · 새 scripts/desk/kb.js(절 이름·낱말 → 그 절 통째) · 창구 규칙 「조회는 한 번에 묶기 · 업무지식은 절째 · 결과 카드는 짧게」. 한 문장 q.js 는 출력·오류·종료 코드 글자까지 종전.
+- **#1348-B server.js(NPW 구간) · naver-detail.js**: 즉시할인 칸이 아예 없는 네이버 상품에 --discount 로 처음 걸기(기간 없이 · { discountMethod:{value,unitType} }) · 50% 상한·예외·0원 멈춤 그대로 · 혜택 칸(customerBenefit) 자체가 없던 상품도 기대 경로·revert 맞춤 · 이미 할인 있는 상품 길 무변경. 실측 전(할인 없는 시험 상품으로).
+- **#1347-2 lucky-event.js**: 창구가 진행 중 회차의 page_until 을 지난 날짜(KST)로 바꾸면 409 DESK_PAST_UNTIL(내리기 확인을 비켜 가는 틈 막음) · 화면 길 무변경.
+- **#1350 scripts/desk/match-check.js · pricing-add.js(11:46 푸시됨)**: 옵션 글 하나를 아홉 곳(송장변환·단가표·최종발주·발주 수량 집계·메모함·자동 송장·쿠팡 연결표·자사몰 옵션 글·판매현황)에 대 보는 「매칭 n/9」 · 단가표 줄 더하기(화면 저장과 같은 표·판매현황 준비중 자동 등록 SQL · 있는 줄 단가 변경·8~9시 멈춤 · revert 는 더한 줄만) · 창구 문서 6-5절.
+- **실측(12/2)**: 네이버 추가 사진 = 시험 상품에서 9번째 한 장만 바뀜·revert 같은 그림 / 스토어 배너 그림(모바일) = 숨긴 칸에서 교체·되돌림(되돌린 파일이 원래와 바이트 같음 · 설정값은 width·height·originalUrl 이 잘린 그림 기준으로 남음) / 스토리 「감귤데이」 hide / 이벤트 창구 문 = 나스에서 show 됨·틀린 토큰 401(설정 event_desk · 나스 토큰 파일).
+- **창구 문서**: 새 쿠폰 만들기는 직원이 화면에서 직접(「쿠폰은 직접 등록해 주세요」 한 줄 · 재제안 금지) · 가격을 한 곳만 바꿀 때 다른 곳 가격 알림은 같은 되묻기 카드 안에 · 직영몰 꼭 묻기 · 네이버 추가 사진 엶.
+- **검증**: 1355-q-kb 42/42 · 773-npw 98/98 · 720-write 294/294 · 1347-event-desk 53/53 · 1350 match 22/22·pricing 27/27 · 읽기 점검(1355 = 워커1 두 번 · 1348-B = 워커1 · 1347-2 = 워커3 · 1350 = 워커1) 막을 것 0.
+- **남는 것**: 창구가 page_until 을 빈 값으로 보내는 길 미확인 · 배너 PC 그림 시험 · 즉시할인 실측 · 조회 묶기 뒤 속도 다시 재기.
+
 ## v5.9.877 (2026-12-02) — #1347 이벤트 관리 말로 세팅(창구 문) · #1348-A 네이버 추가 사진 · #1349 스토어 배너 그림 바꾸기 · #1346 네이버 대표 사진 실측 통과
 
 - **#1347 lucky-event.js(창구 문 · 화면 길 무변경)**: 헤더 X-Desk-Token = 설정 event_desk {enabled, token(32자 이상)} · 허용 = state·rounds·event·bot-preview·products·assets 올리기/목록·go-live·copy-round·preview-key·new-round / 막음(403 DESK_BLOCKED) = orders·remove·draw·publish·reset·restore·assets 지우기 · 진행 중 회차의 new/copy = 409 · 진행 중 내리기(down·draft)는 live_down_ok 가 있을 때만 · 열림·예약·응모/당첨 있음·추첨 뒤에는 start·end·announce·경품 이름/인원·제외 품목 = 409 DESK_LOCKED_FIELDS · 창구가 보낸 excluded 무시 · 창구 응답은 orders·winners·excluded·uploads 를 빈 목록 + counts. 새 scripts/desk/event.js(show·plan·apply·revert·live·copy·new·asset·rounds·products·preview·end-plan). 발단 = 대표 12/2 「이벤트 관리는 말로 세팅되도록」 · 11/27 교훈(안내 카드 끝 날짜·종료 때 끌 것)을 plan·end-plan 이 경고·나열.

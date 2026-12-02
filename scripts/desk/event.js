@@ -172,7 +172,7 @@ async function main(argv, deps) {
         if (o.expect !== String(s.db.updatedAt)) return out({ ok: false, stopped: true, stops: [`되묻기 뒤 이벤트 설정이 또 바뀌었어요(${o.expect} → ${s.db.updatedAt}) — plan 부터 다시`], note: '보낸 것 없음' });
         const before = {}; for (const k of Object.keys(e)) before[k] = k === 'texts' ? Object.fromEntries(Object.keys(e.texts).map(t => [t, (cur.texts || {})[t] || ''])) : (cur[k] === undefined ? null : JSON.parse(JSON.stringify(cur[k])));
         const r = await api('POST', '/event', { event: e, base_updated_at: s.db.updatedAt }, await by(id));
-        if (!r.ok) return out({ ok: false, error: r.error === 'DESK_LOCKED_FIELDS' || (r.fields && r.fields.length) ? '열렸거나 응모·추첨이 있는 회차라 응모 기간·발표일·경품·응모 제외 품목은 창구가 못 바꿔요 — 이벤트 관리 화면에서(바꿀 수 있는 것 = 문구·안내 카드·봇 글·그림·내리는 날)' : r.status === 409 ? '그 사이 다른 곳에서 저장했어요(STALE) — plan 부터 다시' : r.error, fields: r.fields, note: '바뀐 것 없음' });
+        if (!r.ok) return out({ ok: false, error: /내리는 날을 지난 날짜/.test(String(r.error || '')) ? '진행 중 이벤트는 내리는 날을 지난 날짜로 못 바꿔요 — 내리려면 live --mode down' : r.error === 'DESK_LOCKED_FIELDS' || (r.fields && r.fields.length) ?'열렸거나 응모·추첨이 있는 회차라 응모 기간·발표일·경품·응모 제외 품목은 창구가 못 바꿔요 — 이벤트 관리 화면에서(바꿀 수 있는 것 = 문구·안내 카드·봇 글·그림·내리는 날)' : r.status === 409 ? '그 사이 다른 곳에서 저장했어요(STALE) — plan 부터 다시' : r.error, fields: r.fields, note: '바뀐 것 없음' });
         const file = path.join(BK_DIR(), `event-${Date.now()}-${id}.json`);
         (deps.mkdir || (d => fs.mkdirSync(d, { recursive: true })))(BK_DIR());
         (deps.writeFile || fs.writeFileSync)(file, JSON.stringify({ at: new Date().toISOString(), order_id: id, before, patch: e, after_updated_at: r.db.updatedAt }, null, 1));
