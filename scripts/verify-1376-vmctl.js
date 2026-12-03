@@ -30,12 +30,13 @@ esac
 exit 0
 `);
 fs.writeFileSync(path.join(BIN, 'flock'), `#!/bin/bash\n[ -f "${P(FK)}/flock_busy" ] && exit 1\nexit 0\n`);
+fs.writeFileSync(path.join(BIN, 'ctrup'), `#!/bin/bash\n[ -f "${P(FK)}/ctr_down" ] && echo false || echo true\n`);
 fs.writeFileSync(path.join(BIN, 'systemctl'), `#!/bin/bash\necho "$*" >> "${P(FK)}/systemctl"\nexit 0\n`);
 // 1001 대역: 부른 명령을 as_calls 에 적고 그대로 실행 · FK/rm_fail 이면 rm 을 헛돌림(못 지우는 꼴)
-fs.writeFileSync(path.join(BIN, 'as1001'), `#!/bin/bash\necho "$*" >> "${P(FK)}/as_calls"\nif [ -f "${P(FK)}/as_fail" ]; then exit 1; fi\nif [ "$1" = rm ] && [ -f "${P(FK)}/rm_fail" ]; then exit 1; fi\nexec "$@"\n`);
-for (const b of ['virsh', 'flock', 'systemctl', 'as1001']) fs.chmodSync(path.join(BIN, b), 0o755);   // 🔴 리눅스는 실행 권한이 없으면 「허가 거부」(나스 컨테이너 45/69 원인 · 윈도우는 안 따짐)
+fs.writeFileSync(path.join(BIN, 'as1001'), `#!/bin/bash\necho "$*" >> "${P(FK)}/as_calls"\nif [ -f "${P(FK)}/as_fail" ]; then exit 1; fi\nif [ "$1" = true ] && [ -f "${P(FK)}/as_timeout" ]; then exit 124; fi\nif [ "$1" = rm ] && [ -f "${P(FK)}/rm_fail" ]; then exit 1; fi\nexec "$@"\n`);
+for (const b of ['virsh', 'flock', 'systemctl', 'as1001', 'ctrup']) fs.chmodSync(path.join(BIN, b), 0o755);   // 🔴 리눅스는 실행 권한이 없으면 「허가 거부」(나스 컨테이너 45/69 원인 · 윈도우는 안 따짐)
 const reset = (o = {}) => {
-    for (const f of ['calls', 'stop_ok', 'start_fail', 'flock_busy', 'systemctl', 'as_calls', 'rm_fail', 'as_fail']) try { fs.unlinkSync(path.join(FK, f)); } catch (e) { /* 없음 */ }
+    for (const f of ['calls', 'stop_ok', 'start_fail', 'flock_busy', 'systemctl', 'as_calls', 'rm_fail', 'as_fail', 'ctr_down', 'as_timeout']) try { fs.unlinkSync(path.join(FK, f)); } catch (e) { /* 없음 */ }
     fs.writeFileSync(path.join(FK, 'name'), (o.name || NAME) + '\n'); fs.writeFileSync(path.join(FK, 'state'), (o.state || 'running') + '\n');
     if (o.stopOk) fs.writeFileSync(path.join(FK, 'stop_ok'), ''); if (o.startFail) fs.writeFileSync(path.join(FK, 'start_fail'), ''); if (o.busy) fs.writeFileSync(path.join(FK, 'flock_busy'), ''); if (o.rmFail) fs.writeFileSync(path.join(FK, 'rm_fail'), '');
     if (o.clearLast !== false) try { fs.unlinkSync(path.join(ST, 'last')); } catch (e) { /* 없음 */ }
@@ -47,7 +48,7 @@ const calls = () => rd('calls'), changing = () => calls().filter(c => /^(shutdow
 const iso = ms => new Date(ms).toISOString();
 const req = body => fs.writeFileSync(path.join(CTL, 'restart.req'), body);
 const good = id => req(JSON.stringify({ id, at: iso(Date.now()) }));
-const runSh = (env = {}) => cp.spawnSync('bash', [P(SH)], { env: Object.assign({}, process.env, { AKM_VIRSH: P(path.join(BIN, 'virsh')), AKM_FLOCK: P(path.join(BIN, 'flock')), AKM_SYSTEMCTL: P(path.join(BIN, 'systemctl')), AKM_AS: P(path.join(BIN, 'as1001')), AKM_VMCTL_DIR: P(CTL), AKM_VMCTL_STATE: P(ST), AKM_VMCTL_WAIT_SEC: '2', AKM_VMCTL_STEP_SEC: '1' }, env), encoding: 'utf8', timeout: 60000 });
+const runSh = (env = {}) => cp.spawnSync('bash', [P(SH)], { env: Object.assign({}, process.env, { AKM_VIRSH: P(path.join(BIN, 'virsh')), AKM_FLOCK: P(path.join(BIN, 'flock')), AKM_SYSTEMCTL: P(path.join(BIN, 'systemctl')), AKM_AS: P(path.join(BIN, 'as1001')), AKM_VMCTL_DIR: P(CTL), AKM_VMCTL_DIR_IN: P(CTL), AKM_CTR_UP: P(path.join(BIN, 'ctrup')), AKM_VMCTL_STATE: P(ST), AKM_VMCTL_WAIT_SEC: '2', AKM_VMCTL_STEP_SEC: '1' }, env), encoding: 'utf8', timeout: 60000 });
 const resOf = id => { try { return JSON.parse(fs.readFileSync(path.join(CTL, `result-${id}.json`), 'utf8')); } catch (e) { return null; } };
 const badRes = () => fs.readdirSync(CTL).filter(n => /^result-bad-/.test(n)).map(n => JSON.parse(fs.readFileSync(path.join(CTL, n), 'utf8')));
 const halted = () => rd('systemctl').some(l => /stop akm-vmctl\.path/.test(l));
@@ -96,7 +97,11 @@ console.log('── A. 호스트 스크립트');
     reset(); fs.writeFileSync(path.join(ST, 'DRY'), ''); good(4009); runSh(); x = resOf(4009);
     ok('root 파일 STATE/DRY = DRY', x && x.dry === true && changing().length === 0);
     reset(); fs.writeFileSync(path.join(FK, 'as_fail'), ''); good(4016); runSh();
-    ok('setpriv 실패 = 로그 「setpriv 실패」 · 감시 멈춤 · virsh 0', halted() && calls().length === 0 && /setpriv 실패/.test(fs.readFileSync(path.join(ST, 'vmctl.log'), 'utf8')));
+    ok('컨테이너 안 실행 실패(docker exec) = 로그 · 감시 멈춤 · virsh 0', halted() && calls().length === 0 && /docker exec/.test(fs.readFileSync(path.join(ST, 'vmctl.log'), 'utf8')));
+    reset(); fs.writeFileSync(path.join(FK, 'as_timeout'), ''); good(4018); runSh();
+    ok('컨테이너 무응답(timeout rc 124) = 감시 멈춤 · 로그 「20초 무응답」 · virsh 0', halted() && calls().length === 0 && /rc=124 · 20초 무응답/.test(fs.readFileSync(path.join(ST, 'vmctl.log'), 'utf8')));
+    reset(); fs.writeFileSync(path.join(FK, 'ctr_down'), ''); good(4017); runSh();
+    ok('창구 컨테이너 꺼짐 = 감시 멈춤 · 요청 파일 남김 · 컨테이너 일 0 · virsh 0', halted() && calls().length === 0 && fs.existsSync(path.join(CTL, 'restart.req')) && rd('as_calls').length === 0);
     reset({ rmFail: true }); good(4012); runSh();
     ok('요청 파일을 못 지움 = 감시를 스스로 멈춤(systemctl stop akm-vmctl.path) · virsh 0', halted() && calls().length === 0 && !resOf(4012), rd('systemctl').join('|'));
     reset(); for (let i = 0; i < 25; i++) { const f = path.join(ST, 'req.' + (9000 + i)); fs.writeFileSync(f, 'x'); fs.utimesSync(f, new Date(Date.now() - (60 + i) * 60000), new Date(Date.now() - (60 + i) * 60000)); }
@@ -123,17 +128,17 @@ console.log('── A. 호스트 스크립트');
     if (fifo) { const t0 = Date.now(); runSh(); b = badRes(); ok('FIFO 요청 = 안 기다리고 거절', Date.now() - t0 < 15000 && b.length === 1 && calls().length === 0); } else skips.push('FIFO(이 PC 에 mkfifo 없음)');
 
     const src = fs.readFileSync(SH, 'utf8'), lines = src.split('\n').filter(l => !/^\s*#/.test(l));
-    const ctlOps = lines.filter(l => /(\$CTL|\$REQ|"\$f"|\$1\.tmp)/.test(l) && /\b(rm|mv|chown|chmod|cat\s*>|>\s*"\$|tee|cp|ln|mkdir|touch|head)\b/.test(l));
-    ok('정적: $CTL 아래 쓰기·읽기 명령은 전부 as(1001) 거쳐서', ctlOps.length > 0 && ctlOps.every(l => /\bas (rm|timeout|sh)\b/.test(l)), ctlOps.filter(l => !/\bas (rm|timeout|sh)\b/.test(l)).join(' ‖ '));
+    const ctlOps = lines.filter(l => /(\$CTL|\$REQ|\$RIN|\$CIN|"\$f"|\$1\.tmp)/.test(l) && /\b(rm|mv|chown|chmod|cat\s*>|>\s*"\$|tee|cp|ln|mkdir|touch|head)\b/.test(l));
+    ok('정적: 요청 폴더 쓰기·읽기 명령은 전부 as(컨테이너 안 akkome) 거쳐서 · 기본 as = docker exec -i -u akkome akkome-desk' + (/AS=\(timeout 20 docker exec -i -u 1001:100 "\$CTR"\)/.test(src) && /CTRUP=\(timeout 10 docker inspect /.test(src) && /^CTR='akkome-desk'/m.test(src) ? '' : ' 🔴 기본 as 꼴 다름'), ctlOps.length > 0 && ctlOps.every(l => /\bas (rm|timeout|sh)\b/.test(l)), ctlOps.filter(l => !/\bas (rm|timeout|sh)\b/.test(l)).join(' ‖ '));
     ok('정적: 스크립트 어디에도 chown 없음 · chmod 는 root 자리 $STATE 만', !/\bchown\b/.test(lines.join('\n')) && lines.filter(l => /\bchmod\b/.test(l)).every(l => /\$STATE/.test(l)));
     ok('정적: virsh 는 UUID 로만(이름 DOM_NAME 은 로그에만)', !/\bv (shutdown|destroy|start|domstate|domname|domuuid) "\$DOM_NAME"/.test(src) && /act start "\$DOM_UUID"/.test(src) && /set -u -o pipefail/.test(src) && /^export PATH=\/usr\/sbin:\/usr\/bin:\/sbin:\/bin$/m.test(src));
     ok('줄 끝 CR 없음(리눅스 실행)', !/\r/.test(src) && !/\r/.test(fs.readFileSync(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh'), 'utf8')));
     const sh2 = cp.spawnSync('bash', ['-n', P(SH)], { encoding: 'utf8' }), sh3 = cp.spawnSync('bash', ['-n', P(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh'))], { encoding: 'utf8' });
     ok('bash -n 문법(스크립트·install.sh)', sh2.status === 0 && sh3.status === 0, sh2.stderr + sh3.stderr);
     const insSrc = fs.readFileSync(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh'), 'utf8');
-    ok('install.sh: 요청 폴더에 root chown 없음 · 1001 로 mkdir · 링크면 멈춤', !/chown[^\n]*CTL/.test(insSrc) && /\$AS1 mkdir -p -m 0770/.test(insSrc) && /\[ -L "\$CTL" \]/.test(insSrc));
+    ok('install.sh: 요청 폴더에 root chown 없음 · 컨테이너 안 akkome 으로 mkdir · 링크면 멈춤', !/chown[^\n]*CTL/.test(insSrc) && /\$AS mkdir -p -m 0770 '\$CIN'/.test(insSrc) && /AS="timeout 20 docker exec -u 1001:100 \$CTR"/.test(insSrc) && /docker\.sock/.test(insSrc) && /PROBE=".probe-\$\$"/.test(insSrc) && /탐침 파일로 호스트/.test(insSrc) && !/-u akkome/.test(insSrc) && !/setpriv --reuid/.test(insSrc) && /\[ -L "\$CTL" \]/.test(insSrc));
     const svc = fs.readFileSync(path.join(ROOT, 'docs', '914', 'vmctl', 'akm-vmctl.service'), 'utf8');
-    ok('서비스 하드닝(NoNewPrivileges·ProtectSystem=strict·ReadWritePaths·PrivateTmp) · After=libvirtd.service', /NoNewPrivileges=yes/.test(svc) && /ProtectSystem=strict/.test(svc) && /ReadWritePaths=-\/var\/lib\/akm-vmctl -\/volume1\/docker\/akkome\/home\/\.akkome\/vm-ctl/.test(svc) && /PrivateTmp=yes/.test(svc) && /After=libvirtd\.service/.test(svc));
+    ok('서비스 하드닝(NoNewPrivileges·ProtectSystem=strict·ReadWritePaths·PrivateTmp) · After=libvirtd.service', /NoNewPrivileges=yes/.test(svc) && /ProtectSystem=strict/.test(svc) && /^ReadWritePaths=-\/var\/lib\/akm-vmctl$/m.test(svc) && /PrivateTmp=yes/.test(svc) && /After=libvirtd\.service docker\.service/.test(svc));
     const ins = cp.spawnSync('bash', [P(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh')), '--dry'], { encoding: 'utf8' });
     ok('install.sh --dry = 쓰기 0(할 일만 출력)', ins.status === 0 && /\(dry\)/.test(ins.stdout), ins.stdout.slice(-400) + ins.stderr);
 }
@@ -197,6 +202,20 @@ console.log('── B. 창구 도구 vm-restart.js');
         clr(); fs.writeFileSync(path.join(DIRC, 'result-9.json'), JSON.stringify({ id: '9', ok: false, how: '', why: '쿨다운', at: new Date(NOW - 10 * 60000).toISOString() }));
         t = mk(); r = await V.request(t.M, 10, '1111', t.add);
         ok('호스트가 거절만 한 기록(how 없음)은 쿨다운에 안 셈', r.ok === true);
+        // #1376 실물 12/3 = DRY 로 끝난 요청을 쿨다운에 세어 2분 뒤 실물 요청이 「28분 남음」으로 막혔음
+        clr(); fs.writeFileSync(path.join(DIRC, 'sent-11.json'), JSON.stringify({ pid: 1111, at: new Date(NOW - 2 * 60000).toISOString() }));
+        fs.writeFileSync(path.join(DIRC, 'result-11.json'), JSON.stringify({ id: '11', ok: true, dry: true, how: 'shutdown', at: new Date(NOW - 2 * 60000).toISOString() }));
+        t = mk(); let pc = await V.plan(t.M, 13); r = await V.request(t.M, 12, '1111', t.add);   /* plan 먼저(request 뒤엔 sent-12 = 결과 전이라 셈이 맞음) */
+        ok('DRY(시험)로 끝난 요청 2분 전 = 쿨다운에 안 셈 · 실물 요청 됨 · 카드에 쿨다운 없음', r.ok === true && !/쿨다운/.test(pc.card), JSON.stringify(r));
+        clr(); fs.writeFileSync(path.join(DIRC, 'sent-14.json'), JSON.stringify({ pid: 1111, at: new Date(NOW - 5 * 60000).toISOString() }));
+        t = mk(); r = await V.request(t.M, 15, '1111', t.add);
+        ok('보냈는데 결과를 못 읽은 요청 5분 전 = 안전하게 셈(25분 남음 · 그 까닭 글)', r.ok === false && /25분 남음/.test(r.stops[0]) && /결과를 못 읽어/.test(r.stops[0]) && !fs.existsSync(path.join(DIRC, 'restart.req')), JSON.stringify(r));
+        clr(); fs.writeFileSync(path.join(DIRC, 'sent-16.json'), JSON.stringify({ pid: 1111, at: new Date(NOW - 20 * 60000).toISOString() }));
+        fs.writeFileSync(path.join(DIRC, 'result-16.json'), JSON.stringify({ id: '16', ok: true, dry: false, how: 'shutdown', at: new Date(NOW - 20 * 60000).toISOString() }));
+        fs.writeFileSync(path.join(DIRC, 'sent-17.json'), JSON.stringify({ pid: 1111, at: new Date(NOW - 3 * 60000).toISOString() }));
+        fs.writeFileSync(path.join(DIRC, 'result-17.json'), JSON.stringify({ id: '17', ok: true, dry: true, how: 'shutdown', at: new Date(NOW - 3 * 60000).toISOString() }));
+        t = mk(); r = await V.request(t.M, 18, '1111', t.add);
+        ok('실물 20분 전 + 그 뒤 DRY 3분 전 = 실물 기준 10분 남음(DRY 는 안 셈) · 거절 글에 추정 문장 없음', r.ok === false && /10분 남음/.test(r.stops[0]) && !/시험 모드면|아마|것 같/.test(r.stops[0]), JSON.stringify(r));
 
         // wait
         clr(); fs.writeFileSync(path.join(DIRC, 'sent-20.json'), JSON.stringify({ pid: 1111 }));

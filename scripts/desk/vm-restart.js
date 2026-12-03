@@ -31,10 +31,21 @@ function results(dir) {
     let names = []; try { names = fs.readdirSync(dir).filter(n => /^result-(\d{1,9}|bad-\d+)\.json$/.test(n)); } catch (e) { return []; }
     return names.map(n => { try { return JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); } catch (e) { return null; } }).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
-// 마지막으로 실제 손댄 재시작(쿨다운에 세는 것 = 호스트와 같게 「꼴·쿨다운·대상 못 찾음」 거절은 안 셈)
-function lastTry(list) { return list.find(r => /^\d+$/.test(String(r.id)) && (r.ok || (r.how && r.how !== ''))) || null; }
+// 쿨다운에 세는 것(#1376 실물 12/3 = DRY 요청을 한 번으로 세어 2분 뒤 실물 요청을 「28분 남음」으로 거절했음)
+//   = ①호스트 결과가 있고 dry 가 아니며 실제로 손댄 것(ok 또는 how 있음) ②보낸 기록(sent-<id>.json)은 있는데 결과를 못 읽은 것(안전하게 셈 · at = 보낸 시각)
+//   · 호스트 결과가 dry:true 로 확인된 것과 「꼴·쿨다운·이름 다름·낡음」 거절(how 없음)은 안 셈
+function sents(dir) {
+    let names = []; try { names = fs.readdirSync(dir).filter(n => /^sent-\d{1,9}\.json$/.test(n)); } catch (e) { return []; }
+    return names.map(n => { try { const j = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); return { id: n.slice(5, -5), at: j.at }; } catch (e) { return null; } }).filter(x => x && x.at);
+}
+function lastTry(list, sentList) {
+    const done = list.filter(r => /^\d+$/.test(String(r.id)) && r.dry !== true && (r.ok || (r.how && r.how !== ''))).map(r => Object.assign({ kind: 'result' }, r));
+    const ids = new Set(list.map(r => String(r.id)));
+    const unknown = (sentList || []).filter(x => !ids.has(String(x.id))).map(x => ({ id: x.id, at: x.at, kind: 'no_result' }));
+    return done.concat(unknown).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
+}
 async function state(M) {
-    const now = M.now(), dir = DIR(), v = await hb(M), list = results(dir), last = lastTry(list);
+    const now = M.now(), dir = DIR(), v = await hb(M), list = results(dir), last = lastTry(list, sents(dir));
     const age = v ? minAgo(v.at, now) : null, coolLeft = last ? Math.max(0, COOL_MIN - (minAgo(last.at, now) ?? COOL_MIN)) : 0;
     let ready = true; try { fs.accessSync(dir, fs.constants.W_OK); } catch (e) { ready = false; }
     return { now, dir, v, age, last, coolLeft, ready, pending: fs.existsSync(path.join(dir, 'restart.req')) };
@@ -54,7 +65,7 @@ function card(s, a) {
         `VM 신호 ${s.age == null ? '없음' : s.age + '분 전'} · pid ${v.pid || '없음'} · 상태 ${v.state || '-'}`,
         `커밋 여유 ${v.commit_free_mb != null ? v.commit_free_mb + 'MB' : '모름'} · 센터 ${c.state || '-'}${c.store ? ' · ' + c.store : ''}`,
         `어사이드 마지막 다시 열기 ${r.at ? minAgo(r.at, s.now) + '분 전(' + (r.why || '') + ')' : '모름'}`,
-        `마지막 VM 재시작 ${s.last ? minAgo(s.last.at, s.now) + '분 전 · ' + (s.last.ok ? '됨' : '실패') + (s.last.dry ? '(DRY)' : '') : '기록 없음'}${s.coolLeft ? ` · 🔴 쿨다운 ${s.coolLeft}분 남음` : ''}`,
+        `마지막 VM 재시작 ${s.last ? minAgo(s.last.at, s.now) + '분 전 · ' + (s.last.kind === 'no_result' ? '결과 못 읽음(재시작으로 셈)' : s.last.ok ? '됨' : '실패') : '기록 없음'}${s.coolLeft ? ` · 🔴 쿨다운 ${s.coolLeft}분 남음` : ''}`,
         `권함: ${a.why}`,
         '재시작 = VM 을 끄고 다시 켬(2~5분 · 그동안 [VM] 지시·체험 번호·키워드 멈춤 · 센터 로그인은 러너가 스스로 간편 로그인 · 되돌리기 없음 · 끝난 뒤 2분은 [VM] 지시 금지)',
     ].join('\n');
@@ -82,7 +93,7 @@ async function request(M, orderId, check, add) {
     const s = await state(M);
     if (!s.ready) return { ok: false, stopped: true, stops: [advise(s).why], note: '요청 안 함' };
     if (s.pending) return { ok: false, stopped: true, stops: ['앞 재시작 요청이 아직 처리 전이에요 — wait 로 기다리기'], note: '요청 안 함' };
-    if (s.coolLeft) return { ok: false, stopped: true, stops: [`마지막 재시작 뒤 30분이 안 됐어요(${s.coolLeft}분 남음) — 두 번 재부팅 사고 막이`], note: '요청 안 함' };
+    if (s.coolLeft) return { ok: false, stopped: true, stops: [`마지막 재시작${s.last && s.last.kind === 'no_result' ? ' 요청(결과를 못 읽어 재시작한 것으로 셈)' : ''} 뒤 30분이 안 됐어요(${s.coolLeft}분 남음) — 두 번 재부팅 사고 막이 · DRY(시험)로 끝난 요청은 세지 않음`], note: '요청 안 함' };
     const pid = String((s.v && s.v.pid) || '없음');
     if (String(check) !== pid) return { ok: false, stopped: true, stops: [`plan 뒤 VM 이 바뀌었어요(pid ${check} → ${pid}) — plan 을 다시 보여 주고 물어 주세요`], note: '요청 안 함' };
     const body = JSON.stringify({ id: orderId, at: new Date(s.now).toISOString() }), f = path.join(s.dir, 'restart.req'), tmp = path.join(s.dir, '.req-' + process.pid + '.tmp');
@@ -118,7 +129,7 @@ async function wait(M, orderId, maxMin, add) {
 }
 async function hand(add, M, orderId, item) { try { return (await add(M.db, orderId, item)).ref; } catch (e) { return '못 적음(직접 handover.js add): ' + String(e.message).slice(0, 120); } }
 
-module.exports = { plan, recycle, request, wait, advise, state, results, lastTry, card, busy, DIR, COOL_MIN, ALIVE_MIN, DEAD_MIN };
+module.exports = { plan, recycle, request, wait, advise, state, results, sents, lastTry, card, busy, DIR, COOL_MIN, ALIVE_MIN, DEAD_MIN };
 
 if (require.main === module) (async () => {
     const { pool } = require('./_db'), H = require('./handover.js');

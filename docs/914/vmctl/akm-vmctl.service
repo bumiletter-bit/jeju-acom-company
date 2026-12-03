@@ -1,8 +1,8 @@
 # #1376 VM(akkome-aside) 하나만 다시 켬 — 스크립트 안에 대상 UUID 고정(설치 = install.sh)
-# 하드닝 = 쓸 수 있는 곳은 기록 자리와 요청 폴더뿐 · 🔴 설치 뒤 README 「유닛 안 virsh 확인」이 안 되면 ProtectSystem 줄만 빼고 daemon-reload
+# 하드닝 = root 가 쓰는 곳은 기록 자리뿐(요청 폴더 일은 docker exec 로 컨테이너 안에서 · 12/3 하드닝 아래 docker exec 실측 됨) · 🔴 설치 뒤 README 「유닛 안 virsh 확인」이 안 되면 ProtectSystem 줄만 빼고 daemon-reload
 [Unit]
 Description=akkome #1376 VM restart (one fixed VM)
-After=libvirtd.service
+After=libvirtd.service docker.service
 
 [Service]
 Type=oneshot
@@ -10,5 +10,5 @@ ExecStart=/usr/local/sbin/akm-vm-restart.sh
 TimeoutStartSec=600
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=-/var/lib/akm-vmctl -/volume1/docker/akkome/home/.akkome/vm-ctl
+ReadWritePaths=-/var/lib/akm-vmctl
 PrivateTmp=yes
