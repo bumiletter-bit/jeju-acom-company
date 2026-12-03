@@ -16,6 +16,7 @@ GROUP=100
 SBIN=/usr/local/sbin/akm-vm-restart.sh
 UNITD=/etc/systemd/system
 DOM_UUID='9f68c441-3359-4445-8ec5-a176b74672d3'
+DOM_NAME='90e193ca-9e71-49b1-86bb-6ade3e1ddcbd'
 if [ "$MODE" != dry ] && [ "$(id -u)" -ne 0 ]; then echo "root 로 실행해 주세요(sudo bash $0 ${1:-})"; exit 1; fi
 say() { echo "• $*"; }
 do_() { if [ "$MODE" = dry ]; then echo "  (dry) $*"; else eval "$@"; fi; }
@@ -45,8 +46,8 @@ put() {
 
 say "대상 VM 확인(읽기만)"
 if command -v virsh >/dev/null 2>&1; then
-    U=$(virsh -c qemu:///system domuuid "$DOM_UUID" 2>/dev/null | tr -d '[:space:]'); S=$(virsh -c qemu:///system domstate "$DOM_UUID" 2>/dev/null | head -1)
-    echo "  UUID ${U:-못 읽음}(기대 $DOM_UUID) · 상태 ${S:-못 읽음}"
+    U=$(virsh -c qemu:///system domname "$DOM_UUID" 2>/dev/null | tr -d '[:space:]'); S=$(virsh -c qemu:///system domstate "$DOM_UUID" 2>/dev/null | head -1)
+    echo "  UUID $DOM_UUID → 이름 ${U:-못 읽음}(기대 $DOM_NAME$([ "$U" = "$DOM_NAME" ] && echo ' · 맞음' || echo ' · 🔴 다름')) · 상태 ${S:-못 읽음}"
 else echo "  virsh 없음"; fi
 
 put "$HERE/akm-vm-restart.sh" "$SBIN" 755
@@ -76,5 +77,5 @@ if [ "$DIFF" = 1 ]; then echo "🔴 다른 파일이 있어 감시는 켜지 않
 say "감시 켜기(akm-vmctl.path)"
 do_ "systemctl daemon-reload && systemctl enable --now akm-vmctl.path"
 [ "$MODE" = dry ] || systemctl --no-pager status akm-vmctl.path | head -5
-say "끝 · 시험은 README.md 「DRY 시험」 순서대로(먼저 touch $STATE/DRY)"
+say "끝 · 시험은 README.md 6번(DRY 시험) 순서대로 · 지금 DRY 파일: $([ -f "$STATE/DRY" ] && echo 있음 || echo 없음)"
 exit 0

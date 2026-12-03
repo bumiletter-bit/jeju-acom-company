@@ -3,7 +3,7 @@
 //   사용: node scripts/verify-1376-vmctl.js   (bash 필요 · 윈도우는 Git Bash)
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = process.env.V1376_ROOT || path.resolve(__dirname, '..');   // 리눅스(나스 컨테이너)에서 고친 판을 /tmp 에서 돌릴 때 = V1376_ROOT=/work
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'v1376-'));
 const HOMED = path.join(T, 'home'); fs.mkdirSync(path.join(HOMED, '.akkome'), { recursive: true });
 process.env.USERPROFILE = HOMED; process.env.HOME = HOMED;
@@ -13,14 +13,15 @@ const P = p => p.replace(/\\/g, '/');
 
 // ── A. 호스트 스크립트(가짜 virsh·flock·systemctl · 1001 대역 = AKM_AS 가짜 감싸개) ──
 const SH = path.join(ROOT, 'docs', '914', 'vmctl', 'akm-vm-restart.sh');
-const UUID = '9f68c441-3359-4445-8ec5-a176b74672d3';
+const UUID = '9f68c441-3359-4445-8ec5-a176b74672d3', NAME = '90e193ca-9e71-49b1-86bb-6ade3e1ddcbd';
 const BIN = path.join(T, 'bin'), CTL = path.join(T, 'ctl'), ST = path.join(T, 'state'), FK = path.join(T, 'fake'), ROOTF = path.join(T, 'rootzone');
 for (const d of [BIN, CTL, ST, FK, ROOTF]) fs.mkdirSync(d, { recursive: true });
-// 가짜 virsh: 인자를 calls 에 · domuuid 는 UUID 로 불렀을 때만 답 · shutdown 은 FK/stop_ok 가 있을 때만 꺼짐
+// 가짜 virsh(12/3 나스 실측 꼴): domuuid 는 이름만 받음(UUID 면 rc=1) · domname 은 UUID 를 받아 이름(FK/name) · shutdown 은 FK/stop_ok 가 있을 때만 꺼짐
 fs.writeFileSync(path.join(BIN, 'virsh'), `#!/bin/bash
 echo "$*" >> "${P(FK)}/calls"
 case "$1" in
- domuuid) [ "$2" = "${UUID}" ] && cat "${P(FK)}/uuid" ;;
+ domuuid) [ "$2" = "${NAME}" ] && { echo "${UUID}"; exit 0; }; echo "error: failed to get domain '$2'" >&2; exit 1 ;;
+ domname) [ "$2" = "${UUID}" ] && { cat "${P(FK)}/name"; exit 0; }; echo "error: failed to get domain '$2'" >&2; exit 1 ;;
  domstate) cat "${P(FK)}/state" ;;
  shutdown) [ -f "${P(FK)}/stop_ok" ] && echo "shut off" > "${P(FK)}/state" ;;
  destroy) echo "shut off" > "${P(FK)}/state" ;;
@@ -32,9 +33,10 @@ fs.writeFileSync(path.join(BIN, 'flock'), `#!/bin/bash\n[ -f "${P(FK)}/flock_bus
 fs.writeFileSync(path.join(BIN, 'systemctl'), `#!/bin/bash\necho "$*" >> "${P(FK)}/systemctl"\nexit 0\n`);
 // 1001 대역: 부른 명령을 as_calls 에 적고 그대로 실행 · FK/rm_fail 이면 rm 을 헛돌림(못 지우는 꼴)
 fs.writeFileSync(path.join(BIN, 'as1001'), `#!/bin/bash\necho "$*" >> "${P(FK)}/as_calls"\nif [ -f "${P(FK)}/as_fail" ]; then exit 1; fi\nif [ "$1" = rm ] && [ -f "${P(FK)}/rm_fail" ]; then exit 1; fi\nexec "$@"\n`);
+for (const b of ['virsh', 'flock', 'systemctl', 'as1001']) fs.chmodSync(path.join(BIN, b), 0o755);   // 🔴 리눅스는 실행 권한이 없으면 「허가 거부」(나스 컨테이너 45/69 원인 · 윈도우는 안 따짐)
 const reset = (o = {}) => {
     for (const f of ['calls', 'stop_ok', 'start_fail', 'flock_busy', 'systemctl', 'as_calls', 'rm_fail', 'as_fail']) try { fs.unlinkSync(path.join(FK, f)); } catch (e) { /* 없음 */ }
-    fs.writeFileSync(path.join(FK, 'uuid'), (o.uuid || UUID) + '\n'); fs.writeFileSync(path.join(FK, 'state'), (o.state || 'running') + '\n');
+    fs.writeFileSync(path.join(FK, 'name'), (o.name || NAME) + '\n'); fs.writeFileSync(path.join(FK, 'state'), (o.state || 'running') + '\n');
     if (o.stopOk) fs.writeFileSync(path.join(FK, 'stop_ok'), ''); if (o.startFail) fs.writeFileSync(path.join(FK, 'start_fail'), ''); if (o.busy) fs.writeFileSync(path.join(FK, 'flock_busy'), ''); if (o.rmFail) fs.writeFileSync(path.join(FK, 'rm_fail'), '');
     if (o.clearLast !== false) try { fs.unlinkSync(path.join(ST, 'last')); } catch (e) { /* 없음 */ }
     try { fs.unlinkSync(path.join(ST, 'DRY')); } catch (e) { /* 없음 */ }
@@ -69,7 +71,7 @@ console.log('── A. 호스트 스크립트');
     reset(); req(JSON.stringify({ id: 4010, at: iso(Date.now() - 20 * 60000) })); runSh(); let x = resOf(4010);
     ok('20분 지난 요청(부팅 때 남은 꼴) = 낡음 거절 · virsh 0', x && x.ok === false && /낡았어요/.test(x.why) && calls().length === 0, JSON.stringify(x));
     reset(); good(4001); r = runSh({ DRY: '1' }); x = resOf(4001);
-    ok('DRY=1 = 결과 ok·dry · 바꾸는 virsh 0(읽기 domuuid·domstate 만 · UUID 로)', x && x.ok === true && x.dry === true && changing().length === 0 && calls().includes('domuuid ' + UUID) && calls().includes('domstate ' + UUID), JSON.stringify([x, calls()]) + r.stderr);
+    ok('DRY=1 = 결과 ok·dry · 바꾸는 virsh 0(읽기 domname·domstate 만 · UUID 로 · domuuid 안 씀)', x && x.ok === true && x.dry === true && changing().length === 0 && calls().includes('domname ' + UUID) && calls().includes('domstate ' + UUID) && !calls().some(c => c.startsWith('domuuid')), JSON.stringify([x, calls()]) + r.stderr);
     ok('요청 파일은 1001 로 지움 · root 자리 사본 req.4001', !fs.existsSync(path.join(CTL, 'restart.req')) && fs.existsSync(path.join(ST, 'req.4001')) && rd('as_calls').some(l => l.startsWith('rm -f -- ')));
     ok('결과 파일도 1001 로 씀(sh -c … 결과 경로)', rd('as_calls').some(l => /^sh -c .* _ .*result-4001\.json$/.test(l)));
     const logTxt = fs.readFileSync(path.join(ST, 'vmctl.log'), 'utf8');
@@ -85,8 +87,8 @@ console.log('── A. 호스트 스크립트');
     ok('120초(시험 2초) 안 안 꺼짐 = destroy → start · forced', x && x.ok && x.how === 'forced' && JSON.stringify(changing()) === JSON.stringify([`shutdown ${UUID}`, `destroy ${UUID}`, `start ${UUID}`]));
     reset({ state: 'shut off' }); good(4005); runSh(); x = resOf(4005);
     ok('꺼져 있던 VM = start 만', x && x.ok && x.how === 'start_only' && JSON.stringify(changing()) === JSON.stringify([`start ${UUID}`]));
-    reset({ uuid: '00000000-0000-0000-0000-000000000000' }); good(4006); runSh(); x = resOf(4006);
-    ok('UUID 다름 = 안 건드림 · 쿨다운에도 안 셈', x && x.ok === false && /UUID/.test(x.why) && changing().length === 0 && !fs.existsSync(path.join(ST, 'last')));
+    reset({ name: 'other-vm' }); good(4006); runSh(); x = resOf(4006);
+    ok('UUID 로 찾은 VM 이름이 다름 = 안 건드림 · 쿨다운에도 안 셈', x && x.ok === false && /UUID/.test(x.why) && changing().length === 0 && !fs.existsSync(path.join(ST, 'last')));
     reset({ startFail: true, stopOk: true }); good(4007); runSh(); x = resOf(4007);
     ok('start 실패 = ok false + 관리 화면 안내 · 쿨다운엔 셈', x && x.ok === false && /다시 켜기 실패/.test(x.why) && fs.existsSync(path.join(ST, 'last')));
     reset({ busy: true }); good(4008); runSh();
@@ -124,7 +126,7 @@ console.log('── A. 호스트 스크립트');
     const ctlOps = lines.filter(l => /(\$CTL|\$REQ|"\$f"|\$1\.tmp)/.test(l) && /\b(rm|mv|chown|chmod|cat\s*>|>\s*"\$|tee|cp|ln|mkdir|touch|head)\b/.test(l));
     ok('정적: $CTL 아래 쓰기·읽기 명령은 전부 as(1001) 거쳐서', ctlOps.length > 0 && ctlOps.every(l => /\bas (rm|timeout|sh)\b/.test(l)), ctlOps.filter(l => !/\bas (rm|timeout|sh)\b/.test(l)).join(' ‖ '));
     ok('정적: 스크립트 어디에도 chown 없음 · chmod 는 root 자리 $STATE 만', !/\bchown\b/.test(lines.join('\n')) && lines.filter(l => /\bchmod\b/.test(l)).every(l => /\$STATE/.test(l)));
-    ok('정적: virsh 는 UUID 로만(이름 DOM_NAME 은 로그에만)', !/\bv (shutdown|destroy|start|domstate|domuuid) "\$DOM_NAME"/.test(src) && /act start "\$DOM_UUID"/.test(src) && /set -u -o pipefail/.test(src) && /^export PATH=\/usr\/sbin:\/usr\/bin:\/sbin:\/bin$/m.test(src));
+    ok('정적: virsh 는 UUID 로만(이름 DOM_NAME 은 로그에만)', !/\bv (shutdown|destroy|start|domstate|domname|domuuid) "\$DOM_NAME"/.test(src) && /act start "\$DOM_UUID"/.test(src) && /set -u -o pipefail/.test(src) && /^export PATH=\/usr\/sbin:\/usr\/bin:\/sbin:\/bin$/m.test(src));
     ok('줄 끝 CR 없음(리눅스 실행)', !/\r/.test(src) && !/\r/.test(fs.readFileSync(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh'), 'utf8')));
     const sh2 = cp.spawnSync('bash', ['-n', P(SH)], { encoding: 'utf8' }), sh3 = cp.spawnSync('bash', ['-n', P(path.join(ROOT, 'docs', '914', 'vmctl', 'install.sh'))], { encoding: 'utf8' });
     ok('bash -n 문법(스크립트·install.sh)', sh2.status === 0 && sh3.status === 0, sh2.stderr + sh3.stderr);
@@ -140,7 +142,7 @@ console.log('── A. 호스트 스크립트');
 console.log('── B. 창구 도구 vm-restart.js');
 (async () => {
     const DIRC = path.join(T, 'deskctl'); fs.mkdirSync(DIRC); process.env.AKM_VMCTL_DIR = DIRC;
-    const V = require('./desk/vm-restart.js');
+    const V = require(path.join(ROOT, 'scripts', 'desk', 'vm-restart.js'));
     const NOW = Date.UTC(2026, 11, 3, 6, 0, 0);   // KST 15:00
     const mk = (o = {}) => {
         const st = { inserts: [], audits: [], hands: [], now: o.now || NOW, hb: o.hb === undefined ? { at: new Date(NOW - 60000).toISOString(), pid: 1111, state: 'idle', commit_free_mb: 4200, center: { state: 'ok', store: '제주아꼼이네' } } : o.hb };
@@ -227,7 +229,7 @@ console.log('── B. 창구 도구 vm-restart.js');
     // ── C. vm-watch 정해진 일 aside_recycle ──
     console.log('── C. vm-watch aside_recycle');
     try {
-        const W = require('./vm/vm-watch.js');
+        const W = require(path.join(ROOT, 'scripts', 'vm', 'vm-watch.js'));
         let kills = 0; W._setAsideKill(() => { kills++; return true; });
         const db = jobs => ({ query: async sql => (/key = 'vm_jobs'/.test(sql) ? { rows: jobs ? [{ value: jobs }] : [] } : { rows: [] }) });
         const o = { id: 77, payload: { type: 'vm_job', job: 'aside_recycle', order_id: 30 } };
@@ -261,11 +263,11 @@ console.log('── B. 창구 도구 vm-restart.js');
     // ── D. vm-watch HEAD 대조 = 더한 줄 말고 바뀐 것은 exports 한 줄뿐 ──
     console.log('── D. vm-watch HEAD 대조');
     try {
-        let d = cp.execFileSync('git', ['diff', '-U0', 'HEAD', '--', 'scripts/vm/vm-watch.js'], { cwd: ROOT, encoding: 'utf8' });
+        let d = cp.execFileSync('git', ['diff', '-U0', 'HEAD', '--', 'scripts/vm/vm-watch.js'], { cwd: process.env.V1376_GIT || ROOT, encoding: 'utf8' });
         if (!d.trim()) {   // 커밋 뒤(나스 /work 등) = doAsideRecycle 을 처음 넣은 커밋의 앞과 대조(그 뒤 다른 지시가 vm-watch 를 또 고쳤으면 V1376_BASE 로 기준을 줌)
-            const first = cp.execFileSync('git', ['log', '-S', 'doAsideRecycle', '--format=%H', '--', 'scripts/vm/vm-watch.js'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').filter(Boolean).pop();
+            const first = cp.execFileSync('git', ['log', '-S', 'doAsideRecycle', '--format=%H', '--', 'scripts/vm/vm-watch.js'], { cwd: process.env.V1376_GIT || ROOT, encoding: 'utf8' }).trim().split('\n').filter(Boolean).pop();
             const base = process.env.V1376_BASE || (first ? first + '^' : 'HEAD');
-            d = cp.execFileSync('git', ['diff', '-U0', base, '--', 'scripts/vm/vm-watch.js'], { cwd: ROOT, encoding: 'utf8' });
+            d = cp.execFileSync('git', ['diff', '-U0', base, '--', 'scripts/vm/vm-watch.js'], { cwd: process.env.V1376_GIT || ROOT, encoding: 'utf8' });
             console.log('  (기준 = ' + base.slice(0, 12) + ')');
         }
         const minus = d.split('\n').filter(l => l.startsWith('-') && !l.startsWith('---')), plus = d.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++'));

@@ -7,13 +7,13 @@
 #   요청 글 = {"id":<숫자>,"at":"<UTC ISO>"} 만 · at 이 10분 넘게 낡았으면 거절(부팅 때 남은 옛 요청 막이) · 대상 VM 은 아래 UUID 로 고정(virsh 에도 UUID 로만)
 #   순서 = flock → 요청 폴더 진짜 자리 확인 → 요청 꼴(1001 로 256바이트까지 · 5초 상한) → 요청 지움(못 지우면 감시를 스스로 멈춤)
 #          → UUID 확인 → 꺼져 있으면 쿨다운이어도 start 만 / 켜져 있으면 쿨다운 30분 확인 → shutdown → 120초 안 안 꺼지면 destroy → start → 결과 JSON(1001 로 씀)
-#   DRY = 환경 변수 DRY=1 또는 root 파일 /var/lib/akm-vmctl/DRY 가 있으면 virsh 로 바꾸는 명령 대신 로그만(읽기 domuuid·domstate 는 돎)
+#   DRY = 환경 변수 DRY=1 또는 root 파일 /var/lib/akm-vmctl/DRY 가 있으면 virsh 로 바꾸는 명령 대신 로그만(읽기 domname·domstate 는 돎)
 #   시험용 갈아끼우기(AKM_*)는 root 의 systemd 환경에서만 들어옴(컨테이너가 못 넣음) · 설치·되돌리기 = 같은 폴더 install.sh · README.md
 set -u -o pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 DOM_UUID='9f68c441-3359-4445-8ec5-a176b74672d3'     # virsh UUID(12/3 실측) — 모든 virsh 명령은 이 값으로
-DOM_NAME='90e193ca-9e71-49b1-86bb-6ade3e1ddcbd'     # virsh Name(로그 표시용 · UGOS 가상 머신 앱이 붙인 이름)
+DOM_NAME='90e193ca-9e71-49b1-86bb-6ade3e1ddcbd'     # virsh Name(UUID 대조용 + 로그 표시 · UGOS 가상 머신 앱이 붙인 이름 · 바꾸는 명령엔 안 씀)
 CTL_FIXED='/volume1/docker/akkome/home/.akkome/vm-ctl'
 CTL="${AKM_VMCTL_DIR:-$CTL_FIXED}"
 STATE="${AKM_VMCTL_STATE:-/var/lib/akm-vmctl}"
@@ -78,9 +78,9 @@ if [ "$AGE" -gt "$STALE" ] || [ "$AGE" -lt -300 ]; then result false "요청이 
 printf '%s\n' "$BODY" > "$STATE/req.$ID"   # root 자리 사본(검증 끝난 글) · 최근 20개만
 ls -1t "$STATE"/req.* 2>/dev/null | tail -n +$(( KEEP_REQ + 1 )) | xargs -r rm -f --
 
-# ③ 대상 대조(UUID)
-U=$(v domuuid "$DOM_UUID" 2>/dev/null | tr -d '[:space:]') || U=""
-if [ "$U" != "$DOM_UUID" ]; then result false "대상 VM 을 못 찾았어요(UUID 다름 · 바꾼 것 없음)"; exit 0; fi
+# ③ 대상 대조 = UUID 로 찾은 VM 의 이름이 고정 이름과 같아야 함(🔴 virsh domuuid 는 UUID 인자를 안 받음 · 12/3 나스 실측 rc=1 → domname <UUID> 로)
+U=$(v domname "$DOM_UUID" 2>/dev/null | tr -d '[:space:]') || U=""
+if [ "$U" != "$DOM_NAME" ]; then result false "대상 VM 을 못 찾았어요(UUID·이름 다름 · 바꾼 것 없음)"; exit 0; fi
 BEFORE=$(v domstate "$DOM_UUID" 2>/dev/null | head -1 | tr -cd 'a-z ') || BEFORE=""
 LAST=$(cat "$STATE/last" 2>/dev/null || echo 0); [[ "$LAST" =~ ^[0-9]+$ ]] || LAST=0
 COOLING=0; [ $(( T0 - LAST )) -lt "$COOL" ] && COOLING=1
