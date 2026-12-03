@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 109 · 시퀀스 89 · 인덱스(제약 밖) 53 · 외래 키 36
+-- 표 110 · 시퀀스 90 · 인덱스(제약 밖) 53 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -25,6 +25,7 @@ CREATE SEQUENCE "dev_backlog_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINV
 CREATE SEQUENCE "documents_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "expense_reports_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "experience_bookings_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "grievances_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "inquiry_scenarios_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "invoice_auto_runs_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "items_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -484,6 +485,25 @@ CREATE TABLE "final_order_marks" (
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_by" text,
     CONSTRAINT "final_order_marks_pkey" PRIMARY KEY (ship_date)
+);
+CREATE TABLE "grievances" (
+    "id" integer DEFAULT nextval('grievances_id_seq'::regclass) NOT NULL,
+    "yr" integer NOT NULL,
+    "seq" integer NOT NULL,
+    "category" character varying(40) NOT NULL,
+    "content" text NOT NULL,
+    "anonymous" boolean DEFAULT true NOT NULL,
+    "user_id" integer,
+    "user_name" character varying(60),
+    "code_hash" character varying(64),
+    "status" character varying(12) DEFAULT '접수'::character varying NOT NULL,
+    "action_note" text DEFAULT ''::text NOT NULL,
+    "reply" text DEFAULT ''::text NOT NULL,
+    "history" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "closed_at" timestamp with time zone,
+    CONSTRAINT "grievances_pkey" PRIMARY KEY (id),
+    CONSTRAINT "grievances_yr_seq_key" UNIQUE (yr, seq)
 );
 CREATE TABLE "inbox_thread_drafts" (
     "ch" character varying(10) NOT NULL,
@@ -1644,6 +1664,7 @@ ALTER SEQUENCE "dev_backlog_id_seq" OWNED BY "dev_backlog"."id";
 ALTER SEQUENCE "documents_id_seq" OWNED BY "documents"."id";
 ALTER SEQUENCE "expense_reports_id_seq" OWNED BY "expense_reports"."id";
 ALTER SEQUENCE "experience_bookings_id_seq" OWNED BY "experience_bookings"."id";
+ALTER SEQUENCE "grievances_id_seq" OWNED BY "grievances"."id";
 ALTER SEQUENCE "inquiry_scenarios_id_seq" OWNED BY "inquiry_scenarios"."id";
 ALTER SEQUENCE "invoice_auto_runs_id_seq" OWNED BY "invoice_auto_runs"."id";
 ALTER SEQUENCE "items_id_seq" OWNED BY "items"."id";
