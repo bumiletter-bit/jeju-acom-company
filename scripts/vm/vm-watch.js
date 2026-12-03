@@ -129,6 +129,20 @@ function isAddr(content) {
     return !(ADDR_ASK.test(b) && !ORDER_NO_RE.test(b) && !/→|->/.test(b));
 }
 const isFast = content => isPoint(content) || isAddr(content);   // 첫 실행(FAST_MODEL · #1089 Opus) → 실패면 Opus 1회 갈래
+// #1370 체험 예약 인증 갈래(네이버 예약 파트너센터 「개인정보 조회」 · 대표 12/3 「에이전트 오피스에 인증해줘 하면 되게」) · 순위·포인트·배송지 갈래가 먼저
+//   걸림 = 「체험 … 인증」(체험 뒤 8자 안) 또는 「개인정보 조회」 + 「인증」 · 안 걸림 = 읽기만·상태만 묻는 글(읽기만·누르지 마·상태만·확인만·됐는지·됐나·되었는지·살아 있 = 보통 갈래 · 누름 0)
+const EXPAUTH_RE = [/체험[^\n]{0,8}인증/, /개인정보\s*조회[^\n]*인증|인증[^\n]*개인정보\s*조회/];
+//   묻는 글 가르기(워커1 점검) = 굳은 낱말(읽기만·누르지 마·상태만·확인만)은 늘 보통 갈래 · 무른 물음(됐는지·됐나·살아 있·상태 알려/봐·확인해 줘·풀렸나/풀렸는지/풀렸어?·물음표로 끝남)은
+//   「인증해·인증 좀·인증 부탁·다시 눌러」 같은 요청이 같이 없을 때만 보통 갈래(「인증 풀렸어 인증해줘」·「됐는지 보고 안 됐으면 인증해줘」 = 요청)
+const EXPAUTH_ASK = /읽기만|누르지\s*마|상태만|확인만/, EXPAUTH_SOFT = /됐는지|됐나|되었는지|살아\s*있|상태\s*(?:좀\s*)?(?:알려|봐)|확인\s*해\s*(?:줘|주|봐)|풀렸(?:나|는지)|풀렸어\s*\?|\?\s*$/, EXPAUTH_REQ = /인증\s*(?:해|좀|부탁)|다시\s*눌러/;
+function isExpAuth(content) { const b = bodyOf(content); return !isRank(content) && !isFast(content) && !EXPAUTH_ASK.test(b) && !(EXPAUTH_SOFT.test(b) && !EXPAUTH_REQ.test(b)) && EXPAUTH_RE.some(re => re.test(b)); }
+const EXPAUTH_LIMIT_MS = 12 * 60000;   // 이 갈래만 러너 상한 12분(승인 기다림 7분 + 앞 단계 여유 · 다른 갈래 상한 무변경)
+const EXPAUTH_URL = 'partner.booking.naver.com/bizes/1258756/booking-list-view';
+const EXPAUTH_WAIT_MIN = 7, EXPAUTH_AGAIN_MS = 5 * 60000;   // 폰 승인 기다림 최대 7분(지시 상한 10분 안) · 같은 갈래 5분 안 재실행 = 누르지 않음(대표 폰 알림 남발 막이)
+const EXPAUTH_FILE = path.join(DIR, 'vm-expauth.json');
+const EXPAUTH_SOON = '방금 요청했어요 · 대표 폰(네이버 앱) 알림을 확인해 주세요. 승인하면 다음 10분 틱에 빈 예약이 채워져요.';
+function expAuthRecent(now) { try { const at = Date.parse(JSON.parse(fs.readFileSync(EXPAUTH_FILE, 'utf8')).at || ''); const d = (now || Date.now()) - at; return d >= 0 && d < EXPAUTH_AGAIN_MS; } catch (e) { return false; } }
+function expAuthMark(on) { try { if (on) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(EXPAUTH_FILE, JSON.stringify({ at: new Date().toISOString() })); } else fs.unlinkSync(EXPAUTH_FILE); } catch (e) { /* 표식 실패는 무시 */ } }
 
 // ── 쉼 판단(어사이드 한 번에 하나) ──
 function krBusy() { try { return require('./exp-phone-auto.js').krBusy(); } catch (e) { return false; } }
@@ -343,7 +357,28 @@ const RETRY_NOTE = [
     '→ 무엇보다 먼저 이미 된 일인지 확인한다: 포인트 = 포인트 지급관리 목록(지급 시점 「오늘」)에 같은 아이디 줄이 있으면 지급하지 말고 「이미 오늘 지급됨(앞 시도) · 일련번호 · 금액」으로 답한다 / 배송지 = 그 주문 주소가 이미 새 주소면 저장하지 말고 「이미 바뀜(앞 시도)」으로 답한다.',
     '→ 목록·주문을 못 읽는 등 확인이 애매하면 지급·저장하지 말고 멈춰 「앞 시도 결과 확인 못 함 — 사람 확인 필요」로 답한다.',
 ];
+// #1370 체험 예약 인증 지시문 — 보통 갈래의 규칙 ②(폰 승인 화면이면 멈춤)를 쓰지 않는다 · 누르는 단추 = 2개뿐
+function expAuthPrompt(o) {
+    return [
+        `너는 나스 VM(어사이드 전용 윈도우 PC)의 워커야. 총괄이 창구 대기열로 보낸 지시 #${o.id} 를 처리해.`,
+        `규칙: ①어사이드 도구(mcp__aside__repl·exec)로 웹 화면을 다룬다. 이 지시는 네이버 예약 파트너센터의 「개인정보 조회」 인증 일이다. 누를 수 있는 단추는 딱 2개 = 예약자관리 화면 위쪽 「개인정보 조회」 단추 1번 · 새로 뜬 인증 수단 창의 [네이버 인증서] 1번. 그 밖은 아무것도 누르지 않는다 = [휴대폰] 인증 · 인증번호·약관 동의·이름·생년월일·전화번호 입력 · 「알림 다시 받기」 · 예약 확정·취소·저장·설정 변경 단추 전부 금지.`,
+        `②로그인 화면이 나오면 어사이드 금고로 1번만 로그인해 본다 = 아이디 입력 칸을 누르고 2~3초 기다리면 스냅샷에 「Aside inline suggestion」 창(iframe) 안 「Fill saved login …」 단추가 뜬다 → 그 단추를 누른다. 안 뜨면 그 탭을 그대로 두고 「VM 어사이드에서 네이버 로그인 필요」로 답한다. 비밀번호·토큰·.env 값은 읽거나 치거나 답에 쓰지 않는다. (이 지시에서 [네이버 인증서]를 고른 뒤 나오는 「○○에 보낸 알림을 눌러 인증을 진행하세요」 화면은 멈출 까닭이 아니다 = 아래 (d)대로 기다린다.)`,
+        `③답은 한국어로 한두 줄, 아래 [절차]의 정해진 말로. 손님 이름·전화번호는 답에 적지 않는다. ④캡처·파일 저장·첨부를 하지 않는다(「ATTACH:」 줄 0).`,
+        `⑤이 일은 지시당 ${EXPAUTH_LIMIT_MS / 60000}분 안에 끝내야 한다(폰 승인 기다림은 최대 ${EXPAUTH_WAIT_MIN}분).`,
+        `⑥뒷정리: 답을 쓰기 직전에 이 지시에서 연 예약자관리 탭을 닫는다(closeTab). 대표 폰 승인을 기다리는 인증 창은 닫지 않는다.`,
+        '',
+        '[절차] 체험 예약 인증 — 아래 차례 그대로. 차례 밖 일은 하지 않는다.',
+        `(a) ${EXPAUTH_URL} 을 연다(openTab). 화면 위쪽 「개인정보 조회」 단추(class 에 PrivacyAuthButton 이 든 요소)의 글자를 읽는다.`,
+        '(b) 글자가 「개인정보 조회 중」이면 아무것도 누르지 않고 「이미 인증됨 · 누른 것 없음」으로 답하고 끝낸다.',
+        '(c) 글자가 「개인정보 조회」면 그 단추를 실제 마우스 좌표로 1번 누른다 = 단추의 getBoundingClientRect 가운데 좌표를 읽어 page.mouse.click(x, y)(element.click()·locator.click() 은 새 창이 막히니 쓰지 않는다). 새 창은 누른 repl 호출이 끝난 뒤에야 tabs 에 실리므로, 누르는 호출과 새 창을 찾는 호출을 나눈다. 5초쯤 뒤 tabs 에서 「인증 수단을 선택해 주세요」 창(nid.naver.com)을 찾는다. 10초 안에 그 창이 안 보이면 더 누르지 말고 「인증 창이 안 떠요 — 총괄에게」로 답하고 끝낸다(「개인정보 조회」를 두 번 누르지 않는다).',
+        '(c-2) 그 창에서 [네이버 인증서]만 같은 방식(좌표 누름)으로 1번 누른다. [휴대폰]은 누르지 않는다. 「○○에 보낸 알림을 눌러 인증을 진행하세요」가 보이면 대표 폰(네이버 앱)에 알림이 간 것이다. 그 글이 안 보이고 다른 화면(인증서 발급·본인 값 입력 등)이 나오면 아무것도 넣지 말고 그 창을 그대로 두고 「네이버 인증서 화면이 달라요 — 총괄에게」로 답하고 끝낸다.',
+        `(d) 인증 창을 닫지 말고 15초마다 다시 보며 최대 ${EXPAUTH_WAIT_MIN}분 기다린다(repl 한 번은 120초 상한이니 한 호출에 90초 이하로 나눠 기다린다). 인증 창이 저절로 닫히고 예약자관리 화면의 단추가 「개인정보 조회 중」으로 바뀌면(안 바뀌어 보이면 그 탭을 새로고침 1번) 「인증됨 · 다음 10분 틱에 번호 빈 예약이 채워져요」로 답한다.`,
+        `(e) ${EXPAUTH_WAIT_MIN}분 안에 승인이 없으면 인증 창을 그대로 두고 「대표 폰 승인 대기 중 — 네이버 앱 알림을 눌러 주세요(승인하면 다음 10분 틱에 번호 빈 예약이 채워져요)」로 답한다.`,
+        '', '[지시]', bodyOf(o.content),
+    ].join('\n');
+}
 function promptFor(o, opt) {
+    if (isExpAuth(o.content)) return expAuthPrompt(o);   // #1370 따로 짠 지시문(아래 포인트·배송지·보통 갈래 글은 그대로)
     const out = path.join(OUT_DIR, String(o.id));
     const point = isPoint(o.content), addr = !point && isAddr(o.content), op = opt || {};
     const mins = Math.round((op.limitMs || (point || addr ? FAST_LIMIT_MS : ORDER_LIMIT_MS)) / 60000);
@@ -391,8 +426,20 @@ function takeAttach(text, id) {
 }
 async function doClaude(db, o) {
     if (isFast(o.content)) return doFast(db, o);   // #1082·#1083 소넷 → Opus 1회
+    if (isExpAuth(o.content)) return doExpAuth(db, o);   // #1370 체험 예약 인증(누름 2개 · 5분 안 재실행 = 누르지 않음 · 실패해도 다시 안 돌림)
     const cwd = claudeCwd(o.id), limitMs = ORDER_LIMIT_MS;
     return claudeOnce(db, o, MODEL, limitMs, promptFor(o), cwd);
+}
+// #1370 체험 예약 인증 = 5분 안에 이미 요청했으면 claude 를 띄우지 않고 정해진 답 · 띄우기 전에 표식(끊겨도 연속 누름 없음) · 표식은 「승인 대기 중」 답·시간 초과에만 남김(그 밖은 지움) · 실패는 대기로 안 되돌림(저절로 다시 누르지 않게)
+let expAuthRun = null;   // 시험용 갈아끼우기(_setExpAuthRun)
+async function doExpAuth(db, o) {
+    if (expAuthRecent()) { log(`#${o.id} 체험 인증 = 5분 안 재요청 → 누르지 않음`); return { ok: true, answer: EXPAUTH_SOON, files: [] }; }
+    expAuthMark(true);
+    const res = await (expAuthRun || claudeOnce)(db, o, MODEL, EXPAUTH_LIMIT_MS, promptFor(o), claudeCwd(o.id));
+    // 표식(5분 막이)을 남기는 때 = 폰 알림이 갔을 수 있는 때뿐: 답 「대표 폰 승인 대기 중」 · 시간 초과(눌렀을 수 있음). 그 밖(인증됨·이미 인증됨·로그인 필요·창 안 뜸·화면 다름·claude 오류)은 지워 바로 다시 시도 가능
+    const timedOut = !res.ok && /분 넘어 끔/.test(res.why || '');
+    if (!(res.ok ? /승인 대기/.test(res.answer || '') : timedOut)) expAuthMark(false);
+    return res.ok ? res : { ...res, noRetry: true, why: clean(res.why, 300) + (timedOut ? ' · 다시 돌리지 않음(인증 단추를 눌렀을 수 있어요 — 대표 폰 알림 확인 · 5분 뒤 다시 지시)' : ' · 저절로 다시 돌리지 않음(바로 다시 지시할 수 있어요)') };
 }
 // claude 한 번(종전 doClaude 본문 그대로 · 모델·상한·프롬프트만 인자)
 async function claudeOnce(db, o, model, limitMs, input, cwd) {
@@ -507,7 +554,7 @@ async function doStore(db, o) {
 async function handle(db, id) {
     const o = await claim(db, id); if (!o) return { id, did: false };
     const tries = triesBump(o.id), job = isJob(o), rank = !job && isRank(o.content); o.tries = tries;
-    log(`#${o.id} 집음(${job ? '정해진 일 ' + clean(o.payload.job, 30) : rank ? '순위 갈래' : isPoint(o.content) ? 'claude · 포인트 지급' : isAddr(o.content) ? 'claude · 배송지 변경' : 'claude'} · ${tries}번째) :: ${head60(o.content)}`);
+    log(`#${o.id} 집음(${job ? '정해진 일 ' + clean(o.payload.job, 30) : rank ? '순위 갈래' : isPoint(o.content) ? 'claude · 포인트 지급' : isAddr(o.content) ? 'claude · 배송지 변경' : isExpAuth(o.content) ? 'claude · 체험 인증' : 'claude'} · ${tries}번째) :: ${head60(o.content)}`);
     await heartbeat(db, 'busy', o.id);
     let res;
     try { res = o.has_image ? { ok: false, why: '그림 첨부 지시는 VM 길에서 안 받음(글로만)' } : job ? await doJob(db, o) : rank ? await doRank(db, o) : await doClaude(db, o); }
@@ -785,4 +832,4 @@ async function main() {
     return 0;
 }
 if (require.main === module) main().then(c => process.exit(c), e => { log('러너 오류: ' + (e && e.stack || e)); lockFree(); process.exit(1); });
-module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, doStore, afterOrder, hbRecycle, RUN, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
+module.exports = { parseRecycleAt, inRecycleWindow, recycleLabel, _setRecycleAt: v => { ASIDE_RECYCLE_AT = v === undefined ? parseRecycleAt(process.env.VM_ASIDE_RECYCLE_HOUR) : parseRecycleAt(v); }, skipWhy, isRank, RANK_RE, isPoint, POINT_RE, POINT_LIMIT_MS, isAddr, isFast, isExpAuth, expAuthPrompt, doExpAuth, expAuthRecent, expAuthMark, EXPAUTH_FILE, EXPAUTH_SOON, EXPAUTH_AGAIN_MS, EXPAUTH_WAIT_MIN, EXPAUTH_LIMIT_MS, _setExpAuthRun: f => { expAuthRun = f || null; }, FAST_MODEL, FAST_LIMIT_MS, MODEL, finalSentToday, SENT_LINE, keepMaybe, KEEP_STATE, JS_KEEP, JS_KEEP_QUIET, JS_KEEP_RO, _setKeep: (f, n) => { asideFactory = f || null; keepNotify = n || null; }, memMaybe, MEM, isOomText, asideRecycleMaybe, ASIDE_KILL_PS, _setAsideKill: f => { asideKiller = f || null; }, tellOnce, claudeOnce, isJob, doJob, doStore, afterOrder, hbRecycle, RUN, jobBusy, _setMem: f => { memReader = f || null; MEM.at = 0; MEM.free_mb = null; MEM.total_mb = null; }, bodyOf, head60, takeAttach, promptFor, busyWhy, inSkip, lockTake, claudeCwd, ALLOWED, DENIED, lockFree, lockBusy, pick, claim, respond, recoverOwn, handle, pollOnce, heartbeat, LOCK, STATE, OUT_DIR, MAX_TRIES, MAX_CLAIMS_DAY };
