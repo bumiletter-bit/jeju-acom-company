@@ -73,7 +73,11 @@ function oldOpts(D, snap, targets) {
     ok(J(D.items) === J(oldOpts(R, snap, all)), '옵션·가격 갱신 = 종전 규칙 결과와 같음'); }
 
   console.log('C · 버튼 자리 못 찾으면 멈춤');
-  { const old = clone(D0.detailImages[GAM].blocks), neo = clone(det.items[GAM].blocks).map(b => b); neo.splice(22, 1);   // 버튼 앞 블록을 없앰
+  { const old = clone(D0.detailImages[GAM].blocks), neo = clone(det.items[GAM].blocks).map(b => b);
+    // #1369 버튼 앞 블록 자리를 고정 번호(종전 22)로 두지 않음 — 상세가 바뀌면 엉뚱한 블록을 지워 시험이 헛돎 → 실제로 찾은 버튼 자리 바로 앞을 지움
+    const probe = clone(neo); let slot = -1; try { keepButtons(GAM, old, probe); slot = probe.findIndex((b, i) => J(b) !== J(neo[i])); } catch (_) { }
+    ok(slot > 0, `감귤 버튼 자리 찾음(#${slot}) — 앞 블록을 지울 기준`);
+    if (slot > 0) neo.splice(slot - 1, 1);   // 버튼 앞 블록을 없앰
     let threw = false; try { keepButtons(GAM, old, neo); } catch (e) { threw = /#833/.test(e.message); }
     ok(threw, '앞 블록이 없어진 새 상세 → 멈춤(오류)'); }
 
@@ -92,6 +96,23 @@ function oldOpts(D, snap, targets) {
     const n3 = [{ t: 'x', html: '<p>👉 11월 2일(월) OPEN</p>' }, { t: 'i', src: 'btn.png' }, old2[2]];
     let t3 = false; try { keepButtons('T3', old2, n3, mapB); } catch (e) { t3 = /#833/.test(e.message); }
     ok(t3, '앞 글 내용(글자)이 달라지면 → 여전히 멈춤'); }
+
+  console.log('F · #1369 HTML 숫자 표기(네이버가 저장 뒤 👇 → &#x1f447; · &quot; → &#34; 로 다시 줌)');
+  { const BTN = { t: 'x', html: '<p><a data-btn802="1">예약</a></p>' };
+    const old4 = [{ t: 'x', html: '<p>&quot;와~!&quot; 구경 오세요!! ⭐지금 시작!⭐ 👇👇 A&amp;B &lt;새&gt;&nbsp;끝</p>' }, BTN, { t: 'i', src: 'next.gif' }];
+    const n4 = () => [{ t: 'x', html: '<p>&#34;와~!&#34; 구경 오세요!! &#x2b50;지금 시작!&#11088; &#x1f447;&#X1F447; A&#38;B &#60;새&#62; 끝</p>' }, { t: 'i', src: 'btn.png' }, { t: 'i', src: 'next.gif' }];
+    let n = n4(), k4 = 0; try { k4 = keepButtons('T4', old4, n); } catch (e) { k4 = -1; }
+    ok(k4 === 1 && J(n[1]) === J(BTN), '같은 글의 숫자 표기·이름 표기(&#x1f447; &#34; &#38; &#60; &quot; &amp; &lt; &nbsp;) → 같은 블록으로 보고 버튼 유지');
+    ok(n[0].html === n4()[0].html, '새 블록 글 자체는 그대로(열쇠에서만 풂)');
+    const n5 = [{ t: 'x', html: '<p>&#34;와~!&#34; 구경 오세요!! &#x2b50;지금 시작!&#11088; &#x1f446;&#x1f446; A&#38;B &#60;새&#62; 끝</p>' }, { t: 'i', src: 'btn.png' }, { t: 'i', src: 'next.gif' }];
+    let t5 = false; try { keepButtons('T5', old4, n5); } catch (e) { t5 = /#833/.test(e.message); }
+    ok(t5, '푼 뒤 글자가 다르면(👇 ≠ 👆) → 여전히 멈춤');
+    const old6 = [{ t: 'x', html: '<p>&lt;b&gt;굵게&lt;/b&gt;</p>' }, BTN, { t: 'i', src: 'next.gif' }], n6 = [{ t: 'x', html: '<p></p>' }, { t: 'i', src: 'btn.png' }, { t: 'i', src: 'next.gif' }];
+    let t6 = false; try { keepButtons('T6', old6, n6); } catch (e) { t6 = /#833/.test(e.message); }
+    ok(t6, '글로 쓴 &lt;b&gt; 는 풀어도 태그로 지워지지 않음(빈 블록과 다른 열쇠 → 멈춤)');
+    const old7 = [{ t: 'x', html: '<p>A&amp;lt;B</p>' }, BTN, { t: 'i', src: 'next.gif' }], n7 = [{ t: 'x', html: '<p>A&lt;B</p>' }, { t: 'i', src: 'btn.png' }, { t: 'i', src: 'next.gif' }];
+    let t7 = false; try { keepButtons('T7', old7, n7); } catch (e) { t7 = /#833/.test(e.message); }
+    ok(t7, '두 번 풀지 않음(&amp;lt; = 글자 「&lt;」 ≠ 「<」 → 멈춤)'); }
 
   console.log('E · #844 네이버 전용 옵션(cafe24_sync_ignore_opts) 거름');
   { const ic = await M.cfgGet('cafe24_sync_ignore_opts'), mc = await M.cfgGet('cafe24_sync_map');

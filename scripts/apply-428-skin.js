@@ -17,7 +17,13 @@ const KEEP_RE = /data-(btn802|resv768|map772)=/;   // 자사몰 전용 HTML 버�
 const ubase = u => String(u || '').split('?')[0];
 const strip = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&nbsp;|\s+/g, ' ').trim();
 // #844 글 열쇠는 공백·「·」(&middot;) 뺀 글자 — 모바일 줄 나누기(단락 쪼개기)로 바뀌는 것은 같은 블록으로 봄
-const tkey = h => strip(String(h || '').replace(/&middot;/g, '·')).replace(/[\s·​]/g, '');
+// #1369 비교 열쇠에서만 HTML 표기를 풂(네이버가 저장 뒤 👇 → &#x1f447; · &quot; → &#34; 처럼 숫자 표기로 다시 줌 → 같은 글이 다른 열쇠가 돼 버튼 자리를 못 찾던 것) · 태그를 지운 뒤 풂(&lt;b&gt; 같은 글이 태그로 지워지지 않게) · 내보내는 글은 무변경
+const ENT = { quot: '"', amp: '&', lt: '<', gt: '>', nbsp: ' ', apos: "'", middot: '·' };
+const unent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
+  if (e[0] === '#') { const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return cp > 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : all; }
+  const v = ENT[e.toLowerCase()]; return v == null ? all : v;
+});
+const tkey = h => unent(String(h || '').replace(/<[^>]+>/g, '')).replace(/[\s·​]/g, '');
 const lkey = b => !b ? '-' : b.t === 'i' ? 'i:' + ubase(b.src) : b.t === 'ig' ? 'ig:' + (b.srcs || []).map(ubase).join(',') : b.t === 'x' ? 'x:' + tkey(b.html) : JSON.stringify(b);
 const isKeep = b => !!b && b.t === 'x' && KEEP_RE.test(b.html || '');
 // 정본의 전용 버튼 묶음(연속 블록)을 새 블록 배열의 같은 자리에 되돌려 놓음 — 앞뒤 블록(그림 주소·글자)이 같은 곳 · 못 찾으면 멈춤(버튼을 잃느니 갱신 안 함)
