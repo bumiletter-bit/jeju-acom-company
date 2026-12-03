@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="order-organizer.css?v=3">
     <link rel="stylesheet" href="noti-history.css?v=3">
     <link rel="stylesheet" href="event-admin.css?v=8">
+    <link rel="stylesheet" href="grievance.css?v=1">
     <link rel="stylesheet" href="ao-dark.css?v=16">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2317,7 +2318,7 @@
             <div id="page-myinfo" class="page">
                 <h1>내 정보</h1>
                 <!-- #674 급여명세서 탭(payslip.js 가 그린다) -->
-                <div class="ps-tabs" id="myinfo-tabs" role="tablist" aria-label="내 정보 메뉴"><button type="button" class="ps-tab active" role="tab" data-pstab="info" aria-selected="true">내 정보</button><button type="button" class="ps-tab" role="tab" data-pstab="pay" aria-selected="false" tabindex="-1">급여명세서</button><button type="button" class="ps-tab" role="tab" data-pstab="rules" aria-selected="false" tabindex="-1">회사 규정</button></div>
+                <div class="ps-tabs" id="myinfo-tabs" role="tablist" aria-label="내 정보 메뉴"><button type="button" class="ps-tab active" role="tab" data-pstab="info" aria-selected="true">내 정보</button><button type="button" class="ps-tab" role="tab" data-pstab="pay" aria-selected="false" tabindex="-1">급여명세서</button><button type="button" class="ps-tab" role="tab" data-pstab="rules" aria-selected="false" tabindex="-1">회사 규정</button><button type="button" class="ps-tab" role="tab" data-pstab="grv" aria-selected="false" tabindex="-1">고충·제보</button></div>
                 <div id="myinfo-pane-info">
 
                 <div class="card">
@@ -2391,6 +2392,8 @@
                     <div id="rules-root"></div>
                     <div class="ps-view" id="cr-view" hidden role="dialog" aria-modal="true" aria-labelledby="cr-view-title"><div class="ps-view-box"><div class="ps-view-head"><b id="cr-view-title">회사 규정</b><a class="ps-btn" id="cr-view-dl" href="#" download>내려받기</a><button type="button" class="ps-btn" id="cr-view-x">닫기</button></div><iframe id="cr-view-frame" title="회사 규정 PDF"></iframe></div></div>
                 </div>
+                <!-- #1366 고충·제보 탭(grievance.js 가 그린다 · 접수 = 전 직원 · 처리 = 대표 계정만) -->
+                <div id="myinfo-pane-grv" hidden><div id="grv-root"></div></div>
             </div>
 
             <!-- 🎮 AGENT OFFICE 페이지 (대표 전용) -->
@@ -2490,8 +2493,9 @@
     <script src="ao-inbox.js?v=14"></script>
     <script src="ao-ordermemo.js?v=94"></script>
     <script src="ao-exp.js?v=22"></script>
-    <script src="payslip.js?v=2"></script>
+    <script src="payslip.js?v=3"></script>
     <script src="rules.js?v=1"></script>
+    <script src="grievance.js?v=1"></script>
     <script src="event-admin.js?v=12"></script>
     <script src="final-order-core.js?v=22"></script>
     <script src="final-order.js?v=81"></script>

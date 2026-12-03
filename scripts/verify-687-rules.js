@@ -88,7 +88,7 @@ const up = (u, o) => call(u, '/api/rules', 'POST', Object.assign({ title: '급�
         {
             const s = await openPg(U.a, { width: 1440, height: 900 });
             const t0 = await s.pg.evaluate(() => ({ tabs: [...document.querySelectorAll('#myinfo-tabs .ps-tab')].map(b => b.textContent + (b.classList.contains('active') ? '*' : '')).join('|'), info: !document.getElementById('myinfo-pane-info').hidden, pay: !document.getElementById('myinfo-pane-pay').hidden, rules: !document.getElementById('myinfo-pane-rules').hidden }));
-            ok(t0.tabs === '내 정보*|급여명세서|회사 규정' && t0.info && !t0.pay && !t0.rules, '탭 [내 정보|급여명세서|회사 규정] · 처음은 내 정보', JSON.stringify(t0));
+            ok(t0.tabs === '내 정보*|급여명세서|회사 규정|고충·제보' && t0.info && !t0.pay && !t0.rules, '탭 [내 정보|급여명세서|회사 규정|고충·제보(#1366)] · 처음은 내 정보', JSON.stringify(t0));
             await s.pg.click('#myinfo-tabs .ps-tab[data-pstab="rules"]'); await s.pg.waitForSelector('#cr-list .ps-row', { timeout: 10000 });
             const p1 = await s.pg.evaluate(() => ({ info: !document.getElementById('myinfo-pane-info').hidden, pay: !document.getElementById('myinfo-pane-pay').hidden, rules: !document.getElementById('myinfo-pane-rules').hidden, active: document.querySelector('#myinfo-tabs .ps-tab.active').dataset.pstab }));
             ok(!p1.info && !p1.pay && p1.rules && p1.active === 'rules', '[회사 규정] 탭 → 그 판만 보임(내 정보·급여명세서 판 숨김)', JSON.stringify(p1));
@@ -113,7 +113,7 @@ const up = (u, o) => call(u, '/api/rules', 'POST', Object.assign({ title: '급�
             ok(!ng2.rules && ng2.pay, '급여명세서 알림 링크(myinfo?pay=1)도 그대로(회사 규정 판은 숨김)');
             await s.pg.click('#myinfo-tabs .ps-tab[data-pstab="rules"]'); await s.pg.waitForTimeout(300); await s.pg.focus('#myinfo-tabs .ps-tab.active'); await s.pg.keyboard.press('ArrowRight'); await s.pg.waitForTimeout(200);
             const kb1 = await s.pg.evaluate(() => document.querySelector('#myinfo-tabs .ps-tab.active').dataset.pstab); await s.pg.keyboard.press('ArrowLeft'); await s.pg.waitForTimeout(200); const kb2 = await s.pg.evaluate(() => document.querySelector('#myinfo-tabs .ps-tab.active').dataset.pstab);
-            ok(kb1 === 'info' && kb2 === 'rules', '탭 화살표 키: 회사 규정 → (오른쪽) 내 정보 → (왼쪽) 회사 규정', kb1 + '/' + kb2);
+            ok(kb1 === 'grv' && kb2 === 'rules', '탭 화살표 키: 회사 규정 → (오른쪽) 고충·제보(#1366 넷째 탭) → (왼쪽) 회사 규정', kb1 + '/' + kb2);
             const a = await audit(s.pg); ok(a.doc <= 0 && a.off.length === 0 && a.small.length === 0 && s.errs.length === 0, 'PC 1440: 넘침 0 · 틀 밖 0 · 44px 미만 0 · 오류 0', JSON.stringify([a, s.errs]));
             await s.ctx.close();
         }

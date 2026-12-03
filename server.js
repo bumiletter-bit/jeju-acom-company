@@ -21117,6 +21117,8 @@ const deskInbox = require('./desk-inbox.js')(app, { pool, authMiddleware, writeA
 require('./payslip.js')(app, { pool, authMiddleware, adminOnly, ownerOnly, writeAudit, createNotification });
 // #687 회사 규정(내 정보 > 회사 규정 · 표 company_rules · 급여규정·인사규정 PDF 를 전 직원이 봄 · 올리기·지우기 = 관리자 · 올리면 전 직원 알림 type 'rules')
 require('./rules.js')(app, { pool, authMiddleware, adminOnly, writeAudit, createNotification });
+// #1366 고충·제보 창구(내 정보 > 고충·제보 · 표 grievances · 접수 = 전 직원(익명 기본) · 처리 = 대표 계정만 · 익명 줄은 user_id NULL·IP 미저장·audit actor 없음 · 새 접수 = 텔레그램 한 줄)
+require('./grievance.js')(app, { pool, authMiddleware, ownerOnly, writeAudit, notifyTelegram, ExcelJS: require('exceljs') });
 // #658 문의 대화 창(톡톡 · 상품문의 · 주문문의 — 문자 전용 창과 같은 꼴) — 등록은 위 naverPost* 함수 그대로 · 톡톡은 talk_outbox → 배달부 · 초안은 버튼을 눌렀을 때만
 // #775 감귤체험 예약 관리(표 experience_bookings · 스토어 주문 + 플레이스 예약 메일 · 손님 문자 = 설정 꺼짐 · 화면 = public/ao-exp.js) — 타이머 키 experience_store/place/sms
 const EXPERIENCE = require('./experience.js')(app, { pool, authMiddleware, adminOnly, writeAudit, naverCfgGet, naverCfgSet, naverFetchChanges, naverKstIso, naverCall: naverCallWithRetry,

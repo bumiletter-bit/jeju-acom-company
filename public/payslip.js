@@ -19,12 +19,13 @@
     const S = { tab: 'info', mine: null, err: '', admin: null, aerr: '', files: [], busy: false, blobUrl: '', viewId: 0, lastFocus: null };
 
     // ── 탭(내 정보 | 급여명세서) ─────────────────────────────
-    const TABS = ['info', 'pay', 'rules'];   // #687: 셋째 탭 「회사 규정」(rules.js 가 판을 그린다) — 탭 켜고 끄기는 여기 한 곳
+    const TABS = ['info', 'pay', 'rules', 'grv'];   // #687: 셋째 탭 「회사 규정」(rules.js 가 판을 그린다) · #1366: 넷째 탭 「고충·제보」(grievance.js) — 탭 켜고 끄기는 여기 한 곳
     function setTab(t) {
-        S.tab = TABS.includes(t) ? t : 'info';
+        const was = S.tab; S.tab = TABS.includes(t) ? t : 'info';
+        if (was === 'grv' && S.tab !== 'grv' && window.AkmGrievance && window.AkmGrievance.reset) window.AkmGrievance.reset();   // #1366 고충·제보 탭을 떠나면 조회 코드·입력을 화면 기억에서 비움
         document.querySelectorAll('#myinfo-tabs .ps-tab').forEach(b => { const on = b.dataset.pstab === S.tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
         TABS.forEach(k => { const el = $('myinfo-pane-' + k); if (el) el.hidden = S.tab !== k; });
-        if (S.tab === 'pay') load(); else if (S.tab === 'rules' && window.AkmRules) window.AkmRules.load();
+        if (S.tab === 'pay') load(); else if (S.tab === 'rules' && window.AkmRules) window.AkmRules.load(); else if (S.tab === 'grv' && window.AkmGrievance) window.AkmGrievance.load();
     }
 
     // ── 내 급여명세서 ────────────────────────────────────────
