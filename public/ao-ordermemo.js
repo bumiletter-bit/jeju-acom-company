@@ -1300,12 +1300,18 @@
     const gwaBad = x => x && x._gwaDraft ? ' data-gwabad' : '';
     const gwaV = (x, v) => x && x._gwaDraft ? x._gwaDraft : v;
     function gwaBadIn() { return [...$('om-card').querySelectorAll('input[data-gwabad]')].find(x => !x.closest('.om-boxrow.off')) || null; }
-    const optBase = v => String(v || '').replace(OPT_TAIL, '').trim();
-    const optTail = v => (String(v || '').match(OPT_TAIL) || [])[1] || '';
+    const optBase = v => dongSplit(v).base.replace(OPT_TAIL, '').trim();
+    const optTail = v => (dongSplit(v).base.match(OPT_TAIL) || [])[1] || '';
+    // #1368 동봉물 꼬리(「… -동봉물 이름」 = final-order-core splitDong · 맨 끝) — 「동봉물」 글자 없으면 아래 셋은 종전과 같음
+    const dongSplit = v => (window.FinalOrderCore && window.FinalOrderCore.splitDong ? window.FinalOrderCore.splitDong(String(v || '')) : { base: String(v || ''), dong: '' });
+    const dongOf = v => dongSplit(v).dong;
+    // 칸에서 이름을 넣을 때 = 옛 동봉물 조각(거꾸로·하이픈 없음 포함)을 걷어내고 사이즈·과수 꼬리만 남김 → 끝에 한 번만 붙임
+    const dongWipe = v => { const s = String(v || ''), i = s.search(/\s*[-(（]?\s*동봉물/); if (i < 0) return s; const tm = s.slice(i).match(/\s((?:2S|S|M)사이즈로!{1,2}|\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?과로!{1,2})/); return s.slice(0, i).trim() + (tm ? ' ' + tm[1] : ''); };
+    const dongClean = v => String(v || '').replace(/[^0-9A-Za-z가-힣&.()（） ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
     const sizeItem = s => /귤/.test(s) && /로얄과/.test(s) && !/선물용/.test(s);
     const gwaItem = s => /황금향|한라봉|레드향|천혜향/.test(s) && /선물/.test(s);
     const tailFits = (base, t) => !t || (/사이즈로!+$/.test(t) ? sizeItem(base) : /과로!+$/.test(t) ? gwaItem(base) : false);
-    const withOptTail = (base, t) => optBase(base) + (t ? ' ' + t : '');
+    const withOptTail = (base, t, dong) => { const d = dong != null ? dong : dongOf(base); return optBase(base) + (t ? ' ' + t : '') + (d ? ' -동봉물 ' + d : ''); };   // #1368 dong 안 주면 base 의 동봉물 꼬리 그대로
     // 손님 글(AI·규칙이 배송메세지 칸에 둔 「S사이즈로」·「15과」)로 미리 고름 → 그 말은 배송메세지에서 뺌(옵션 꼬리로 옮김)
     function tailFromNote(r) {
         if (r.kind !== 'cash' || optTail(r.cells[4])) return;
@@ -1315,10 +1321,17 @@
         // 과수 = 「15과」 뒤가 로·수·끝·빈칸·문장부호일 때만(「2 과일상자」는 안 집음)
         else if (gwaItem(base) && (m = note.match(/(^|[^0-9])(\d{1,2}(?:\s*[~∼～〜-]\s*\d{1,2})?)\s*과수?(?=로|$|[\s!.,])\s*(?:로)?\s*!*/))) { const gv = gwaVal(m[2]); t = gv ? gv + '과로!' : ''; }   /* #1336 범위 · 거꾸로·41↑ 은 안 집음 */
         if (!t) return;
-        r.cells[4] = withOptTail(base, t);
+        r.cells[4] = withOptTail(base, t, dongOf(r.cells[4]));
         r.cells[9] = (note.slice(0, m.index) + m[1] + note.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').replace(/^[\s·,.]+|[\s·,]+$/g, '').trim();
     }
-    function tailHtml(ri, r) {
+    // #1368 동봉물 칸 = 품목을 고른 현금·주소 줄마다(단체 고객 동봉물 이름 · 비우면 뗌 · 치는 동안 칸 글은 안 바꿈)
+    function dongHtml(ri, r) {
+        if (!String(r.cells[4] || '').trim()) return '';
+        const v = dongOf(r.cells[4]);
+        return `<div class="om-tailrow om-dongrow"><label class="om-tail-l" for="om-f-${ri}-dong">동봉물</label><input id="om-f-${ri}-dong" class="om-dong" maxlength="20" autocomplete="off" placeholder="예) 현대해상" data-ri="${ri}" data-fdong="1" value="${esc(v)}"><small class="om-tail-h">단체 동봉물이 있을 때만 이름 · 양식 옵션 끝에 「-동봉물 이름」으로 나가요</small></div>`;
+    }
+    function tailHtml(ri, r) { return tailHtml0(ri, r) + dongHtml(ri, r); }
+    function tailHtml0(ri, r) {
         const base = optBase(r.cells[4]), t = optTail(r.cells[4]);
         if (sizeItem(base)) return `<div class="om-tailrow"><span class="om-tail-l" id="om-tl-${ri}">사이즈</span><div class="om-seg om-tail" role="radiogroup" aria-labelledby="om-tl-${ri}">${[['2S사이즈로!', '2S'], ['S사이즈로!', 'S'], ['M사이즈로!', 'M'], ['', '없음']].map(([v, l]) => `<button type="button" role="radio" class="om-seg-b" data-cact="tail" data-ri="${ri}" data-v="${v}" aria-checked="${t === v ? 'true' : 'false'}">${l}</button>`).join('')}</div></div>`;
         if (gwaItem(base)) return `<div class="om-tailrow"><label class="om-tail-l" for="om-f-${ri}-gwa">과수</label><input id="om-f-${ri}-gwa" class="om-gwa" ${GWA_IN} placeholder="예) 15"${gwaBad(r)} data-ri="${ri}" data-ftail="1" value="${esc(gwaV(r, gwaShow(t)))}"><span class="om-tail-s">과로!</span><small class="om-tail-h">비우면 과수 지정 안 함 · 범위는 16~18 또는 16-18</small></div>`;
@@ -1484,6 +1497,10 @@
         }   // #895 주문자 번호 = 치는 동안은 그대로 두고 떠날 때·Enter 때 줄에 넣음(#857)
         if (!OM.card || isNaN(ri)) return;
         const r = OM.card.rows[ri]; if (!r) return;
+        if (t.dataset.fdong) {   // #1368 동봉물 이름 = 치는 대로 옵션 꼬리만 고침(칸 글은 그대로 · 다시 그리면 정리된 이름)
+            const fo = CASH_FIELDS.find(x => x.i === 4); const w0 = dongWipe(r.cells[4]); setV(r, fo, withOptTail(w0, optTail(w0), dongClean(t.value))); touched(ri, fo);
+            return;
+        }
         if (t.dataset.ftail) {   // #856 과수 = 숫자만 → 「15과로!」(final-order tailNorm 과 같은 꼴) · 비우면 뗌
             if (e.isComposing) return;
             const d = gwaKeep(t.value); if (d !== t.value) t.value = d; const gv = gwaVal(d);
@@ -3042,7 +3059,8 @@
         }
         const ri = OM.opt.ri, r = OM.card.rows[ri], f = CASH_FIELDS.find(x => x.i === 4);
         const t0 = optTail(r.cells[4]);   // #856 고른 꼬리는 새 품목에도 맞으면 그대로(안 맞으면 뗌)
-        setV(r, f, tailFits(v, t0) ? withOptTail(v, t0) : v); optClose(true);
+        const d0 = dongOf(r.cells[4]);   // #1368 동봉물 꼬리는 품목을 바꿔도 그대로
+        setV(r, f, d0 ? withOptTail(v, tailFits(v, t0) ? t0 : '', d0) : tailFits(v, t0) ? withOptTail(v, t0) : v); optClose(true);
         if (r.check_why.length) r.check_why = r.check_why.filter(w => !/^파일 품목 /.test(w));   // #895 파일 품목 안내 = 고르면 뗌
         touched(ri, f); renderCard();   // 사이즈·과수 칸이 품목 따라 보이고 숨음
         const nx = $(fid(ri, CASH_FIELDS.find(x => x.i === 5))); if (nx) nx.focus({ preventScroll: true });
@@ -3229,10 +3247,12 @@
     function optMatch(v) {
         v = String(v || '').trim(); const cat = OM.catalog || []; if (!v || !cat.length) return null;
         const has = n => cat.includes(n), FC = window.FinalOrderCore;
+        if (FC && FC.dongBad && FC.dongBad(v)) return v;   // #1368 동봉물 꼴이 틀림(거꾸로 등) = 친 글 그대로 → 확인 줄에 바른 꼴 안내
         if (has(optBase(v))) return v;
-        const base = FC && FC.stripTail ? FC.stripTail(v, has) : v; if (has(base)) return base === v ? v : withOptTail(base, tailFits(base, optTail(v)) ? optTail(v) : '');
+        const dg0 = dongOf(v);   // #1368 동봉물 꼬리는 파일에 친 이름 그대로 살림
+        const base = FC && FC.stripTail ? FC.stripTail(v, has) : v; if (has(base)) return base === v ? v : withOptTail(base, tailFits(base, optTail(v)) ? optTail(v) : '', dg0);
         const nz = s => String(s).replace(/\s+/g, ''), b0 = optBase(v), hit = cat.find(n => nz(n) === nz(b0));
-        return hit ? withOptTail(hit, tailFits(hit, optTail(v)) ? optTail(v) : '') : null;
+        return hit ? withOptTail(hit, tailFits(hit, optTail(v)) ? optTail(v) : '', dg0) : null;
     }
     function fileRows(wb) {
         const H = (window.FinalOrderCore && FinalOrderCore.HEADERS) || FILE_HEADERS, nz = s => String(s == null ? '' : s).replace(/\s+/g, '');

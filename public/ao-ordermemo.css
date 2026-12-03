@@ -1154,3 +1154,7 @@ html[data-ao-theme="dark"] #om-next-d { color: var(--d-lime, #C5EE4F); }
     .om-mbox .om-ml .om-ml-b > .om-ml-h + .om-ml-t { padding-top: 8px; padding-bottom: 14px; align-content: flex-start; }
     .om-mbox .om-ml .om-ml-b > .om-ml-t:first-child { padding-top: 8px; padding-bottom: 14px; align-content: flex-start; }   /* 배지 없는 카드(머리 줄 없음)도 줄 글 아래 14 = 배지 카드와 카드 아래 여백 같게 · 단추 높이 8+22+14 = 44 그대로 */
 }
+/* #1368 동봉물 칸(현금·주소 줄 품목 아래 · 이름 20자) */
+.om-dong { flex: 1 1 160px; max-width: 260px; min-height: 40px; padding: 0 10px; border: 1px solid var(--d-line); border-radius: 10px; background: var(--d-card); color: var(--d-ink); font: inherit; font-size: 15px; }
+.om-dong:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+@media (max-width: 960px), (pointer: coarse) { .om-dong { min-height: 44px; font-size: 16px; } }

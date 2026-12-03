@@ -401,10 +401,12 @@ async function xlsxOf(lines, withSheet1) {
     const { execSync } = require('child_process'); let diffFo = '';
     try { diffFo = execSync('git diff --stat -- public/invoice-v2.js', { cwd: ROOT }).toString().trim(); } catch (e) { diffFo = 'git 실패'; }
     // #900(대표 10/27 1단계) final-order-core.js 는 cashCheck(현금 대조 · 서비스 줄 제외 · 박스 차이 품목별 표)만 의도적으로 고침 → 그 구간(itemKey ~ cashCheck 끝) 밖은 HEAD 와 글자 같아야
-    let coreOut = ''; try { const cut = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('    const itemKey = o =>'), j = t.indexOf('return { missing, notIndiv', i); return i < 0 || j < 0 ? '표식 없음' : t.slice(0, i) + t.slice(j); };
+    //   #1368(대표 12/3 동봉물 꼬리) 의도된 변경 구간도 뺌 = 거래처·꼬리 판정(SIZE_TAIL ~ shortPartner) · 줄 정렬·동봉물 박스(rank ~ partners 반환) · 내보내기 api 줄
+    let coreOut = ''; try { const cut1 = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); return i < 0 || j < 0 ? null : t.slice(0, i) + t.slice(j); };
+        const cut = t => { t = t.replace(/\r\n/g, '\n'); for (const [a, b] of [['    const itemKey = o =>', 'return { missing, notIndiv'], ['    const SIZE_TAIL = ', '    const shortPartner'], ['        const rank = r =>', '        return { partners, unknown };'], ['    const api = {', '\n']]) { t = cut1(t, a, b); if (t == null) return '표식 없음'; } return t; };
         const head = execSync('git show HEAD:public/final-order-core.js', { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString(), now = require('fs').readFileSync(path.join(ROOT, 'public', 'final-order-core.js'), 'utf8');
         coreOut = cut(head) === cut(now) ? '' : 'cashCheck 밖이 바뀜'; } catch (e) { coreOut = 'git 실패'; }
-    ok(diffFo === '' && coreOut === '', '최종발주 산출 파일 invoice-v2.js 무변경 · final-order-core.js 는 cashCheck 구간 밖 무변경(#900 의도된 변경 · final-order.js 는 화면 몫)', diffFo + ' ' + coreOut);
+    ok(diffFo === '' && coreOut === '', '최종발주 산출 파일 invoice-v2.js 무변경 · final-order-core.js 는 cashCheck·#1368 동봉물 구간 밖 무변경(#900·#1368 의도된 변경 · final-order.js 는 화면 몫)', diffFo + ' ' + coreOut);
     ok(unknownSql.length === 0, '가짜 pool 이 모르는 SQL 0', unknownSql.join(' | '));
 
     console.log(`\n결과 ${pass}/${pass + fail}` + (fail ? ` — 실패 ${fail}` : ''));

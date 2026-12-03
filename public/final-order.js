@@ -285,7 +285,7 @@
     const omPost = async (ids, undo) => { const date = OMF.date; let miss = 0; for (let i = 0; i < ids.length; i += 500) { const send = () => window.api('/api/order-memo/used', 'POST', Object.assign({ date, ids: ids.slice(i, i + 500) }, undo ? { undo: true } : {})); try { await send(); } catch (_) { await new Promise(r => setTimeout(r, 800)); try { await send(); } catch (_) { miss += Math.min(500, ids.length - i); } } } if (miss && !undo) omWarn(miss); return miss; };   // #900-2A 500줄씩 나눠 보냄(501줄째부터 「오늘 씀」이 안 찍히던 것) · 묶음 실패 = 1회 재시도 → 그래도 실패면 띠 한 줄
     // #894 F5(총괄 10/27 · 이중 발송 막기) 현금파일 엑셀 줄과 메모함 현금 줄에 같은 줄(받는 분 이름+번호+주소(빈칸·하이픈·쉼표 정리)+품목(끝 꼬리 뗌))이 둘 다 있으면 = 카드
     //   [메모함 줄 빼기](cdup 결정 'drop') = 그 메모함 줄만 대조·파일에서 뺌 · [둘 다 보냄] = 종전 · 한쪽만 쓰면 dup 0 = 종전 그대로(cashLive = st.cash.rows 그대로)
-    const cdupKey = r => { const c = r.cells || []; return [String(c[3] || '').replace(/\s+/g, ''), digitsOf(c[6]), String(c[8] || '').replace(/[\s\-,]/g, ''), String(c[4] || '').replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, '')].join('|'); };
+    const cdupKey = r => { const c = r.cells || []; return [String(c[3] || '').replace(/\s+/g, ''), digitsOf(c[6]), String(c[8] || '').replace(/[\s\-,]/g, ''), ((v) => (core().splitDong ? core().splitDong(v).base : v))(String(c[4] || '')).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, '')].join('|'); };   // #1368 동봉물 꼬리도 뗌
     function cdupInfo() {
         const rows = st.cash && st.cash.ok ? st.cash.rows : []; if (!rows.some(r => r.om) || !rows.some(r => !r.om)) return null;
         const ex = new Set(rows.filter(r => !r.om).map(cdupKey)), dups = rows.filter(r => r.om && ex.has(cdupKey(r)));
@@ -1384,7 +1384,7 @@
         const opts = new Set();
         s.merged.forEach(e => { if (goingOut(e) || st.dec.has('ord:' + keyOf(e))) opts.add(optOf(e)); });   // #525: 대화 칸에서 품목 이름을 바꾼 주문은 새 이름으로
         (cashLive()).forEach(r => opts.add(r.opt));
-        [...opts].filter(o => !c.partnerOf(o, st.byPartner)).sort().forEach(o => cards.push({ id: 'pick:' + o, type: 'pick', tag: '거래처', title: o || '(옵션정보 빈칸)', lines: [['이유', '품목별 금액에 없는 이름이라 어느 거래처 파일에 넣을지 몰라요.']], picks: Object.keys(st.byPartner) }));
+        [...opts].filter(o => !c.partnerOf(o, st.byPartner)).sort().forEach(o => cards.push({ id: 'pick:' + o, type: 'pick', tag: '거래처', title: o || '(옵션정보 빈칸)', lines: [['이유', c.dongBad && c.dongBad(o) ? c.DONG_HINT + ' — 메모함·현금파일에서 고친 뒤 다시 판정해 주세요.' : '품목별 금액에 없는 이름이라 어느 거래처 파일에 넣을지 몰라요.']], picks: Object.keys(st.byPartner) }));
         // 오늘 안 나가는 주문(v2가 손님 메모·직원 줄의 뒤 날짜로 스스로 뺀 것) — 어느 주문인지 볼 수 있게 참고 목록에
         const handExcl = e => { const p = st.patch.get(keyOf(e)); return p && typeof p.excl === 'boolean' && !e.individual ? p : null; };
         s.merged.forEach(e => { if (!e.individual && e.excluded && !e.userTouched && !handExcl(e)) info.push({ t: `오늘 안 나감: ${orderLine(e)} — ${e.req ? `메모 줄 요청일 ${md(e.req.date)}` : `손님 메모 「${memoOf(e)}」`}`, keys: [keyOf(e)], flip: 'send', ...(e.req ? { line: e.req.srcLine } : {}) }); });
@@ -2339,7 +2339,7 @@
         const out = core().buildRows({ program: program2, cash: cashOut(cashRowsWithSize(cashLive())), byPartner: st.byPartner, picks, senderByKey: sby, defaultMemo: DEFAULT_MEMO });
         if (out.unknown && out.unknown.length) { buildCards(); applyOrderDecisions(); renderReview(); throw new Error('거래처를 못 정한 품목이 새로 생겼어요. 위에서 골라 주세요.'); }
         const dot = mdDot(s.shipDate), files = [];
-        const colorOf = name => (/!$/.test(name) && !inCatalog(name) && core().stripTail(name, inCatalog) !== name ? CAT_RGB.orange : CAT_RGB[typeof window.qtyCategory === 'function' ? window.qtyCategory(name) : '']) || null;   // #525: 요청 꼬리가 붙은 줄 = 사이즈 꼬리 줄과 같은 주황
+        const colorOf = name0 => { const name = dongBase(name0); return (/!$/.test(name) && !inCatalog(name) && core().stripTail(name, inCatalog) !== name ? CAT_RGB.orange : CAT_RGB[typeof window.qtyCategory === 'function' ? window.qtyCategory(name) : '']) || null; };   // #1368 동봉물 줄은 꼬리 뗀 품목 색(사이즈 꼬리 줄 = 주황 그대로)   // #525: 요청 꼬리가 붙은 줄 = 사이즈 꼬리 줄과 같은 주황
         const shorts = out.partners.map(p => p.short);
         out.partners.forEach(p => {
             if (!p.rows.length) return;
@@ -2370,7 +2370,7 @@
         // #656(대표 10/11 「중간발주처럼 그림 복사로」): 거래처별 수량 = 표 그림 + [그림 복사](카톡에 붙여넣기) + [내려받기] · 그림은 [내려받기]·정리 기록 첨부와 같은 qtyCanvas · 글자 표는 화면 낭독용으로만 남긴다
         const cvs = new Map(); st.qtyBlob = new Map();
         const qtyFig = f => { const p = f.partner, cv = qtyCanvas(f); cvs.set(f.short, cv); return `<figure class="fo-qfig" data-fo-qfig="${esc(f.short)}"><figcaption><span class="fo-qcap">수량 ${p.qty.length}종 · 합계 ${p.total}박스</span><span class="fo-qacts"><button type="button" class="fo-btn sm" data-fo-copy="${esc(f.short)}">그림 복사</button><button type="button" class="fo-btn sm" data-fo-png="${esc(f.short)}">내려받기</button></span></figcaption><div class="fo-qimg"><img src="${cv.toDataURL('image/png')}" width="${cv.width / 2}" height="${cv.height / 2}" alt="${esc(f.short)} 수량 표 ${p.qty.length}종 합계 ${p.total}박스"></div></figure>`; };
-        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p></article>`; };
+        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}${Array.isArray(p.dong) && p.dong.length ? ` · 동봉물 ${p.dong.map(d => `${esc(d.name)} ${d.qty}박스`).join(' · ')}(일반 다음 · 제주 위)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p></article>`; };
         const store = f => `<article class="fo-file store"><header><h4>${f.biz ? '네이버 직영몰' : '스마트스토어'}</h4><p>${f.rows}행${f.indiv ? ` · 입력삭제 ${f.indiv}행은 노란 줄(맨 아래)` : ''}</p></header><div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">${f.biz ? '직영몰 양식 저장' : '스토어 양식 저장'}</button></div><p class="fo-fname">${esc(f.name)}</p></article>`;
         const ps = st.files.filter(f => f.kind === 'partner'), ss = st.files.filter(f => f.kind === 'store');
         const pl = patchItems(), jejuN = [...jejuCount().values()].reduce((a, n) => a + n, 0);   // #840 제주 0건이면 카드를 옅게
@@ -2637,7 +2637,10 @@
     // #554(대표 확정 10/6): 사이즈(2S·S·M) 지정 품목 = 귤 로얄과(선물용 제외) — app.js addSizeSuffix 와 같은 기준
     const sizeItem = s => { s = String(s || ''); return /귤/.test(s) && /로얄과/.test(s) && !/선물용/.test(s); };
     const normTail = t => { const x = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, 80); return x && !x.endsWith('!') ? x + '!' : x; };
-    const withTail = (name, t) => core().stripTail(name, inCatalog) + (t ? ' ' + t : '');
+    // #1368 동봉물 꼬리(「 -동봉물 이름」 · 맨 끝) = 떼고 꼬리 처리 → 끝에 다시(「동봉물」 글자 없으면 종전과 같은 값)
+    const dongSp = s => (core().splitDong ? core().splitDong(String(s == null ? '' : s)) : { base: String(s == null ? '' : s), dong: '' });
+    const dongBase = s => dongSp(s).base;
+    const withTail = (name, t) => { const d = dongSp(name); return core().stripTail(d.dong ? d.base : name, inCatalog) + (t ? ' ' + t : '') + (d.dong ? ' -동봉물 ' + d.dong : ''); };
     // #601 박스별 꼬리 — boxes = [{ tail: '○사이즈로!' | null, qty }] · 합이 그 주문 박스 수와 같을 때만 쓴다(수량을 말로 바꿨으면 버린다).
     //   사람이 카드에서 정한 것(st.patch.boxes)이 먼저 · 사람이 꼬리 하나로 정했으면(st.patch.tail) 박스별은 없음 · 그다음 메모 줄(st.sizeBoxes)
     const boxLabel = t => (t ? String(t).replace(/사이즈로!$/, '').replace(/로!$/, '') : '꼬리 없음');
@@ -2779,10 +2782,10 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         S().merged.forEach(e => { const p = st.patch.get(keyOf(e)); if (e.individual && p && p.boxes) { const d = buyerTel(e); if (d && d.length >= 8) hb.set(d, p.boxes); } });   // #601: 입력삭제 손님 주문에 사람이 정한 박스별 꼬리
         if (!by.size && !hand.size && !pb.size && !hb.size) return rows;
         // #601: 그 번호의 현금파일 줄(박스 수가 맞는 줄)을 박스 묶음 수만큼 나눈다 — 사람이 정한 것이 먼저 · 메모 줄은 귤 로얄과 줄에만
-        const cut = (r, bx) => bx.filter(b => !b.skip).map(b => { const o = b.tail ? withTail(String(r.opt || ''), b.tail) : core().stripTail(String(r.opt || ''), inCatalog), cells = r.cells.slice(); cells[4] = o; cells[5] = String(b.qty); return Object.assign({}, r, { opt: o, qty: b.qty, cells }); });
+        const cut = (r, bx) => bx.filter(b => !b.skip).map(b => { const o = withTail(String(r.opt || ''), b.tail || ''), cells = r.cells.slice(); cells[4] = o; cells[5] = String(b.qty); return Object.assign({}, r, { opt: o, qty: b.qty, cells }); });
         const plan = new Map();   // 현금 줄 → 박스 묶음
         hb.forEach((bx, dg) => { const sum = bx.reduce((n, b) => n + b.qty, 0), r = rows.find(x => String(x.digits || '') === dg && x.qty === sum); if (r) plan.set(r, bx); });
-        pb.forEach((parts, dg) => { if (hb.has(dg) || hand.has(dg)) return; const rs = rows.filter(x => String(x.digits || '') === dg && sizeItem(x.opt) && !/사이즈로!$/.test(String(x.opt || ''))); if (!rs.length) return;
+        pb.forEach((parts, dg) => { if (hb.has(dg) || hand.has(dg)) return; const rs = rows.filter(x => String(x.digits || '') === dg && sizeItem(dongBase(x.opt)) && !/사이즈로!$/.test(dongBase(x.opt))); if (!rs.length) return;   /* #1368 동봉물 줄도 꼬리 뗀 품목으로 */
             const sum = parts.reduce((n, p) => n + p.n, 0), T = rs.reduce((n, x) => n + x.qty, 0);
             if (rs.length > 1 && T === sum) { const flat = parts.flatMap(p => Array(p.n).fill(p.size + '사이즈로!')); let at = 0; rs.forEach(x => { plan.set(x, boxGroup(flat.slice(at, at + x.qty))); at += x.qty; }); return; }
             const x = rs.length === 1 ? rs[0] : rs.filter(y => y.qty === sum).length === 1 ? rs.find(y => y.qty === sum) : null, t = x ? core().boxTails(parts, x.qty) : null; if (t && t.ok) plan.set(x, t.boxes); });
@@ -2790,7 +2793,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         if (!by.size && !hand.size) return rows;
         return rows.map(r => { if (plan.size && [...plan.keys()].some(x => x.no === r.no)) return r; const opt = String(r.opt || ''), dg = String(r.digits || '');
             if (hand.has(dg)) { const o2 = withTail(opt, hand.get(dg)); if (o2 === opt) return r; const c2 = r.cells.slice(); c2[4] = o2; return Object.assign({}, r, { opt: o2, cells: c2 }); }
-            const tail = by.get(dg); if (!tail || !sizeItem(opt) || /사이즈로!$/.test(opt)) return r;
+            const tail = by.get(dg); if (!tail || !sizeItem(dongBase(opt)) || /사이즈로!$/.test(dongBase(opt))) return r;   /* #1368 */
             const opt2 = withTail(opt, tail), cells = r.cells.slice(); cells[4] = opt2; return Object.assign({}, r, { opt: opt2, cells }); });
     }
     // 사진 1장을 긴 변 1600px JPEG data URL 로
@@ -3179,7 +3182,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
     // 전체 지시에 남길 정리 기록 1건 — [파일 만들기]가 끝날 때(다시 만들면 같은 기록을 고쳐 씀). 주소·전화 글자는 넣지 않는다.
     function logLines() {
         const s = S(), m = s.merged, out = st.out, L = [];
-        L.push(out.partners.map(p => `${p.short} ${p.rows.length}건(${p.total}박스)`).join(' · ') || '택배사 양식 0건');
+        L.push(out.partners.map(p => `${p.short} ${p.rows.length}건(${p.total}박스${Array.isArray(p.dong) && p.dong.length ? ' · 동봉물 ' + p.dong.map(d => d.name + ' ' + d.qty).join('·') : ''})`).join(' · ') || '택배사 양식 0건');   // #1368
         L.push(`제주도 배송: ${jejuText()}`);
         if (settleText()) L.push(`스토어 정산예정(네이버): ${settleText()}`);
         if (bizSettleText()) L.push(`직영몰 정산예정(네이버 직영몰): ${bizSettleText()}`);

@@ -780,7 +780,7 @@
     }
     // 주문 ↔ 현금파일(「!」 없는 행 = 입력삭제 건의 주소 줄) 대조. 구매자 = K칸 숫자 전체 · 자리표시·8자리 미만은 대조에서 뺀다.
     // #894 품목 열쇠 = 옵션 글자에서 끝 요청 꼬리(「 S사이즈로!」 「 13과로!」) 뗀 것 · 빈 글 = 모름
-    const itemKey = o => String(o == null ? '' : o).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
+    const itemKey = o => dongBase(String(o == null ? '' : o)).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
     // #900 1-A 품목별 표 [{opt, orderQty, cashQty}](차이 0 줄 포함 · 주문 품목 먼저) · 품목을 모르는 줄이 있으면 null
     const itemTable = (indiv, cash) => { if (!cash || cash.itemsUnknown || indiv.some(x => !itemKey(x.opt))) return null; const want = new Map(); indiv.forEach(x => { const k = itemKey(x.opt); want.set(k, (want.get(k) || 0) + (Number(x.qty) || 0)); }); return [...new Set([...want.keys(), ...cash.items.keys()])].map(k => ({ opt: k, orderQty: want.get(k) || 0, cashQty: cash.items.get(k) || 0 })); };
     function cashCheck(arg) {
@@ -855,8 +855,23 @@
 
     // ── 거래처 · 제주 ────────────────────────────────────────────────────────────────────────────────
     const SIZE_TAIL = /\s(?:2S|S|M)사이즈로!$/;
+    // #1368(대표 12/3) 동봉물 꼬리 = 옵션 맨 끝 「-동봉물 이름」(단체 고객 동봉물 · 거래처가 따로 박스 작업 · 표시·묶음용 · 매칭·단가·박스 차감은 앞 품목 그대로)
+    //   받는 꼴 = 하이픈 필수 + 「동봉물」 낱말 · 하이픈 앞뒤 빈칸·「동봉물」 뒤 빈칸/쌍점 있어도 됨 · 이름 = 한글·영문·숫자·빈칸·&.() 20자까지(「!」「~」「-」 없음)
+    //   꼬리 순서 = 사이즈·과수 꼬리(「…로!」) 다음 맨 끝 · 거꾸로(「-동봉물 ○○ 16~18과로!」)·하이픈 없는 「동봉물 ○○」 = dongBad(품목 모름 → 확인 줄)
+    //   「동봉물」 글자가 없는 옵션은 아래 함수들이 종전과 한 글자도 다르지 않게 돈다
+    const DONG_WORD = /동봉물/;
+    const DONG_RE = /\s*-\s*동봉물\s*[:：]?\s*([0-9A-Za-z가-힣&.()（）][0-9A-Za-z가-힣&.()（） ]{0,19})\s*$/;
+    function splitDong(opt) {
+        const s = String(opt == null ? '' : opt); if (!DONG_WORD.test(s)) return { base: s, dong: '' };
+        const m = s.match(DONG_RE); const base = m ? s.slice(0, m.index).trim() : '';
+        return m && base && !DONG_WORD.test(base) ? { base, dong: m[1].replace(/\s+/g, ' ').trim() } : { base: s, dong: '' };
+    }
+    const dongBase = s => (DONG_WORD.test(s) ? splitDong(s).base : s);
+    const dongBad = opt => { const s = String(opt == null ? '' : opt); return DONG_WORD.test(s) && !splitDong(s).dong; };
+    const DONG_HINT = '동봉물은 옵션 맨 끝에 「-동봉물 이름」으로 적어 주세요(예: …16~18과로! -동봉물 현대해상)';
     function partnerOf(opt, byPartner) {
         const name = String(opt == null ? '' : opt).trim(); if (!name || name.startsWith('[미매칭]')) return null;
+        if (DONG_WORD.test(name)) { const d = splitDong(name); return d.dong ? partnerOf(d.base, byPartner) : null; }   // #1368 꼬리 뗀 품목으로 · 꼴이 틀리면 모름
         const find = n => { for (const [p, arr] of Object.entries(byPartner || {})) { if ((arr instanceof Set ? arr.has(n) : (arr || []).includes(n))) return p; } return null; };
         return find(name) || (SIZE_TAIL.test(name) ? find(name.replace(SIZE_TAIL, '').trim()) : null) || find(stripTail(name, find));
     }
@@ -864,7 +879,9 @@
     //   「!」로 끝날 때만 오른쪽 빈칸부터 차례로 잘라 단가표에 있는 이름이 나오는 곳에서 멈춘다(꼬리 안에 빈칸이 있어도 된다). 못 찾으면 원래 글자 그대로.
     //   has = 이름 → 단가표에 있으면 참(값)
     function stripTail(name, has) {
-        const n = String(name == null ? '' : name).trim(); if (!n.endsWith('!') || has(n)) return n;
+        const n = String(name == null ? '' : name).trim();
+        if (DONG_WORD.test(n)) { const d = splitDong(n); return d.dong ? stripTail(d.base, has) : n; }   // #1368 동봉물 꼬리부터 떼고 · 꼴이 틀리면(거꾸로 등) 그대로 = 단가표에 없음 → 확인 줄
+        if (!n.endsWith('!') || has(n)) return n;
         for (let i = n.lastIndexOf(' '); i > 0; i = n.lastIndexOf(' ', i - 1)) { const head = n.slice(0, i).trim(); if (has(head)) return head; }
         return SIZE_TAIL.test(n) ? n.replace(SIZE_TAIL, '').trim() : n;
     }
@@ -905,14 +922,19 @@
             place(cells, 'program', i);
         });
         const rank = r => (r.src === 'cash' ? 0 : 1);
-        const order = (x, y) => (x.jeju - y.jeju) || cmpOpt(x.opt, y.opt) || (rank(x) - rank(y)) || (x.seq - y.seq);   // 제주 아닌 행 → 제주 행 · 옵션 글자순 · 같은 옵션은 현금 먼저
+        const dongOf = r => (r.dong != null ? r.dong : (r.dong = splitDong(r.opt).dong));   // #1368 동봉물 이름('' = 일반)
+        const dongCmp = (x, y) => { const a = dongOf(x), b = dongOf(y); return (a ? 1 : 0) - (b ? 1 : 0) || (a && b ? cmpOpt(a, b) : 0); };
+        const order = (x, y) => (x.jeju - y.jeju) || dongCmp(x, y) || cmpOpt(x.opt, y.opt) || (rank(x) - rank(y)) || (x.seq - y.seq);   // 제주 아닌 행 → 제주 행 · (#1368 그 안에서 일반 → 동봉물 이름순) · 옵션 글자순 · 같은 옵션은 현금 먼저
         const names = [...new Set(all.map(r => r.partner))].sort((x, y) => x.localeCompare(y, 'ko'));   // 행이 있는 거래처만 · 이름순
         const partners = [];
         names.forEach(name => {
             const rows = all.filter(r => r.partner === name).sort(order); if (!rows.length) return;
             const sum = new Map(); rows.forEach(r => sum.set(r.opt, (sum.get(r.opt) || 0) + (Number(r.cells[5].v) || 0)));
             const qty = [...sum.keys()].sort(cmpOpt).map(n => ({ name: n, qty: sum.get(n), cat: typeof a.catOf === 'function' ? a.catOf(n) : null }));
-            partners.push({ name, short: shortPartner(name), rows: rows.map(r => ({ src: r.src, cells: r.cells, jeju: r.jeju })), qty, total: qty.reduce((s, q) => s + q.qty, 0) });
+            const P = { name, short: shortPartner(name), rows: rows.map(r => ({ src: r.src, cells: r.cells, jeju: r.jeju })), qty, total: qty.reduce((s, q) => s + q.qty, 0) };
+            const dm = new Map(); rows.forEach(r => { const d = dongOf(r); if (d) dm.set(d, (dm.get(d) || 0) + (Number(r.cells[5].v) || 0)); });
+            if (dm.size) P.dong = [...dm.keys()].sort(cmpOpt).map(d => ({ name: d, qty: dm.get(d) }));   // #1368 동봉물 이름별 박스(있을 때만 칸이 생김)
+            partners.push(P);
         });
         return { partners, unknown };
     }
@@ -951,7 +973,7 @@
         return !/[가-힣A-Za-z0-9]/.test(m.replace(SO_SIZE, ' ').replace(SO_WORDS, ' '));
     }
 
-    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
+    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, splitDong, dongBad, DONG_HINT, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
         parseDate, ghostDate, ghostInLine, fmtPhone, readSender, DEFAULT_MEMO, HEADERS, WIDTHS, CAT_RGB };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.FinalOrderCore = api;

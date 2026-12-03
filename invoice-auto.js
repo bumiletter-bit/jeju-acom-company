@@ -15,8 +15,10 @@ const dg = v => String(v == null ? '' : v).replace(/\D/g, '');
 const normName = v => String(v == null ? '' : v).replace(/\s+/g, '');
 const normAddr = v => String(v == null ? '' : v).replace(/\s+/g, '').replace(/[(),.\-]/g, '');
 const validTel = d => d.length >= 8 && !PLACEHOLDER.has(d);
+// #1368 동봉물 꼬리(「… -동봉물 이름」 · 우리 양식 옵션 칸에만 있음) = final-order-core.js splitDong 과 같은 꼴로 먼저 뗌(「동봉물」 글자 없으면 그대로)
+const dongTailOff = s => (/동봉물/.test(s) ? require('./public/final-order-core.js').splitDong(s).base : s);
 // 상품 글 비교 꼴 = 공백·괄호 밖 기호 제거 + 끝 요청 꼬리(「 S사이즈로!」 「 17과로!」) 뗌
-const normProd = v => String(v == null ? '' : v).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/[\s·]/g, '').toLowerCase();
+const normProd = v => dongTailOff(String(v == null ? '' : v)).replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/[\s·]/g, '').toLowerCase();
 function maskName(n) { const s = String(n || '').replace(/\s+/g, ''); if (!s) return ''; if (s.length <= 1) return s; if (s.length === 2) return s[0] + '*'; return s[0] + '*'.repeat(s.length - 2) + s[s.length - 1]; }
 function maskRecipient(name, tel) { const t = dg(tel); return [maskName(name), t.length >= 4 ? '끝 ' + t.slice(-4) : ''].filter(Boolean).join(' · '); }
 

@@ -152,7 +152,7 @@ function checkCash(r, today, catalog, origin) {
     const missing = Object.keys(REQ_CELLS).map(Number).filter(i => !c[i]);
     const why = missing.map(i => REQ_CELLS[i]);
     // #856 최종발주 꼬리(「…2S사이즈로!」·「…15과로!」)는 떼고 대조
-    if (c[4] && catalog && !catalog.has(core.stripTail(c[4], n => catalog.has(n)))) { why.push('품목이 단가표 이름과 달라요'); if (!missing.includes(4)) missing.push(4); }
+    if (c[4] && catalog && !catalog.has(core.stripTail(c[4], n => catalog.has(n)))) { why.push(core.dongBad(c[4]) ? core.DONG_HINT : '품목이 단가표 이름과 달라요'); if (!missing.includes(4)) missing.push(4); }   // #1368 동봉물 꼴이 틀리면 바른 꼴 예시
     if (c[6] && dg(c[6]).length < 9) { why.push('받는 분 연락처를 다시 확인해 주세요'); if (!missing.includes(6)) missing.push(6); }
     const ship = isDay(r.ship_date) ? r.ship_date : null;
     if (!ship && r.ship_date) why.push(`없는 날짜예요(${String(r.ship_date).slice(0, 10)}) — 발송일을 다시 골라 주세요`);   // #1186-b 종전 = 조용히 날짜 없는 줄(= 다음 발주에 들어감)
@@ -209,7 +209,7 @@ function pairCash(r, line, ctx, opt) {
     return checkRow({ kind: 'cash', cells: c, ship_date: isDay(own) ? own : (isDay(ld) ? ld : null), src: r.src || 'edit', indiv: true, indivKey: key }, ctx);
 }
 // #894 F4 품목 열쇠 = 채널 옵션(「아꼼이네 상품선택: 3. (제철)과즙팡팡 황금향 / 상품 및 과수: …」)과 현금 줄 품목(단가표 이름) 을 같은 꼴로
-const itemKeyOf = o => String(o == null ? '' : o).replace(/^\s*[^:：/]*상품선택\s*[:：]\s*/, '').replace(/^\s*\d+\.\s*/, '').replace(/^\s*\((?:제철|예약|특가|행사)\)\s*/, '').replace(/([:：\/·=]\s*)\(행사\)\s*/g, '$1') /* #1274 2단 옵션 「/ 상품 및 과수: (행사) …」 = 칸 경계 뒤 (행사)만 뗌 */.replace(/\s*-\s*/g, ' - ') /* #1274 황금향 행사 옵션 「가정용-5kg」 ↔ 단가표 「가정용 - 5kg」 = 하이픈 앞뒤 띄어쓰기를 한 꼴로(양쪽 열쇠에 같이) */.replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
+const itemKeyOf = o => core.splitDong(String(o == null ? '' : o)).base /* #1368 동봉물 꼬리 = 하이픈 맞춤보다 먼저 뗌 */.replace(/^\s*[^:：/]*상품선택\s*[:：]\s*/, '').replace(/^\s*\d+\.\s*/, '').replace(/^\s*\((?:제철|예약|특가|행사)\)\s*/, '').replace(/([:：\/·=]\s*)\(행사\)\s*/g, '$1') /* #1274 2단 옵션 「/ 상품 및 과수: (행사) …」 = 칸 경계 뒤 (행사)만 뗌 */.replace(/\s*-\s*/g, ' - ') /* #1274 황금향 행사 옵션 「가정용-5kg」 ↔ 단가표 「가정용 - 5kg」 = 하이픈 앞뒤 띄어쓰기를 한 꼴로(양쪽 열쇠에 같이) */.replace(/\s+(?:\d{1,2}\s*[~∼～〜-]\s*\d{1,2}과로|[^\s]*로)!+$/, '').replace(/\s+/g, ' ').trim();
 // #894 F4 짝 후보(순수) — orders = 그 번호의 주문 [{option, qty}] · rows = 열린 현금·주소 줄(표 행 꼴) · key = 입력삭제 번호
 //   need = 품목별 주문 박스 − 이미 짝 된 주소 줄(「!」 없음 · K = 그 번호) 박스 · groups = 짝 안 된 현금(「!」) 줄을 묶음(entry)별로 모아 품목별 박스가 need 와 딱 같은 것 · 최근 묶음 먼저
 function pairHint(orders, rows, key) {
