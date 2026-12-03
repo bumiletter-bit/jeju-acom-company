@@ -1,7 +1,7 @@
 // #469 결과 올리기 — 사용: node scripts/desk/respond.js <지시 id> <결과.json>
 // 결과.json 형식(하나):
 //   { "kind": "answer",   "answer": "답변 글", "title": "한 줄 제목(선택)", "files": [{"label","url"}](선택),
-//                         "attachments": ["만든 파일 경로", ...](선택 — 엑셀·문서·그림을 DB에 올려 화면에서 내려받게 한다 · 파일당 10MB · 5개까지) }
+//                         "attachments": ["만든 파일 경로", ...](선택 — 엑셀·문서·그림을 DB에 올려 화면에서 내려받게 한다 · 5개까지 · 10MB 넘는 파일은 나스 공유폴더로만 #1373) }
 //   { "kind": "question", "question": "되묻는 말", "plan": { "label": "톡톡 3건 보내기", "cmds": [["node","scripts/desk/talk-send.js","{id}","보낼글.json"]] }(선택 · #598) }
 //        → plan = 「응」이면 그대로 실행할 명령이 정해져 있을 때만. 화면의 [이대로 진행] 답이 오면 대기 프로그램이 AI 없이 그 명령만 실행한다(허용 목록·검사는 fast.planCheck)
 //   { "kind": "ocr",      "partner": "효돈농협 | 대성(시온) | 기타거래처 | 빈 문자열", "items": [{"name","qty"}], "date": "YYYY-MM-DD(선택)" }
@@ -93,6 +93,46 @@ function staleTake(id) {
     try { fs.unlinkSync(f); } catch (e) { /* 이미 없음 */ }
     return true;
 }
+// #1373(대표 12/3 「다 고쳐도 될 것 같아」 · 워커3 조사 #1371) 10MB 넘는 첨부 = DB 첨부(report_files)를 건너뛰고 나스 공유폴더(/share-ao/YYYY-MM/<지시번호>_<이름>)로만 복사
+//   종전 = 「10MB보다 큰 파일은 올릴 수 없습니다」로 답 올리기 자체가 멈춤 · 10MB 이하·5개 상한·형식 검사는 그대로
+//   공유폴더가 없거나(노트북 창구) 복사 실패 = 답은 올리고 끝에 사유 한 줄
+const BIG_LIMIT = 10 * 1024 * 1024;
+const mb = n => (n / 1048576).toFixed(1) + 'MB';
+function splitAttachments(list) {
+    const small = [], big = [];
+    for (const p of (Array.isArray(list) ? list : []).slice(0, 5)) {
+        const fp = String(p);
+        if (!fs.existsSync(fp)) throw new Error('첨부 파일이 없습니다: ' + fp);
+        const ext = (path.extname(fp).slice(1) || '').toLowerCase();
+        if (!ATTACH_EXT.includes(ext)) throw new Error('올릴 수 없는 형식입니다(.' + ext + '): ' + path.basename(fp));
+        const size = fs.statSync(fp).size;
+        if (!size) throw new Error('빈 파일입니다: ' + path.basename(fp));
+        if (size > BIG_LIMIT) big.push({ fp, size }); else small.push(fp);
+    }
+    return { small, big };
+}
+function archiveBig(big, id) {
+    const names = big.map(b => `${path.basename(b.fp)}(${mb(b.size)})`).join(', ');
+    try { if (!fs.statSync(AO_ARCHIVE).isDirectory()) throw new Error('폴더 아님'); }
+    catch (e) { return { files: [], line: `큰 파일 ${names}은 10MB가 넘어 여기 올리지 못했고, 공유폴더가 없는 곳이라 넣지도 못했어요 — 나스 창구에서 다시 보내 달라고 해 주세요` }; }
+    const ym = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7), files = [], put = [], bad = [];
+    for (const b of big) {
+        try {
+            const dir = path.join(AO_ARCHIVE, ym); fs.mkdirSync(dir, { recursive: true });
+            const base = String(path.basename(b.fp)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 180);
+            const ext = path.extname(base), stem = base.slice(0, base.length - ext.length);
+            let dst = path.join(dir, id + '_' + base);
+            for (let n = 2; fs.existsSync(dst) && n < 100; n++) dst = path.join(dir, id + '_' + stem + ' (' + n + ')' + ext);
+            try { fs.copyFileSync(b.fp, dst, fs.constants.COPYFILE_EXCL); }
+            catch (e) { if (e.code !== 'EEXIST') { try { fs.unlinkSync(dst); } catch (_) { /* 안 생김 */ } } throw e; }   // 중간 실패(공간 부족 등) = 반쯤 쓴 사본 지움 · EEXIST = 남의 파일이라 안 지움
+            files.push(dst); put.push(path.basename(dst));
+        } catch (e) { bad.push(`${path.basename(b.fp)}(${clean(e.code || e.message, 60)})`); console.error('큰 파일 공유폴더 복사 실패:', path.basename(b.fp), e.message); }
+    }
+    const lines = [];
+    if (put.length) lines.push(`큰 파일이라 공유폴더에 넣었어요 · 위치 = 직원 PC 의 아꼼 › _에이전트오피스 › ${ym} › ${put.join(' / ')}`);
+    if (bad.length) lines.push(`큰 파일을 공유폴더에 못 넣었어요: ${bad.join(', ')} — 총괄에게`);
+    return { files, line: lines.join('\n') };
+}
 const main = async () => {
     const id = parseInt(process.argv[2], 10), file = process.argv[3];
     if (!id || !file) throw new Error('사용: respond.js <지시 id> <결과.json>');
@@ -100,11 +140,12 @@ const main = async () => {
     const o = (await pool.query(`SELECT id, status, run_id, created_by_id, content, (payload IS NULL) AS no_payload FROM pending_orders WHERE id = $1 AND is_deleted = false`, [id])).rows[0];
     if (!o) throw new Error('없는 지시');
     if (!['처리중', '대기'].includes(o.status)) throw new Error(`'${o.status}' 상태라 결과를 올릴 수 없습니다(처리중만 가능)`); // '대기' = 처리 도중 서버 재시작으로 되돌려진 건
-    let status, result, stepText, runStatus = 'done', uploadedIds = [], archived = null;   // #799 올린 첨부 id(결과를 못 올리면 숨김) · #922 나스 보관본
+    let status, result, stepText, runStatus = 'done', uploadedIds = [], archived = null, bigCopies = [];   // #1373 bigCopies = 큰 파일 공유폴더 사본(답을 못 올리면 거둠)   // #799 올린 첨부 id(결과를 못 올리면 숨김) · #922 나스 보관본
     if (j.kind === 'answer') {
         if (!j.answer) throw new Error('answer가 비었습니다');
         status = '완료';
         if (/^(\[검증469\]\s*)?\[최종발주 메모 읽기\]/.test(o.content || '')) j = memoReuse(id, j);
+        const att = splitAttachments(j.attachments); j.attachments = att.small;   // #1373 10MB 넘는 파일은 DB 에 안 올리고 공유폴더로만(아래 bigLine)
         const uploaded = await uploadAttachments(j.attachments, o.run_id); uploadedIds = uploaded.map(x => x.file_id);
         result = {
             type: 'desk_answer', title: clean(j.title || '', 80), answer: clean(j.answer, 20000),
@@ -113,6 +154,7 @@ const main = async () => {
         };
         if (uploaded.length && (archived = archiveAttachments(j.attachments, id)))
             result.answer = clean(result.answer.replace(/\s+$/, '') + `\n\n첨부는 10일 뒤 여기서 지워지고, 나스 폴더(직원 PC 의 아꼼 › _에이전트오피스 › ${archived.ym})에 보관돼 있어요`, 20000);
+        if (att.big.length) { const b = archiveBig(att.big, id); bigCopies = b.files; result.answer = clean(result.answer.replace(/\s+$/, '') + '\n\n' + b.line, 20000); }
         // #518 최종발주 메모 읽기의 판정 결과(화면이 받아 가면 서버가 지운다) — 최종발주 요청에만, 400KB 이하
         if (j.data && typeof j.data === 'object' && /^(\[검증469\]\s*)?\[(?:최종발주 (?:메모 읽기|대화)|발주 메모 읽기)\]/.test(o.content || '') && JSON.stringify(j.data).length <= 400000
             && !(o.no_payload && /^\[발주 메모 읽기\]/.test(o.content || ''))) result.data = j.data;   // #850 발주 메모함도 · 화면이 이미 그만둔(손님 글 지운) 요청에 늦게 온 답은 data 버림
@@ -159,6 +201,7 @@ const main = async () => {
     if (!up.rowCount) {
         if (uploadedIds.length) await pool.query(`UPDATE report_files SET is_deleted = true WHERE id = ANY($1::int[])`, [uploadedIds]).catch(() => { });   // 고아 첨부 숨김(물리 삭제 X)
         if (archived) for (const f of archived.files) { try { fs.unlinkSync(f); } catch (e) { /* 이미 없음 */ } }   // #922 올리지 못한 답의 나스 보관본도 거둠
+        for (const f of bigCopies) { try { fs.unlinkSync(f); } catch (e) { /* 이미 없음 */ } }   // #1373 큰 파일 사본도
         throw new Error('그 사이 상태가 바뀌어(사람이 채팅 종료 등) 결과를 올리지 않았습니다');
     }
     if (j.kind === 'answer' || j.kind === 'question') {   // #1364 채팅 이름(칸이 아직 없거나 실패해도 답 올리기는 막지 않음)
@@ -198,4 +241,4 @@ const main = async () => {
     await pool.end();
 };
 if (require.main === module) main().catch(async e => { console.error('ERR', e.message); try { await pool.end(); } catch (_) { } process.exit(1); });
-module.exports = { pickThreadName, fillThreadName, staleTake, staleFile, STALE_NOTE };   // #1364 검증용(require 하면 아무것도 실행하지 않음)
+module.exports = { pickThreadName, fillThreadName, staleTake, staleFile, STALE_NOTE, splitAttachments, archiveBig, BIG_LIMIT };   // #1364 검증용(require 하면 아무것도 실행하지 않음)

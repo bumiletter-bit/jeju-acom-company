@@ -138,7 +138,9 @@ const TOKEN = 'SECRETTOKENSECRETTOKENSECRETTOKEN1234';
 
         console.log('⑥ 비밀 칸');
         const all = JSON.stringify([await C.show(db), await C.plan(db, 'experience_auto', ['hours=8,21'])]);
-        ok('show·plan 에 토큰·다른 칸 0', !all.includes(TOKEN) && !/daily_max|price_reply|"note"/.test(all));
+        { const sh = await C.show(db); delete sh.config.notify_name_tail;   // #1372 notify_name_tail 의 note(쿠팡 문자 머리 줄)는 허용 칸이라 뺌 · 숨은 note(naver_discount_over 등)는 그대로 봄
+          const all2 = JSON.stringify([sh, await C.plan(db, 'experience_auto', ['hours=8,21'])]);
+          ok('show·plan 에 토큰·다른 칸 0', !all.includes(TOKEN) && !/daily_max|price_reply|"note"/.test(all2)); }
 
         console.log('⑦ 반영·되돌리기');
         const tryIt = async (key, args, after) => {

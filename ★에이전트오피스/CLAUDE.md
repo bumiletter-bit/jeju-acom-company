@@ -118,6 +118,11 @@
 | experience_auto(체험 번호) | hours=8,21 · privacy_repeat_min=60 · privacy_quiet=22,7 |
 | naver_discount_over(할인 상한 예외) | by.<상품번호>=0.6(0.5 초과~0.7) |
 | cafe24_sync_ignore_opts(자사몰에서 가릴 옵션) | keys=옵션 열쇠 전체 목록(쉼표 · 꼴은 show 카드대로) |
+| kakao_notify_pick_request(「알림톡 안 갔어요」 한 건 다시 · #1372) | order_keys=<상품주문번호>[,… 5건까지] · **오늘 결제한 네이버 주문만** · 이미 안내 이력이 있으면 도구가 거절(중복 발송 없음) · 주문번호 말고 상품주문번호 · 결과 = `show kakao_notify_pick_request` |
+| notify_name_tail(쿠팡 발송 문자 머리 줄 · #1372) | until=YYYY-MM-DD(끄기 = until=없음) · has=낱말,… · not=… · tail="…"(30자·이모지 X) · note="…" · 🔴 끝 날짜 = 응모 대상 **마지막 발송일**(행사가 끝난 뒤 주문 손님 문자에 행사 줄이 나가면 안 됨) |
+| guide_event_card(알림톡 버튼 화면의 이벤트 카드 · #1372) | enabled=켬/끔 · start=… · end=… · 진행 중 이벤트 회차와 다르면 카드가 경고(이벤트 관리 저장 때 회차 값으로 다시 써짐) |
+| telegram_alert_settings(텔레그램 알림 종류별 켬·끔 · #1372) | <종류>=켬/끔 (order·claim·settlement·autodone·staffneed·reminder·briefing·office·kakaosend·ccbox·confirmneed) · 카드의 「끄면 못 받음」 줄을 되묻기에 그대로 |
+| alert_quiet(텔레그램 밤 쉼 · #1372) | night_start=HH:MM · night_end=HH:MM · briefing_time=HH:MM · reminder_min=15~720 · night_pass=talk,inquiry,qna,claim |
 
 그 밖의 설정은 「총괄에게」 · 도구 밖에서 agent_office_config 를 고치지 않는다.
 
@@ -130,6 +135,7 @@
 - `refuse` — 창구에서 하지 않는 일.
 - `error` — 처리하지 못한 사유.
 - 지시마다 생기는 작업 폴더 `.scratch<지시 번호>` 는 대기 프로그램이 하루 한 번 저절로 정리한다(#827 · 끝난 지시만 · 마지막 손댄 지 14일 지난 것 · 처리 중·질문 대기는 안 지움 · 설정 desk_scratch_clean). 남겨야 할 결과물은 `.scratch` 에 두지 말고 `attachments` 로 답에 붙인다.
+- **10MB 넘는 파일(영상 원본 등)도 `attachments` 에 그대로 넣는다(#1373)**: 큰 파일은 화면 [내려받기] 단추 없이 나스 공유폴더(`아꼼 › _에이전트오피스 › 만든 달 › 지시번호_이름`)로만 가고, 답 끝에 위치 한 줄이 저절로 붙는다 → 「대표에게」로 넘기지 말 것. 노트북 창구에서는 공유폴더가 없어 못 넣는다(그 사유가 답 끝에 붙음).
 
 ## 4. 답변 원칙
 - 🔴 **답에서는 「총괄에게」 대신 「대표에게」(대표 12/3)**: 총괄 = 대표가 켜는 터미널(노트북 터미널 또는 나스 터미널)이라 직원은 총괄에 직접 못 전한다. 이 문서·업무지식 곳곳의 「총괄에게」「총괄 몫」은 **답을 쓸 때 「대표님께 전해 주세요」**로 바꿔 말하고, 대표가 터미널 총괄에 그대로 붙여 넣을 한 줄(`총괄에게: 무엇 · 지금 상태 · 필요한 것`)을 같이 준다. 지시한 사람이 대표 본인이면 「터미널(노트북·나스)을 켜서 총괄에게 이 줄을 붙여 주세요」.
