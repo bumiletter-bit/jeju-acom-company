@@ -334,8 +334,11 @@ function endWatcher(orderId, dep) {
     return { stop: () => clearInterval(t), get fired() { return fired; } };
 }
 const SUB_RETRY_MS = 30 * 60 * 1000;
-const SUB_LOGIN_NOTE = '대표 요금제 로그인이 만료됐습니다 — 대표 지시는 당분간 콘솔 키로 처리합니다. PC 의 Claude Code 터미널에서 /login 을 해 주세요';
-const subAuthDown = () => st.subAuthFailAt && Date.now() - st.subAuthFailAt < SUB_RETRY_MS;
+const SUB_LOGIN_NOTE = '대표 요금제 로그인이 만료됐습니다 — 대표 지시는 당분간 콘솔 키로 처리합니다. 에이전트 오피스에서 대표 계정으로 「로그인 다시 해 줘」라고 해 주세요(안 되면 나스 컨테이너 터미널에서 /login)';
+// #1375 만료를 본 뒤 로그인 파일이 새로 써졌으면(= 다시 로그인함 · scripts/desk/login.js 또는 터미널 /login) 30분을 기다리지 않고 바로 대표 요금제를 다시 써 본다(또 만료면 종전대로 콘솔 키로 넘어감)
+const CRED_FILE = process.env.DESK_CRED_FILE || path.join(os.homedir(), '.claude', '.credentials.json');
+const credFresh = () => { try { return fs.statSync(CRED_FILE).mtimeMs > st.subAuthFailAt; } catch (e) { return false; } };
+const subAuthDown = () => st.subAuthFailAt && Date.now() - st.subAuthFailAt < SUB_RETRY_MS && !credFresh();
 const isAuthFail = r => !!(r && r.info && (r.info.error === 'authentication_failed' || /Failed to authenticate|OAuth session expired/i.test(r.info.result_text || '')));
 
 // #813 ③(대표 10/21 「고」) 로그인 만료를 사람이 알게 — 10/21 새벽엔 로그 한 줄뿐이라 7시간 뒤에야 알았다(#2980).
@@ -344,7 +347,7 @@ const isAuthFail = r => !!(r && r.info && (r.info.error === 'authentication_fail
 //   대표 요금제가 다시 성공하면(= /login 함) 둘 다 내림(done). 창구에 텔레그램 시크릿이 없어 창구는 DB 에만 적는다.
 //   deps = 시험용 주입(가짜 pool·log·now) · 돌려주는 값 = 한 일.
 const LOGIN_FLAG = 'desk_login_expired', LOGIN_COOL_MS = 6 * 3600000;
-const LOGIN_TODO_TEXT = '창구 대표 요금제 로그인 만료 — PC 터미널에서 /login (그동안 대표 지시는 콘솔 키로 대신 처리 중)';
+const LOGIN_TODO_TEXT = '창구 대표 요금제 로그인 만료 — 에이전트 오피스에서 대표 계정으로 「로그인 다시 해 줘」 · 안 되면 나스 컨테이너 터미널에서 /login (그동안 대표 지시는 콘솔 키로 대신 처리 중)';
 async function loginTodoLoad(p) { const r = await p.query(`SELECT value FROM agent_office_config WHERE key = 'owner_todo'`); const v = r.rows.length ? r.rows[0].value : null; return v && Array.isArray(v.items) ? v : { items: [] }; }
 const loginTodoSave = (p, v) => p.query(`INSERT INTO agent_office_config(key, value) VALUES('owner_todo', $1::jsonb) ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [JSON.stringify(v)]);
 const loginAudit = (p, action, n, changes) => p.query(`INSERT INTO audit_logs(action, target_type, target_id, changes, source, actor_name) VALUES($1, 'owner_todo', $2, $3::jsonb, 'desk', '창구 대기 프로그램')`, [action, String(n), JSON.stringify(changes)]).catch(() => { });
@@ -1256,4 +1259,4 @@ async function main() {
     }
 }
 if (require.main === module) main().catch(async e => { log('종료: ' + e.message); try { await pool.end(); } catch (_) { /* 무시 */ } process.exit(e.message === '이미 실행 중입니다' ? 0 : 1); });
-module.exports = { recoverOrphans, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)
+module.exports = { recoverOrphans, _t1375: { subAuthDown, credFresh, CRED_FILE, SUB_RETRY_MS, st }, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)
