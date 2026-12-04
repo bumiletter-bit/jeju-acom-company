@@ -11390,7 +11390,10 @@ app.get('/api/public/store-snapshot', async (req, res) => {
         // #689: 자사몰에는 「네이버 전용」 옵션(설정 cafe24_sync_ignore_opts · 연결표 상품 · 팔리는 옵션만)을 빼고 준다 — 설정을 못 읽으면 종전 그대로(원본)
         let mallItems = r.rows[0].items;
         try { const [mapCfg, ignoreCfg, textCfg, testCfg] = await Promise.all([naverCfgGet('cafe24_sync_map'), naverCfgGet('cafe24_sync_ignore_opts'), naverCfgGet('cafe24_option_texts'), naverCfgGet('naver_test_products')]); mallItems = storeSnapshotForMall(r.rows[0].items, mapCfg, ignoreCfg, textCfg, testCfg); } catch (_) { try { mallItems = storeSnapshotForMall(r.rows[0].items, null, null, null, null); } catch (_2) { mallItems = r.rows[0].items; } }   // #742 textCfg = 옵션마다 c24t · #832 testCfg = 시험 상품 번호(설정 못 읽어도 판매중지·기본 시험 상품은 뺀다)
-        res.json({ at: r.rows[0].run_at, total: r.rows[0].total, items: mallItems, reviews: r.rows[0].reviews || null, reviews_fresh_at: reviewsFreshAt, store: r.rows[0].store_meta || null });   // 지시 #310: store = 관심고객수·누적 리뷰·가중 평점(매일 갱신)
+        // #1377: 자사몰 후기 = 별점 4점 이상만(설정 mall_review_min_score · 못 읽으면 기본 4 · DB 저장분은 그대로)
+        let mallReviews = r.rows[0].reviews || null;
+        try { mallReviews = storeReviewsForMall(mallReviews, await naverCfgGet('mall_review_min_score')); } catch (_) { try { mallReviews = storeReviewsForMall(r.rows[0].reviews || null, null); } catch (_2) { mallReviews = r.rows[0].reviews || null; } }
+        res.json({ at: r.rows[0].run_at, total: r.rows[0].total, items: mallItems, reviews: mallReviews, reviews_fresh_at: reviewsFreshAt, store: r.rows[0].store_meta || null });   // 지시 #310: store = 관심고객수·누적 리뷰·가중 평점(매일 갱신)
     } catch (e) { console.error('[공개 store-snapshot] 오류:', String(e.message || e).slice(0, 200)); res.status(500).json({ error: '잠시 후 다시 시도해 주세요' }); }   // #704: 오류 원문은 로그에만
 });
 
@@ -17428,6 +17431,28 @@ function cafe24OptKey(s) {
     const grade = (t.match(/로얄과|중소과|중대과|소과|대과|랜덤과/) || [])[0] || '';
     /* #1256(대표 11/23): 옵션 글에 「(행사)」가 있으면 열쇠 끝에 「|행사」 — 같은 품목의 행사 줄과 기존 줄을 한 열쇠로 묶지 않는다(05:10 대조 = 행사 줄끼리 · 공개 스냅샷 짝 글자 = 행사 줄끼리). 「(행사)」 없는 글의 열쇠는 글자 그대로(무회귀) · price-check.js 사본과 같게 */
     return (fruit || use || weight) ? [fruit, use, weight, grade].join('|') + (/\(행사\)/.test(t) ? '|행사' : '') : '';
+}
+// #1377(대표 12/4 「1·2·3점은 업로드 안 되게 다」 · 지시 4284): 자사몰 공개 스냅샷(/api/public/store-snapshot)의 후기에서 별점 min(기본 4) 미만 줄을 뺀다.
+//   DB 저장분(naver_product_snapshot.reviews)·수집·store_meta(누적 리뷰 수·평점) 무접촉 = 내보낼 때만 거름 · 원본 객체·배열은 안 바꾸고 새 객체.
+//   설정 agent_office_config 'mall_review_min_score' {min:4} · 없거나 꼴이 틀리면 기본 4 · {min:0}(0 이하) = 끔 = 원본 그대로(배포 없이 되돌리기).
+//   별점을 숫자로 못 읽는 줄은 남긴다(12/4 실자료 420건은 전부 1~5 정수 · 수집 꼴이 바뀌어 후기가 통째로 사라지는 것 막이) · 상품 값이 배열이 아니면 그대로.
+const MALL_REVIEW_MIN_DEFAULT = 4;
+function mallReviewNum(v) {
+    return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN;
+}
+function mallReviewMinScore(cfg) {
+    const n = mallReviewNum(cfg && typeof cfg === 'object' ? cfg.min : cfg);
+    return Number.isFinite(n) ? n : MALL_REVIEW_MIN_DEFAULT;
+}
+function storeReviewsForMall(reviews, cfg) {
+    const min = mallReviewMinScore(cfg);
+    if (!(min > 0) || !reviews || typeof reviews !== 'object' || Array.isArray(reviews)) return reviews;
+    const out = {};
+    for (const k of Object.keys(reviews)) {
+        const a = reviews[k];
+        out[k] = Array.isArray(a) ? a.filter(x => { const n = mallReviewNum(x && x.score); return !Number.isFinite(n) || n >= min; }) : a;
+    }
+    return out;
 }
 // #689(대표 「고」 10/14 · 워커1 설계): 자사몰 공개 스냅샷(/api/public/store-snapshot)에서 「네이버 전용」 옵션을 뺀다 — 스킨 무접촉.
 //   네이버 전용 = 설정 cafe24_sync_ignore_opts.keys(05:10 경보·가격 확인·창구 mall-price 가 같이 쓰는 열쇠 한 곳)에 든 옵션 가운데, 연결표(cafe24_sync_map)에 있는 상품의 · 팔리는(usable · 재고 > 0) 옵션만.
