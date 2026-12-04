@@ -71,6 +71,7 @@ function trimLog() {
     } catch (e) { /* 폴더 없음 */ }
     // #598 A: 앞 판정 보관함에서 7일 지난 것을 덜어 낸다(시작할 때 + 하루 한 번) · 주인 없는 쪽지(하루 넘은 것)도 치운다
     try { const c = JSON.parse(fs.readFileSync(MEMO_CACHE, 'utf8')); const p = fast.memoCachePut(c, {}, []); if (Object.keys(p.items).length !== Object.keys(c.items || {}).length) fs.writeFileSync(MEMO_CACHE, JSON.stringify(p)); } catch (e) { /* 보관함 없음·깨짐 — 대조 때 없는 것으로 본다 */ }
+    try { for (const f of fs.readdirSync(NOTES_DIR)) { const p = path.join(NOTES_DIR, f); if (Date.now() - fs.statSync(p).mtimeMs > THREAD_DAYS * 86400e3) fs.unlinkSync(p); } } catch (e) { /* 폴더 없음 */ }   // #1378 주인 없는 쪽지
     try { for (const f of fs.readdirSync(LOG_DIR)) { if (!/^memo-reuse-\d+\.json$/.test(f)) continue; const p = path.join(LOG_DIR, f); if (Date.now() - fs.statSync(p).mtimeMs > 86400e3) fs.unlinkSync(p); } } catch (e) { /* 폴더 없음 */ }
 }
 // #701(대표 「근본 고쳐줘」 10/14): 조용한 죽음 금지 — 어떤 예외든 로그 한 줄을 남기고 종료 코드 1 로 끝낸다(감시자 launcher-guard.js 가 다시 켠다) · 끝날 때도 한 줄.
@@ -135,15 +136,115 @@ const THREADS_FILE = process.env.DESK_THREADS || path.join(os.homedir(), '.akkom
 const THREAD_DAYS = 90;   // #1364(대표 12/2 「나중에 그 채팅을 찾아 이어서」) 30 → 90 · 마지막으로 쓴 뒤 이 날수가 지나면 탭 기록을 지운다
 const threadKey = (root, key, uid) => root + ':' + (key ? 'key' : 'sub') + ':' + (uid == null ? '-' : uid);
 function threadLoad() { try { const v = JSON.parse(fs.readFileSync(THREADS_FILE, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
+function threadWrite(v) {
+    fs.mkdirSync(path.dirname(THREADS_FILE), { recursive: true });
+    const tmp = THREADS_FILE + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, THREADS_FILE);
+}
 function threadSave(k, ent) {
     try {
         const v = threadLoad(), now = Date.now();
-        for (const [x, e] of Object.entries(v)) if (!e || !(now - Date.parse(e.at) < THREAD_DAYS * 86400e3)) delete v[x];
+        for (const [x, e] of Object.entries(v)) if (!e || !(now - Date.parse(e.at) < THREAD_DAYS * 86400e3)) { delete v[x]; noteDrop(x); }   // #1378 쪽지도 같이
         v[k] = ent;
-        fs.mkdirSync(path.dirname(THREADS_FILE), { recursive: true });
-        const tmp = THREADS_FILE + '.' + process.pid + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, THREADS_FILE);
+        threadWrite(v);
     } catch (e) { log('탭 대화 기록 실패(무시): ' + e.message); }
+}
+// #1378 탭 기록 한 줄에 칸 덧붙이기(그 사이 새 실행으로 세션이 바뀌었으면 안 씀)
+function threadPatch(k, sid, add) {
+    try { const v = threadLoad(); if (!v[k] || v[k].sid !== sid) return false; Object.assign(v[k], add); threadWrite(v); return true; } catch (e) { log('탭 대화 기록 실패(무시): ' + e.message); return false; }
+}
+
+// ── #1378 쪽지 = 큰 탭이 쉬면 임시 저장이 살아 있을 때 옛 세션 갈래가 「채팅 기억 쪽지」를 써 둔다(판정 = fast.slim*) ──────────
+//   쪽지 실행은 지시가 아니다 = pending_orders·agent_runs 에 안 씀 · 동시 자리(PARALLEL) 안 셈 · 그 탭에 지시가 오면 바로 버림(끔)
+//   끄기 = desk_fast {"slim":false}(또는 칸 없음) · 시험만 대표 요금제에도 = 환경 변수 DESK_SLIM_FORCE=1
+const NOTES_DIR = process.env.DESK_NOTES || path.join(os.homedir(), '.akkome', 'desk-notes');
+const SLIM_FORCE = process.env.DESK_SLIM_FORCE === '1';
+const NOTE_NOPERSIST = process.env.DESK_NOTE_NOPERSIST !== '0';   // 갈래 세션 파일을 아예 안 남김(--no-session-persistence · 나스 2.1.312 에서 --resume·--fork-session 과 같이 됨 12/4 실측) · '0' = 끄고 끝난 뒤 지우기
+const NOTE_TIMEOUT_MS = 180000;
+const noteJobs = new Map();   // 탭 열쇠 → { sid, timer, child }
+const noteFile = k => path.join(NOTES_DIR, String(k).replace(/[^0-9A-Za-z_-]/g, '_') + '.md');
+function noteRead(k) { try { return fs.readFileSync(noteFile(k), 'utf8'); } catch (e) { return null; } }
+function noteDrop(k) { try { fs.unlinkSync(noteFile(k)); } catch (e) { /* 없음 */ } }
+function sessionPath(sid) {
+    if (!/^[0-9a-f-]{36}$/i.test(String(sid || ''))) return null;
+    const base = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+    try { for (const d of fs.readdirSync(base)) { const p = path.join(base, d, sid + '.jsonl'); if (fs.existsSync(p)) return p; } } catch (e) { /* 없음 */ }
+    return null;
+}
+function noteCancel(k, why) {
+    const j = noteJobs.get(k);
+    if (!j) return;
+    noteJobs.delete(k);
+    clearTimeout(j.timer);
+    if (j.child && j.child.exitCode == null) { try { killTree(j.child); } catch (e) { /* 이미 끝남 */ } log(`쪽지 버림 — 탭 ${k} (${why})`); }
+}
+// 실행이 끝나고 탭 기록을 저장한 직후 — 큰 탭이면 slim_idle_sec 뒤 쪽지를 쓰게 건다(그 사이 지시가 오면 go() 가 취소)
+function noteSchedule(k, ent, key) {
+    noteCancel(k, '새 실행');
+    const f = st.fast;
+    if (!fast.slimNoteDue(f, ent, !!ent.keyed)) return false;
+    const job = { sid: ent.sid, timer: null, child: null };
+    const wait = Math.max(0, f.slim_idle_sec * 1000 - (Date.now() - Date.parse(ent.end)));
+    job.timer = setTimeout(() => { noteFire(k, job, key).catch(e => { if (noteJobs.get(k) === job) noteJobs.delete(k); log(`쪽지 실패(무시) — 탭 ${k}: ${e.message}`); }); }, wait);
+    if (job.timer.unref) job.timer.unref();
+    noteJobs.set(k, job);
+    return true;
+}
+// 옛 세션 갈래로 쪽지 한 번(같은 모델·같은 실행 설정이어야 임시 저장을 읽는다) · 돌려주는 값 = { ok, text, sid, cost, usage }
+function runNote(ent, key, onChild) {
+    return new Promise(resolve => {
+        const exe = findClaude();
+        if (!exe) return resolve({ ok: false, why: 'claude 실행 파일 없음' });
+        const env = Object.assign({}, process.env);
+        if (key) env.ANTHROPIC_API_KEY = key; else delete env.ANTHROPIC_API_KEY;
+        // 권한 건너뛰기(--dangerously-skip-permissions)를 안 줌 = 갈래가 지시문을 어기고 도구를 불러도 쓰기·명령은 거절됨(-p 기본 = 묻지 않고 거절)
+        //   도구 목록은 그대로라 임시 저장 앞부분이 같다(나스 12/4 실측: 빼도 캐시 읽기 그대로 · Bash 쓰기·Write 거절 · 창구 settings 에 allow 목록 없음)
+        const args = ['-p', '--model', ent.model || MODEL, '--add-dir', ROOT, '--output-format', 'json', '--max-turns', '1'];
+        if (ent.lean) args.push('--setting-sources', 'project,local', '--strict-mcp-config');
+        if (ent.effort) args.push('--effort', ent.effort);
+        args.push('--resume', ent.sid, '--fork-session');
+        if (NOTE_NOPERSIST) args.push('--no-session-persistence');
+        const child = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+        if (onChild) onChild(child);
+        let out = '', done = false;
+        const finish = (ok, why) => {
+            if (done) return; done = true; clearTimeout(timer);
+            let j = null;
+            for (const l of out.split('\n').reverse()) { const t = l.trim(); if (t.startsWith('{')) { try { j = JSON.parse(t); break; } catch (e) { /* 다음 줄 */ } } }
+            if (!j) return resolve({ ok: false, why: why || '결과 없음' });
+            const tooled = (Array.isArray(j.permission_denials) && j.permission_denials.length > 0) || Number(j.num_turns) > 1 || (j.subtype && j.subtype !== 'success');   // 도구를 한 번이라도 부름(거절 포함)·차례 넘김
+            resolve({ ok: ok && !j.is_error && !tooled && typeof j.result === 'string', tooled, why: tooled ? '도구 호출' : j.is_error ? String(j.subtype || 'error') : why, text: typeof j.result === 'string' ? j.result : '', sid: j.session_id || null, cost: j.total_cost_usd, usage: j.usage || null });
+        };
+        const timer = setTimeout(() => { try { killTree(child); } catch (e) { /* 이미 끝남 */ } finish(false, '시간 초과'); }, NOTE_TIMEOUT_MS);
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', d => { out += d; });
+        child.stdin.on('error', () => { /* 바로 죽은 자식 */ });
+        try { child.stdin.end(fast.notePrompt()); } catch (e) { /* exit 가 처리 */ }
+        child.on('error', e => finish(false, e.message));
+        child.on('exit', code => finish(code === 0, 'exit=' + code));
+    });
+}
+async function noteFire(k, job, key) {
+    if (noteJobs.get(k) !== job) return;
+    const ent = threadLoad()[k];
+    if (_shuttingDown || (st.paused && !st.sub) || !fast.slimNoteNow(st.fast, ent, job.sid, Date.now())) { noteJobs.delete(k); log(`쪽지 건너뜀 — 탭 ${k} (${_shuttingDown ? '종료 중' : st.paused ? '꺼 둔 상태' : '조건 안 맞음'})`); return; }
+    if ([...noteJobs.values()].some(x => x !== job && x.running)) { noteJobs.delete(k); log(`쪽지 건너뜀 — 탭 ${k} (다른 쪽지 실행 중 · 한 번에 1개)`); return; }   // 그 탭은 종전 --resume
+    const t0 = Date.now();
+    job.running = true;
+    const r = await runNote(ent, key, ch => { job.child = ch; });
+    job.running = false;
+    if (r.sid && r.sid !== ent.sid && !NOTE_NOPERSIST) { const p = sessionPath(r.sid); if (p) { try { fs.unlinkSync(p); } catch (e) { /* 무시 */ } } }   // 갈래 세션 파일 뒷정리(옛 세션 파일은 절대 안 지움)
+    if (noteJobs.get(k) !== job) return;   // 그 사이 지시가 와서 버려짐(noteCancel 이 이미 로그)
+    noteJobs.delete(k);
+    const u = r.usage || {}, kk = n => Math.round((Number(n) || 0) / 1000) + 'k';
+    const rc = Number(r.cost) || 0, own = rc - (Number(ent.cost) || 0);   // 갈래 결과 비용 = 옛 세션 누계를 이어받음(12/4 실측) → 앞 몫을 뺌 · 0 이하면 받은 값 그대로
+    const tail = `${Math.round((Date.now() - t0) / 1000)}초 · $${(own > 0 ? own : rc).toFixed(3)} · 캐시 읽기 ${kk(u.cache_read_input_tokens)} · 새로 쓰기 ${kk(u.cache_creation_input_tokens)}`;
+    if (r.tooled) { log(`쪽지 버림 · 도구 호출 — 탭 ${k} (${tail}) → 다음 지시는 종전 이어 쓰기`); return; }
+    if (!r.ok || !fast.noteCheck(r.text)) { log(`쪽지 실패 — 탭 ${k} (${r.ok ? '칸 빠짐·길이' : r.why || '실패'} · ${tail}) → 다음 지시는 종전 이어 쓰기`); return; }
+    try { fs.mkdirSync(NOTES_DIR, { recursive: true }); const tmp = noteFile(k) + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, r.text.trim() + '\n'); fs.renameSync(tmp, noteFile(k)); }
+    catch (e) { log(`쪽지 저장 실패(무시) — 탭 ${k}: ${e.message}`); return; }
+    if (!threadPatch(k, job.sid, { noteFor: job.sid, noteAt: new Date().toISOString() /* noteAt = 쪽지 실행이 임시 저장을 다시 늘린 때(쉰 시간 기준) */ })) { noteDrop(k); log(`쪽지 버림 — 탭 ${k} (그 사이 새 실행)`); return; }
+    log(`쪽지 만듦 — 탭 ${k} · 문맥 ${kk(ent.ctx)} · ${tail}`);
 }
 function sessionAlive(sid) {   // 세션 기록 파일이 이 컴퓨터에 남아 있나
     if (!/^[0-9a-f-]{36}$/i.test(String(sid || ''))) return false;
@@ -242,6 +343,7 @@ function killAllKids(why, dep) {
     const d = dep || {}; const K = d.kids || kids, W = d.warm || warm; const seen = new Set(); let c = 0;
     for (const ch of K.values()) { if (ch && !seen.has(ch)) { seen.add(ch); if ((d.killTree || killTree)(ch, d)) c++; } }
     for (const w of W.values()) { const ch = w && w.child; if (ch && !seen.has(ch)) { seen.add(ch); if ((d.killTree || killTree)(ch, d)) c++; } }
+    for (const j of (d.noteJobs || noteJobs).values()) { clearTimeout(j.timer); const ch = j && j.child; if (ch && ch.exitCode == null && !seen.has(ch)) { seen.add(ch); if ((d.killTree || killTree)(ch, d)) c++; } }   // #1378 쪽지 실행도
     try { kidsSave(d); } catch (_) { /* 무시 */ }
     return c;
 }
@@ -836,6 +938,7 @@ async function handle(order, key) {
                 const go = async k => {
                     if (!root) return run(order, k, ropt);
                     const tk = threadKey(root, k, order.created_by_id);
+                    noteCancel(tk, `새 지시 #${order.id}`);   // #1378 쪽지 기다림·쓰는 중이면 버림(지시를 늦추지 않음)
                     const retry = !!st.tries.get(order.id);
                     let ent = retry ? null : threadLoad()[tk];   // 두 번째 시도는 종전 방식(망가진 세션에 세 번 걸리지 않게)
                     if (ent && ent.last === order.id && order.status !== '승인됨') ent = null;   // 되돌려진 같은 지시 = 처음부터
@@ -843,8 +946,15 @@ async function handle(order, key) {
                     let stale = false;
                     if (ent && !sessionAlive(ent.sid)) { log(`#${order.id} 탭 ${root} 의 앞 세션이 사라짐 — 직전 1건만 붙여 새로`); ent = null; stale = true; }
                     else if (!ent && !retry && order.reply_to && order.status !== '승인됨') { try { stale = await prevIsOld(order); } catch (e) { stale = false; } }
-                    let x;
-                    if (ent) {
+                    let x, slimFrom = null;
+                    // #1378 큰 탭이 5분 넘게 쉬었고 쪽지가 있으면 = 쪽지로 새 세션(대화 전체를 다시 쓰지 않음) · 아니면 종전
+                    if (ent) { const nt = noteRead(tk); if (fast.slimPlan(f, ent, { keyed: !!k, force: SLIM_FORCE, noteText: nt, now: Date.now() }) === 'note') slimFrom = Object.assign({}, ent, { note: nt }); }
+                    if (slimFrom) {
+                        const g3 = Object.assign({}, got, { recent_talk: [] });   // follow_of 그대로(새 세션은 바로 앞 답을 모른다)
+                        log(`#${order.id} 탭 ${root} 쪽지로 새 세션(앞 #${ent.last} · 앞 문맥 ${Math.round((Number(ent.ctx) || 0) / 1000)}k · ${Math.round((Date.now() - Date.parse(ent.end)) / 60000)}분 쉼)`);
+                        ent = null;   // 비용 누계는 새 세션 기준(0부터) · n 은 이어 셈(아래)
+                        x = await run(order, k, Object.assign({}, ropt, { prompt: promptPrefetched(order, g3, inl, { livetext: lt, note: fast.slimIntro(slimFrom.note, sessionPath(slimFrom.sid), slimFrom.last) }) }));
+                    } else if (ent) {
                         const g2 = Object.assign({}, got, { recent_talk: [] });
                         if (Number(ent.last) === Number(order.reply_to)) g2.follow_of = null;   // 바로 앞 답은 세션이 기억한다(빠진 차례가 있으면 그대로 붙임)
                         log(`#${order.id} 탭 ${root} 대화 이어서(앞 #${ent.last} · ${ent.n || 1}번째 뒤)`);
@@ -857,7 +967,8 @@ async function handle(order, key) {
                     if (x.info && x.info.session_id && x.code === 0) {
                         const sum = Number(x.info.cost_usd) || 0;   // 이어진 세션의 total_cost_usd 는 그 세션 누계(12/1 실측) → 로그에는 이번 몫만
                         if (ent && sum >= (ent.cost || 0)) x.info.cost_usd = sum - (ent.cost || 0);
-                        thrDone = { tk, sid: x.info.session_id, n: ent ? (ent.n || 1) + 1 : 1, cost: sum };
+                        const pe = ent || slimFrom;   // 쪽지로 갈아탔어도 탭 차례 수는 이어 셈
+                        thrDone = { tk, sid: x.info.session_id, n: pe ? (pe.n || 1) + 1 : 1, cost: sum, ctx: Number(x.info.ctx) || null, keyed: !!k || SLIM_FORCE, model: ropt.model || MODEL, lean: !!ropt.lean, effort: ropt.effort || null, key: k };   // #1378 ctx·실행 설정 = 쪽지 판정·쪽지 실행용(열쇠 값은 파일에 안 씀)
                     }
                     return x;
                 };
@@ -904,7 +1015,13 @@ async function handle(order, key) {
     const costNote = (info.cost_usd != null ? ` · $${Number(info.cost_usd).toFixed(3)} · ${info.turns || '?'}턴` : '') + (info.warm ? ` · 켜 둔 창구(${info.warm === 'reused' ? '다시 씀' : '새로 켬'})` : '');
     if (!stillOpen) {
         st.tries.delete(order.id);
-        if (thrDone) threadSave(thrDone.tk, { sid: thrDone.sid, last: order.id, n: thrDone.n, cost: thrDone.cost, at: new Date(t0).toISOString() });   // #1334 at = 시작 시각(그 뒤 바뀐 기준 문서를 다시 읽게)
+        if (thrDone) {
+            const ent = { sid: thrDone.sid, last: order.id, n: thrDone.n, cost: thrDone.cost, at: new Date(t0).toISOString() };   // #1334 at = 시작 시각(그 뒤 바뀐 기준 문서를 다시 읽게)
+            if (st.fast.slim) Object.assign(ent, { end: new Date().toISOString(), ctx: thrDone.ctx, keyed: thrDone.keyed, model: thrDone.model, lean: thrDone.lean, effort: thrDone.effort });   // #1378 끝난 시각(쉰 시간 기준)·문맥·실행 설정 — slim 을 켰을 때만(끄면 기록 꼴도 종전)
+            threadSave(thrDone.tk, ent);
+            noteDrop(thrDone.tk);   // 옛 세션 쪽지는 이제 낡음
+            noteSchedule(thrDone.tk, ent, thrDone.key);
+        }
         st.lastDone = { id: order.id, at: new Date().toISOString(), sec, status: after.status, model: rt.lane === 'ai' ? rt.model : 'none' };
         log(`#${order.id} 끝 — ${after.status} (${sec}초${costNote})`);
     } else {
@@ -1232,6 +1349,7 @@ async function main() {
             if (left.length) await new Promise(r => setTimeout(r, 1000));
         }
         while (st.running.size) await new Promise(r => setTimeout(r, 500));
+        for (let i = 0; i < 1200 && noteJobs.size; i++) await new Promise(r => setTimeout(r, 500));   // #1378 시험 실행은 걸어 둔 쪽지가 끝날 때까지(최대 10분)
         for (let i = 0; i < 20 && [...warm.values()].some(w => w.busy); i++) await new Promise(r => setTimeout(r, 500));
         warmReap(true);
         console.log(JSON.stringify({ ok: true, did: runs.some(x => x.did), note: st.note, last: st.lastDone, runs }));
@@ -1259,4 +1377,4 @@ async function main() {
     }
 }
 if (require.main === module) main().catch(async e => { log('종료: ' + e.message); try { await pool.end(); } catch (_) { /* 무시 */ } process.exit(e.message === '이미 실행 중입니다' ? 0 : 1); });
-module.exports = { recoverOrphans, _t1375: { subAuthDown, credFresh, CRED_FILE, SUB_RETRY_MS, st }, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)
+module.exports = { recoverOrphans, _t1378: { noteSchedule, noteFire, noteCancel, noteJobs, noteRead, noteFile, noteDrop, threadPatch, threadSave, threadLoad, runNote, sessionPath, killAllKids, st }, _t1375: { subAuthDown, credFresh, CRED_FILE, SUB_RETRY_MS, st }, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)

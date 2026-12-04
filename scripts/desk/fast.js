@@ -26,7 +26,63 @@ function settings(cfg) {
     o.quiet_min = Number.isFinite(c.quiet_min) && c.quiet_min >= 1 && c.quiet_min <= 600 ? c.quiet_min : QUIET_MIN;
     o.thread_users = c.thread_users === 'all' ? 'all' : Array.isArray(c.thread_users) ? c.thread_users.map(Number).filter(n => n > 0) : [];
     if (['low', 'medium', 'high', 'xhigh'].includes(c.effort)) o.effort = c.effort;   // 생각 깊이를 따로 줄 때만(없으면 창구 기본값)
+    // #1378 slim = 큰 탭이 쉬면 쪽지로 갈아타기 · 칸이 없으면 꺼짐(종전 그대로) · off 면 위에서 이미 다 꺼짐
+    o.slim = c.slim === true;
+    o.slim_ctx = Number.isFinite(c.slim_ctx) && c.slim_ctx >= 50000 && c.slim_ctx <= 1000000 ? c.slim_ctx : SLIM.ctx;
+    o.slim_idle_sec = Number.isFinite(c.slim_idle_sec) && c.slim_idle_sec >= 60 && c.slim_idle_sec <= SLIM.warmMaxSec - 20 ? c.slim_idle_sec : SLIM.idleSec;
+    o.slim_gap_sec = Number.isFinite(c.slim_gap_sec) && c.slim_gap_sec >= 300 && c.slim_gap_sec <= 86400 ? c.slim_gap_sec : SLIM.gapSec;
     return o;
+}
+
+// ── #1378(대표 12/4 「2번으로 고쳐」) 길어지고 쉰 채팅은 쪽지로 가볍게 잇기 ─────────────────────
+//   원인(실측) = 5분 넘게 쉬면 임시 저장(5분)이 풀려 --resume 이 대화 전체(43~53만 토큰)를 다시 써서 한 줄 지시도 $2.3~2.9.
+//   길: 실행이 끝나고 slim_idle_sec(4분) 동안 그 탭에 지시가 없으면, 임시 저장이 살아 있을 때 옛 세션 갈래(--fork-session)에게 「채팅 기억 쪽지」를 쓰게 한다.
+//       그 뒤 slim_gap_sec(5분) 넘게 쉬고 지시가 오면 쪽지 + 직전 답으로 새 세션을 연다 · 5분 안이면 종전대로 --resume.
+//   대상 = 콘솔 키로 도는 실행(직원)만 · 대표 요금제(키 없이)는 안 함 · 쪽지가 없거나 깨졌으면 종전 --resume(회귀 없음).
+const SLIM = { ctx: 300000, idleSec: 240, gapSec: 300, warmMaxSec: 290 };   // warmMaxSec = 임시 저장 5분 안전선(이보다 늦게 깨면 쪽지 실행 안 함 = 캐시가 풀려 제값)
+const NOTE_HEADS = ['## 1. 확정 규칙', '## 2. 확정 문구', '## 3. 반려된 안', '## 4. 결과물', '## 5. 진행 상태'];
+// 쪽지를 만들어 둘 탭인가(실행이 끝난 직후 · 타이머를 걸지 정함) — ent = 방금 저장한 탭 기록
+const slimNoteDue = (f, ent, keyed) => !!(f && f.slim && !f.off && keyed && ent && ent.sid && Number(ent.ctx) >= f.slim_ctx);
+// 타이머가 깼을 때 지금 쪽지를 써도 되나 — 캐시가 살아 있고(끝난 뒤 warmMaxSec 안) 그 사이 새 실행이 없을 때만
+const slimNoteNow = (f, ent, sid, now) => !!(slimNoteDue(f, ent, !!(ent && ent.keyed)) && ent.sid === sid && Number.isFinite(Date.parse(ent.end)) && now - Date.parse(ent.end) <= SLIM.warmMaxSec * 1000);
+// 쪽지 글이 쓸 만한가 — 다섯 칸 머리가 다 있고 길이가 맞을 때만(아니면 쪽지 없음 = 종전 --resume)
+function noteCheck(t) {
+    const s = String(t || '').trim();
+    if (s.length < 150 || s.length > 30000) return false;
+    return NOTE_HEADS.every(h => s.includes(h));
+}
+// 지시가 왔을 때 길 고르기 → 'note'(쪽지로 새 세션) | 'resume'(종전)
+function slimPlan(f, ent, opt) {
+    const o = opt || {};
+    if (!f || !f.slim || f.off || !ent || !ent.sid) return 'resume';
+    if (!(o.keyed || o.force)) return 'resume';
+    if (!(Number(ent.ctx) >= f.slim_ctx)) return 'resume';
+    if (ent.noteFor !== ent.sid || !noteCheck(o.noteText)) return 'resume';
+    const end = Date.parse(ent.end), na = Date.parse(ent.noteAt);
+    const last = Number.isFinite(na) ? Math.max(end, na) : end;   // 쪽지 실행도 임시 저장 수명을 다시 늘린다 → 둘 중 늦은 때부터 잼
+    if (!Number.isFinite(last) || (o.now || Date.now()) - last < f.slim_gap_sec * 1000) return 'resume';   // 5분 안 = 임시 저장이 살아 있어 이어 쓰는 게 싸다
+    return 'note';
+}
+// 결과 줄(result.usage)에서 지금 문맥 크기 — 마지막 요청이 읽은(캐시 읽기 + 새로 쓰기 + 새 입력) 토큰
+function usageCtx(u) {
+    if (!u || typeof u !== 'object') return null;
+    const it = Array.isArray(u.iterations) && u.iterations.length ? u.iterations[u.iterations.length - 1] : null;
+    const src = it || u;
+    const n = (Number(src.cache_read_input_tokens) || 0) + (Number(src.cache_creation_input_tokens) || 0) + (Number(src.input_tokens) || 0);
+    return n > 0 ? n : null;
+}
+// 옛 세션 갈래에게 주는 쪽지 지시문(지시 처리 아님 · 아무것도 바꾸지 않음)
+function notePrompt() {
+    return `[채팅 기억 쪽지 — 지시 처리 아님] 이 대화는 곧 새 대화로 옮겨 이어집니다. 새 대화는 이 쪽지와 바로 앞 지시·답만 보고 일을 이어 가야 합니다.\n`
+        + `지금까지의 대화를 보고 아래 다섯 칸으로 쪽지를 써서 답 글로만 내세요. 도구를 쓰지 말고, 파일·DB·화면을 바꾸지 말고, respond.js 도 부르지 마세요.\n`
+        + NOTE_HEADS.map((h, i) => h + ['  (글꼴·색·크기·캐릭터·차림·말투·형식처럼 사람이 정했거나 고정하라고 한 규칙 · 사람이 쓴 말 그대로)', '  (확정되어 쓰기로 한 문구 원문 그대로 · 고치는 중인 마지막 판도)', '  (사람이 반려하거나 「이건 아니다」 한 안과 그 까닭)', '  (만든 그림·영상·문서·파일마다 한 줄: 무엇인지 · 경로·파일 이름(.scratch<번호> 폴더 · /share-ao · 답에 붙인 첨부 이름) · 몇 번째 시안인지)', '  (지금 어디까지 했는지 · 사람이 다음에 시킬 것으로 보이는 일 · 아직 답을 기다리는 질문)'][i]).join('\n') + '\n'
+        + `규칙: 짐작으로 채우지 말 것(대화에 없으면 그 칸에 「없음」) · 손님 이름·전화번호·주문번호는 일에 꼭 필요한 것만 · 결과물은 반드시 경로·파일 이름으로 · 비밀값은 적지 않음 · 다섯 칸 머리 줄(## 1. … ## 5.)은 그대로 둠.`;
+}
+// 쪽지로 새 세션을 열 때 지시 앞에 붙이는 안내
+function slimIntro(noteText, oldPath, prevId) {
+    return `이 지시는 오래 이어 온 채팅의 다음 지시입니다(앞 지시 #${prevId}). 앞 대화가 길어 새 대화로 옮겼고, 앞 내용은 아래 「채팅 기억 쪽지」에 정리돼 있습니다 — 쪽지의 확정 규칙·확정 문구·반려된 안을 그대로 따르고, 결과물은 적힌 경로에서 다시 열어 이어서 고칩니다.\n`
+        + (oldPath ? `쪽지에 없는 앞 내용이 꼭 필요하면 옛 대화 기록 파일 ${oldPath} 을 Grep 으로 필요한 줄만 찾아 읽으세요(통째로 읽지 말 것).\n` : '')
+        + `권한(from_role)은 이번 지시에 적힌 것만 따르고, 재고·주문·가격처럼 바뀔 수 있는 값은 다시 조회합니다.\n<채팅 기억 쪽지>\n${String(noteText).trim()}\n</채팅 기억 쪽지>\n`;
 }
 
 // ── ① 길 고르기 ─────────────────────────────────────────────────────────────
@@ -301,7 +357,7 @@ function streamWatcher(cb) {
             }
             if (j.type === 'result') {
                 // #798: error 열쇠(예 authentication_failed = 대표 요금제 로그인 만료)와 결과 글 앞부분도 넘긴다 — launcher 가 콘솔 키로 다시 돌릴지 판단
-                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, tools, api_status: j.api_error_status || null, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '', no_session: !!(j.is_error && Array.isArray(j.errors) && j.errors.some(x => /No conversation found/i.test(String(x)))) }); } catch (e) { /* 무시 */ }   // #1334 no_session = 이어 갈 세션이 사라짐
+                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, tools, api_status: j.api_error_status || null, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '', no_session: !!(j.is_error && Array.isArray(j.errors) && j.errors.some(x => /No conversation found/i.test(String(x)))), ctx: usageCtx(j.usage) }); } catch (e) { /* 무시 */ }   // #1378 ctx = 지금 문맥 크기   // #1334 no_session = 이어 갈 세션이 사라짐
             }
         },
     };
@@ -323,4 +379,4 @@ function qtyAnswer(stdout) {
     return { title: '중간발주 집계 (' + String(meta.at || '').slice(5) + ')', answer: body + tail, attachments: files };
 }
 
-module.exports = { DEFAULTS, settings, threadOn, FABLE, pickModel, modelFail, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };
+module.exports = { SLIM, NOTE_HEADS, slimNoteDue, slimNoteNow, noteCheck, slimPlan, usageCtx, notePrompt, slimIntro, DEFAULTS, settings, threadOn, FABLE, pickModel, modelFail, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };
