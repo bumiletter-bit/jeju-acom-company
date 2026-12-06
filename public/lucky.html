@@ -70,6 +70,32 @@ body.winter{--bg:#E4F0FA;--card2:#F6FAFE;--ink:#2A1E16;--mid:#5F5650;--light:#7D
 .badge b{font-size:19px;font-weight:900;color:#FFE07A}
 .fpill{margin:4px auto 0;max-width:100%;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.9);text-align:center;font-size:13.5px;font-weight:700;color:var(--brown);box-shadow:0 6px 14px -10px rgba(40,70,110,.6)}
 .winter .hero:not([hidden]) + .top{margin-top:0;border-radius:22px}
+/* #1381-H2(대표 12/6 「이 틀 이미지로」) 타이벡 Up 데이 회차만 = 빨강 틀(.upday · .winter 와 같이 켜져 자리·여백은 겨울 판 그대로 · 색만 덮음) — 상세 시안 톤(짙은 빨강 바탕 · 크림·노랑 글 · 초록 띠) · 다른 회차·닫힘 = 안 켜짐 */
+html.upday{background:#9E0F18}
+body.upday{--bg:#9E0F18;background-color:#9E0F18;background-image:linear-gradient(180deg,#B3121D 0,#9E0F18 1100px)}
+.upday .top{background:#B3121D;background-image:radial-gradient(120% 70% at 50% 0,#C8202B 0,rgba(200,32,43,0) 70%)}
+.upday .evh .when{background:#5E0A10;box-shadow:0 6px 14px -8px rgba(40,0,4,.7)}
+.upday .evh .when b{color:#FFD84D}
+.upday .evh h1{color:#FFF3D6;text-shadow:0 2px 0 #7A0A12,0 4px 0 #5E0A10}
+.upday .evh .eyebrow{color:#FFD84D}
+.upday .sign{background:linear-gradient(180deg,#1F7A3A,#16602D);border-color:#0F4A22;box-shadow:inset 0 0 0 4px rgba(255,255,255,.08),0 12px 24px -14px rgba(20,0,0,.8)}
+.upday .sign .tx{color:#FFF3D6;text-shadow:0 2px 0 #0F4A22}
+.upday .bcard{box-shadow:0 14px 30px -18px rgba(40,0,4,.7)}
+.upday .duo .wak{filter:drop-shadow(0 14px 12px rgba(40,0,4,.45))}
+.upday .fpill{background:#FFF3D6;color:#5E0A10;box-shadow:0 6px 14px -10px rgba(40,0,4,.7)}
+.upday .foot{color:#FFE3C2}
+.upday .rlist em{background:#C21B26}
+/* #1381-H3 추첨 카드 하나 = 주인공(.duo.solo · .star) — 산타 그림 위 투명 칸(236×480 중 위 105)을 잘라 카드 옆에 붙임 */
+.duo.solo{align-items:center}
+.duo.solo .wak{aspect-ratio:236/375;object-fit:cover;object-position:bottom;margin-bottom:0}
+.bcard.star{padding:20px 14px 16px}
+.star .bnum{font-size:34px;letter-spacing:-1px;white-space:nowrap}
+.star .bq{margin-top:2px;font-size:28px;line-height:1.15;font-weight:900;letter-spacing:-1px;color:var(--red);white-space:nowrap}
+.star .bsub{margin-top:10px;font-size:14.5px;font-weight:700;line-height:1.45}
+.star .bsub b{color:var(--red)}
+.star .bgift{margin-top:10px;padding:8px 10px;border-radius:12px;background:#FFF1C9;color:#5E0A10;font-size:13.5px;font-weight:700;line-height:1.45}
+.star .bgift b{color:#B3121D}
+@media (max-width:360px){ .star .bnum{font-size:29px} .star .bq{font-size:24px} }
 /* #1308-2 발표 뒤(PROMO on && published · body.evpub) — 머리 감사 인사 · 명단 카드 · 감사 카드 */
 .evpub .evh{min-height:0}
 .evpub .evh h1{font-size:28px;text-wrap:balance}
@@ -432,7 +458,7 @@ function show(j,q){
   } else if(first.status==='noitem'){
     head=`<div class="res none">${girl}<div class="body"><div class="big">이 상품은 이벤트 대상이 아니에요 🙏</div><div class="sub">주문은 확인되지만 <b>${esc((e.excludeProducts||[]).join(', '))}</b> 상품은 이번 이벤트 응모 대상에서 제외돼요. 그 밖의 다른 상품 주문은 자동 접수됩니다!</div></div></div>`;
   } else if(first.status==='outside'){
-    head=`<div class="res none">${girl}<div class="body"><div class="big">이벤트 기간 밖 주문이에요 🙏</div><div class="sub">${promoOn(e)?'주문은 확인되지만 <b>11/24 발송분부터 11/27 오전 8시 주문까지</b>가 응모 대상이에요.':`주문은 확인되지만 <b>${fmtDate(e.start)}~${fmtDate(e.end)}</b> 사이 주문만 응모 대상이에요. 기간 내에 주문하시면 자동으로 접수됩니다!`}</div></div></div>`;
+    head=`<div class="res none">${girl}<div class="body"><div class="big">이벤트 기간 밖 주문이에요 🙏</div><div class="sub">${promoOn(e)?promoOf(e).outside:promoMini(e)?`주문은 확인되지만 <b>${fmtDate(e.start)}~${fmtDate(e.end)} 발송분</b>이 응모 대상이에요.`:`주문은 확인되지만 <b>${fmtDate(e.start)}~${fmtDate(e.end)}</b> 사이 주문만 응모 대상이에요. 기간 내에 주문하시면 자동으로 접수됩니다!`}</div></div></div>`;
   } else {
     head=`<div class="res ok">${girl}<div class="body"><div class="big">✅ 접수되었습니다!</div><div class="sub">${fmtDate(e.announce)} 당첨자 발표 후 이 화면에서 결과를 확인하세요.</div></div>${deco('행운을<br>빌어요!')}</div>`;
   }
@@ -510,32 +536,72 @@ function pvFocus(key){
 if(PREVIEW){ const s=document.createElement('style'); s.id='pvHlCss'; s.textContent='.pv-hl{outline:3px solid #65a30d!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(163,230,53,.35);animation:pvPulse 1s ease-in-out 2;transition:outline-color .2s}@keyframes pvPulse{0%,100%{box-shadow:0 0 0 2px rgba(163,230,53,.25)}50%{box-shadow:0 0 0 9px rgba(163,230,53,.5)}}@media (prefers-reduced-motion:reduce){.pv-hl{animation:none}}'; document.head.appendChild(s); }
 /* #1254 머리·3종 혜택·안내(그리기만) — PROMO = 11/23~11/27 행사 글(대표 확정 문안 · ~/.akkome/wip-1252/문안.md) · 이 행사 설정(시작일 11/20~11/30)이고 오늘(한국)이 11/29 이전일 때만
    다음 이벤트 = 시작일이 범위 밖이면 저절로 종전 꼴(설정 제목·기간 · 혜택 칸 없음) · 행사가 바뀌면 이 글을 고치거나 지울 것 */
-const PROMO={ minStart:'2026-11-20', maxStart:'2026-11-30', until:'2026-11-29',
-  when:'행사 기간 <b>11.23 (월) ~ 11.27 (금)</b> 오전 8시', title:'이제, 시작합니다.', eyebrow:'아꼼이네가 준비한',
+/* #1381-H(대표 12/6) 회차별 묶음 PROMOS — 응모 시작일(설정 e.start) 범위로 고름 · 지난 회차 묶음은 글자 그대로 남김(지난 회차 조회 화면 무변경) · 새 행사 = 묶음을 하나 더함
+   theme:'upday' = 빨강 틀(#1381-H2 · 없으면 겨울 판) · 칸: minStart·maxStart(응모 시작일 범위) · until(겨울 판 끝 날 · 발표 중이면 page_until 까지) · when·title·eyebrow·sign·pubEyebrow·period{open,pub}·outside·url·fpill·guide(응모 중)·pubGuide(발표 뒤 · [0] = 감사 카드 줄)·cards(혜택 칸 HTML)
+   shipWord:true = 혜택 판이 꺼진 뒤(겨울 판 끝 날 지남·내려감)에도 머리·기간 밖 안내를 「발송분 응모」로(종전 꼴 「…주문」 글 막이 · 11/23 회차는 안 붙임 = 지난 화면 그대로)
+   minimal:true = 내용이 아직 안 정해진 회차 → 혜택 판·겨울 바탕 없이 종전 꼴 + 머리 한 줄·기간 밖 안내만 「발송분 응모」로(종전 꼴 「…주문」이 발송일을 주문 기간처럼 보이게 하던 것만 막음) */
+const PROMOS=[
+  { minStart:'2026-11-20', maxStart:'2026-11-30', until:'2026-11-29',   /* #1252 트리플 혜택 이벤트(11/23~11/27) — 글자 그대로 */
+  when:'행사 기간 <b>11.23 (월) ~ 11.27 (금)</b> 오전 8시', title:'이제, 시작합니다.', eyebrow:'아꼼이네가 준비한', sign:['트리플','혜택 이벤트'], pubEyebrow:'트리플 혜택 이벤트 당첨자 발표',
+  period:{ open:'11/23(월) ~ 11/27(금) 오전 8시 주문까지 · 11/24 발송분부터 응모 · 11/27 당첨 발표', pub:'11/23(월) ~ 11/27(금) 오전 8시 주문 · 11/24~11/27 발송분 응모 · 11/27 당첨 발표 완료' },
+  outside:'주문은 확인되지만 <b>11/24 발송분부터 11/27 오전 8시 주문까지</b>가 응모 대상이에요.',
   url:'https://brand.naver.com/jejuakkome/products/6400134206',
   rank:[ ['인기 1위','타이벡감귤','가정용 5kg 로얄과','2,000원↓'], ['인기 2위','노지감귤','가정용 10kg 로얄과','2,000원↓'], ['인기 3위','노지 황금향','가정용 5kg','2,000원↓'], ['인기 3위','노지 황금향','가정용 10kg','3,000원↓'] ],
   rnote:'옵션에서 「(행사)」 줄을 골라 주세요 · 우리 가게 10/23~11/22 출고 박스 기준',
   fpill:'11/24 발송분부터 응모 · 발표 11/27(금) · 11/29(일) 발송',
-  guide:['<b>당첨 상품</b>은 11/29(일)에 보내드려요','<b>주문 1건마다 응모 1번</b>이에요. 여러 번 주문하시면 기회가 늘어요','<b>행사 상품도 같은 귤</b>이에요. 상자·송장에 「행사」 표기가 없어 선물로도 편해요','<b>체험 주문</b>은 응모 대상이 아니에요'] };
+  guide:['<b>당첨 상품</b>은 11/29(일)에 보내드려요','<b>주문 1건마다 응모 1번</b>이에요. 여러 번 주문하시면 기회가 늘어요','<b>행사 상품도 같은 귤</b>이에요. 상자·송장에 「행사」 표기가 없어 선물로도 편해요','<b>체험 주문</b>은 응모 대상이 아니에요'],
+  pubGuide:['<b>당첨 상품</b>은 11/29(일)에 보내드려요','<b>체험 주문</b>은 응모 대상이 아니에요'],
+  cards:P=>`<article class="bcard"><span class="blab">혜택 1 · 인기 판매 1·2·3위 품목 행사</span>
+      <p class="bhl"><span class="hl">지금 제주아꼼이네에서 가장 많이 팔리는 상품</span></p><p class="bbig">행사가 할인</p>
+      <ul class="rlist">${P.rank.map(r=>`<li><span class="rk">${r[0]}</span><b>${r[1]}</b><small>${r[2]}</small><em>${r[3]}</em></li>`).join('')}</ul>
+      <p class="bnote">${P.rnote}</p></article>
+    <div class="duo"><img class="wak" src="img/ev_akkome_winter.webp" alt="" width="236" height="480" loading="lazy"><div class="dcol">
+      <article class="bcard"><span class="blab">혜택 2</span><p class="bnum">2,000<small>원</small></p><p class="bsub">추가 할인 쿠폰 (체험 제외)</p><p class="bok">✓ 행사가에도 함께 사용 OK</p><p class="bnote2">상품 화면에서 [쿠폰 받기]로 받으신 뒤 주문하실 때 쓰시면 돼요 · 아이디당 1개</p></article>
+      <article class="bcard"><span class="blab">혜택 3</span><span class="badge" aria-hidden="true">추첨<b>50명</b></span><p class="bnum">1+1</p><p class="bsub">증정 이벤트 (추첨)</p><p class="bok">✓ 주문하면 자동 응모</p><p class="bnote2">주문 1건마다 응모 1번</p></article>
+    </div></div>
+    <p class="fpill">${P.fpill}</p>` },
+  { minStart:'2026-12-07', maxStart:'2026-12-11', until:'2026-12-13', shipWord:true, theme:'upday',   /* #1381 아꼼이네 타이벡 Up 데이(12/7~12/11 오전 8시 주문 · 12/8 발송분부터 응모 · 발표 12/11 · 당첨 12/13 발송 · 쿠폰 없음) — 대표 12/6 확정 사실만 · 「한 박스 더」 상품은 대표 답 대기 */
+  when:'행사 기간 <b>12.7 (월) ~ 12.11 (금)</b> 오전 8시', title:'이제, 시작합니다.', eyebrow:'아꼼이네가 준비한', sign:['타이벡','Up 데이'], pubEyebrow:'아꼼이네 타이벡 Up 데이 당첨자 발표',
+  period:{ open:'12/7(월) ~ 12/11(금) 오전 8시 주문까지 · 12/8 발송분부터 응모 · 12/11 당첨 발표', pub:'12/7(월) ~ 12/11(금) 오전 8시 주문 · 12/8~12/11 발송분 응모 · 12/11 당첨 발표 완료' },
+  outside:'주문은 확인되지만 <b>12/8 발송분부터 12/11 오전 8시 주문까지</b>가 응모 대상이에요.',
+  url:'https://brand.naver.com/jejuakkome/products/6400134206',
+  fpill:'12/8 발송분부터 응모 · 발표 12/11(금) · 12/13(일) 발송',
+  guide:['<b>당첨 상품</b>은 12/13(일)에 보내드려요','<b>주문 1건마다 응모 1번</b>이에요. 여러 번 주문하시면 기회가 늘어요','<b>당첨 상자</b>는 다른 주소로도 보내드릴 수 있어요'],   /* #1381-H3 대표 12/6 「체험 주문 … 문구도 빼주고 · 다른 주소로도 보내드릴 수 있다고」 */
+  pubGuide:['<b>당첨 상품</b>은 12/13(일)에 보내드려요','<b>당첨 상자</b>는 다른 주소로도 보내드릴 수 있어요'],
+  thx:['<b>당첨 상품</b>은 12/13(일)에 보내드려요','당첨 상자는 <b>다른 주소로도</b> 보내드릴 수 있어요'],   /* 발표 뒤 감사 카드 줄(없으면 pubGuide[0] 한 줄 = ① 회차) */
+  /* #1381-H3(대표 12/6 「중량 업 … 넣을 필요 없이 · 한박스 더에 주인공은?」) = 중량 Up 설명 카드는 뺌(상세가 맡음) · 추첨 카드 하나가 주인공 · 산타 아꼼이 옆(그림 위 투명 칸은 잘라 빈자리 없게) */
+  cards:P=>`<div class="duo solo"><img class="wak" src="img/ev_akkome_santa.webp" alt="" width="236" height="480" loading="lazy" onerror="this.onerror=null;this.src='img/ev_akkome_winter.webp'"><div class="dcol">
+      <article class="bcard star"><p class="bnum">한 박스 더!</p><p class="bq">주인공은?</p><p class="bsub">행사 기간에 주문하신 모든 고객 중 <b>50분</b>을 추첨해 한 박스 더 보내드려요</p><p class="bok">✓ 주문하면 자동 응모</p><p class="bgift">🎁 당첨 상자는 원하시는 <b>다른 주소로도</b> 보내드릴 수 있어요</p></article>
+    </div></div>
+    <p class="fpill">${P.fpill}</p>` },
+  { minStart:'2026-12-12', maxStart:'2026-12-18', minimal:true }   /* #1381-H 다음 주 노지귤 Up 데이(응모 12/15~12/18 · 발표 12/18 · 당첨 12/20) = 내용 미정 → 자리만(혜택 글을 넣을 때 이 줄을 위 꼴의 묶음으로 바꿀 것) */
+];
 const kstToday=()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 const pubMD=d=>{ const p=String(d||'').split('-'); return p.length===3?`${+p[1]}/${+p[2]}`:''; };   /* #1308 「11/27」 꼴 */
-/* #1308-3(대표 11/27 「12월 3일까지 오늘 만든 화면 유지」) 겨울 판 끝 날 = 발표 중(published)이면 내리는 날(page_until · 서버 값 · 날짜 꼴일 때만) · 그 밖·값 없음 = 종전 PROMO.until */
-const promoUntil=e=>{ const pu=String((e&&e.page_until)||''); return e&&e.published&&/^\d{4}-\d{2}-\d{2}$/.test(pu)&&pu>PROMO.until?pu:PROMO.until; };
-const promoOn=e=>{ const st=String((e&&e.start)||''); return !!st&&st>=PROMO.minStart&&st<=PROMO.maxStart&&(PREVIEW||kstToday()<=promoUntil(e)); };
+/* #1308-3(대표 11/27 「12월 3일까지 오늘 만든 화면 유지」) 겨울 판 끝 날 = 발표 중(published)이면 내리는 날(page_until · 서버 값 · 날짜 꼴일 때만) · 그 밖·값 없음 = 그 묶음의 until */
+const promoUntil=(e,P)=>{ const pu=String((e&&e.page_until)||''); return e&&e.published&&/^\d{4}-\d{2}-\d{2}$/.test(pu)&&pu>P.until?pu:P.until; };
+const promoAt=e=>{ const st=String((e&&e.start)||''); return st?(PROMOS.find(P=>st>=P.minStart&&st<=P.maxStart)||null):null; };
+const promoOf=e=>{ const P=promoAt(e); return P&&!P.minimal&&(PREVIEW||kstToday()<=promoUntil(e,P))?P:null; };   /* 혜택 판을 그릴 묶음(없으면 null) */
+const promoMini=e=>{ const P=promoAt(e); return !!P&&(!!P.minimal||!!P.shipWord); };   /* 혜택 판 없이 「발송분 응모」 글만 쓰는 때(그리는 쪽에서 !on 일 때만 봄) */
+const promoOn=e=>!!promoOf(e);
 function drawHead(e){
-  const on=promoOn(e)&&CFG.state!=='down';   /* 닫힌 이벤트 = 혜택 머리 끔(「이벤트가 끝났어요」 위에 안 남게) */
+  const P=promoOf(e), on=!!P&&CFG.state!=='down';   /* 닫힌 이벤트 = 혜택 머리 끔(「이벤트가 끝났어요」 위에 안 남게) */
+  const mini=!on&&promoMini(e);   /* #1381-H 내용 미정 회차 = 종전 꼴 + 「발송분 응모」 글 */
   document.documentElement.classList.toggle('winter',on); document.body.classList.toggle('winter',on);   /* #1261 겨울 바탕·색은 이번 행사일 때만 */
-  { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute('content',on?'#CFE5F7':'#FFE9D2'); }
-  const pub=on&&!!e.published;   /* #1308-2 발표 뒤 = 마감 공지 머리(알약 · 감사 인사 · 「트리플 혜택 이벤트 당첨자 발표」) · 큰 「트리플」 판은 접음(명단이 첫 화면에 오게) */
-  if(pub) $('#evWhen').textContent='이벤트가 마감되었어요'; else if(on) $('#evWhen').innerHTML=PROMO.when; else $('#evWhen').textContent=e.start&&e.end?`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 주문`:'이벤트 안내';
-  $('#evTitleV').textContent=pub?'참여해 주셔서 감사합니다':on?PROMO.title:(CFG.display_title||e.title||'고객 감사 이벤트');
-  $('#evEyebrow').textContent=pub?'트리플 혜택 이벤트 당첨자 발표':on?PROMO.eyebrow:''; $('#evEyebrow').hidden=!on; $('#evSign').hidden=!on||pub;
+  const up=on&&P.theme==='upday'; document.documentElement.classList.toggle('upday',up); document.body.classList.toggle('upday',up);   /* #1381-H2 타이벡 Up 데이 = 빨강 틀(겨울 자리 위에 색만) */
+  { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute('content',up?'#B3121D':on?'#CFE5F7':'#FFE9D2'); }
+  const pub=on&&!!e.published;   /* #1308-2 발표 뒤 = 마감 공지 머리(알약 · 감사 인사 · 「… 당첨자 발표」) · 큰 판은 접음(명단이 첫 화면에 오게) */
+  if(pub) $('#evWhen').textContent='이벤트가 마감되었어요'; else if(on) $('#evWhen').innerHTML=P.when; else if(mini&&e.start&&e.end) $('#evWhen').textContent=`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 발송분 응모`; else $('#evWhen').textContent=e.start&&e.end?`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 주문`:'이벤트 안내';
+  $('#evTitleV').textContent=pub?'참여해 주셔서 감사합니다':on?P.title:(CFG.display_title||e.title||'고객 감사 이벤트');
+  $('#evEyebrow').textContent=pub?P.pubEyebrow:on?P.eyebrow:''; $('#evEyebrow').hidden=!on; $('#evSign').hidden=!on||pub;
+  if(on){ $('#evSign .tag').textContent=P.sign[0]; $('#evSign .tx').textContent=P.sign[1]; }
   document.body.classList.toggle('evpub',pub);
   $('#evLead').hidden=on; if(!on) $('#evLead').textContent=e.announce?`${fmtDate(e.announce)} 당첨자 발표 · 이름이나 번호로 확인해 보세요`:'이름이나 번호로 접수와 당첨을 확인해 보세요';
-  if(on) $('#evPeriod').textContent=pub?'11/23(월) ~ 11/27(금) 오전 8시 주문 · 11/24~11/27 발송분 응모 · 11/27 당첨 발표 완료':'11/23(월) ~ 11/27(금) 오전 8시 주문까지 · 11/24 발송분부터 응모 · 11/27 당첨 발표';   /* #1320 발표 뒤 = 지난 일로 */   /* 설정 기간(발송일 기준 11/24~11/27)은 판정에만 · 손님 글은 행사 문안 */
+  if(on) $('#evPeriod').textContent=pub?P.period.pub:P.period.open;   /* #1320 발표 뒤 = 지난 일로 */   /* 설정 기간(발송일 기준)은 판정에만 · 손님 글은 행사 문안 */
+  else if(mini&&e.start&&e.end) $('#evPeriod').textContent=`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 발송분 응모 · ${fmtDate(e.announce)} 당첨자 발표`;
 }
 function drawPromo(e){
-  const el=$('#promo'), on=promoOn(e);
+  const el=$('#promo'), P=promoOf(e), on=!!P;
   if(on&&e.published){   /* #1308-2 발표 뒤 = 끝난 혜택 카드 대신 명단을 화면에 바로(앞 PUB_FOLD 명 · [명단 전체 보기]로 펼침) + 감사 인사 · 조회 칸은 바로 아래 「내 접수 확인」 */
     const total=(e.prizes||[]).reduce((a,p)=>a+(+p.count||0),0);
     const sk=Array.from({length:Math.min(PUB_FOLD,total||PUB_FOLD)},()=>'<div class="w sk" aria-hidden="true"><span class="nm">&nbsp;</span></div>').join('');
@@ -544,27 +610,19 @@ function drawPromo(e){
       <button class="pmore" id="pubMore" type="button" aria-controls="pubList" aria-expanded="false" disabled${total>PUB_FOLD?'':' hidden'}>명단 전체 보기 (${total}명)</button>
       <a class="pgo" href="#q" onclick="event.preventDefault();pubGoLookup()">내 당첨 여부는 아래에서 성함·번호로 조회 ↓</a></article>
     <article class="bcard pthx"><p class="hand">함께해 주신 모든 분께 진심으로 감사드립니다 ♡</p>
-      <p>당첨되신 분께는 <b>개별 문자</b>로 안내드립니다</p><p>${PROMO.guide[0]}</p></article>`;
+      <p>당첨되신 분께는 <b>개별 문자</b>로 안내드립니다</p>${(P.thx||[P.pubGuide[0]]).map(h=>`<p>${h}</p>`).join('')}</article>`;
     el.hidden=false; PUBC=true; fillPubList(e,total); return;
   }
-  el.innerHTML=on?`<article class="bcard"><span class="blab">혜택 1 · 인기 판매 1·2·3위 품목 행사</span>
-      <p class="bhl"><span class="hl">지금 제주아꼼이네에서 가장 많이 팔리는 상품</span></p><p class="bbig">행사가 할인</p>
-      <ul class="rlist">${PROMO.rank.map(r=>`<li><span class="rk">${r[0]}</span><b>${r[1]}</b><small>${r[2]}</small><em>${r[3]}</em></li>`).join('')}</ul>
-      <p class="bnote">${PROMO.rnote}</p></article>
-    <div class="duo"><img class="wak" src="img/ev_akkome_winter.webp" alt="" width="236" height="480" loading="lazy"><div class="dcol">
-      <article class="bcard"><span class="blab">혜택 2</span><p class="bnum">2,000<small>원</small></p><p class="bsub">추가 할인 쿠폰 (체험 제외)</p><p class="bok">✓ 행사가에도 함께 사용 OK</p><p class="bnote2">상품 화면에서 [쿠폰 받기]로 받으신 뒤 주문하실 때 쓰시면 돼요 · 아이디당 1개</p></article>
-      <article class="bcard"><span class="blab">혜택 3</span><span class="badge" aria-hidden="true">추첨<b>50명</b></span><p class="bnum">1+1</p><p class="bsub">증정 이벤트 (추첨)</p><p class="bok">✓ 주문하면 자동 응모</p><p class="bnote2">주문 1건마다 응모 1번</p></article>
-    </div></div>
-    <p class="fpill">${PROMO.fpill}</p>`:'';
+  el.innerHTML=on?P.cards(P):'';
   el.hidden=!on;
 }
 function drawGuide(e){
-  const on=promoOn(e), pub=on&&!!e.published;   /* #1308-2 발표 뒤 = 응모 권유·행사 상품 줄과 「행사 상품 보러 가기」는 뺌(끝난 행사) */
+  const P=promoOf(e), on=!!P, pub=on&&!!e.published;   /* #1308-2 발표 뒤 = 응모 권유·행사 상품 줄과 「행사 상품 보러 가기」는 뺌(끝난 행사) */
   const rows=pub?[]:['<b>접수 내역</b>은 상품이 발송된 날 오전 10시부터 보여요'];   /* #1320 발표 뒤 = 응모 끝 · 접수 줄 뺌 */
   if(e.announce) rows.push(`<b>당첨 발표 ${fmtDate(e.announce)}</b> · 이 화면에서 바로 확인할 수 있어요`);
-  if(pub) rows.push(PROMO.guide[0],PROMO.guide[3]); else if(on) rows.push(...PROMO.guide);
+  if(pub) rows.push(...P.pubGuide); else if(on) rows.push(...P.guide);
   $('#guideList').innerHTML=rows.map(h=>`<li>${h}</li>`).join('');
-  const b=$('#storeBtn'), sp=on&&!pub; b.href=sp?PROMO.url:(CFG.store_url||STORE_URL); b.textContent=sp?'행사 상품 보러 가기 ›':'제주아꼼이네 스토어 가기 ›';
+  const b=$('#storeBtn'), sp=on&&!pub; b.href=sp?P.url:(CFG.store_url||STORE_URL); b.textContent=sp?'행사 상품 보러 가기 ›':'제주아꼼이네 스토어 가기 ›';
 }
 /* #1308-2 발표 카드 명단 — 실화면 = /api/lucky/winners(openWinners 와 같은 WIN 캐시) · 미리보기 = 가짜 이름(PV_NAMES 돌려 씀 · 실호출 0) · 실패·미발표 = 명단 대신 [당첨자 명단 보기](발표 창) */
 const PUB_FOLD=12; let PUBC=false;

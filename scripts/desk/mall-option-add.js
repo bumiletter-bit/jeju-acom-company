@@ -15,7 +15,7 @@ const nrm = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim(), n
 const nText = o => (o.n1 && o.n2) ? `${o.n1} · ${o.n2}` : (o.n2 || o.n1 || '');
 const won = n => Number(n).toLocaleString('ko-KR');
 const sha = s => crypto.createHash('sha256').update(String(s == null ? '' : s)).digest('hex');
-const TEXT_OK = /^[가-힣A-Za-z0-9 ().·\-+/%★:~&_]{1,100}$/;   // 카페24 옵션값이 나뉘거나 깨지는 글자(쉼표·따옴표·부등호·역슬래시·줄바꿈 등)는 안 받음
+const TEXT_OK = /^[가-힣A-Za-z0-9 ().·\-+/%★:~&_→]{1,100}$/;   // 카페24 옵션값이 나뉘거나 깨지는 글자(쉼표·따옴표·부등호·역슬래시·줄바꿈 등)는 안 받음 · #1381 「→」 = 행사 옵션 글(하우스 #534 때 카페24 관리자가 받아 저장한 글자 · 구분 기호 아님)
 const busy = now => require('./_busy').busyWindow(now);   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 
 // 러너 한 번 — 요청 줄이 한 칸이라 남의 요청이 비워질 때까지 기다리고, 결과에 raw_req(서버 v5.9.870 뒤)가 있으면 내 요청의 답인지 대조(없으면 종전 = 상품 번호·코드 대조만)
