@@ -188,7 +188,7 @@
         $('fo-memo').addEventListener('input', () => { markStale(); fitMemoEd(); if (st.memoEd && st.judged) st.memoEd.ed.classList.add('stale'); });
         $('fo-ship').addEventListener('change', markStale);
         $('fo-ship').addEventListener('change', () => exLoad());   // #1383 발송일을 바꾸면 그날 저장값·누계를 다시
-        $('fo-ex').addEventListener('input', exInput);
+        $('fo-ex').addEventListener('input', exInput); $('fo-ex').addEventListener('change', exInput);
         $('fo-start').addEventListener('click', () => run(start));
         $('fo-rejudge').addEventListener('click', () => run(judge, { jump: true }));   // #1051 판정 끝나면 ⚠·✕ 메모 줄 카드 → 없으면 참고의 메모 줄로
         $('fo-reload').addEventListener('click', () => run(start));
@@ -534,51 +534,86 @@
     }
     // ── #1383(대표 12/7) 택배예외수량 — 거래처가 다른 곳(효돈 안성센터)에 미리 올려 둔 물량으로 나갈 박스 수를 날마다 사람이 넣음 ──
     //   칸은 그 주 단가표에 예외 단가(pricing.ex_items)가 든 거래처·품목만 · 빈칸·0 = 지금과 완전히 같은 파일 · 넣은 수만큼 「거래처 라벨」 파일이 따로(가르는 규칙 = core splitExcept)
-    //   st.exWant = { '거래처\n품목': 친 글자 } · st.exTotals = 이 발송일 전까지 나간 누계 · 저장 = 파일을 만들 때 그날 값(넣은 수·실제 빠진 박스)
+    //   st.exWant = { '거래처\n품목': 친 글자 } · st.exCarry = 이월 잔여(그 발송일 전까지 올린 수 − 나간 박스 · 서버 계산) · st.exOff = 「오늘은 안 보냄」 · 저장 = 파일을 만들 때 그날 값(넣은 수·실제 빠진 박스)
     const exKey = (p, n) => p + '\n' + n, exNum = v => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return n > 0 ? n : 0; };
     const EX_MAX = 99999;   // 서버 저장 한도와 같은 값(invoice-auto.js EX_MAX)
     const exShort = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; };
     function exRender() {
         const el = $('fo-ex'); if (!el) return; const cfg = st.exceptCfg;
         if (!cfg || !Object.keys(cfg).length) { el.hidden = true; el.innerHTML = ''; return; }
-        st.exWant = st.exWant || {}; const tot = st.exTotals || {};
-        el.innerHTML = Object.keys(cfg).map(p => { const c = cfg[p], sp = core().shortPartner(p);
-            return `<span class="fo-label">택배예외수량(${esc(c.label)}) · ${esc(sp)}</span><div class="fo-ex-rows">${(c.names || []).map((n, i) => { const id = 'fo-ex-' + esc(sp) + '-' + i, t = (tot[p] || {})[n] || 0;
-                return `<div class="fo-ex-row"><label for="${id}">${esc(exShort(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="fo-ex-in" id="${id}" data-ex-p="${esc(p)}" data-ex-n="${esc(n)}" value="${esc(st.exWant[exKey(p, n)] || '')}" placeholder="0" aria-describedby="${id}-t"><span class="fo-ex-u">박스</span><span class="fo-ex-t" id="${id}-t">이 발송일 전까지 ${esc(c.label)} 누계 ${t}박스</span></div>`; }).join('')}</div>
-                <p class="fo-hint">넣은 수만큼 「${esc(sp)} ${esc(c.label)}」 파일이 따로 나와요. 주문이 더 적으면 전부 ${esc(c.label)}, 넘는 주문은 ${esc(sp)} 파일로 가요. 비워 두면 지금과 같아요. 제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp)} 파일에 남아요.</p>`; }).join('');
+        st.exWant = st.exWant || {}; st.exOff = st.exOff || {}; const car = st.exCarry || {};
+        el.innerHTML = Object.keys(cfg).map(p => { const c = cfg[p], sp = core().shortPartner(p), off = !!st.exOff[p], lab = esc(c.label);
+            const carSum = (c.names || []).reduce((s, n) => s + ((car[p] || {})[n] || 0), 0);
+            return `<span class="fo-label">택배예외수량(${lab}) · ${esc(sp)} <span class="fo-ex-sub">오늘 ${lab}에 올리는 수</span></span><div class="fo-ex-rows">${(c.names || []).map((n, i) => { const id = 'fo-ex-' + esc(sp) + '-' + i, t = (car[p] || {})[n] || 0;
+                return `<div class="fo-ex-row"><label for="${id}">${esc(exShort(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="fo-ex-in" id="${id}" data-ex-p="${esc(p)}" data-ex-n="${esc(n)}" value="${esc(st.exWant[exKey(p, n)] || '')}" placeholder="0" aria-describedby="${id}-t"><span class="fo-ex-u">박스</span><span class="fo-ex-t" id="${id}-t">이월 잔여 ${t}박스</span></div>`; }).join('')}</div>
+                ${carSum > 0 ? `<p class="fo-ex-carry${off ? ' is-off' : ''}">${off ? `이월 잔여 ${carSum}박스는 그대로 두고 오늘은 ${lab}으로 안 보내요.` : `이월 잔여 ${carSum}박스가 오늘 ${lab}으로 나가요.`}</p>` : ''}
+                <label class="fo-check fo-ex-off"><input type="checkbox" data-ex-off="${esc(p)}"${off ? ' checked' : ''}> 오늘은 ${lab} 안 보냄</label>
+                <p class="fo-hint">이월 잔여 + 오늘 올리는 수만큼 「${esc(sp)} ${lab}」 파일이 따로 나와요. 주문이 더 적으면 남은 수는 다음 발송일로 넘어가고, 주문이 더 많으면 넘는 주문은 ${esc(sp)} 파일로 가요. 제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp)} 파일에 남아요.</p>`; }).join('');
         el.hidden = false;
     }
     function exInput(e) {
-        const t = e.target; if (!t || !t.classList || !t.classList.contains('fo-ex-in')) return;
-        st.exWant = st.exWant || {}; st.exTouched = st.exTouched || {};
-        const k = exKey(t.dataset.exP, t.dataset.exN); st.exWant[k] = t.value; st.exTouched[k] = true;   // 치는 중인 글자는 건드리지 않음(숫자만 읽어 씀)
+        const t = e.target; if (!t || !t.dataset) return;
+        st.exWant = st.exWant || {}; st.exTouched = st.exTouched || {}; st.exOff = st.exOff || {};
+        if (t.dataset.exOff != null) { if (e.type !== 'change') return; st.exOff[t.dataset.exOff] = !!t.checked; st.exOffTouched = true; exRender(); }   // 체크는 칸을 다시 그림(친 글자는 st.exWant 에서 되살림)
+        else if (t.classList && t.classList.contains('fo-ex-in')) { if (e.type !== 'input') return; const k = exKey(t.dataset.exP, t.dataset.exN); st.exWant[k] = t.value; st.exTouched[k] = true; }   // 치는 중인 글자는 건드리지 않음(숫자만 읽어 씀)
+        else return;
         if (st.phase === 'result' && st.out) { st.out = null; $('fo-result').hidden = true; $('fo-make-msg').classList.remove('err'); $('fo-make-msg').textContent = '택배예외수량을 바꿨어요. [파일 만들기]를 다시 눌러 주세요.'; }
     }
     async function exLoad() {
         const cfg = st.exceptCfg, date = ($('fo-ship') || {}).value; if (!cfg || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || typeof window.api !== 'function') return;
         try {
             const r = await window.api('/api/agent-office/final-order/except?date=' + date); if (!r || !r.ok || ($('fo-ship') || {}).value !== date) return;
-            if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
-            st.exTotals = r.totals || {}; st.exSaved = {};
-            (r.rows || []).forEach(row => { st.exSaved[row.partner] = true; (row.items || []).forEach(x => { const k = exKey(row.partner, x.name); if (!st.exTouched[k] && x.want > 0) st.exWant[k] = String(x.want); }); });
+            if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exOff = {}; st.exOffTouched = false; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
+            st.exCarry = r.carry || {}; st.exSaved = {};   // 이월 잔여 = 서버가 「그 발송일 전 줄만」으로 계산(올린 수 − 나간 박스)
+            (r.rows || []).forEach(row => { st.exSaved[row.partner] = true; (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); if (x.off === true && !st.exOffTouched) st.exOff[row.partner] = true; }); });
             exRender();
-        } catch (e) { /* 못 읽으면 = 빈칸·누계 0(옛 서버 포함) · 넣은 값으로 파일은 그대로 만들어짐 */ }
+        } catch (e) { /* 못 읽으면 = 빈칸·이월 0(옛 서버 포함) · 넣은 값으로 파일은 그대로 만들어짐 */ }
+    }
+    // 파일 만들기 직전: 서버 이월 잔여를 다시 읽어 화면이 갖고 있던 값과 견줌 — 다르면 칸의 이월 표시를 새 값으로 바꾸고 파일을 만들지 않음(친 「오늘 올리는 수」는 그대로)
+    //   못 읽으면 = 파일을 만들지 않음(이월을 모른 채 가르면 재고보다 많이 나갈 수 있음) · 전부 「오늘은 안 보냄」이면 이월이 필요 없어 안 읽음(= 서버가 안 될 때 전부 택배 파일로 만드는 길)
+    async function exRecheck(date) {
+        const cfg = st.exceptCfg; if (!cfg || typeof window.api !== 'function') return;
+        const ps = Object.keys(cfg).filter(p => !(st.exOff || {})[p]); if (!ps.length) return;
+        let r = null; try { r = await window.api('/api/agent-office/final-order/except?date=' + date); } catch (e) { r = null; }
+        if (!r || !r.ok) throw new Error('이월 잔여를 읽지 못해 파일을 만들지 않았어요. [파일 만들기]를 다시 눌러 주세요. 계속 안 되면 「오늘은 ' + cfg[ps[0]].label + ' 안 보냄」을 체크하면 전부 ' + core().shortPartner(ps[0]) + ' 파일로 만들 수 있어요.');
+        const now = r.carry || {}, old = st.exCarry || {}, diff = [];
+        ps.forEach(p => (cfg[p].names || []).forEach(n => { const a = Math.floor(Number((old[p] || {})[n]) || 0), b = Math.floor(Number((now[p] || {})[n]) || 0); if (a !== b) diff.push(`${exShort(n)} ${a} → ${b}박스`); }));
+        if (!diff.length) return;
+        st.exCarry = now; exRender();
+        throw new Error(`이월 잔여가 바뀌었어요(${diff.join(' · ')}). 숫자를 확인하고 [파일 만들기]를 다시 눌러 주세요.`);
+    }
+    // 그날 품목별 셈: add = 오늘 올리는 수 · carry = 이월 잔여 · want = 둘의 합(쓸 수 있는 수) · off = 「오늘은 안 보냄」
+    function exPlan() {
+        const cfg = st.exceptCfg; if (!cfg) return null; const car = st.exCarry || {};
+        return Object.keys(cfg).map(p => ({ partner: p, label: cfg[p].label, off: !!(st.exOff || {})[p], sizeOk: cfg[p].sizeOk === true, format: cfg[p].format === 'jogong' ? 'jogong' : null,
+            items: (cfg[p].names || []).map(n => { const add = exNum((st.exWant || {})[exKey(p, n)]), carry = Math.max(0, Math.floor(Number((car[p] || {})[n]) || 0)); return { name: n, add, carry, want: carry + add }; }) }));
     }
     function exArg() {
-        const cfg = st.exceptCfg; if (!cfg) return null; const out = {}; let any = false;
-        Object.keys(cfg).forEach(p => (cfg[p].names || []).forEach(n => { if (exNum((st.exWant || {})[exKey(p, n)]) > EX_MAX) throw new Error(`택배예외수량은 한 품목에 ${EX_MAX.toLocaleString('ko-KR')}박스까지 넣을 수 있어요. 「${exShort(n)}」 칸의 수를 고친 뒤 다시 눌러 주세요.`); }));   // 한도를 넘으면 조용히 깎지 않고 알림(친 글자는 그대로 둠)
-        Object.keys(cfg).forEach(p => { const items = {}; (cfg[p].names || []).forEach(n => { const v = exNum((st.exWant || {})[exKey(p, n)]); if (v > 0) { items[n] = v; any = true; } }); out[p] = { label: cfg[p].label, items, sizeOk: cfg[p].sizeOk === true }; });
+        const plan = exPlan(); if (!plan) return null; const out = {}; let any = false;
+        plan.forEach(P => P.items.forEach(x => { if (x.want > EX_MAX) throw new Error(`택배예외수량은 한 품목에 이월 잔여와 오늘 올리는 수를 더해 ${EX_MAX.toLocaleString('ko-KR')}박스까지 넣을 수 있어요. 「${exShort(x.name)}」 칸의 수를 고친 뒤 다시 눌러 주세요.`); }));   // 한도를 넘으면 조용히 깎지 않고 알림(친 글자는 그대로 둠)
+        plan.forEach(P => { const items = {}; if (!P.off) P.items.forEach(x => { if (x.want > 0) { items[x.name] = x.want; any = true; } }); out[P.partner] = Object.assign({ label: P.label, items, sizeOk: P.sizeOk }, P.format ? { format: P.format } : {}); });
         return any ? out : null;
     }
-    function exSave(out, date) {   // 그날 값 저장(넣은 수·실제 빠진 박스) — 넣은 것이 없어도 전에 저장한 날이면 0 으로 고쳐 씀 · 실패해도 파일 만들기는 성공
-        const cfg = st.exceptCfg; if (!cfg || typeof window.api !== 'function') return;
-        Object.keys(cfg).forEach(p => {
-            const done = ((out.except || []).find(x => x.partner === p) || {}).items || [];
-            const items = (cfg[p].names || []).map(n => ({ name: n, want: exNum((st.exWant || {})[exKey(p, n)]), got: (done.find(x => x.name === n) || {}).got || 0 }));
-            if (!items.some(x => x.want > 0) && !(st.exSaved || {})[p]) return;
-            st.exSaved = st.exSaved || {}; st.exSaved[p] = true;
-            window.api('/api/agent-office/final-order/except', 'POST', { date, partner: p, label: cfg[p].label, items }).catch(() => {});
+    // 파일을 만든 뒤 그날 결과(나감 got · 수가 모자라 택배로 남은 over · 잔여 = want − got) — 결과 글과 저장이 같이 씀
+    function exSummary(out) {
+        const plan = exPlan(); if (!plan) return [];
+        return plan.map(P => { const done = ((out.except || []).find(x => x.partner === P.partner) || {}).items || [];
+            return Object.assign({}, P, { items: P.items.map(x => { const d = done.find(y => y.name === x.name) || {}, got = P.off ? 0 : (d.got || 0), over = P.off ? 0 : (d.over || 0); return Object.assign({}, x, { got, over, left: Math.max(0, x.want - got) }); }) }); });
+    }
+    function exSave(sum, date) {   // 그날 값 저장 — 올린 것도 나간 것도 없으면(전에 저장한 날이 아니면) 안 씀 · 같은 날 다시 만들면 통째 교체 · 실패해도 파일 만들기는 성공
+        if (!Array.isArray(sum) || typeof window.api !== 'function') return;
+        sum.forEach(P => {
+            if (!P.items.some(x => x.add > 0 || x.got > 0) && !(st.exSaved || {})[P.partner]) return;
+            st.exSaved = st.exSaved || {}; st.exSaved[P.partner] = true;
+            window.api('/api/agent-office/final-order/except', 'POST', { date, partner: P.partner, label: P.label, items: P.items.map(x => Object.assign({ name: x.name, add: x.add, carry: x.carry, want: x.want, got: x.got, over: x.over }, P.off ? { off: true } : {})) }).catch(() => { toast('택배예외수량 저장에 실패했어요. 잔여 계산에 필요하니 [파일 만들기]를 한 번 더 눌러 주세요', 7000); });
         });
+    }
+    function exNoteHtml() {   // 결과 화면 한 줄(대표가 최종발주 뒤 보는 숫자 = 나감·잔여)
+        const sum = (st.exLast || []).filter(P => P.items.some(x => x.want > 0)); if (!sum.length) return '';
+        const one = P => { const sp = core().shortPartner(P.partner);
+            if (P.off) return `${esc(sp)} ${esc(P.label)} 오늘은 안 보냄 · ` + P.items.filter(x => x.want > 0).map(x => `${esc(exShort(x.name))} 잔여 <b>${x.left}박스</b>(이월 ${x.carry} + 오늘 ${x.add})`).join(' · ');
+            return `${esc(sp)} ${esc(P.label)} ` + P.items.filter(x => x.want > 0).map(x => `${esc(exShort(x.name))} 나감 <b>${x.got}박스</b> · 잔여 <b>${x.left}박스</b>(이월 ${x.carry} + 오늘 ${x.add})${x.over > 0 ? ` · ${x.over}박스는 ${esc(sp)} 택배로` : ''}`).join(' / '); };
+        return `<p class="fo-jeju fo-note ink" id="fo-ex-result"><span class="fo-note-k">택배예외수량:</span> ${sum.map(one).join(' / ')} <span class="fo-settle-note">잔여는 다음 발송일로 넘어가요</span></p>`;
     }
     function swapRefresh() { try { if (typeof window.api !== 'function') return; window.api('/api/invoice/catalog').then(r => { if (r && r.byPartner) { st.swapCfg = r.swap || null; st.exceptCfg = r.except || null; exRender(); exLoad(); } }).catch(() => {}); } catch (e) { /* 못 읽으면 앞 값 그대로 */ } }
     async function loadCatalog() {
@@ -2391,6 +2426,7 @@
                 program2.push({ key, cells }); }); });
         // #1146(대표 11/14) 입력삭제에 묶인 메모함 주소 줄 = 택배 양식에는 처음 넣은 보내는 분 번호(B)·구매자 연락처(K) · 짝짓기·카드·수량은 위에서 끝남(열쇠 번호 그대로) · 여기서 양식 칸만 바꿔 끼움
         const cashOut = rows => rows.map(r => { if (!r || !r.om || !r.out) return r; const cells = r.cells.slice(); cells[1] = r.out.b; cells[10] = r.out.k; return Object.assign({}, r, { cells }); });
+        await exRecheck(s.shipDate);   // #1383 파일 만들기 직전 이월 잔여 다시 읽기(바뀌었으면 멈춤 · 재고보다 많이 안성으로 가지 않게)
         const out = core().buildRows({ program: program2, cash: cashOut(cashRowsWithSize(cashLive())), byPartner: st.byPartner, picks, senderByKey: sby, defaultMemo: DEFAULT_MEMO, swap: st.swapCfg && core().swapActive ? core().swapActive(st.swapCfg, kstToday(), st.byPartner) : null, except: exArg() });   // #1385 swap = 오늘(파일 만드는 날 · KST)이 행사 기간 안일 때 쓸 짝(기간 밖·설정 없음 = null) · #1383 except = 넣은 택배예외수량(없으면 null)
         if (out.unknown && out.unknown.length) { buildCards(); applyOrderDecisions(); renderReview(); throw new Error('거래처를 못 정한 품목이 새로 생겼어요. 위에서 골라 주세요.'); }
         const dot = mdDot(s.shipDate), files = [];
@@ -2403,6 +2439,10 @@
             XLSX.utils.book_append_sheet(pw, core().sheetOf(XLSX, p), 'Sheet1');
             XLSX.utils.book_append_sheet(pw, core().qtySheetOf(XLSX, p, colorOf), '수량');
             files.push({ kind: 'partner', short: p.short, name: `제주아꼼이네송장(${p.short})${dot}.xlsx`, wb: pw, partner: p, png: `수량(${p.short}) ${dot}.png` });
+            if (p.except && p.except.format === 'jogong' && core().sheetOfJogong) {   // #1383 조공 발주서 양식(16칸)도 같이 — 조공에는 이 파일을 보냄 · 위 13칸 파일은 우리 보관·이벤트 송장 올리기용(같은 줄·같은 순서)
+                const jw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(jw, core().sheetOfJogong(XLSX, p), 'Sheet1'); XLSX.utils.book_append_sheet(jw, core().qtySheetOf(XLSX, p, colorOf), '수량');
+                files.push({ kind: 'jogong', of: p.short, name: `발주서(${p.short})${dot}.xlsx`, wb: jw });
+            }
         });
         const store = wb.Sheets['발주발송관리'];
         if (store) { const sw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(sw, store, '발주발송관리'); const rg = w.XLSX.utils.decode_range(store['!ref']); files.push({ kind: 'store', name: `스마트스토어 발주발송관리 ${dot}.xlsx`, wb: sw, rows: Math.max(rg.e.r - 1, 0), settle: storeSettle(store), indiv: s.merged.filter(e => e.ch === 'naver' && e.individual && !e.excluded && !isBiz(e)).length }); }
@@ -2416,7 +2456,7 @@
             if (typeof window.api === 'function') window.api('/api/agent-office/final-order/marks', 'POST', { date: S().shipDate, indiv: mkI, hold: mkH }).catch(() => {});
         } catch (e) { /* 저장 못 하면 = 종전대로(서버가 남은 박스 수로 가름) */ }
         st.out = out; st.files = files; st.colorOf = colorOf; st.phase = 'result'; omMarkShip();
-        try { exSave(out, s.shipDate); } catch (e) { /* 저장 못 해도 파일은 만들어짐 */ }
+        try { st.exLast = exSummary(out); exSave(st.exLast, s.shipDate); } catch (e) { st.exLast = []; /* 저장 못 해도 파일은 만들어짐 */ }
         renderResult(D().getElementById('msg-coupang').textContent || '');
         sendLog();   // #525: 전체 지시에 남길 정리 기록 1건(다시 만들면 같은 기록을 고쳐 씀) — 실패해도 파일 만들기는 성공
     }
@@ -2426,7 +2466,8 @@
         // #656(대표 10/11 「중간발주처럼 그림 복사로」): 거래처별 수량 = 표 그림 + [그림 복사](카톡에 붙여넣기) + [내려받기] · 그림은 [내려받기]·정리 기록 첨부와 같은 qtyCanvas · 글자 표는 화면 낭독용으로만 남긴다
         const cvs = new Map(); st.qtyBlob = new Map();
         const qtyFig = f => { const p = f.partner, cv = qtyCanvas(f); cvs.set(f.short, cv); return `<figure class="fo-qfig" data-fo-qfig="${esc(f.short)}"><figcaption><span class="fo-qcap">수량 ${p.qty.length}종 · 합계 ${p.total}박스</span><span class="fo-qacts"><button type="button" class="fo-btn sm" data-fo-copy="${esc(f.short)}">그림 복사</button><button type="button" class="fo-btn sm" data-fo-png="${esc(f.short)}">내려받기</button></span></figcaption><div class="fo-qimg"><img src="${cv.toDataURL('image/png')}" width="${cv.width / 2}" height="${cv.height / 2}" alt="${esc(f.short)} 수량 표 ${p.qty.length}종 합계 ${p.total}박스"></div></figure>`; };
-        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}${p.except ? ` · 택배예외(${esc(p.except.label)}) 파일` : ''}${Array.isArray(p.dong) && p.dong.length ? ` · 동봉물 ${p.dong.map(d => `${esc(d.name)} ${d.qty}박스`).join(' · ')}(일반 다음 · 제주 위)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p></article>`; };
+        const jogOf = f => st.files.find(x => x.kind === 'jogong' && x.of === f.short) || null;   // #1383 그 묶음의 조공 발주서 파일(있을 때만)
+        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}${p.except ? ` · 택배예외(${esc(p.except.label)}) 파일` : ''}${Array.isArray(p.dong) && p.dong.length ? ` · 동봉물 ${p.dong.map(d => `${esc(d.name)} ${d.qty}박스`).join(' · ')}(일반 다음 · 제주 위)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}${jogOf(f) ? `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(jogOf(f).name)}">발주서 저장(조공 양식)</button><button type="button" class="fo-btn" data-fo-save="${esc(f.name)}">우리 양식 저장</button></div><p class="fo-fname">${esc(jogOf(f).name)} <span class="fo-settle-note">= 조공에 보내는 파일</span></p><p class="fo-fname">${esc(f.name)} <span class="fo-settle-note">= 우리 보관·이벤트 송장 올리기용(같은 줄)</span></p>` : `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p>`}</article>`; };
         const store = f => `<article class="fo-file store"><header><h4>${f.biz ? '네이버 직영몰' : '스마트스토어'}</h4><p>${f.rows}행${f.indiv ? ` · 입력삭제 ${f.indiv}행은 노란 줄(맨 아래)` : ''}</p></header><div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">${f.biz ? '직영몰 양식 저장' : '스토어 양식 저장'}</button></div><p class="fo-fname">${esc(f.name)}</p></article>`;
         const ps = st.files.filter(f => f.kind === 'partner'), ss = st.files.filter(f => f.kind === 'store');
         const pl = patchItems(), jejuN = [...jejuCount().values()].reduce((a, n) => a + n, 0);   // #840 제주 0건이면 카드를 옅게
@@ -2434,7 +2475,7 @@
             <div class="fo-notes">
             <p class="fo-jeju fo-note sea${jejuN ? '' : ' is-empty'}" id="fo-jeju-result"><span class="fo-note-k">제주도 배송:</span> <b>${esc(jejuText())}</b></p>
             ${settleText() ? `<p class="fo-jeju fo-note ink" id="fo-settle-result"><span class="fo-note-k">스토어 정산예정:</span> <b>${esc(settleText())}</b> <span class="fo-settle-note">네이버 스토어 양식 기준</span></p>` : ''}${bizSettleText() ? `<p class="fo-jeju fo-note ink" id="fo-settle-biz"><span class="fo-note-k">직영몰 정산예정:</span> <b>${esc(bizSettleText())}</b> <span class="fo-settle-note">네이버 직영몰 양식 기준 · 위 스토어 합계와 따로</span></p>` : ''}
-            ${Array.isArray(st.out.except) && st.out.except.length ? `<p class="fo-jeju fo-note ink" id="fo-ex-result"><span class="fo-note-k">택배예외수량:</span> <b>${esc(st.out.except.map(x => `${core().shortPartner(x.partner)} ${x.label} ` + x.items.filter(i => i.want > 0).map(i => `${exShort(i.name)} ${i.got}박스${i.got < i.want ? `(넣은 수 ${i.want} · 맞는 줄이 ${i.want - i.got}박스 모자람)` : ''}`).join(' · ')).join(' / '))}</b> <span class="fo-settle-note">따로 나온 파일로 보내 주세요</span></p>` : ''}
+            ${exNoteHtml()}
             ${Array.isArray(st.out.swap) && st.out.swap.length ? `<p class="fo-jeju fo-note ink" id="fo-swap-result"><span class="fo-note-k">행사 품목으로 바꿈:</span> <b>${esc(st.out.swap.map(x => `${swapShort(x.from)} → ${swapShort(x.to)} ${x.qty}박스`).join(' · '))}</b> <span class="fo-settle-note">행사 기간 설정 · 양식·수량표에 행사 품목으로 들어갔어요</span></p>` : ''}
             ${pl.length ? `<div class="fo-patched fo-note warn" id="fo-patched"><span class="fo-note-k">특이사항:</span> <b>${patchHead(pl)}</b> <span class="fo-settle-note">(바뀐 칸은 연보라색)</span><ul>${pl.map(x => `<li>${srcTag(pl, x)}${esc(x.screen)}</li>`).join('')}</ul></div>` : `<p class="fo-note warn is-empty" id="fo-patched-none"><span class="fo-note-k">특이사항:</span> 없음</p>`}
             </div>

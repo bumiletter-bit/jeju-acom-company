@@ -57,6 +57,10 @@ body.fo-open .mobile-menu-btn, body.fo-open .mobile-noti-btn { visibility: hidde
 .fo-ex-in:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 1px; }
 .fo-ex-u { font-size: 13px; color: var(--f-sub); }
 .fo-ex-t { grid-column: 1 / -1; font-size: 12.5px; color: var(--f-sub); }
+.fo-ex-sub { font-weight: 500; color: var(--f-sub); margin-left: 6px; }
+.fo-ex-carry { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--f-accent); overflow-wrap: anywhere; }
+.fo-ex-carry.is-off { color: var(--f-sub); font-weight: 600; }
+.fo-ex-off { margin-top: 2px; }
 .fo-cashrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .fo-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
 .fo-check input { width: 18px; height: 18px; accent-color: var(--f-accent); }

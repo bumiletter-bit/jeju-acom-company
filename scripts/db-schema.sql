@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 110 · 시퀀스 90 · 인덱스(제약 밖) 53 · 외래 키 36
+-- 표 111 · 시퀀스 90 · 인덱스(제약 밖) 53 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -1248,6 +1248,8 @@ CREATE TABLE "pricing" (
     "partner" character varying(50) NOT NULL,
     "items" jsonb DEFAULT '[]'::jsonb,
     "created_at" timestamp without time zone DEFAULT now(),
+    "ex_items" jsonb DEFAULT '[]'::jsonb,
+    "ex_label" text,
     CONSTRAINT "pricing_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "product_mappings" (
@@ -1423,6 +1425,15 @@ CREATE TABLE "settlements" (
     "box_adjusted_at" timestamp without time zone,
     "paid_amount" numeric,
     CONSTRAINT "settlements_pkey" PRIMARY KEY (id)
+);
+CREATE TABLE "ship_except" (
+    "ship_date" date NOT NULL,
+    "partner" text NOT NULL,
+    "label" text,
+    "items" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_by" text,
+    CONSTRAINT "ship_except_pkey" PRIMARY KEY (ship_date, partner)
 );
 CREATE TABLE "shipping_holidays" (
     "id" integer DEFAULT nextval('shipping_holidays_id_seq'::regclass) NOT NULL,

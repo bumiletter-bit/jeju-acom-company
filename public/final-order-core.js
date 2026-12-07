@@ -947,7 +947,7 @@
             const list = byPartner[name], has = n => (list instanceof Set ? list.has(n) : (list || []).includes(n));
             const sp = splitExcept(rows, ex, has);
             if (sp.keep.length) partners.push(mkP(name, shortPartner(name), sp.keep));
-            if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = { of: name, label: ex.label }; partners.push(P); }
+            if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = Object.assign({ of: name, label: ex.label }, ex.format ? { format: ex.format } : {}); partners.push(P); }
             exOut.push({ partner: name, label: ex.label, items: sp.items });
         });
         const out = { partners, unknown };
@@ -961,7 +961,7 @@
     //   rows = 그 거래처 양식 줄(이미 정렬됨 · { opt, jeju, cells }) · has(이름) = 그 거래처 단가표에 있는 이름인가
     //   규칙: ①품목(요청 꼬리 뗀 이름)이 예외 품목과 같은 줄만 ②제주도내·동봉물 줄은 남김 ③사이즈·과수 요청 꼬리 줄은 남김(sizeOk:true 면 보냄 = 한 칸으로 켜고 끔)
     //         ④줄은 안 쪼갬(남은 수 < 줄 수량이면 건너뛰고 다음 줄) ⑤순서 = 받은 순서 그대로(같은 입력 = 같은 결과)
-    //   돌려줌 = { keep, ex, items:[{ name, want, got }] } · keep·ex 는 받은 줄 객체 그대로(순서 유지)
+    //   돌려줌 = { keep, ex, items:[{ name, want, got, over }] }(over = 수가 모자라 그 거래처 택배로 남은 박스) · keep·ex 는 받은 줄 객체 그대로(순서 유지)
     // #1385(대표 12/7 「행사 기간 동안 중간발주·최종발주에 행사로 들어가도록」) 행사 옵션과 값이 같은 일반 줄을 고른 주문 = 행사 품목으로 바꿔 잡음(예: …3kg(로얄과 2S~M) → …4kg(로얄과 2S~M))
     //   매칭이 끝난 품목 이름에만 · 이름이 통째로 같을 때만(뒤에 요청 꼬리 「 S사이즈로!」·동봉물 꼬리 「 -동봉물 이름」이 붙은 꼴은 꼬리째 따라감) · 매칭 규칙 무접촉
     //   swapActive(설정, 발송일, 단가표) = 그날 쓸 짝 목록 또는 null — 설정 { enabled, start, end, pairs:[{ partner, from, to }] } · 기간 밖·꺼짐·단가표에 없는 이름 = 안 씀
@@ -989,19 +989,19 @@
         const e = except && typeof except === 'object' ? except[partner] : null; if (!e || !e.items) return null;
         const items = {}; let any = false;
         Object.keys(e.items).forEach(k => { const n = Math.floor(Number(e.items[k])); if (n > 0) { items[k] = n; any = true; } });
-        return any ? { label: String(e.label || '예외').trim() || '예외', items, sizeOk: e.sizeOk === true } : null;
+        return any ? Object.assign({ label: String(e.label || '예외').trim() || '예외', items, sizeOk: e.sizeOk === true }, e.format === 'jogong' ? { format: 'jogong' } : {}) : null;   // format = 예외 파일 양식 꼴(없음 = 우리 13칸 · 'jogong' = 조공 발주서 16칸도 같이)
     }
     function splitExcept(rows, ex, has) {
-        const left = Object.assign({}, ex.items), got = {}; Object.keys(left).forEach(k => { got[k] = 0; });
+        const left = Object.assign({}, ex.items), got = {}, over = {}; Object.keys(left).forEach(k => { got[k] = 0; over[k] = 0; });
         const keep = [], out = [];
         (rows || []).forEach(r => {
             const opt = String(r.opt == null ? '' : r.opt), q = Number(r.cells && r.cells[5] && r.cells[5].v) || 0;
             const base = DONG_WORD.test(opt) ? null : stripTail(opt, has);
-            const ok = base != null && Object.prototype.hasOwnProperty.call(left, base) && !r.jeju && q > 0 && (base === opt || ex.sizeOk) && q <= left[base];
-            if (!ok) { keep.push(r); return; }
+            const fit = base != null && Object.prototype.hasOwnProperty.call(left, base) && !r.jeju && q > 0 && (base === opt || ex.sizeOk), ok = fit && q <= left[base];
+            if (!ok) { if (fit) over[base] += q; keep.push(r); return; }   // over = 보낼 수 있는 줄인데 넣은 수(재고)가 모자라 남은 박스
             left[base] -= q; got[base] += q; out.push(r);
         });
-        return { keep, ex: out, items: Object.keys(ex.items).map(k => ({ name: k, want: ex.items[k], got: got[k] })) };
+        return { keep, ex: out, items: Object.keys(ex.items).map(k => ({ name: k, want: ex.items[k], got: got[k], over: over[k] })) };
     }
 
     // 택배사 양식 워크시트(머리글 13칸 · 너비 · 서식). XLSX 는 인자로 받는다(xlsx-js-style).
@@ -1012,6 +1012,24 @@
         rows.forEach((row, i) => { for (let c = 0; c < 13; c++) { const x = row.cells[c] || { v: '', s: ST_BASE }; const num = typeof x.v === 'number'; ws[enc(i + 1, c)] = { t: x.t === 'n' || num ? 'n' : 's', v: num || x.t === 'n' ? Number(x.v) : String(x.v == null ? '' : x.v), s: x.s || ST_BASE }; } });
         ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: 12 } });
         ws['!cols'] = WIDTHS.map(wch => ({ wch }));
+        return ws;
+    }
+    // #1383(대표 12/7) 조공 발주서 양식 워크시트(16칸) — 택배예외(효돈 안성) 묶음을 조공에 보낼 때 · 우리 13칸 줄(row.cells)에서 옮김 · 머리 글자·칸 순서 = 조공 양식 사본 그대로
+    //   A 출하농협·B 송장번호·C 택배사·M~P = 빈칸(조공이 채움 · 대표 확정) · D 주문자명 = 보내는사람 칸 그대로(「○○ 드림」) · E = 보내는사람연락처 · F = 보내는이 변경주소(없으면 출고지)
+    //   G 수취인명 · H 수취인연락처1(연락처2 는 안 실음) · I 배송지 · J 상품명 = 옵션 글 그대로(사이즈 꼬리 포함) · K 수량(숫자) · L 배송메세지 · 전화·이름·주소는 글자 칸(앞 0 안 빠짐) · 줄 수·순서 = 13칸 시트와 같음
+    const JOGONG_HEADERS = ['출하농협', '송장번호', '택배사', '주문자명', '주문자연락처', '주문자주소', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '배송메세지', '쇼핑몰명', '주문금액', '주문번호(사방넷)', '주문번호(쇼핑몰)'];
+    const JOGONG_WIDTHS = [10, 14, 10, 18, 15, 40, 14, 15, 60, 56, 6, 40, 10, 10, 16, 16];
+    function jogongRow(cells) {
+        const t = i => { const x = (cells || [])[i]; return String(x == null || x.v == null ? '' : x.v).trim(); };
+        return ['', '', '', t(0), t(1), t(12) || t(2), t(3), t(6), t(8), t(4), Number((cells[5] || {}).v) || 0, t(9), '', '', '', ''];
+    }
+    function sheetOfJogong(XLSX, partner) {
+        const ws = {}; const enc = (r, c) => XLSX.utils.encode_cell({ r, c });
+        JOGONG_HEADERS.forEach((h, c) => { ws[enc(0, c)] = { t: 's', v: h, s: headStyle('D9D9D9') }; });
+        const rows = (partner && partner.rows) || [];
+        rows.forEach((row, i) => { jogongRow(row.cells).forEach((v, c) => { ws[enc(i + 1, c)] = c === 10 ? { t: 'n', v, s: ST_BASE } : { t: 's', v: String(v), s: ST_BASE }; }); });
+        ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: 15 } });
+        ws['!cols'] = JOGONG_WIDTHS.map(wch => ({ wch }));
         return ws;
     }
     // 「수량」 워크시트(본보기 = 발주피벗저장소): 머리글 줄 없이 「품목 | 수량」 줄들 + 맨 아래 합계 줄(품목 칸 빈칸 · 수량 칸 = 합).
@@ -1038,7 +1056,7 @@
         return !/[가-힣A-Za-z0-9]/.test(m.replace(SO_SIZE, ' ').replace(SO_WORDS, ' '));
     }
 
-    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, splitDong, dongBad, DONG_HINT, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, splitExcept, exceptOf, swapHit, swapOpt, swapActive, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
+    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, splitDong, dongBad, DONG_HINT, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, splitExcept, exceptOf, sheetOfJogong, jogongRow, JOGONG_HEADERS, swapHit, swapOpt, swapActive, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
         parseDate, ghostDate, ghostInLine, fmtPhone, readSender, DEFAULT_MEMO, HEADERS, WIDTHS, CAT_RGB };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.FinalOrderCore = api;

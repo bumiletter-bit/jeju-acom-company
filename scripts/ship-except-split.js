@@ -1,7 +1,8 @@
 // #1383(대표 12/7) 택배예외수량 임시 길 — 최종발주가 만든 거래처 택배양식 파일 하나를 「남은 것」과 「택배예외(안성)」 두 파일로 가른다.
 //   서버·DB·네트워크 0 · 파일만 읽고 새 폴더에 두 파일을 씀(원본은 안 건드림) · 가르는 규칙 = public/final-order-core.js splitExcept 그대로
 //   (제주도내·동봉물·사이즈/과수 요청 꼬리 줄은 남김 · 줄은 안 쪼갬 · 넣은 수보다 주문이 적으면 전부 예외)
-//   사용: node scripts/ship-except-split.js "<제주아꼼이네송장(효돈)12.09.xlsx>" --take "4kg(로얄과=1200,8kg(중대과=400" [--label 안성] [--size-ok] [--out <폴더>] [--dry]
+//   사용: node scripts/ship-except-split.js "<제주아꼼이네송장(효돈)12.09.xlsx>" --take "4kg(로얄과=1200,8kg(중대과=400" [--label 안성] [--size-ok] [--format jogong] [--out <폴더>] [--dry]
+//     --format jogong = 예외 파일을 조공 발주서 양식(16칸 · 「발주서(…)」)으로도 같이 냄(화면과 같은 칸 옮김 = core jogongRow)
 //     --take 의 왼쪽 = 품목 이름에 들어 있는 글자(파일 안 품목 하나만 가리켜야 함 · 둘 이상이면 멈춤) · 오른쪽 = 넣을 박스 수
 //     화면(최종발주 「택배예외수량」 칸)이 생긴 뒤에는 화면이 정본 — 이 도구는 화면을 못 쓸 때만
 'use strict';
@@ -63,7 +64,14 @@ async function main() {
         const out = path.join(outDir, name); await wb.xlsx.writeFile(out); return out;
     };
     const a = await write(keepIdx, base), b = await write(p.pick, exName);
-    console.log('만든 파일:\n  ' + a + '\n  ' + b);
+    let j = '';
+    if (val('--format') === 'jogong') {   // 조공 발주서 양식(16칸) = 예외 줄만 · 머리 글자·칸 옮김은 core 그대로 · 전화·이름·주소는 글자 칸
+        const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Sheet1'); ws.addRow(core.JOGONG_HEADERS);
+        p.pick.forEach(i => ws.addRow(core.jogongRow(sheetRows[i].map(v => ({ v })))));
+        ws.eachRow(row => row.eachCell({ includeEmpty: true }, (cell, c) => { if (c !== 11) cell.numFmt = '@'; }));
+        j = path.join(outDir, /\(([^)]+)\)/.test(base) ? '발주서(' + base.match(/\(([^)]+)\)/)[1] + ' ' + label + ')' + (base.match(/\)(.*)\.xlsx$/i) || ['', ''])[1] + '.xlsx' : '발주서 ' + label + '.xlsx'); await wb.xlsx.writeFile(j);
+    }
+    console.log('만든 파일:\n  ' + a + '\n  ' + b + (j ? '\n  ' + j : ''));
 }
 
 module.exports = { plan };

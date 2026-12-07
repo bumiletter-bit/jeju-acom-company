@@ -79,7 +79,7 @@ const H0 = headCore.buildRows(arg(headCore)), hy0 = H0.partners.find(p => p.name
     const other = core.buildRows(arg(core, { swap: [{ partner: '대성(시온)', from: P3, to: P4 }] })); ok(!('swap' in other), '짝의 거래처가 그 줄 거래처와 다르면 안 바꿈');
     const bad = core.buildRows(arg(core, { swap: [{ from: P3, to: T + '단가표에 없는 이름' }] })); ok(!('swap' in bad) && eq(bad.unknown, H0.unknown), '바뀔 이름이 단가표에 없으면 안 바꿈(미매칭을 만들지 않음)');
     const ex = core.buildRows(arg(core, { swap: core.swapActive(CFG, '2026-12-08', BY), except: { '효돈농협': { label: '안성', items: { [P4]: 100, [P8]: 100 } } } })), an = ex.partners.find(p => p.name === '효돈농협 안성');
-    ok(!!an && eq(ex.except[0].items, [{ name: P4, want: 100, got: 6 }, { name: P8, want: 100, got: 6 }]), '#1383 택배예외와 함께 = 바뀐 4kg·8kg 줄도 예외 대상(제주·사이즈·동봉물 줄은 남음)', ex.except);
+    ok(!!an && eq(ex.except[0].items, [{ name: P4, want: 100, got: 6, over: 0 }, { name: P8, want: 100, got: 6, over: 0 }]), '#1383 택배예외와 함께 = 바뀐 4kg·8kg 줄도 예외 대상(제주·사이즈·동봉물 줄은 남음)', ex.except);
 }
 
 console.log('④ 화면 중간발주(ao-desk qtyBuild 실코드)');

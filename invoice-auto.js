@@ -266,6 +266,14 @@ function buildCard(m, orders) {
 //   종전 = 이름의 첫 「숫자.숫자」를 그대로 월-일로 → 「2.5kg」이 02-05 · 「0.5」「26.11」 같은 없는 날은 DB 에서 500. 지금 = 앞이 숫자가 아니고 뒤가 숫자·무게 단위가 아닌 것 중 달력에 있는 첫 날짜
 //   해 = 올해 · 오늘보다 한 달 넘게 뒤면 작년(1월에 올린 12월 파일)
 function realDay(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); if (!m) return false; const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3]; }
+// #1383 택배예외 이월 잔여(순수) — rows = [{ ship_date:'YYYY-MM-DD', partner, items:[{ name, add, want, got }] }] · date 「전」 줄만 봄(같은 날·뒤 날짜 줄은 안 셈 = 같은 날 다시 만들기·지난 날 다시 만들기에 안 틀어짐)
+//   잔여 = Σ 올린 수(add · 옛 줄은 want) − Σ 나간 박스(got) · 품목별 · 0 아래로 안 내려감 · 돌려줌 = { 거래처: { 품목: 잔여 } }(잔여 0 인 품목은 뺌)
+function exCarry(rows, date) {
+    const sum = {};
+    (Array.isArray(rows) ? rows : []).forEach(r => { if (!r || String(r.ship_date || '').slice(0, 10) >= String(date)) return; (Array.isArray(r.items) ? r.items : []).forEach(x => { if (!x || !x.name) return; const t = sum[r.partner] = sum[r.partner] || {}; const add = Math.max(0, Math.floor(Number(x.add != null ? x.add : x.want) || 0)), got = Math.max(0, Math.floor(Number(x.got) || 0)); t[x.name] = (t[x.name] || 0) + add - got; }); });
+    const out = {}; Object.keys(sum).forEach(p => Object.keys(sum[p]).forEach(n => { if (sum[p][n] > 0) (out[p] = out[p] || {})[n] = sum[p][n]; }));
+    return out;
+}
 function fileShipDate(name, today) {
     const s = String(name || ''), ty = +String(today).slice(0, 4), re = /(\d{1,2})\.(\d{1,2})/g; let m;
     while ((m = re.exec(s))) {
@@ -314,26 +322,34 @@ module.exports = function mountInvoiceAuto(app, d) {
 
     // #1383(대표 12/7) 택배예외수량 — GET = 그 발송일에 저장된 값(rows) + 그 전날까지 나간 누계(totals · 최근 60일) / POST = 최종발주가 파일을 만들 때 그날 값 저장(통째 교체)
     const EX_MAX = 99999;   // 한 품목 넣은 수·빠진 박스 한도(화면 final-order.js EX_MAX 와 같은 값)
-    const exItems = v => (Array.isArray(v) ? v : []).slice(0, 50).map(x => ({ name: String((x && x.name) || '').slice(0, 200), want: Math.max(0, Math.floor(Number(x && x.want) || 0)), got: Math.max(0, Math.floor(Number(x && x.got) || 0)) })).filter(x => x.name);
+    const exN = v => Math.max(0, Math.floor(Number(v) || 0));
+    //   줄 꼴 = { name, add(그날 올린 수), carry(그날 쓴 이월 · 기록용 — 합산에는 안 씀), want(= carry + add = 그날 쓸 수 있던 수), got(실제 나간 박스), over(수가 모자라 택배로 남은 박스), off(그날 「안 보냄」) } · 옛 줄(add 없음) = add = want
+    const exItems = v => (Array.isArray(v) ? v : []).slice(0, 50).map(x => Object.assign({ name: String((x && x.name) || '').slice(0, 200), add: exN(x && (x.add != null ? x.add : x.want)), carry: exN(x && x.carry), want: exN(x && x.want), got: exN(x && x.got), over: exN(x && x.over) }, x && x.off === true ? { off: true } : {})).filter(x => x.name);
     app.get('/api/agent-office/final-order/except', authMiddleware, async (req, res) => {
         try {
             const date = String(req.query.date || '');
             if (!realDay(date)) return res.status(400).json({ ok: false, error: '기준 발송일이 없어요' });
             const cur = await pool.query(`SELECT partner, label, items, updated_at, updated_by FROM ship_except WHERE ship_date = $1::date ORDER BY partner`, [date]);
-            const old = await pool.query(`SELECT partner, items FROM ship_except WHERE ship_date < $1::date AND ship_date >= $1::date - 60`, [date]);
+            const old = await pool.query(`SELECT ship_date::text AS ship_date, partner, items FROM ship_except WHERE ship_date < $1::date AND ship_date >= $1::date - 120`, [date]);
             const totals = {}; old.rows.forEach(r => exItems(r.items).forEach(x => { const t = totals[r.partner] = totals[r.partner] || {}; t[x.name] = (t[x.name] || 0) + x.got; }));
-            res.json({ ok: true, date, rows: cur.rows.map(r => ({ partner: r.partner, label: r.label || '', items: exItems(r.items), updated_by: r.updated_by || '' })), totals });
+            const carry = exCarry(old.rows.map(r => ({ ship_date: r.ship_date, partner: r.partner, items: exItems(r.items) })), date);   // 이월 잔여 = 그 발송일 전 줄만
+            res.json({ ok: true, date, rows: cur.rows.map(r => ({ partner: r.partner, label: r.label || '', items: exItems(r.items), updated_by: r.updated_by || '' })), totals, carry });
         } catch (e) { log.error('[#1383 택배예외수량] 읽기 실패:', e && e.message); res.status(500).json({ ok: false, error: '택배예외수량을 읽지 못했어요' }); }
     });
     app.post('/api/agent-office/final-order/except', authMiddleware, staffOnly, async (req, res) => {
         try {
             const b = req.body || {}, date = String(b.date || ''), partner = String(b.partner || '').trim().slice(0, 50), label = String(b.label || '').trim().slice(0, 20);
             if (!realDay(date) || !partner || !Array.isArray(b.items)) return res.status(400).json({ ok: false, error: '기준 발송일·거래처·품목이 필요해요' });
+            const exInt = v => typeof v !== 'boolean' && v !== '' && v != null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= EX_MAX;
+            if (b.items.length > 50 || b.items.some(x => !x || !exInt(x.want) || !exInt(x.got) || ['add', 'carry', 'over'].some(k => x[k] != null && !exInt(x[k])))) return res.status(400).json({ ok: false, error: '수량은 0~' + EX_MAX.toLocaleString('ko-KR') + ' 사이 정수여야 해요' });
+            const items = exItems(b.items), who = (adminActor(req) || {}).name || null;
+            // 나간 박스는 그날 쓸 수 있던 수(서버가 「그 발송일 전 줄만」으로 다시 계산한 이월 + 오늘 올린 수)를 넘을 수 없음 — 화면이 본 이월이 그 사이 바뀌었으면(다른 PC 에서 앞 날짜를 다시 만듦) 재고보다 많이 나간 것으로 적히지 않게 거절
+            const prev = await pool.query(`SELECT ship_date::text AS ship_date, partner, items FROM ship_except WHERE partner = $2 AND ship_date < $1::date AND ship_date >= $1::date - 120`, [date, partner]);
+            const car = exCarry(prev.rows.map(r => ({ ship_date: r.ship_date, partner: r.partner, items: exItems(r.items) })), date)[partner] || {};
+            const over = items.find(x => x.got > (car[x.name] || 0) + x.add);
+            if (over) return res.status(400).json({ ok: false, code: 'EX_OVER', error: '나간 박스가 재고(이월 잔여 + 오늘 올린 수)보다 많아요 — 이월 잔여가 그 사이 바뀌었을 수 있어요. [파일 만들기]를 다시 눌러 주세요', name: over.name, carry: car[over.name] || 0 });
             // 🔴 시험 번호 계정 · 로컬 기동 = 저장 안 함(위 표식 저장과 같은 막이 · 메모리 DB 검증만 MARKS_LOCAL_WRITE=1)
             if (Number(req.user && req.user.id) >= 990000 || (!process.env.RENDER && process.env.MARKS_LOCAL_WRITE !== '1')) return res.json({ ok: true, skipped: true });
-            const exInt = v => typeof v !== 'boolean' && v !== '' && v != null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= EX_MAX;
-            if (b.items.length > 50 || b.items.some(x => !x || !exInt(x.want) || !exInt(x.got))) return res.status(400).json({ ok: false, error: '수량은 0~' + EX_MAX.toLocaleString('ko-KR') + ' 사이 정수여야 해요' });
-            const items = exItems(b.items), who = (adminActor(req) || {}).name || null;
             await pool.query(`INSERT INTO ship_except (ship_date, partner, label, items, updated_at, updated_by) VALUES ($1::date, $2, $3, $4::jsonb, now(), $5) ON CONFLICT (ship_date, partner) DO UPDATE SET label = EXCLUDED.label, items = EXCLUDED.items, updated_at = now(), updated_by = EXCLUDED.updated_by`, [date, partner, label, JSON.stringify(items), who]);
             await writeAudit({ action: 'ship_except', targetType: 'ship_except', targetId: null, changes: { date, partner, label, items }, source: 'invoice-auto', actor: adminActor(req) });
             res.json({ ok: true, date, partner, items: items.length });
@@ -685,5 +701,6 @@ module.exports.stripPII = stripPII;
 module.exports.canonOf = canonOf;
 module.exports.partnerGuess = partnerGuess;   // #1051
 
-module.exports.fileShipDate = fileShipDate;   // #1186
+module.exports.fileShipDate = fileShipDate;
+module.exports.exCarry = exCarry;   // #1383   // #1186
 module.exports.realDay = realDay;

@@ -52,7 +52,7 @@ const hy0 = H0.partners.find(p => p.name === '효돈농협'), ds0 = H0.partners.
     ok(ex.rows.every(r => !/동봉물|사이즈로!/.test(r.cells[4].v)) && keep.rows.some(r => /동봉물/.test(r.cells[4].v)) && keep.rows.some(r => /2S사이즈로!/.test(r.cells[4].v)), '동봉물·사이즈 꼬리 줄 = 효돈에 남음');
     ok(ex.rows.every(r => [P4, P8].includes(r.cells[4].v)) && keep.rows.some(r => r.cells[4].v === P3), '예외 품목 아닌 줄(3kg) = 남음');
     ok(ex.rows.filter(r => r.src === 'cash').length === 2 && ex.rows.some(r => r.src === 'cash' && /!$/.test(r.cells[0].v)) && ex.rows.some(r => r.src === 'cash' && !/!$/.test(r.cells[0].v)), '현금 줄(「!」)·입력삭제 주소 줄도 대상');
-    const it = o.except[0].items; ok(o.except.length === 1 && o.except[0].partner === '효돈농협' && eq(it, [{ name: P4, want: 1200, got: 8 }, { name: P8, want: 400, got: 4 }]), '실적 = 4kg 8 · 8kg 4(넣은 수 1200·400)', it);
+    const it = o.except[0].items; ok(o.except.length === 1 && o.except[0].partner === '효돈농협' && eq(it, [{ name: P4, want: 1200, got: 8, over: 0 }, { name: P8, want: 400, got: 4, over: 0 }]), '실적 = 4kg 8 · 8kg 4(넣은 수 1200·400)', it);
     ok(eq(ex.qty.map(q => [q.name, q.qty]), [[P4, 8], [P8, 4]]) && ex.total === 12 && !keep.qty.some(q => q.name === P8), '수량 표 = 묶음마다 다시 셈(남은 쪽에 8kg 줄 없음)', [ex.qty, keep.qty]);
     ok(eq(build(core, EX({ [P4]: 1200, [P8]: 400 })), o), '같은 입력 두 번 = 같은 결과');
     const b = bytes(o); ok(b.length === 3 && new Set(b).size === 3, '양식 파일 3개(대성·효돈·효돈 안성)');
@@ -80,6 +80,57 @@ const hy0 = H0.partners.find(p => p.name === '효돈농협'), ds0 = H0.partners.
     ok(set.except[0].items[0].got === 1, '단가표가 Set 이어도 같음');
 }
 
+console.log('②-1 수가 모자라 택배로 남는 박스(over) · 이월 잔여');
+{
+    // 4kg 대상 줄(정렬 순) = 현금 1 · 1 · 3 · 2 · 1 = 8박스
+    const o3 = build(core, EX({ [P4]: 3 })).except[0].items[0], o5 = build(core, EX({ [P4]: 5 })).except[0].items[0], o8 = build(core, EX({ [P4]: 8 })).except[0].items[0], o99 = build(core, EX({ [P4]: 99 })).except[0].items[0];
+    ok(eq([o3.got, o3.over], [3, 5]) && eq([o5.got, o5.over], [5, 3]) && eq([o8.got, o8.over], [8, 0]) && eq([o99.got, o99.over], [8, 0]), '넣은 수 3 → 나감 3·택배로 5 / 5 → 5·3 / 8 → 8·0 / 99 → 8·0(주문이 적으면 남는 박스 0)', [o3, o5, o8, o99]);
+    ok(o3.got + o3.over === 8 && o5.got + o5.over === 8, '나감 + 택배로 남음 = 보낼 수 있던 줄 전부(제주·사이즈·동봉물 줄은 여기 안 셈)');
+    const IA = require(path.join(ROOT, 'invoice-auto.js')), P = '효돈농협';
+    const row = (d, items, partner) => ({ ship_date: d, partner: partner || P, items });
+    // 3일 이어 돌리기: 1일 올림 1200·나감 300 → 잔여 900 / 2일 올림 0·나감 400 → 잔여 500 / 3일 올림 100·주문 700 → 나감 600·잔여 0·100 은 효돈
+    const D1 = row('2026-12-09', [{ name: P4, add: 1200, carry: 0, want: 1200, got: 300 }]), D2 = row('2026-12-10', [{ name: P4, add: 0, carry: 900, want: 900, got: 400 }]);
+    const c1 = IA.exCarry([], '2026-12-09'), c2 = IA.exCarry([D1], '2026-12-10'), c3 = IA.exCarry([D1, D2], '2026-12-11');
+    ok(eq(c1, {}) && eq(c2, { [P]: { [P4]: 900 } }) && eq(c3, { [P]: { [P4]: 500 } }), '이월: 1일 전 0 → 2일 전 900 → 3일 전 500', [c1, c2, c3]);
+    seq = 0; const many = []; for (let i = 0; i < 700; i++) many.push(prog(P4, 1, SEOUL));
+    const d3 = core.buildRows({ program: many, cash: [], byPartner: BY, picks: {}, defaultMemo: core.DEFAULT_MEMO, except: EX({ [P4]: c3[P][P4] + 100 }) }), i3 = d3.except[0].items[0];
+    ok(i3.want === 600 && i3.got === 600 && i3.over === 100 && d3.partners.find(p => p.name === '효돈농협').total === 100 && d3.partners.find(p => p.name === '효돈농협 안성').total === 600, '3일: 이월 500 + 오늘 100 = 600 · 주문 700 → 안성 600 · 잔여 0 · 100 은 효돈 택배', i3);
+    const D3 = row('2026-12-11', [{ name: P4, add: 100, carry: 500, want: 600, got: 600, over: 100 }]);
+    ok(eq(IA.exCarry([D1, D2, D3], '2026-12-12'), {}), '4일 전 이월 = 0(잔여 0 인 품목은 안 나옴)');
+    ok(eq(IA.exCarry([D1, D2, D3], '2026-12-11'), { [P]: { [P4]: 500 } }) && eq(IA.exCarry([D3, D2, D1], '2026-12-11'), { [P]: { [P4]: 500 } }), '같은 날 다시 만들기 = 그날 줄은 안 셈 → 이월 그대로 500 · 줄 순서와 무관');
+    const D1b = row('2026-12-09', [{ name: P4, add: 1000, carry: 0, want: 1000, got: 300 }]);
+    ok(eq(IA.exCarry([D1b, D2], '2026-12-11'), { [P]: { [P4]: 300 } }) && eq(IA.exCarry([D1b, D2], '2026-12-10'), { [P]: { [P4]: 700 } }), '지난 날(1일)을 올림 1000 으로 다시 만들면 뒤 날짜 이월이 다음 읽기에서 따라 바뀜(2일 전 700 · 3일 전 300)');
+    ok(eq(IA.exCarry([row('2026-12-09', [{ name: P4, add: 50, carry: 0, want: 50, got: 20, over: 0 }])], '2026-12-10'), { [P]: { [P4]: 30 } }), '제주·사이즈·동봉물로 못 나가 주문이 덜 빠진 날 = 잔여가 남음(50 올림 · 20 나감 → 30)');
+    ok(eq(IA.exCarry([row('2026-12-09', [{ name: P4, add: 40, carry: 10, want: 50, got: 0, off: true }]), row('2026-12-08', [{ name: P4, add: 10, carry: 0, want: 10, got: 0 }])], '2026-12-10'), { [P]: { [P4]: 50 } }), '「오늘은 안 보냄」 날 = 올린 수는 더해지고 나간 것 0 → 이월 10 + 40 = 50');
+    ok(eq(IA.exCarry([row('2026-12-09', [{ name: P4, want: 30, got: 10 }])], '2026-12-10'), { [P]: { [P4]: 20 } }), '옛 꼴 줄(add 없음) = want 를 올린 수로 봄');
+    ok(eq(IA.exCarry([row('2026-12-09', [{ name: P4, add: 5, got: 9 }, { name: P8, add: 7, got: 2 }]), row('2026-12-09', [{ name: P4, add: 3, got: 0 }], '대성(시온)')], '2026-12-10'), { [P]: { [P8]: 5 }, '대성(시온)': { [P4]: 3 } }), '나간 수가 더 많게 적힌 품목 = 0 으로(음수 없음) · 거래처·품목별 따로');
+    ok(eq(IA.exCarry(null, '2026-12-10'), {}) && eq(IA.exCarry([{ ship_date: '2026-12-09', partner: P, items: 'x' }, null], '2026-12-10'), {}), '빈 값·깨진 줄 = 이월 없음(오류 없음)');
+    const sw = core.buildRows({ program: (() => { seq = 0; return [prog(P3, 2, SEOUL), prog(P4, 1, SEOUL)]; })(), cash: [], byPartner: BY, picks: {}, defaultMemo: core.DEFAULT_MEMO, swap: [{ partner: P, from: P3, to: P4 }], except: EX({ [P4]: 2 }) }).except[0].items[0];
+    ok(sw.got === 2 && sw.over === 1, '3kg → 4kg 로 바뀐 줄도 같은 재고에서 나감(2박스 줄 나감 · 1박스 줄은 택배로)', sw);
+}
+
+console.log('②-2 조공 발주서 양식(16칸)');
+{
+    const JH = ['출하농협', '송장번호', '택배사', '주문자명', '주문자연락처', '주문자주소', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '배송메세지', '쇼핑몰명', '주문금액', '주문번호(사방넷)', '주문번호(쇼핑몰)'];
+    ok(eq(core.JOGONG_HEADERS, JH), '머리 16칸 글자·순서');
+    const sample = path.join(os.homedir(), '.akkome/wip-1383/양식/발주서 양식.xlsx');
+    if (fs.existsSync(sample)) { const wb = XLSX.readFile(sample), h = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' })[0]; ok(eq(h, core.JOGONG_HEADERS), '머리 글자 = 조공이 준 양식 사본과 같음', h); } else console.log('  (조공 양식 사본이 이 PC 에 없어 사본 대조는 건너뜀)');
+    const plain = build(core, EX({ [P4]: 1200, [P8]: 400 })), jog = build(core, EX({ [P4]: 1200, [P8]: 400 }, { format: 'jogong' })), bad = build(core, EX({ [P4]: 1200 }, { format: '아무거나' }));
+    const exP = plain.partners.find(p => p.name === '효돈농협 안성'), exJ = jog.partners.find(p => p.name === '효돈농협 안성');
+    ok(!('format' in exP.except) && exJ.except.format === 'jogong' && !('format' in bad.partners.find(p => p.name === '효돈농협 안성').except), 'format 은 jogong 일 때만 묶음에 실림(없음·모르는 값 = 우리 13칸만)');
+    ok(eq(Object.assign({}, exJ, { except: exP.except }), exP) && eq(jog.partners.filter(p => p !== exJ), plain.partners.filter(p => p !== exP)) && eq(jog.except, plain.except), 'format 을 줘도 가르는 결과(줄·수량·남은 묶음)는 같음');
+    const ws = core.sheetOfJogong(XLSX, exJ), aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true }), body = aoa.slice(1);
+    ok(eq(aoa[0], JH) && body.length === exJ.rows.length && body.reduce((s, r) => s + r[10], 0) === exJ.total, '줄 수·수량 합 = 13칸 묶음과 같음', [body.length, exJ.rows.length]);
+    ok(body.every(r => [0, 1, 2, 12, 13, 14, 15].every(i => r[i] === '')), 'A 출하농협·B 송장번호·C 택배사·M~P = 빈칸');
+    ok(body.every((r, i) => { const c = exJ.rows[i].cells, t = k => String(c[k].v == null ? '' : c[k].v).trim(); return r[3] === t(0) && r[4] === t(1) && r[5] === (t(12) || t(2)) && r[6] === t(3) && r[7] === t(6) && r[8] === t(8) && r[9] === t(4) && r[10] === Number(c[5].v) && r[11] === t(9); }), '칸 옮김 = D 보내는사람 · E 연락처 · F 변경주소(없으면 출고지) · G 수취인명 · H 연락처1 · I 배송지 · J 옵션 글 · K 수량 · L 배송메세지(같은 줄 순서)');
+    ok(body.every((_, i) => ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'L'].every(col => ws[col + (i + 2)].t === 's') && ws['K' + (i + 2)].t === 'n') && body.every(r => /^010-/.test(r[4]) && /^010-/.test(r[7])), '전화·이름·주소 칸 = 글자형(앞 0·하이픈 그대로) · 수량 칸만 숫자');
+    ok(body.some(r => /드림!?$/.test(r[3])) && body.every(r => !/동봉물|사이즈로!/.test(r[9])), '주문자명 = 「○○ 드림」 꼴 그대로 · 상품명 = 옵션 글 그대로');
+    const sz = build(core, EX({ [P4]: 1200 }, { format: 'jogong', sizeOk: true })), szJ = XLSX.utils.sheet_to_json(core.sheetOfJogong(XLSX, sz.partners.find(p => p.name === '효돈농협 안성')), { header: 1, defval: '' }).slice(1);
+    ok(szJ.some(r => /2S사이즈로!$/.test(r[9])), '사이즈 지정 줄을 보내는 설정이면 상품명에 사이즈 꼬리 그대로');
+    const r12 = core.jogongRow([{ v: '가 드림' }, { v: '010-1' }, { v: '출고지 주소' }, { v: '받' }, { v: 'X' }, { v: 2 }, { v: '010-2' }, { v: '010-3' }, { v: '배송지' }, { v: '메모' }, { v: '010-9' }, { v: '' }, { v: '변경 주소' }]);
+    ok(r12[5] === '변경 주소' && r12[7] === '010-2' && !r12.includes('010-3') && !r12.includes('010-9') && r12.length === 16, '변경주소가 있으면 그것 · 연락처2·구매자연락처는 안 실음 · 16칸');
+}
+
 console.log('③ 임시 길 ship-except-split.js');
 const SP = require(path.join(ROOT, 'scripts/ship-except-split.js'));
 (async () => {
@@ -102,6 +153,11 @@ const SP = require(path.join(ROOT, 'scripts/ship-except-split.js'));
         const qq = (Q, P) => eq(Q.q.map(r => [String(r[0]), Number(r[1])]), P.qty.map(x => [x.name, x.qty]).concat([['', P.total]]));
         ok(qq(A, keep) && qq(B, ex), '수량 시트 = 남은 품목만 · 수량·합계 다시 셈', [A.q, B.q]);
     }
+    const jr = cp.spawnSync(process.execPath, [path.join(ROOT, 'scripts/ship-except-split.js'), f, '--take', '4kg(로얄과=1200,8kg(중대과=400', '--format', 'jogong', '--out', path.join(TMP, 'outj')], { encoding: 'utf8' });
+    const fj = path.join(TMP, 'outj', '발주서(효돈 안성)12.09.xlsx');
+    ok(jr.status === 0 && fs.existsSync(fj) && fs.existsSync(path.join(TMP, 'outj', '제주아꼼이네송장(효돈 안성)12.09.xlsx')) && fs.existsSync(path.join(TMP, 'outj', '제주아꼼이네송장(효돈)12.09.xlsx')), '--format jogong = 발주서 파일이 하나 더(13칸 두 파일은 그대로)', (jr.stdout || '') + (jr.stderr || ''));
+    if (fs.existsSync(fj)) { const wb = XLSX.readFile(fj), ws = wb.Sheets[wb.SheetNames[0]], a = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true }), oj = build(core, EX({ [P4]: 1200, [P8]: 400 }, { format: 'jogong' })), want = XLSX.utils.sheet_to_json(core.sheetOfJogong(XLSX, oj.partners.find(x => x.name === '효돈농협 안성')), { header: 1, defval: '', raw: true });
+        ok(eq(a, want) && ws.E2.t === 's' && ws.H2.t === 's' && ws.K2.t === 'n', '스크립트 발주서 = 화면이 만드는 발주서와 칸 값 전부 같음 · 전화 글자형', [a.length, want.length]); }
     const dry = cp.spawnSync(process.execPath, [path.join(ROOT, 'scripts/ship-except-split.js'), f, '--take', '4kg(로얄과=2', '--dry', '--out', path.join(TMP, 'out2')], { encoding: 'utf8' });
     ok(dry.status === 0 && !fs.existsSync(path.join(TMP, 'out2')) && /빠진 박스 2/.test(dry.stdout), '--dry = 파일 안 씀 · 계획만', dry.stdout);
     console.log(`\n결과 ${pass}/${pass + fail}`);

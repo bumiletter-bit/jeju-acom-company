@@ -297,6 +297,7 @@ async function initDB() {
     // #1383(대표 12/7) 택배예외 단가 = 품목 줄(items)이 아니라 따로 칸 — 품목 이름을 매칭 재료로 읽는 곳들이 같은 품목 줄을 둘로 보지 않게 · ex_items = [{ name:'<items 안 품목 이름>', price }] · ex_label = '안성'
     await pool.query(`ALTER TABLE pricing ADD COLUMN IF NOT EXISTS ex_items JSONB DEFAULT '[]'::jsonb`);
     await pool.query(`ALTER TABLE pricing ADD COLUMN IF NOT EXISTS ex_label TEXT`);
+    await pool.query(`ALTER TABLE pricing ADD COLUMN IF NOT EXISTS ex_format TEXT`);   // 예외 파일 양식 꼴(없음 = 우리 13칸 · 'jogong' = 조공 발주서 16칸도 같이)
     await pool.query(`
         CREATE TABLE IF NOT EXISTS users (
             id SERIAL PRIMARY KEY,
@@ -4852,7 +4853,7 @@ app.get('/api/invoice/catalog', authMiddleware, async (req, res) => {
     try {
         const date = String(req.query.date || kstTodayStr()).slice(0, 10);
         const r = await pool.query(
-            `SELECT partner, items, to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date ORDER BY id`, [date]);   // #1383 ex_* 는 칸이 아직 없어도 null 로 읽힘(to_jsonb)
+            `SELECT partner, items, to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label, to_jsonb(pricing.*)->>'ex_format' AS ex_format FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date ORDER BY id`, [date]);   // #1383 ex_* 는 칸이 아직 없어도 null 로 읽힘(to_jsonb)
         const byPartner = {}, except = {};
         let exSizeOk = false; try { const xc = r.rows.some(row => Array.isArray(row.ex_items) && row.ex_items.length) ? await naverCfgGet('ship_except') : null; exSizeOk = !!(xc && xc.size_ok === true); } catch (e) { exSizeOk = false; }   // #1383 사이즈 지정 줄도 예외로 보낼지(설정 ship_except { size_ok:true } · 기본 = 남김)
         r.rows.forEach(row => {
@@ -4865,6 +4866,7 @@ app.get('/api/invoice/catalog', authMiddleware, async (req, res) => {
             if (!names.length) return;
             const e = except[row.partner] = except[row.partner] || { label: String(row.ex_label || '').trim() || '예외', names: [], sizeOk: exSizeOk };
             names.forEach(n => { if (!e.names.includes(n)) e.names.push(n); });
+            if (row.ex_format === 'jogong') e.format = 'jogong';
         });
         // #1385 행사 품목 바꿔 잡기 설정(order_item_swap { enabled, start, end, pairs:[{ partner, from, to }] }) — 아직 안 끝났고 짝 이름이 이 단가표에 다 있을 때만 { start, end, pairs } · 발송일이 기간 안인지는 화면이 봄 · 없으면 swap 칸 자체가 안 나감
         let swap = null;
