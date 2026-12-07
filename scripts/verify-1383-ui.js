@@ -24,7 +24,7 @@ async function run(br, fx, cfg) {
     await ctx.route('**/api/order-memo/for-ship*', r => r.fulfill({ json: EMPTY }));
     await ctx.route('**/api/order-memo/used', r => r.fulfill({ json: { ok: true, n: 1 } }));
     await ctx.route('**/api/agent-office/final-order/marks', r => r.fulfill({ json: { ok: true } }));
-    await ctx.route('**/api/invoice/catalog*', async r => { const resp = await r.fetch(); const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
+    await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
     await ctx.route('**/api/agent-office/final-order/except*', r => { if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); } gets++; if (phase.make && cfg.failAtMake) return r.fulfill({ status: 500, json: { ok: false, error: '가짜 실패' } }); return r.fulfill({ json: { ok: true, date: '', rows: cfg.saved || [], totals: {}, carry: (phase.make && cfg.carryAtMake) || cfg.carry || {} } }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);

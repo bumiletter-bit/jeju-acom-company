@@ -12,6 +12,9 @@ const { ok, end } = L.counter('#1383 정산·택배비 검증');
 const ROOT = path.join(__dirname, '..');
 const SX = require(path.join(ROOT, 'ship-except.js'));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// 견줄 기준: 'before' = 정산·택배비(B)가 들어가기 직전 커밋(1e5d544 · 종전 코드) · 'head' = git HEAD(지금 배포판) · 'after' = 작업 트리
+const BASE = process.env.BASE1383S || '1e5d544';
+const srcAt = (file, which) => (which === 'before' ? require('child_process').execFileSync('git', ['show', BASE + ':' + file], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8') : L.srcOf(file, which === 'head' ? 'before' : 'after'));
 
 const T = '고당도 타이벡감귤 / 상품 및 과수: 가정용 - ';
 const P4 = T + '4kg(로얄과 2S~M)', P8 = T + '8kg(중대과 L이상)', P5 = T + '5kg(로얄과 2S~M)', X4 = P4 + ' [안성]', X8 = P8 + ' [안성]';
@@ -50,6 +53,7 @@ CREATE TABLE cj_carryover (month TEXT PRIMARY KEY, amount NUMERIC DEFAULT 0);
 CREATE TABLE prepayments (id SERIAL PRIMARY KEY, partner VARCHAR(50), amount NUMERIC, date DATE, memo TEXT);
 CREATE TABLE ship_except (ship_date DATE NOT NULL, partner TEXT NOT NULL, label TEXT, items JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT, PRIMARY KEY (ship_date, partner));
 CREATE TABLE agent_office_config (key TEXT PRIMARY KEY, value JSONB);
+CREATE TABLE pending_orders (id SERIAL PRIMARY KEY, content TEXT, status VARCHAR(20), result JSONB, processed_at TIMESTAMP, is_deleted BOOLEAN DEFAULT false);
 `;
 const J = v => JSON.stringify(v).replace(/'/g, "''");
 const SEED = (withEx) => `
@@ -87,19 +91,21 @@ async function sql() {
 
 // server.js 실코드 떼어 실행(정산 목록 · 결제 예정 · 박스 수 · 확인표 계산)
 async function world(which, schema) {
-    const src = L.srcOf('server.js', which), W = await L.makeDb(schema), app = L.fakeApp(), cfg = {};
+    const src = srcAt('server.js', which), W = await L.makeDb(schema), app = L.fakeApp(), cfg = {};
     const parts = [L.fn(src, 'adminOnly'), L.fn(src, 'handleAdminErr'), L.fn(src, 'normDateSafe'), L.fn(src, 'extractFeatures'), L.fn(src, 'matchItemToPricing'), L.fn(src, 'matchSettlementItemExact'), L.fn(src, 'settleDisplayCalc') || '', L.fn(src, 'buildPriceMapFor'), L.fn(src, 'settlementCalcForPartner'), L.fn(src, 'shipExceptForSettle') || '',
-        L.route(src, 'get', '/api/settlements'), L.route(src, 'get', '/api/settlements/box-count'), L.route(src, 'get', '/api/settlements/total-unpaid'), 'return { settlementCalcForPartner };'];
+        L.route(src, 'get', '/api/settlements'), L.route(src, 'post', '/api/agent-office/settlement-ocr-save'), L.route(src, 'get', '/api/settlements/box-count'), L.route(src, 'get', '/api/settlements/total-unpaid'), 'return { settlementCalcForPartner };'];
     const api = L.load(['app', 'pool', 'authMiddleware', 'writeAudit', 'adminActor', 'console', 'SHIPEX', 'naverCfgGet'], [app, W.pool, (q, r, nx) => nx(), async () => { }, () => ({ id: 1 }), { log() { }, error() { } }, SX, async k => cfg[k] || null], parts.join('\n'));
     const CEO = { id: 1, name: '대표', role: 'admin', position: '대표' };
     W.get = async url => { try { const r = await app.call('GET', url, { user: CEO }); return [r.code, r.body]; } catch (e) { return ['THROW', e.message]; } };
-    W.calc = (p, items, d) => api.settlementCalcForPartner(p, items, d).then(r => r, e => ({ THROW: e.message }));
+    W.calc = (p, items, d, opt) => api.settlementCalcForPartner(p, items, d, opt).then(r => r, e => ({ THROW: e.message }));
+    // 확인표 저장(화면 [저장하기]와 같은 라우트): 계산 결과를 확인 대기 지시로 넣고 저장 → 그날 그 거래처 정산 줄을 돌려줌
+    W.save = async (p, d, calc) => { const id = (await W.q(`INSERT INTO pending_orders (content, status, result) VALUES ('정산', '질문', $1) RETURNING id`, [JSON.stringify({ type: 'settlement_ocr_confirm', candidates: { [p]: calc } })]))[0].id; let r; try { r = await app.call('POST', '/api/agent-office/settlement-ocr-save', { user: CEO, body: { order_id: id, partner: p, date: d } }); } catch (e) { return { THROW: e.message }; } const rows = await W.q(`SELECT amount, items, is_paid FROM settlements WHERE partner = $1 AND date::text = $2 ORDER BY id`, [p, d]); return { code: r.code, n: rows.length, amount: rows[0] ? Number(rows[0].amount) : null, items: rows[0] ? rows[0].items : null, paid: rows[0] ? rows[0].is_paid : null }; };
     W.cfg = cfg;
     return W;
 }
 async function server() {
     console.log('③ server.js 실코드(고치기 전 = git HEAD · 뒤 = 작업 트리)');
-    const hasUnpaid = /app\.get\('\/api\/settlements\/total-unpaid'/.test(L.srcOf('server.js', 'after'));
+    const hasUnpaid = /app\.get\('\/api\/settlements\/total-unpaid'/.test(srcAt('server.js', 'after'));
     if (!hasUnpaid) throw new Error('total-unpaid 라우트 이름이 다름 — 검증을 고칠 것');
     const READ = [['12월 목록', '/api/settlements?month=2026-12'], ['전체 목록', '/api/settlements'], ['박스 수 12/8', '/api/settlements/box-count?date=2026-12-08'], ['박스 수 12/9', '/api/settlements/box-count?date=2026-12-09'], ['미결제 합계', '/api/settlements/total-unpaid']];
     const IMG = [{ name: '효돈 ' + P4, qty: 128 }, { name: P8, qty: 60 }, { name: P5, qty: 7 }, { name: '없는 품목', qty: 1 }];
@@ -155,6 +161,120 @@ INSERT INTO ship_except (ship_date, partner, label, items) VALUES ('2026-12-10',
     }
 }
 
+// ⑤ 정산 이미지 창 2개(지시 글 표식 「[택배예외:안성]」 · 줄 이름 끝 「 [라벨]」 · 저장 = 종류별 바꿔 넣기) — 'head' = 지금 배포판(git HEAD) · 'after' = 작업 트리
+async function twoImages() {
+    console.log('⑤ 정산 이미지 창 2개');
+    ok(SX.tagOf('정산관리에 올려줘 [택배예외:안성]') === '안성' && SX.tagOf('[택배예외 : 안성] 올려줘') === '안성' && SX.tagOf('정산관리에 올려줘') === '' && SX.tagOf('[택배예외:]') === '' && SX.tagOf(null) === '' && SX.tagOf('[택배예외:열한글자가넘는아주긴라벨]') === '' && SX.tagText('안성') === '[택배예외:안성]', '지시 글 표식 읽기(없음·빈 라벨·긴 라벨 = 표식 아님)');
+    const N = (n, q, p) => ({ name: n, qty: q, price: p, subtotal: p * q });
+    const m0 = SX.mergeKept([N(P4, 5, 1), N(P5, 1, 1)], [N(P4, 100, 14500), N(P5, 7, 20000)]);
+    ok(m0.kept === 0 && eq(m0.items, [N(P4, 100, 14500), N(P5, 7, 20000)]) && SX.mergeKept([], [N(P4, 1, 1)]).kept === 0 && SX.mergeKept(null, [N(P4, 1, 1)]).kept === 0, '예외 줄이 어디에도 없으면 = 올린 줄 그대로(종전 덮어쓰기와 같은 값)');
+    const m1 = SX.mergeKept([N(P4, 100, 14500), N(P5, 7, 20000)], [N(X4, 28, 15500), N(X8, 20, 16000)]);
+    ok(m1.kept === 2 && m1.keptNormal === 2 && eq(m1.items.map(x => [x.name, x.qty]), [[P4, 100], [P5, 7], [X4, 28], [X8, 20]]), '안성 그림 저장 = 일반 줄 그대로 + 안성 줄(일반 먼저 · 예외 뒤)');
+    const m2 = SX.mergeKept(m1.items, [N(P4, 90, 14500)]);
+    ok(m2.kept === 2 && m2.keptEx === 2 && eq(m2.items.map(x => [x.name, x.qty]), [[P4, 90], [X4, 28], [X8, 20]]), '일반 그림 다시 저장 = 일반 줄만 바뀌고(옛 일반 줄은 통째로 교체) 안성 줄 그대로');
+    const m3 = SX.mergeKept(m2.items, [N(X4, 30, 15500)]);
+    ok(eq(m3.items.map(x => [x.name, x.qty]), [[P4, 90], [X4, 30]]), '안성 그림 다시 저장 = 안성 줄만 통째로 교체(일반 그대로)');
+    const m4 = SX.mergeKept(m2.items, [N(P4, 1, 14500), N(X4, 2, 15500)]);
+    ok(m4.kept === 0 && eq(m4.items.map(x => [x.name, x.qty]), [[P4, 1], [X4, 2]]), '두 종류가 다 든 확인표 저장 = 전부 교체');
+
+    const IMG_N = [{ name: P4, qty: 100 }, { name: P8, qty: 40 }, { name: P5, qty: 7 }], IMG_X = [{ name: P4, qty: 28 }, { name: '효돈 ' + P8, qty: 20 }];
+    const withGot = `INSERT INTO ship_except (ship_date, partner, label, items) VALUES ('2026-12-10', '${HY}', '안성', '${J([{ name: P4, add: 1200, carry: 0, want: 1200, got: 28 }, { name: P8, add: 400, carry: 0, want: 400, got: 21 }])}');`;
+    // (가) 예외가 얽히지 않은 DB = 지금 배포판과 같음(확인표 계산 · 저장 결과)
+    for (const [t, schema] of [['예외 단가 없음', SCHEMA_OLD + EX_COLS + SEED(false)], ['예외 단가 있음 · 실적·표식 없음', SCHEMA_OLD + EX_COLS + SEED(true)]]) {
+        const h = await world('head', schema), a = await world('after', schema);
+        const ch = await h.calc(HY, IMG_N, '2026-12-08'), ca = await a.calc(HY, IMG_N, '2026-12-08');
+        ok(!ca.THROW && eq(ch, ca), `${t} · 일반 그림 확인표 = 배포판과 JSON 같음`, [ch.THROW, ca.THROW]);
+        const sh = await h.save(HY, '2026-12-08', ch), sa = await a.save(HY, '2026-12-08', ca);
+        ok(sa.code === 200 && eq(sh, sa) && sa.n === 1, `${t} · 이미 있는 정산에 다시 저장(덮어쓰기) = 배포판과 저장 값 같음`, [sh, sa]);
+        const dh = await h.calc(DS, [{ name: '노지 황금향 / 상품 및 과수: 선물용 - 3kg', qty: 4 }], '2026-12-08', undefined), da = await a.calc(DS, [{ name: '노지 황금향 / 상품 및 과수: 선물용 - 3kg', qty: 4 }], '2026-12-08', { exLabel: '안성' });
+        ok(eq(dh, da), `${t} · 예외 단가가 없는 거래처(대성)는 표식이 있어도 종전 계산`);
+    }
+    // (나) 안성 그림(지시 글 표식)
+    {
+        const a = await world('after', SCHEMA_OLD + EX_COLS + SEED(true) + withGot);
+        const cx = await a.calc(HY, IMG_X, '2026-12-10', { exLabel: '안성' });
+        ok(eq(cx.rows.map(r => [r.matched, r.qty, r.price, r.subtotal]), [[X4, 28, 15500, 434000], [X8, 20, 16000, 320000]]) && cx.total === 754000 && cx.unmatched.length === 0 && cx.except.mode === 'image' && cx.except.only === true, '안성 그림 = 줄 전부 「품목 [안성]」·예외 단가 15,500·16,000(품목 이름에 아무것도 안 붙여 올려도)', cx.rows);
+        ok(eq(cx.except.applied, [{ name: P4, got: 28, moved: 28, price: 15500 }, { name: P8, got: 21, moved: 20, price: 16000 }]), '확인표 재료 = 최종발주 실적(28·21)과 그림 수(28·20) 나란히(다르면 화면이 주황으로)', cx.except.applied);
+        ok(!cx.except_missing && cx.catalog.some(x => x.name === X4 && x.price === 15500), '안성 그림에는 「안 올라왔어요」 경고 없음 · 품목 고르기 목록에 예외 줄');
+        const cu = await a.calc(HY, [{ name: P5, qty: 3 }, { name: '모르는 품목', qty: 1 }], '2026-12-10', { exLabel: '안성' });
+        ok(cu.rows.every(r => r.matched === null && r.price === null && r.except === true) && cu.unmatched.length === 2 && cu.except.only === true && cu.except.applied.length === 0, '안성 그림인데 예외 단가가 없는 품목·모르는 품목 = 가격 없는 줄(일반 단가로 조용히 안 잡음 · 사람이 매칭)', cu.rows);
+        // 일반 그림 확인표(같은 날 · 실적 있음 · 안성 줄 아직 없음) = 「안성 그림이 아직 안 올라왔어요」
+        a.cfg.ship_except = { settle_mode: 'separate' };
+        const cn = await a.calc(HY, IMG_N, '2026-12-10');
+        ok(eq(cn.rows.map(r => [r.matched, r.qty, r.price]), [[P4, 100, 14500], [P8, 40, 14300], [P5, 7, 20000]]) && !cn.except && cn.except_missing && cn.except_missing.label === '안성' && eq(cn.except_missing.got, [{ name: P4, got: 28 }, { name: P8, got: 21 }]), '일반 그림(설정 separate) = 일반 단가 그대로 + 「안성 그림이 아직 안 올라왔어요 · 실적 28·21」 재료', [cn.rows, cn.except_missing]);
+        // 저장: 일반 → 안성 → 일반 다시 → 안성 다시(어느 쪽도 서로 안 덮음)
+        const s1 = await a.save(HY, '2026-12-10', cn);
+        ok(s1.code === 200 && s1.n === 1 && eq(s1.items.map(x => [x.name, x.qty, x.price]), [[P4, 100, 14500], [P8, 40, 14300], [P5, 7, 20000]]) && s1.amount === 100 * 14500 + 40 * 14300 + 7 * 20000, '① 일반 그림 저장 = 일반 줄 3개');
+        const cx2 = await a.calc(HY, IMG_X, '2026-12-10', { exLabel: '안성' });
+        ok(cx2.existing && cx2.existing.normal_rows === 3 && cx2.existing.ex_rows === 0, '안성 확인표 = 이미 있는 정산의 일반 줄 3개를 알고 있음(화면 글 「안성 줄만 바꿔 넣고 일반 줄 3개는 그대로」)', cx2.existing);
+        const s2 = await a.save(HY, '2026-12-10', cx2);
+        ok(s2.n === 1 && eq(s2.items.map(x => [x.name, x.qty, x.price]), [[P4, 100, 14500], [P8, 40, 14300], [P5, 7, 20000], [X4, 28, 15500], [X8, 20, 16000]]) && s2.amount === s1.amount + 754000, '② 안성 그림 저장 = 일반 줄 그대로 + 안성 줄 2개 · 합계 = 일반 + 754,000', s2);
+        const cn2 = await a.calc(HY, [{ name: P4, qty: 90 }, { name: P5, qty: 7 }], '2026-12-10');
+        ok(!cn2.except_missing && cn2.existing.ex_rows === 2, '③ 일반 그림을 다시 올림 = 안성 줄이 이미 있으니 경고 없음 · 「일반 줄만 바꿔 넣고 택배예외 줄 2개는 그대로」 재료', cn2.existing);
+        const s3 = await a.save(HY, '2026-12-10', cn2);
+        ok(eq(s3.items.map(x => [x.name, x.qty]), [[P4, 90], [P5, 7], [X4, 28], [X8, 20]]) && s3.amount === 90 * 14500 + 7 * 20000 + 754000, '③ 저장 = 일반 줄만 통째로 바뀜(8kg 일반 줄 빠짐) · 안성 줄 그대로', s3);
+        const s4 = await a.save(HY, '2026-12-10', await a.calc(HY, [{ name: P4, qty: 30 }], '2026-12-10', { exLabel: '안성' }));
+        ok(eq(s4.items.map(x => [x.name, x.qty]), [[P4, 90], [P5, 7], [X4, 30]]) && s4.amount === 90 * 14500 + 7 * 20000 + 30 * 15500, '④ 안성 그림을 다시 올림 = 안성 줄만 통째로 바뀜 · 일반 그대로', s4);
+        const list = (await a.get('/api/settlements?month=2026-12'))[1].find(r => r.date === '2026-12-10' && r.partner === HY), box = (await a.get('/api/settlements/box-count?date=2026-12-10'))[1];
+        ok(Number(list.amount) === s4.amount && (list.items.find(i => i.name === X4) || {}).price === 15500 && box.hyodon === 97, '저장된 정산 = 목록에서 안성 줄 15,500 유지 · 택배비 박스 수 97(일반 90 + 7 · 안성 30 안 셈)', [list.amount, box]);
+        // 입금 표시 유지
+        await a.db.exec(`UPDATE settlements SET is_paid = true, paid_at = '2026-12-11 01:00:00' WHERE partner = '${HY}' AND date = '2026-12-10'`);
+        const s5 = await a.save(HY, '2026-12-10', await a.calc(HY, [{ name: P4, qty: 31 }], '2026-12-10', { exLabel: '안성' }));
+        ok(s5.paid === true && eq(s5.items.map(x => [x.name, x.qty]), [[P4, 90], [P5, 7], [X4, 31]]), '입금 표시가 된 날에 안성 그림을 다시 저장해도 입금 표시·일반 줄 그대로');
+        // 순서를 바꿔: 안성 먼저 → 일반 나중
+        const s6 = await a.save(HY, '2026-12-12', await a.calc(HY, IMG_X, '2026-12-12', { exLabel: '안성' })), s7 = await a.save(HY, '2026-12-12', await a.calc(HY, IMG_N, '2026-12-12'));
+        ok(eq(s6.items.map(x => x.name), [X4, X8]) && eq(s7.items.map(x => [x.name, x.qty]), [[P4, 100], [P8, 40], [P5, 7], [X4, 28], [X8, 20]]), '안성 먼저 → 일반 나중에 올려도 같은 결과(일반 줄 앞 · 안성 줄 뒤)', [s6.items, s7.items]);
+    }
+    // (다) 표식 없이 줄 이름 끝 「 [안성]」(창구가 붙여 올린 그림) = 설정과 무관하게 그 줄만 예외 줄
+    {
+        const a = await world('after', SCHEMA_OLD + EX_COLS + SEED(true));
+        for (const mode of [undefined, 'merged', 'none', 'separate']) { a.cfg.ship_except = mode ? { settle_mode: mode } : undefined;
+            const c = await a.calc(HY, [{ name: P4, qty: 100 }, { name: P4 + ' [안성]', qty: 28 }, { name: '효돈 ' + P8 + ' [안성]', qty: 20 }], '2026-12-08');
+            ok(eq(c.rows.map(r => [r.matched, r.qty, r.price]), [[P4, 100, 14500], [X4, 28, 15500], [X8, 20, 16000]]) && c.except.mode === 'tail' && c.except.only === false, `줄 이름 끝 「 [안성]」 = 그 줄만 예외 줄(설정 ${mode || '없음'})`, c.rows); }
+        a.cfg.ship_except = undefined;
+        const c2 = await a.calc(HY, [{ name: P4 + ' 안성', qty: 5 }], '2026-12-08');
+        ok(c2.rows[0].matched === P4 && c2.rows[0].price === 14500, '설정이 separate 가 아니면 이름 속 「안성」 글자만으로는 예외 줄이 아님(끝 대괄호 꼴만)', c2.rows);
+        const d = await a.calc(DS, [{ name: '노지 황금향 / 상품 및 과수: 선물용 - 3kg [안성]', qty: 2 }], '2026-12-08');
+        ok(d.rows[0].price === 21000 && !d.except, '예외 단가가 없는 거래처의 「 [안성]」 줄 = 종전대로 일반 단가(오류 없음)', d.rows);
+    }
+    // (라) 점검 지적: 안성 그림에 못 맞춘 줄·일반 이름으로 손 매칭한 줄이 있어도 효돈 일반 줄을 지우지 않음 · 빈 목록 · 입금 표시
+    {
+        const a = await world('after', SCHEMA_OLD + EX_COLS + SEED(true));
+        const sN = await a.save(HY, '2026-12-11', await a.calc(HY, IMG_N, '2026-12-11'));
+        const keepN = sN.items.map(x => [x.name, x.qty, x.price, x.subtotal]), sumN = sN.amount;
+        // ① 못 맞춘 줄이 섞인 안성 그림을 그대로 저장
+        const cu = await a.calc(HY, [{ name: P4, qty: 28 }, { name: '모르는 품목', qty: 3 }], '2026-12-11', { exLabel: '안성' });
+        ok(cu.catalog.length > 0 && cu.catalog.every(x => SX.isExName(x.name)), '안성 그림의 손 매칭 목록 = 예외 줄만(일반 이름 없음)', cu.catalog);
+        const s1 = await a.save(HY, '2026-12-11', cu);
+        ok(eq(s1.items.slice(0, 3).map(x => [x.name, x.qty, x.price, x.subtotal]), keepN) && eq(s1.items.slice(3).map(x => [x.name, x.qty, x.price]), [[X4, 28, 15500], ['모르는 품목 [안성]', 3, 0]]) && s1.amount === sumN + 28 * 15500, '못 맞춘 줄이 있는 안성 그림 저장 = 효돈 일반 줄 글자·금액 그대로 · 못 맞춘 줄은 「원래 글 [안성]」 0원(예외 종류)', s1);
+        // ② 사람이 확인표에서 일반 이름·일반 단가로 손 매칭한 줄(옛 화면·직접 요청 포함)
+        const ch = await a.calc(HY, [{ name: P4, qty: 28 }, { name: P8, qty: 20 }], '2026-12-11', { exLabel: '안성' });
+        ch.rows[1] = Object.assign({}, ch.rows[1], { matched: P8, price: 14300, subtotal: 20 * 14300 });
+        const s2 = await a.save(HY, '2026-12-11', ch);
+        ok(eq(s2.items.slice(0, 3).map(x => [x.name, x.qty, x.price, x.subtotal]), keepN) && eq(s2.items.slice(3).map(x => x.name), [X4, X8]) && s2.items.length === 5, '일반 이름으로 손 매칭한 줄이 있어도 = 효돈 일반 줄 그대로 · 그 줄은 「품목 [안성]」으로 저장(일반 종류로 안 셈)', s2.items);
+        // ③ 입금 표시가 있는 날
+        await a.db.exec(`UPDATE settlements SET is_paid = true WHERE partner = '${HY}' AND date = '2026-12-11'`);
+        const cp = await a.calc(HY, [{ name: P4, qty: 30 }], '2026-12-11', { exLabel: '안성' }), cq = await a.calc(HY, IMG_N, '2026-12-11');
+        ok(cp.existing.paid === true && cq.existing.paid === true, '이미 입금 표시된 날(예외 줄이 얽힘) = 확인표에 paid 재료(화면이 「금액이 달라져요」를 알림)', [cp.existing, cq.existing]);
+        const s3 = await a.save(HY, '2026-12-11', cp);
+        ok(s3.paid === true && eq(s3.items.slice(0, 3).map(x => [x.name, x.qty, x.price, x.subtotal]), keepN), '저장해도 입금 표시를 저절로 풀지 않음 · 일반 줄 그대로');
+        // ④ 빈 목록 = 지금 배포판과 같은 저장 값(옛 줄을 남기지 않음) · 예외가 얽히지 않은 날에는 paid 재료 없음
+        ok(eq(SX.mergeKept([{ name: P4, qty: 1 }, { name: X4, qty: 2 }], []), { items: [], kept: 0, keptEx: 0, keptNormal: 0 }), 'mergeKept 빈 목록 = 그대로 덮음(옛 줄 0개 남김)');
+        const h = await world('head', SCHEMA_OLD + EX_COLS + SEED(true)), b = await world('after', SCHEMA_OLD + EX_COLS + SEED(true));
+        const e1 = await h.save(HY, '2026-12-09', { rows: [], total: 0 }), e2 = await b.save(HY, '2026-12-09', { rows: [], total: 0 });
+        ok(eq(e1, e2), '빈 줄 확인표 저장 = 배포판과 같은 결과', [e1, e2]);
+        await b.db.exec(`UPDATE settlements SET is_paid = true WHERE partner = '${HY}' AND date = '2026-12-08'`); await h.db.exec(`UPDATE settlements SET is_paid = true WHERE partner = '${HY}' AND date = '2026-12-08'`);
+        const p1 = await h.calc(HY, IMG_N, '2026-12-08'), p2 = await b.calc(HY, IMG_N, '2026-12-08');
+        ok(eq(p1, p2) && !('paid' in (p2.existing || {})), '예외가 얽히지 않은 입금 표시 날 = 확인표 응답이 배포판과 같음(paid 칸 없음)', p2.existing);
+        ok(eq(SX.asExItems([{ name: P4, qty: 1 }], ''), [{ name: P4, qty: 1 }]) && eq(SX.asExItems([{ name: P4, qty: 1 }, { name: X8, qty: 2 }, { name: '글', qty: 3 }], '안성').map(x => x.name), [X4, X8, '글 [안성]']), 'asExItems = 라벨 없으면 그대로 · 있으면 전부 「품목 [라벨]」(이미 붙은 줄은 두 번 안 붙임)');
+    }
+    // 화면·연결 줄
+    const ad = L.norm(fs.readFileSync(path.join(ROOT, 'public/ao-desk.js'), 'utf8')), ap = L.norm(fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8')), sv = L.norm(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'));
+    ok(/id="desk-settle-ex" hidden>/.test(ad) && /S\.settleEx = \{ partner: p, label: lab, tag: '\[택배예외:' \+ lab \+ '\]' \}/.test(ad) && /if \(!p\) \{ S\.settleEx = null; b\.hidden = true; return; \}/.test(ad), '메뉴 「정산 이미지(택배예외)」 = 기본 숨김 · 예외 단가가 든 주에만 보임 · 지시 글에 표식을 실음');
+    ok(/const exLabel = SHIPEX\.tagOf\(order && order\.content\);/.test(sv) && /settlementCalcForPartner\(p, readItems, dateStr, exLabel \? \{ exLabel \} : undefined\)/.test(sv) && (sv.match(/SHIPEX\.mergeKept\(/g) || []).length === 2 && (sv.match(/SHIPEX\.asExItems\(/g) || []).length === 2, '서버 = 지시 글 표식을 확인표 계산에 넘김 · 저장 두 길(확인표 창·채팅 「응」) 모두 종류별 바꿔 넣기');
+    ok(/id="ao-settle-exmiss"/.test(ap) && /그림이 아직 안 올라왔어요/.test(ap) && /줄만 바꿔 넣고 일반 줄/.test(ap) && /일반 줄만 바꿔 넣고 택배예외 줄/.test(ap) && /'<strong>저장하면 덮어씁니다<\/strong>\.'/.test(ap), '확인표 화면 글 = 안성 그림 안 올라옴 경고 · 종류별 바꿔 넣기 안내 · 그 밖은 종전 「저장하면 덮어씁니다」');
+}
+
 function others() {
     console.log('④ 화면·세미·계산서(같은 규칙)');
     const appSrc = L.norm(fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8')), line = appSrc.split('\n').find(x => x.startsWith('function cjBoxQty('));
@@ -162,9 +282,9 @@ function others() {
     const cases = [[{ name: P4, qty: 100 }, { name: X4, qty: 28 }, { name: P5, qty: 7 }], [{ name: P4, qty: 3 }], [], null, [{ name: P4 }, null, { qty: 2 }]];
     ok(cases.every(c => cjBoxQty(c) === SX.cjQty(c)) && cjBoxQty(cases[0]) === 107, '화면 cjBoxQty = 서버 cjQty 와 같은 값(예외 줄 안 셈)');
     ok(appSrc.split('cjBoxQty(items)').length - 1 === 5 && appSrc.split('cjBoxQty(items) * 3100').length - 1 === 3 && !/items\.reduce\(\(sum, item\) => sum \+ \(item\.qty \|\| 0\), 0\) \* 3100/.test(appSrc) && !/const boxCount = items\.reduce/.test(appSrc), '화면의 택배비 계산 4곳이 모두 cjBoxQty 를 씀(옛 식 0)');
-    const headLines = L.norm(L.srcOf('public/app.js', 'before')).split('\n'), newLines = appSrc.split('\n'), hs = new Set(headLines), ns = new Set(newLines);
+    const headLines = L.norm(srcAt('public/app.js', 'before')).split('\n'), newLines = appSrc.split('\n'), hs = new Set(headLines), ns = new Set(newLines);
     const added = newLines.filter(l => !hs.has(l)), gone = headLines.filter(l => !ns.has(l));
-    ok(added.length > 0 && added.every(l => /cjBoxQty|#1383|exNote|택배예외/.test(l)) && gone.every(l => /items\.reduce\(\(sum, item\) => sum \+ \(item\.qty \|\| 0\), 0\)|^    return `\$\{dupWarn\}\$\{warn\}$/.test(l)) && gone.length === 5, 'app.js = 새 줄은 전부 택배비 박스 수·예외 단가 읽기 줄·확인표 안내 · 사라진 줄은 옛 박스 수 식뿐(매칭·송장변환 구간 무접촉)', [added.length, gone.length, added.filter(l => !/cjBoxQty|#1383|exNote|택배예외/.test(l)).map(l => l.slice(0, 80)), gone.map(l => l.slice(0, 80))]);
+    ok(added.length > 0 && added.every(l => /cjBoxQty|#1383|exNote|exMiss|paidNote|exOnly|exShort|exDiff|exImg|exLab|dupHow|c\.except|c\.existing|ao-settle-ex|택배예외/.test(l)) && gone.every(l => /items\.reduce\(\(sum, item\) => sum \+ \(item\.qty \|\| 0\), 0\)|^    return `\$\{dupWarn\}\$\{warn\}$|정산이 이미 있습니다 \(\$\{c\.existing\.amount\.toLocaleString\(\)\}원\)\. <strong>저장하면 덮어씁니다<\/strong>\./.test(l)) && gone.length <= 8, 'app.js = 새 줄은 전부 택배비 박스 수·예외 단가 읽기 줄·확인표 안내 · 사라진 줄은 옛 박스 수 식과 확인표 안내 글 한 줄뿐(매칭·송장변환 구간 무접촉)', [added.length, gone.length, added.filter(l => !/cjBoxQty|#1383|exNote|exMiss|paidNote|exOnly|exShort|exDiff|exImg|exLab|dupHow|c\.except|c\.existing|ao-settle-ex|택배예외/.test(l)).map(l => l.slice(0, 80)), gone.map(l => l.slice(0, 80))]);
     const semi = require(path.join(ROOT, 'agents/세미.js'));
     ok(typeof semi._fetchSettlements === 'function', '세미 모듈이 불러짐(ship-except 연결 뒤에도)');
     const semiSrc = L.norm(fs.readFileSync(path.join(ROOT, 'agents/세미.js'), 'utf8')), tax = L.norm(fs.readFileSync(path.join(ROOT, 'tax-invoices.js'), 'utf8'));
@@ -172,6 +292,6 @@ function others() {
 }
 
 (async () => {
-    pure(); await sql(); await server(); others();
+    pure(); await sql(); await server(); await twoImages(); others();
     end();
 })().catch(e => { console.error('검증 실패:', e); process.exit(1); });

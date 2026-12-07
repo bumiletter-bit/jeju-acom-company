@@ -19,7 +19,7 @@ const shortOf = p => p.replace(/\([^)]*\)/g, '').replace(/농협/g, '').trim();
 async function qty(br, fx, cfg) {
     const hits = { naver: 0, cafe24: 0, coupang: 0, cancel: 0 }, plans = [], other = [];
     const ctx = await newCtx(br, fx, hits, cfg.vp || { width: 1400, height: 900 }, !!cfg.touch, {});
-    await ctx.route('**/api/invoice/catalog*', async r => { const resp = await r.fetch(); const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
+    await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
     await ctx.route('**/api/agent-office/final-order/except-plan', r => { plans.push(r.request().postDataJSON()); r.fulfill({ json: { ok: true } }); });
     await ctx.route('**/api/agent-office/final-order/except?*', r => { if (r.request().method() !== 'GET') { other.push(r.request().url()); return r.fulfill({ json: { ok: true } }); } r.fulfill({ json: { ok: true, date: '', rows: [], totals: {}, carry: cfg.carry || {}, plan: cfg.plan || {} } }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
@@ -85,7 +85,7 @@ async function qty(br, fx, cfg) {
             const hits = { naver: 0, cafe24: 0, coupang: 0, cancel: 0 };
             const ctx = await newCtx(br, fx, hits, { width: 1400, height: 900 }, false, {});
             await ctx.route('**/api/order-memo/for-ship*', r => r.fulfill({ json: { ok: true, memo_text: '', lines: [], cash_aoa: [], cash_ids: [], waiting: [], held: [], ids: [] } }));
-            await ctx.route('**/api/invoice/catalog*', async r => { const resp = await r.fetch(); const j = await resp.json(); delete j.swap; j.except = EXC; await r.fulfill({ json: j }); });
+            await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; j.except = EXC; await r.fulfill({ json: j }); });
             await ctx.route('**/api/agent-office/final-order/except?*', r => r.fulfill({ json: { ok: true, date: '', rows: [{ partner, label: '안성', items: [] }], totals: {}, carry: {}, plan: PLAN } }));
             const pg = await ctx.newPage(); pg.on('dialog', d => d.accept());
             await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);

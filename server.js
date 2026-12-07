@@ -10624,6 +10624,12 @@ async function collectProductSnapshot() {
         });
         reviews = norm;
         reviewNote = ' | 리뷰 ' + cnt + '건 (' + Object.keys(norm).length + '종, 브라우저 경유)';
+        // #1390: 일부 상품만 받아진 날 = 못 받은 상품은 직전 수집본 값을 유지(합치기가 실패하면 종전처럼 받은 것만)
+        try {
+            const prevR = await pool.query(`SELECT reviews FROM naver_product_snapshot WHERE reviews IS NOT NULL ORDER BY id DESC LIMIT 1`);
+            const mg = reviewsMergePrev(norm, prevR.rows.length ? prevR.rows[0].reviews : null, items.map(i => i.no));
+            if (mg.kept > 0) { reviews = mg.reviews; reviewNote = ' | 리뷰 ' + Object.values(mg.reviews).reduce((s, a) => s + a.length, 0) + '건 (' + mg.fresh + '종 새로 · ' + mg.kept + '종 직전 유지, 브라우저 경유)'; }
+        } catch (eM) { reviewNote += ' (직전분 합치기 실패: ' + String(eM.message || eM).slice(0, 60) + ')'; }
     } catch (e) {
         const prev = await pool.query(`SELECT reviews FROM naver_product_snapshot WHERE reviews IS NOT NULL ORDER BY id DESC LIMIT 1`);
         reviews = prev.rows.length ? prev.rows[0].reviews : null;
@@ -15552,27 +15558,44 @@ async function maruTrySettlementPartnerReply(order, actor) {
 
 const SETTLE_PARTNERS = ['효돈농협', '대성(시온)', '기타거래처']; // 대표 확정: 3개, 거래처끼리 품목 안 겹침
 // 한 거래처 기준 품목 매칭 결과 계산 (가격표 정확 대조)
-async function settlementCalcForPartner(partner, readItems, dateStr) {
+async function settlementCalcForPartner(partner, readItems, dateStr, opt) {
     const priceMap = await buildPriceMapFor(partner, dateStr);
     let total = 0, matched = 0; const rows = []; const unmatched = [];
+    // #1383 정산 이미지 창 2개: 「택배예외」 그림(지시 글 표식 → opt.exLabel)의 줄은 전부 · 그 밖 그림도 줄 이름 끝이 「 [라벨]」인 줄은 = 예외 줄(품목은 일반 이름으로 맞추고 이름 「품목 [라벨]」·예외 단가) · 예외 단가가 없는 거래처·주는 이 갈래를 안 탐(아래 종전 줄 그대로)
+    let exAll = null; if ((opt && opt.exLabel) || readItems.some(it => SHIPEX.isExName(it && it.name))) { try { exAll = await shipExceptForSettle(partner, dateStr, true); } catch (e) { exAll = null; } }
+    const exMoved = {};
     for (const it of readItems) {
+        if (exAll && ((opt && opt.exLabel) || SHIPEX.isExName(it.name))) {
+            const hitX = matchSettlementItemExact(SHIPEX.exBase(it.name), priceMap), px = hitX ? Number(exAll.price[hitX.name]) : 0;
+            if (!hitX || !(px > 0)) { unmatched.push(it.name); rows.push({ name: it.name, matched: null, qty: it.qty, price: null, subtotal: null, except: true }); }
+            else { matched++; const sub = px * it.qty; total += sub; rows.push({ name: it.name, matched: SHIPEX.exName(hitX.name, exAll.label), qty: it.qty, price: px, subtotal: sub, except: true }); exMoved[hitX.name] = (exMoved[hitX.name] || 0) + it.qty; }
+            continue;
+        }
         const hit = matchSettlementItemExact(it.name, priceMap);
         if (!hit) { unmatched.push(it.name); rows.push({ name: it.name, matched: null, qty: it.qty, price: null, subtotal: null }); }
         else { matched++; const sub = hit.price * it.qty; total += sub; rows.push({ name: it.name, matched: hit.name, qty: it.qty, price: hit.price, subtotal: sub }); }
     }
     // #1383 택배예외: 그날 최종발주가 저장한 실제 빠진 박스(ship_except.got)가 있으면 확인표 줄을 일반·예외로 가름(설정 ship_except.settle_mode = merged(기본)|none|separate) · 없으면 종전 그대로
     let exInfo = null;
-    try {
+    const exByImage = rows.some(r => r.except);   // 그림·줄 이름으로 이미 예외 줄이 정해졌으면 아래 「실적으로 가르기」는 안 함(두 번 가르지 않게)
+    if (exByImage) { exInfo = { label: exAll.label, mode: opt && opt.exLabel ? 'image' : 'tail', only: rows.every(r => r.except), applied: Object.keys(exMoved).map(n => ({ name: n, got: Math.floor(Number(exAll.got[n]) || 0), moved: exMoved[n], price: Number(exAll.price[n]) })) }; Object.keys(exAll.price).forEach(n => { priceMap[SHIPEX.exName(n, exAll.label)] = exAll.price[n]; }); }
+    else if (opt && opt.exLabel && exAll) { exInfo = { label: exAll.label, mode: 'image', only: true, applied: [] }; Object.keys(exAll.price).forEach(n => { priceMap[SHIPEX.exName(n, exAll.label)] = exAll.price[n]; }); }   // 예외 그림인데 맞춘 줄이 0 = 사람이 손으로 맞출 수 있게 목록에 예외 줄을 넣어 둠
+    else try {
         const ex = await shipExceptForSettle(partner, dateStr);
         if (ex) { const sp = SHIPEX.splitConfirm(rows, ex, ex.mode); if (sp.applied.length) { rows.splice(0, rows.length, ...sp.rows); total = sp.total; exInfo = { label: ex.label, mode: ex.mode, applied: sp.applied }; Object.keys(ex.price).forEach(n => { priceMap[SHIPEX.exName(n, ex.label)] = ex.price[n]; }); } }
     } catch (e) { exInfo = null; }
-    const dup = (await pool.query(`SELECT id, amount FROM settlements WHERE partner=$1 AND date::text=$2 ORDER BY id DESC LIMIT 1`, [partner, dateStr])).rows[0];
+    const dup = (await pool.query(`SELECT id, amount, items, is_paid FROM settlements WHERE partner=$1 AND date::text=$2 ORDER BY id DESC LIMIT 1`, [partner, dateStr])).rows[0];
+    // 이미 있는 정산의 줄 종류(예외 줄이 얽힌 날에만 칸이 생김) · 일반 그림인데 그날 최종발주 실적이 있고 안성 줄이 어디에도 없으면 「안성 그림이 아직 안 올라왔어요」 재료
+    const dupItems = dup && Array.isArray(dup.items) ? dup.items : [], dupEx = dupItems.filter(x => x && SHIPEX.isExName(x.name)).length, nowEx = rows.some(r => r.matched && SHIPEX.isExName(r.matched));
+    const existing = dup ? Object.assign({ id: dup.id, amount: Number(dup.amount) }, dupEx || nowEx ? Object.assign({ ex_rows: dupEx, normal_rows: dupItems.length - dupEx }, dup.is_paid ? { paid: true } : {}) : {}) : null;   // paid = 이미 입금 표시된 날(예외 줄이 얽힌 확인표에만 실음 · 화면이 「금액이 달라져요」를 알림)
+    let exMissing = null;
+    if (!nowEx && !dupEx && !(opt && opt.exLabel)) { try { const g = await shipExceptForSettle(partner, dateStr, true); const gl = g ? Object.keys(g.got).filter(n => g.got[n] > 0).map(n => ({ name: n, got: g.got[n] })) : []; if (gl.length) exMissing = { label: g.label, got: gl }; } catch (e) { exMissing = null; } }
     // 수동 매칭용 품목 목록 (대표 7/20): 미매칭 품목을 대표가 직접 pricing 상품으로 고를 수 있게 확인표에 첨부
-    const catalog = Object.entries(priceMap).map(([name, price]) => ({ name, price: Number(price) || 0 }));
-    return { rows, total, matched, unmatched, existing: dup ? { id: dup.id, amount: Number(dup.amount) } : null, catalog, ...(exInfo ? { except: exInfo } : {}) };
+    const catalog = (opt && opt.exLabel && exAll ? Object.keys(exAll.price).map(n => [SHIPEX.exName(n, exAll.label), exAll.price[n]]) : Object.entries(priceMap)).map(([name, price]) => ({ name, price: Number(price) || 0 }));   // 택배예외 그림의 손 매칭 목록 = 예외 줄만(일반 이름을 골라 일반 종류가 섞이지 않게)
+    return { rows, total, matched, unmatched, existing, catalog, ...(exInfo ? { except: exInfo } : {}), ...(exMissing ? { except_missing: exMissing } : {}) };
 }
 // #1383 그 거래처·그 날짜의 택배예외 재료: { label, mode, price:{ 품목: 예외 단가 }, got:{ 품목: 그날 실제 빠진 박스 } } · 예외 단가도 실적도 없으면 null
-async function shipExceptForSettle(partner, dateStr) {
+async function shipExceptForSettle(partner, dateStr, always) {   // always = 실적이 없어도(예외 단가만 있으면) 재료를 돌려줌(그림·줄 이름으로 예외 줄을 잡을 때)
     const pr = await pool.query(`SELECT to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label FROM pricing WHERE partner = $1 AND (start_date IS NULL OR start_date <= $2) AND (end_date IS NULL OR end_date >= $2) ORDER BY start_date ASC NULLS FIRST, id ASC`, [partner, dateStr]);
     const price = {}; let label = '';
     pr.rows.forEach(r => { (Array.isArray(r.ex_items) ? r.ex_items : []).forEach(it => { if (it && it.name && Number(it.price) > 0) { price[it.name] = Number(it.price); label = String(r.ex_label || '').trim() || label; } }); });
@@ -15581,7 +15604,7 @@ async function shipExceptForSettle(partner, dateStr) {
     const sr = await pool.query(`SELECT items FROM ship_except WHERE partner = $1 AND ship_date::text = $2`, [partner, dateStr]);
     sr.rows.forEach(r => (Array.isArray(r.items) ? r.items : []).forEach(x => { if (x && x.name && Number(x.got) > 0) got[x.name] = (got[x.name] || 0) + Math.floor(Number(x.got)); }));
     const cfg = await naverCfgGet('ship_except').catch(() => null), mode = cfg && ['merged', 'none', 'separate'].includes(cfg.settle_mode) ? cfg.settle_mode : 'merged';
-    if (mode !== 'separate' && !Object.keys(got).length) return null;
+    if (!always && mode !== 'separate' && !Object.keys(got).length) return null;
     return { label: label || '예외', mode, price, got };
 }
 // 확인표 생성 — 3개 거래처 전부 계산(candidates) + 품목 최다 매칭으로 자동 인식. 대표가 드롭다운으로 수정 가능
@@ -15590,8 +15613,9 @@ async function settlementOcrBuildConfirm(order, partnerHint, readItems, runId, s
     const boxTotal = readItems.reduce((s, x) => s + x.qty, 0);
     const candidates = {};
     let best = null, bestMatch = -1;
+    const exLabel = SHIPEX.tagOf(order && order.content);   // #1383 「정산 이미지(효돈 안성)」로 올린 그림 = 지시 글에 [택배예외:안성]
     for (const p of SETTLE_PARTNERS) {
-        const c = await settlementCalcForPartner(p, readItems, dateStr);
+        const c = await settlementCalcForPartner(p, readItems, dateStr, exLabel ? { exLabel } : undefined);
         candidates[p] = { box_total: boxTotal, ...c };
         if (c.matched > bestMatch) { bestMatch = c.matched; best = p; } // 품목 자동 인식 = 최다 매칭 거래처
     }
@@ -15634,13 +15658,15 @@ async function maruTrySettlementOcrConfirm(order, actor) {
         return true;
     }
     // 저장 실행 — 정산관리 화면과 동일 경로. 품목명은 가격표 정식명(matched) 우선 (집계 일치)
-    const items = (r.rows || []).map(x => ({ name: x.matched || x.name, qty: x.qty, price: x.price || 0, subtotal: x.subtotal || 0 }));
+    const exC = r.candidates && r.candidates[r.partner] && r.candidates[r.partner].except, exImgLabelC = exC && exC.mode === 'image' ? String(exC.label || '') : '';   // #1383 택배예외 그림이면 저장 줄 이름을 전부 예외 이름으로(확인표 창 저장과 같은 규칙)
+    const items = SHIPEX.asExItems((r.rows || []).map(x => ({ name: x.matched || x.name, qty: x.qty, price: x.price || 0, subtotal: x.subtotal || 0 })), exImgLabelC);
     // 중복 방지 (대표 7/20): 같은 날짜·거래처 기존 정산이 있으면 삭제 후 저장 = 덮어쓰기 (매출 2배 집계 예방)
-    const delDup = await pool.query(`DELETE FROM settlements WHERE partner = $1 AND date::text = $2 RETURNING id`, [r.partner, r.date]);
+    const delDup = await pool.query(`DELETE FROM settlements WHERE partner = $1 AND date::text = $2 RETURNING id, items`, [r.partner, r.date]);
     const overwrote = delDup.rows.length;
+    const mgC = SHIPEX.mergeKept(delDup.rows.flatMap(x => (Array.isArray(x.items) ? x.items : [])), items);   // #1383 종류별로 바꿔 넣기(확인표 창 저장과 같은 규칙 · 남길 옛 줄이 없으면 종전과 같은 값)
     await pool.query(
         `INSERT INTO settlements (date, partner, amount, items, from_pricing) VALUES ($1, $2, $3, $4, TRUE)`,
-        [r.date, r.partner, r.total || 0, JSON.stringify(items)]);
+        [r.date, r.partner, mgC.kept ? mgC.items.reduce((s, it) => s + (Number(it.subtotal) || (Number(it.price) || 0) * (Number(it.qty) || 0)), 0) : (r.total || 0), JSON.stringify(mgC.items)]);
     await writeAudit({
         action: overwrote ? 'update' : 'create', targetType: 'settlement', targetId: null,
         changes: { after: { via: 'image_ocr', partner: r.partner, date: r.date, box_total: r.box_total, amount: r.total, overwrote } },
@@ -16827,22 +16853,27 @@ app.post('/api/agent-office/settlement-ocr-save', authMiddleware, adminOnly, asy
         if (!cand) throw { status: 400, message: `거래처 '${partner}' 계산 결과가 없습니다` };
         // 대표 7/20: 프론트에서 수동 매칭한 rows가 오면 그걸 우선 (미매칭 품목을 대표가 직접 pricing 상품에 맞춘 결과)
         const srcRows = (Array.isArray(editedRows) && editedRows.length) ? editedRows : (cand.rows || []);
-        const items = srcRows.map(x => ({ name: x.matched || x.name, qty: Number(x.qty) || 0, price: Number(x.price) || 0, subtotal: Number(x.subtotal) || (Number(x.price) || 0) * (Number(x.qty) || 0) }));
+        // #1383 택배예외 그림(지시 글 표식으로 만든 확인표 = except.mode 'image')이면 저장 줄 이름을 전부 「품목 [라벨]」로 맞춤(못 맞춘 줄·일반 이름으로 손 매칭한 줄 포함) → 같은 날 일반 그림 줄을 지우지 않음
+        const exImgLabel = cand.except && cand.except.mode === 'image' ? String(cand.except.label || '') : '';
+        const items = SHIPEX.asExItems(srcRows.map(x => ({ name: x.matched || x.name, qty: Number(x.qty) || 0, price: Number(x.price) || 0, subtotal: Number(x.subtotal) || (Number(x.price) || 0) * (Number(x.qty) || 0) })), exImgLabel);
         const total = items.reduce((s, it) => s + it.subtotal, 0);
         const boxTotal = items.reduce((s, it) => s + it.qty, 0);
         // #1184 A13(점검 #1183): 지우고 넣기·확인표 닫기 = 한 묶음(중간에 실패하면 옛 정산 그대로) · 같은 날 다시 저장해도 입금 표시(is_paid·paid_at·paid_amount)는 옛 줄 것을 이어 받음(종전 = 지워져 미입금으로 보임)
         const cl = await pool.connect();
-        let del;
+        let del, saveItems = items, saveTotal = total, keptInfo = null;
         try {
             await cl.query('BEGIN');
             //   입금 시각은 글자로 받아 그대로 넣는다(칸이 시간대 없는 timestamp — JS Date 로 오가면 9시간 어긋날 수 있음)
-            del = await cl.query(`DELETE FROM settlements WHERE partner=$1 AND date::text=$2 RETURNING id, is_paid, paid_at::text AS paid_at_txt, paid_amount`, [partner, date]);
+            del = await cl.query(`DELETE FROM settlements WHERE partner=$1 AND date::text=$2 RETURNING id, is_paid, paid_at::text AS paid_at_txt, paid_amount, items`, [partner, date]);
+            // #1383 종류별로 바꿔 넣기: 올린 줄에 없는 종류(일반 / 택배예외 「[라벨]」)의 옛 줄은 그대로 둠 → 효돈 그림과 안성 그림을 따로 올려도 서로 안 덮음 · 남길 옛 줄이 없으면 올린 줄 그대로(종전 덮어쓰기와 같은 값)
+            const mg = SHIPEX.mergeKept(del.rows.flatMap(x => (Array.isArray(x.items) ? x.items : [])), items);
+            if (mg.kept) { saveItems = mg.items; saveTotal = mg.items.reduce((s, it) => s + (Number(it.subtotal) || (Number(it.price) || 0) * (Number(it.qty) || 0)), 0); keptInfo = { kept: mg.kept, kept_ex: mg.keptEx, kept_normal: mg.keptNormal }; }
             const paidRows = del.rows.filter(x => x.is_paid);
             const keepPaid = paidRows.length > 0;
             const keepAt = keepPaid ? paidRows.map(x => x.paid_at_txt).filter(Boolean).sort().pop() || null : null;   // 가장 늦은 입금 시각(같은 꼴 글자라 글자 순 = 시각 순)
             const keepAmt = keepPaid && paidRows.every(x => x.paid_amount != null) ? paidRows.reduce((t, x) => t + Number(x.paid_amount), 0) : null;
             await cl.query(`INSERT INTO settlements (date, partner, amount, items, from_pricing, is_paid, paid_at, paid_amount) VALUES ($1,$2,$3,$4,TRUE,$5,$6::timestamp,$7)`,
-                [date, partner, total, JSON.stringify(items), keepPaid, keepAt, keepAmt]);
+                [date, partner, saveTotal, JSON.stringify(saveItems), keepPaid, keepAt, keepAmt]);
             await cl.query(`UPDATE pending_orders SET status='완료', processed_at=NOW(),
             result = jsonb_set(jsonb_set(result, '{type}', '"settlement_saved_ocr"'), '{saved_partner}', $2) WHERE id=$1`,
                 [order_id, JSON.stringify(partner)]);
@@ -17494,6 +17525,21 @@ function cafe24OptKey(s) {
     const grade = (t.match(/로얄과|중소과|중대과|소과|대과|랜덤과/) || [])[0] || '';
     /* #1256(대표 11/23): 옵션 글에 「(행사)」가 있으면 열쇠 끝에 「|행사」 — 같은 품목의 행사 줄과 기존 줄을 한 열쇠로 묶지 않는다(05:10 대조 = 행사 줄끼리 · 공개 스냅샷 짝 글자 = 행사 줄끼리). 「(행사)」 없는 글의 열쇠는 글자 그대로(무회귀) · price-check.js 사본과 같게 */
     return (fruit || use || weight) ? [fruit, use, weight, grade].join('|') + (/\(행사\)/.test(t) ? '|행사' : '') : '';
+}
+// #1390(12/7): 후기 수집이 일부 상품만 받아진 날(21종 중 3종) 후기 칸 전체가 그 3종으로 덮여 자사몰 홈 후기 카드가 비던 것 → 상품별로 직전 수집본과 합침
+//   이번에 받은 상품(후기 1건 이상) = 새 값 · 못 받은 상품(열쇠 없음·빈 배열) = 직전 줄 값 유지 · 유지 대상은 이번 수집의 상품 목록(itemNos)에 있는 상품만(판매 끝난 상품이 영영 남지 않게)
+//   순서 = 직전 줄의 열쇠 순서 그대로 + 새로 생긴 상품은 뒤 · 원본 객체는 안 바꿈 · 반환 { reviews, fresh(새로 받은 종), kept(직전 유지 종), dropped(목록에서 빠져 안 남긴 종) }
+function reviewsMergePrev(now, prev, itemNos) {
+    const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o), has = a => Array.isArray(a) && a.length > 0;
+    const N = isObj(now) ? now : {}, P = isObj(prev) ? prev : {}, live = new Set((Array.isArray(itemNos) ? itemNos : []).map(String));
+    const out = {}; let fresh = 0, kept = 0, dropped = 0;
+    for (const k of Object.keys(P)) {
+        if (has(N[k])) { out[k] = N[k]; fresh++; }
+        else if (has(P[k]) && live.has(String(k))) { out[k] = P[k]; kept++; }
+        else if (has(P[k])) dropped++;
+    }
+    for (const k of Object.keys(N)) { if (!(k in out) && has(N[k])) { out[k] = N[k]; fresh++; } }
+    return { reviews: out, fresh, kept, dropped };
 }
 // #1377(대표 12/4 「1·2·3점은 업로드 안 되게 다」 · 지시 4284): 자사몰 공개 스냅샷(/api/public/store-snapshot)의 후기에서 별점 min(기본 4) 미만 줄을 뺀다.
 //   DB 저장분(naver_product_snapshot.reviews)·수집·store_meta(누적 리뷰 수·평점) 무접촉 = 내보낼 때만 거름 · 원본 객체·배열은 안 바꾸고 새 객체.

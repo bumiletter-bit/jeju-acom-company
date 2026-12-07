@@ -10992,13 +10992,24 @@ function aoSettleBodyHtml(r, partner) {
     const warn = (c.unmatched || []).length
         ? `<div style="margin:8px 0;padding:8px 10px;background:#fff3f3;border:1px solid #f5b5b5;border-radius:8px;color:#c00;font-size:13px;">⚠️ 이 거래처 가격표에 없는 품목 ${c.unmatched.length}건 (0원 처리) — 거래처가 맞는지 확인하거나 정산관리 화면에서 수정하세요.</div>`
         : '';
+    // #1383 정산 이미지 창 2개: 저장 = 올린 종류(일반 / 택배예외 줄)만 바꿔 넣음 → 이미 있는 정산 안내 글을 그 뜻대로(예외 줄이 얽히지 않은 날은 종전 글 그대로)
+    const exOnly = !!(c.except && c.except.only), hasExRow = (c.rows || []).some(x => /\s\[[^\[\]]{1,10}\]$/.test(String(x.matched || ''))), exLab = c.except ? aoEsc(c.except.label) : '';
+    const dupHow = !c.existing ? '' : exOnly ? `저장하면 <strong>${exLab} 줄만 바꿔 넣고 일반 줄${c.existing.normal_rows ? '(' + c.existing.normal_rows + '개)' : ''}은 그대로 둡니다</strong>.` : (c.existing.ex_rows > 0 && !hasExRow) ? `저장하면 <strong>일반 줄만 바꿔 넣고 택배예외 줄 ${c.existing.ex_rows}개는 그대로 둡니다</strong>.` : '<strong>저장하면 덮어씁니다</strong>.';
     const dupWarn = c.existing
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:8px;color:#a67c00;font-size:13px;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). <strong>저장하면 덮어씁니다</strong>.</div>`
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:8px;color:#a67c00;font-size:13px;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). ${dupHow}</div>`
         : '';
-    const exNote = c.except && Array.isArray(c.except.applied) && c.except.applied.length
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#eef4ff;border:1px solid #c7d7fe;border-radius:8px;color:#1e3a8a;font-size:13px;">택배예외(${aoEsc(c.except.label)}) 반영: ${c.except.applied.map(a => `${aoEsc(String(a.name).split(' - ').pop())} ${a.moved}박스`).join(' · ')} — 최종발주에 넣은 택배예외수량으로 나간 박스예요. 아래 「[${aoEsc(c.except.label)}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.</div>`
+    const paidNote = c.existing && c.existing.paid ? `<div id="ao-settle-expaid" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:8px;color:#93370d;font-size:13px;">⚠️ 이 날 ${aoEsc(partner)} 정산은 <strong>이미 입금 표시</strong>가 있어요. 저장하면 줄이 바뀌어 금액이 달라져요(입금 표시는 그대로 둡니다 · 정산 달력에서 입금 금액을 확인해 주세요).</div>` : '';   // #1383 돈 상태는 조용히 안 바꿈 = 알리기만
+    const exShort = n => aoEsc(String(n).split(' - ').pop()), exImg = c.except && (c.except.mode === 'image' || c.except.mode === 'tail');
+    const exDiff = exImg && (c.except.applied || []).some(a => a.got !== a.moved);
+    const exNote = c.except && (exImg || (Array.isArray(c.except.applied) && c.except.applied.length))
+        ? `<div id="ao-settle-exnote" style="margin:8px 0;padding:8px 10px;background:${exDiff ? '#fff4e5' : '#eef4ff'};border:1px solid ${exDiff ? '#f5c16c' : '#c7d7fe'};border-radius:8px;color:${exDiff ? '#93370d' : '#1e3a8a'};font-size:13px;">${exImg
+            ? `<strong>택배예외(${exLab}) 그림</strong>${c.except.only ? '' : ' 줄이 섞여 있어요'} — ${(c.except.applied || []).length ? c.except.applied.map(a => `${exShort(a.name)} 그림 ${a.moved}박스 · 최종발주 실적 ${a.got}박스${a.got !== a.moved ? ' ⚠ 다름' : ''}`).join(' / ') : '맞는 품목을 못 찾았어요 · 아래에서 매칭해 주세요'}. 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.${exDiff ? ' 실적과 그림 수가 달라요 — 저장 전에 확인해 주세요(저장은 그림 수대로 됩니다).' : ''}`
+            : `택배예외(${exLab}) 반영: ${c.except.applied.map(a => `${exShort(a.name)} ${a.moved}박스`).join(' · ')} — 최종발주에 넣은 택배예외수량으로 나간 박스예요. 아래 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.`}</div>`
         : '';   // #1383
-    return `${dupWarn}${warn}${exNote}
+    const exMiss = c.except_missing && Array.isArray(c.except_missing.got) && c.except_missing.got.length
+        ? `<div id="ao-settle-exmiss" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:8px;color:#93370d;font-size:13px;">⚠️ <strong>${aoEsc(c.except_missing.label)} 그림이 아직 안 올라왔어요</strong> — 이 날 최종발주 실적: ${c.except_missing.got.map(g => `${exShort(g.name)} ${g.got}박스`).join(' · ')}. [+] › 「정산 이미지(${aoEsc(partner).replace('농협', '')} ${aoEsc(c.except_missing.label)})」로 그 수량 그림을 따로 올려 주세요(이 확인표는 그대로 저장해도 됩니다 · 서로 덮지 않아요).</div>`
+        : '';
+    return `${dupWarn}${paidNote}${warn}${exNote}${exMiss}
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
         <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:420px;">
             <thead><tr style="background:#f7f7f7;">

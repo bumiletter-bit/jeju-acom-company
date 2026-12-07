@@ -216,6 +216,7 @@
                                 <div class="desk-plus-g" role="group" aria-label="첨부"><b>첨부</b>
                                     <button type="button" class="desk-mi" role="menuitem" id="desk-attach" data-mk="attach" aria-label="이미지·파일 첨부"><i class="desk-mi-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1 12.2 20.3a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.9-2.9l8.5-8.5"/></svg></i><span class="desk-mi-t"><strong>파일 · 이미지</strong><small>엑셀 · PDF · 사진을 지시에 붙여요</small></span></button>
                                     <button type="button" class="desk-mi" role="menuitem" id="desk-settle-now" data-mk="settle"><i class="desk-mi-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></i><span class="desk-mi-t"><strong>정산 이미지</strong><small>발송목록 사진으로 정산 확인표를 만들어요</small></span></button>
+                                    <button type="button" class="desk-mi" role="menuitem" id="desk-settle-ex" hidden><i class="desk-mi-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h3"/><path d="M15 12l2 2-2 2"/></svg></i><span class="desk-mi-t"><strong id="desk-settle-ex-t">정산 이미지(택배예외)</strong><small>택배예외로 나간 수량 그림 — 예외 단가로 따로 정산해요</small></span></button>
                                 </div>
                                 <div class="desk-plus-g" role="group" aria-label="발주"><b>발주</b>
                                     <button type="button" class="desk-mi" role="menuitem" id="desk-qty-now" data-mk="qty"><i class="desk-mi-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></i><span class="desk-mi-t"><strong>중간발주</strong><small>들어온 주문을 거래처별로 바로 집계해요</small></span></button>
@@ -383,9 +384,12 @@
         });
         $('desk-qty-now').addEventListener('click', () => qtyOpen());   // #595: 브라우저가 바로 집계·그림(대기 프로그램을 거치지 않는다)
         bindTools();   // #594 배송조회 · #595 중간발주
+        try { settleExSync(); } catch (e) { /* 메뉴를 열 때 다시 */ }   // #1383 「정산 이미지(택배예외)」 항목을 화면을 열 때 미리 맞춰 둠(메뉴를 열 때도 10분에 한 번 다시)
         $('desk-theme').addEventListener('click', () => setTheme(!themeOn));   // #568
         applyTheme();
         $('desk-final-now').addEventListener('click', () => { if (window.AkmFinalOrder) { plusClose(false); hbIdle(() => window.AkmFinalOrder.open()); } else showToast('최종발주 화면을 불러오지 못했어요. 새로고침 후 다시 눌러 주세요'); });   // #508
+        // #1383 정산 이미지 창 2개: 택배예외(효돈 안성) 수량 그림은 이 항목으로 — 지시 글에 표식 「[택배예외:안성]」을 실어 서버가 그 그림의 줄을 전부 예외 줄(예외 단가 · 택배비 제외)로 잡게 · 그림은 일반 정산 이미지처럼 장마다 지시 1건
+        $('desk-settle-ex').addEventListener('click', () => { const tag = S.settleEx && S.settleEx.tag; if (!tag) return; const cur = input.value.trim(); if (!cur) input.value = '정산관리에 올려줘 ' + tag; else if (!cur.includes(tag)) input.value = cur + ' ' + tag; syncInput(); S.pickImg = true; $('desk-file').accept = 'image/*'; $('desk-file').click(); });
         $('desk-settle-now').addEventListener('click', () => { if (!input.value.trim()) { input.value = '정산관리에 올려줘'; syncInput(); } S.pickImg = true; $('desk-file').accept = 'image/*'; $('desk-file').click(); });   // 정산 이미지는 이미지 전용 그대로
         $('desk-wake-btn').addEventListener('click', () => wake());
         $('desk-term-chip').addEventListener('click', () => termAsk());   // #918
@@ -662,7 +666,17 @@
     const plusItems = () => Array.from(document.querySelectorAll('#desk-plus .desk-mi')).filter(b => !b.hidden && !b.disabled);
     const PLUS = { hist: false, skip: 0, after: null, replay: false };
     const plusSheet = () => window.matchMedia('(max-width: 720px)').matches;   // 폰 = 아래 시트
+    // 「정산 이미지(택배예외)」 항목은 그 주 단가표에 예외 단가가 있을 때만 보임(10분에 한 번 단가표 응답 확인 · 못 읽으면 앞 상태 그대로 · 없으면 메뉴는 종전과 같음)
+    function settleExSync() {
+        const b = document.getElementById('desk-settle-ex'); if (!b) return; const now = Date.now();
+        if (S.settleExAt && now - S.settleExAt < 600000) return; S.settleExAt = now;
+        api('/api/invoice/catalog').then(r => { const ex = r && r.except, p = ex && Object.keys(ex)[0];
+            if (!p) { S.settleEx = null; b.hidden = true; return; }
+            const sp = (window.FinalOrderCore && window.FinalOrderCore.shortPartner ? window.FinalOrderCore.shortPartner(p) : p), lab = String(ex[p].label || '예외');
+            S.settleEx = { partner: p, label: lab, tag: '[택배예외:' + lab + ']' }; const t = document.getElementById('desk-settle-ex-t'); if (t) t.textContent = '정산 이미지(' + sp + ' ' + lab + ')'; b.hidden = false; }).catch(() => { S.settleExAt = 0; });
+    }
     function plusOpen() {
+        settleExSync();
         const m = $('desk-plus'), b = $('desk-plus-btn'); if (!m || !m.hidden) return;
         custMenu();   // #668 「손님」 묶음 = 지난 기억으로 바로(답이 오면 그대로 맞춰진다)
         m.hidden = false; $('desk-plus-back').hidden = false; b.setAttribute('aria-expanded', 'true');

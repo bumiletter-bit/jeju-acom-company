@@ -120,7 +120,7 @@ console.log('⑥ 연결 줄');
     ok(/QTY\.swap = C\.swapActive\(cr\.swap, new Date\(Date\.now\(\) \+ 9 \* 3600 \* 1000\)\.toISOString\(\)\.slice\(0, 10\), cr\.byPartner\)/.test(ad), '화면 중간발주 = 오늘(KST) 기준으로 짝을 받음');
     // 종전(#1385 직전) 파일과 견줌: 새로 생긴 줄은 전부 #1385(행사 품목 바꿔 잡기)·#1383(택배예외 가름) 것 · 사라진 줄은 그 두 묶음이 고쳐 쓴 6줄뿐
     const baseA = head('public/ao-desk.js').split(/\r?\n/), nowA = ad.split(/\r?\n/), bs = new Set(baseA), ns = new Set(nowA), blkA = new Set(nowA.slice(nowA.findIndex(l => l.includes('#1383 ㉮(대표')), nowA.findIndex(l => l === '    function qtyBuild() {'))), addA = nowA.filter(l => !bs.has(l) && !blkA.has(l)), goneA = baseA.filter(l => !ns.has(l));   // blkA = #1383 ㉮ 도우미 덩이(qtyBuild 바로 위 · 통째로 새 줄)
-    const MARK = /#1385|#1383|sw\(|qtyEx|qty-ex|qtyJeju|exOn|exRows|exTake|exItems|QTY\.ex|QTY\.cat/;
+    const MARK = /#1385|#1383|sw\(|qtyEx|qty-ex|qtyJeju|exOn|exRows|exTake|exItems|QTY\.ex|QTY\.cat|settleEx|desk-settle-ex|r\.except|ex\[p\]\.label|택배예외/;
     ok(addA.every(l => MARK.test(l)) && goneA.length <= 10 && goneA.every(l => /map\.set\(name, \(map\.get\(name\) \|\| 0\) \+ g\.qty\);|map\.set\(it\.name,|lines\.push\(\{ ch, opt: o, qty: parseInt\(qty\) \|\| 1 \}\);|const items = \[\.\.\.map\.entries\(\)\]\.map|<details class="qty-extra" id="qty-extra"|qtyExtraPaint\(\); qtyExtraDirty\(false\); qtyOmLine\(\);|for \(const \[p, v\] of partners\) figs\.push|const omP = qtyOmLoad\(\);|aoLoadInvoicePricing\(\);/.test(l)), 'ao-desk.js = 새 줄은 전부 #1385·#1383 것 · 사라진 줄은 그 묶음이 고쳐 쓴 줄뿐(다른 줄 무접촉)', [addA.filter(l => !MARK.test(l)).map(l => l.trim().slice(0, 90)), goneA.map(l => l.trim().slice(0, 70))]);
 }
 console.log(`\n결과 ${pass}/${pass + fail}`);

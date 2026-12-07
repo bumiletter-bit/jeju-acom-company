@@ -49,4 +49,28 @@ function splitConfirm(rows, ex, mode) {
     return applied.length ? { rows: kept, total: sum(kept), applied } : { rows: src, total: sum(src), applied: [] };
 }
 
-module.exports = { EX_TAIL, EX_TAIL_SQL, isExName, exName, exBase, cjQty, PRICING_ITEMS_EX_SQL, CJ_QTY_SQL, splitConfirm };
+// 정산 이미지 지시 글의 표식 「[택배예외:안성]」 → 라벨(없으면 '') — 화면의 「정산 이미지(효돈 안성)」 메뉴가 붙임 · 이 그림의 줄은 전부 예외 줄
+const EX_TAG = /\[택배예외\s*[:：]\s*([^\[\]\s:：]{1,10})\]/;
+const tagOf = text => { const m = EX_TAG.exec(String(text == null ? '' : text)); return m ? m[1] : ''; };
+const tagText = label => '[택배예외:' + (String(label == null ? '' : label).trim() || '예외') + ']';
+// 정산 저장 = 종류별로 바꿔 넣기 — 올린 줄에 든 종류(일반 / 예외)만 갈아 끼우고, 올린 줄에 없는 종류의 옛 줄은 그대로 둠
+//   옛 줄에 남길 것이 없으면(지금까지의 모든 날 = 예외 줄이 어디에도 없음) 올린 줄 배열을 그대로 돌려줌(= 종전 덮어쓰기와 같은 저장 값)
+//   돌려줌 = { items, kept(남긴 옛 줄 수), keptEx, keptNormal }
+function mergeKept(oldItems, newItems) {
+    const olds = (Array.isArray(oldItems) ? oldItems : []).filter(it => it && it.name), news = Array.isArray(newItems) ? newItems : [];
+    const hasEx = news.some(it => it && isExName(it.name)), hasNormal = news.some(it => it && !isExName(it.name));
+    if (!news.some(it => it && it.name)) return { items: news, kept: 0, keptEx: 0, keptNormal: 0 };   // 올린 줄이 하나도 없으면 종전처럼 그대로 덮음(옛 줄을 남기지 않음)
+    const kept = olds.filter(it => (isExName(it.name) ? !hasEx : !hasNormal));
+    if (!kept.length) return { items: news, kept: 0, keptEx: 0, keptNormal: 0 };
+    const all = kept.concat(news), keptEx = kept.filter(it => isExName(it.name)).length;
+    return { items: all.filter(it => !isExName(it.name)).concat(all.filter(it => isExName(it.name))), kept: kept.length, keptEx, keptNormal: kept.length - keptEx };   // 일반 줄 먼저 → 예외 줄
+}
+
+// 택배예외 그림(지시 글 표식)으로 만든 확인표를 저장할 때: 「모든」 줄 이름을 「품목 [라벨]」 꼴로 맞춤 — 못 맞춘 줄(원래 글자)·사람이 일반 이름으로 손 매칭한 줄도 예외 종류로만 세어, 같은 날 일반 그림으로 저장해 둔 줄을 건드리지 않게
+//   label 이 없으면(일반 그림) 받은 배열 그대로
+function asExItems(items, label) {
+    const lab = String(label == null ? '' : label).trim(); if (!lab) return items;
+    return (Array.isArray(items) ? items : []).map(it => (it && it.name ? Object.assign({}, it, { name: exName(exBase(it.name), lab) }) : it));
+}
+
+module.exports = { tagOf, tagText, mergeKept, asExItems, EX_TAG, EX_TAIL, EX_TAIL_SQL, isExName, exName, exBase, cjQty, PRICING_ITEMS_EX_SQL, CJ_QTY_SQL, splitConfirm };
