@@ -947,7 +947,7 @@
             const list = byPartner[name], has = n => (list instanceof Set ? list.has(n) : (list || []).includes(n));
             const sp = splitExcept(rows, ex, has);
             if (sp.keep.length) partners.push(mkP(name, shortPartner(name), sp.keep));
-            if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = Object.assign({ of: name, label: ex.label }, ex.format ? { format: ex.format } : {}); partners.push(P); }
+            if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = Object.assign({ of: name, label: ex.label }, ex.format ? { format: ex.format } : {}); P.rowKeys = sp.ex.map(r => (r.key ? r.key.split('\u0001')[0] : null)); partners.push(P); }   // rowKeys = 줄마다 화면 주문 열쇠(현금 줄 = null · 줄 순서 = 양식·발주서 순서 · 네이버 일괄발송 양식용)
             // 줄이 「전부」 예외 묶음으로 간 주문의 화면 열쇠(박스별로 나뉜 줄은 열쇠 뒤 꼬리를 떼고 봄 · 한 줄이라도 남은 주문은 뺌 = 그 주문의 택배 박스가 자동 송장에서 빠지지 않게 · 현금 줄은 열쇠 없음)
             const kOf = r => (r.key ? r.key.split('\u0001')[0] : ''), stay = new Set(sp.keep.map(kOf).filter(Boolean)), keys = [...new Set(sp.ex.map(kOf).filter(k => k && !stay.has(k)))];
             exOut.push({ partner: name, label: ex.label, items: sp.items, keys });

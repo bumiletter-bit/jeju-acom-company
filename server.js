@@ -4859,7 +4859,7 @@ app.get('/api/invoice/catalog', authMiddleware, async (req, res) => {
         const r = await pool.query(
             `SELECT partner, items, to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label, to_jsonb(pricing.*)->>'ex_format' AS ex_format FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date ORDER BY id`, [date]);   // #1383 ex_* 는 칸이 아직 없어도 null 로 읽힘(to_jsonb)
         const byPartner = {}, except = {};
-        let exSizeOk = false; try { const xc = r.rows.some(row => Array.isArray(row.ex_items) && row.ex_items.length) ? await naverCfgGet('ship_except') : null; exSizeOk = !!(xc && xc.size_ok === true); } catch (e) { exSizeOk = false; }   // #1383 사이즈 지정 줄도 예외로 보낼지(설정 ship_except { size_ok:true } · 기본 = 남김)
+        let exSizeOk = false, exCarrier = ''; try { const xc = r.rows.some(row => Array.isArray(row.ex_items) && row.ex_items.length) ? await naverCfgGet('ship_except') : null; exSizeOk = !!(xc && xc.size_ok === true); exCarrier = xc && typeof xc.carrier_name === 'string' ? xc.carrier_name.trim().slice(0, 20) : ''; } catch (e) { exSizeOk = false; }   // #1383 사이즈 지정 줄도 예외로 보낼지(설정 ship_except { size_ok:true } · 기본 = 남김)
         r.rows.forEach(row => {
             const s = byPartner[row.partner] = byPartner[row.partner] || [];
             (row.items || []).forEach(it => { if (it && it.name && !s.includes(it.name)) s.push(it.name); });
@@ -4871,6 +4871,7 @@ app.get('/api/invoice/catalog', authMiddleware, async (req, res) => {
             const e = except[row.partner] = except[row.partner] || { label: String(row.ex_label || '').trim() || '예외', names: [], sizeOk: exSizeOk };
             names.forEach(n => { if (!e.names.includes(n)) e.names.push(n); });
             if (row.ex_format === 'jogong') e.format = 'jogong';
+            if (exCarrier) e.carrier = exCarrier;   // 예외분 택배사 이름(설정 ship_except.carrier_name · 없으면 화면 기본 「한진택배」 · 네이버 일괄발송 양식의 택배사 칸)
         });
         // #1385 행사 품목 바꿔 잡기 설정(order_item_swap { enabled, start, end, pairs:[{ partner, from, to }] }) — 아직 안 끝났고 짝 이름이 이 단가표에 다 있을 때만 { start, end, pairs } · 발송일이 기간 안인지는 화면이 봄 · 없으면 swap 칸 자체가 안 나감
         let swap = null;

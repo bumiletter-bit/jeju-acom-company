@@ -1006,6 +1006,57 @@
     const qtyEmptyMsg = st => st && st.indiv ? `입력삭제 주문 ${st.indiv}건은 주소 줄로 세는데 오늘 주소 줄이 없어요.${st.out ? ` 나머지 ${st.out}건은 발주 메모함의 뒤 날짜 줄로 빠졌어요.` : ''}` : st && st.out ? '배송준비 주문이 모두 발주 메모함의 뒤 날짜 줄로 빠져 이번에 집계할 것이 없어요.' : '3채널 모두 배송준비 주문이 없어요.';
     // ── #860 순수 도우미 끝
     // #860(대표 10/26 「완벽한 중간발주 흐름」) 묶기 = 종전 본문 그대로 + 발주 메모함(미래 날짜 줄의 주문 뺌 · 현금 줄 더함) + 올린 현금파일. 메모함·파일이 없으면 종전과 같은 표
+    // ── #1383 ㉮(대표 12/7 「중간발주도 안성 건과 따로」) 중간발주 택배예외 가름 — 미리 보기(저장하는 것은 「예정 수」뿐 · 이월·실적은 안 건드림) ──
+    //   QTY.ex = { cfg(단가표 응답 except), date(다음 발송일), carry(그날 전 이월 잔여), want:{ '거래처\n품목': 친 글자 } } · 가름 = 이월 + 예정 수 · 규칙 = 최종발주와 같은 core.splitExcept
+    const qtyJejuAddr = a => String(a == null ? '' : a).trim().startsWith('제주');
+    const qtyJeju = (ch, r) => qtyJejuAddr(!r ? '' : ch === 'naver' ? r['통합배송지'] : ch === 'coupang' ? r['수취인 주소'] : r['수령인 주소(전체)']);
+    const qtyExKey = (p, n) => p + '\n' + n, qtyExNum = v => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return n > 0 ? Math.min(n, 99999) : 0; };
+    function qtyExActive(x) { const act = {}; Object.keys(x.cfg).forEach(p => { if ((x.cfg[p].names || []).some(n => qtyExNum(x.want[qtyExKey(p, n)]) + Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)) > 0)) act[p] = true; }); return act; }
+    function qtyExCtx() { const x = QTY.ex, C = window.FinalOrderCore; return x && x.cfg && C && C.splitExcept && C.exceptOf && C.partnerOf ? x : null; }
+    async function qtyExLoad() {
+        const keep = QTY.ex && QTY.ex.want ? { date: QTY.ex.date, want: QTY.ex.want, touched: QTY.ex.touched } : null; QTY.ex = null; QTY.exNames = null;
+        try {
+            const cfg = QTY.cat && QTY.cat.except; if (!cfg || !Object.keys(cfg).length) return;
+            const a = await api('/api/order-memo'), d = a && a.ok && a.ship_date; if (!d) return;
+            const r = await api('/api/agent-office/final-order/except?date=' + encodeURIComponent(d)); if (!r || !r.ok) return;
+            const want = {}, touched = keep && keep.date === d ? (keep.touched || {}) : {};
+            Object.keys(cfg).forEach(p => (cfg[p].names || []).forEach(n => { const k = qtyExKey(p, n), row = (r.rows || []).find(x => x.partner === p), it = row && (row.items || []).find(x => x.name === n), saved = it ? (it.add != null ? it.add : it.want) : 0, plan = ((r.plan || {})[p] || {})[n] || 0;
+                want[k] = touched[k] ? keep.want[k] : (saved > 0 ? String(saved) : plan > 0 ? String(plan) : ''); }));   // 그날 최종발주가 이미 저장한 올린 수 → 없으면 예정 수 → 없으면 빈칸 · 이 화면에서 친 값은 [다시 집계]에도 그대로
+            QTY.ex = { cfg, date: d, carry: r.carry || {}, want, touched };
+        } catch (e) { QTY.ex = null; }
+    }
+    // 모아 둔 예외 대상 줄을 가름: 남는 줄 = map(원래 거래처 표)에 더함 · 예외로 가는 줄 = 「거래처 라벨」 표의 줄로 돌려줌 · QTY.exStat = 품목별 { want, got, over, carry, add }
+    function qtyExSplit(exRows, map, cashPart) {
+        const C = window.FinalOrderCore, x = QTY.ex, out = [], stat = []; QTY.exNames = new Set();
+        Object.keys(x.cfg).forEach(p => {
+            const rows = exRows.filter(r => r.partner === p), c = x.cfg[p], items = {}, parts = {};
+            (c.names || []).forEach(n => { const add = qtyExNum(x.want[qtyExKey(p, n)]), carry = Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)); parts[n] = { add, carry }; if (add + carry > 0) items[n] = Math.min(add + carry, 99999); });
+            const ex = C.exceptOf({ [p]: { label: c.label, items, sizeOk: c.sizeOk === true } }, p), list = aoInvoicePricingByPartner[p], has = n => (list && typeof list.has === 'function' ? list.has(n) : (list || []).includes(n));
+            const sp = ex ? C.splitExcept(rows, ex, has) : { keep: rows, ex: [], items: [] };
+            sp.keep.forEach(r => { map.set(r.opt, (map.get(r.opt) || 0) + r.cells[5].v); if (r.cash) cashPart.set(r.opt, p); });
+            const em = new Map(); sp.ex.forEach(r => em.set(r.opt, (em.get(r.opt) || 0) + r.cells[5].v));
+            const title = p + ' ' + c.label; if (em.size) QTY.exNames.add(title);
+            em.forEach((qty, name) => { let cat = 'none'; try { cat = qtyCategory(name); } catch (e) { /* 색 없이 */ } out.push({ name, qty, cat, partner: title }); });
+            (c.names || []).forEach(n => { const it = sp.items.find(i => i.name === n) || { want: 0, got: 0, over: 0 }; stat.push({ partner: p, label: c.label, name: n, add: parts[n].add, carry: parts[n].carry, want: it.want, got: it.got, over: it.over }); });
+        });
+        QTY.exStat = stat; return out;
+    }
+    function qtyExPaint() {
+        const el = document.getElementById('qty-ex'), x = qtyExCtx(); if (!el) return;
+        if (!x) { el.hidden = true; el.innerHTML = ''; return; }
+        const short = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; }, sp = p => (window.FinalOrderCore.shortPartner ? window.FinalOrderCore.shortPartner(p) : p), st = QTY.exStat || [];
+        el.innerHTML = Object.keys(x.cfg).map(p => { const c = x.cfg[p], lab = esc(c.label);
+            return `<div class="qty-ex-box"><b>택배예외수량(${lab}) · ${esc(sp(p))}</b> <span class="desk-note">${esc(x.date.slice(5).replace('-', '/'))} 발송분 · 오늘 ${lab}에 올릴 수(예정) — 최종발주 때 확정해요</span>${(c.names || []).map((n, i) => { const id = 'qty-ex-' + i + '-' + esc(sp(p)), s = st.find(y => y.partner === p && y.name === n) || {}, car = Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0));
+                return `<div class="qty-ex-row"><label for="${id}">${esc(short(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="qty-ex-in" id="${id}" data-qex-p="${esc(p)}" data-qex-n="${esc(n)}" value="${esc(x.want[qtyExKey(p, n)] || '')}" placeholder="0"><span class="desk-note">박스 · 이월 잔여 ${nfmt(car)}박스${s.want > 0 ? ` → 지금 주문 기준 ${lab} ${nfmt(s.got)}박스 · 남는 수 ${nfmt(Math.max(0, s.want - s.got))}박스${s.over > 0 ? ' · ' + nfmt(s.over) + '박스는 ' + esc(sp(p)) + ' 택배로' : ''}` : ''}</span></div>`; }).join('')}<p class="desk-note">제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp(p))} 표에 남아요. 수를 고치면 표가 다시 그려지고 예정 수로 저장돼요(이월 잔여와 실적은 최종발주 때만 바뀌어요).</p></div>`; }).join('');
+        el.hidden = false;
+        el.oninput = e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-in')) return; const k = qtyExKey(t.dataset.qexP, t.dataset.qexN); x.want[k] = t.value; x.touched[k] = true; };   // 치는 중인 글자는 건드리지 않음
+        el.onchange = async e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-in') || QTY.busy) return; const p = t.dataset.qexP;
+            qtyExSavePlan(p); if (qtyBuild()) { await qtyDraw(); qtyExPaint(); } };
+    }
+    function qtyExSavePlan(p) {   // 예정 수만 저장(그 발송일 줄의 plan 칸 · 이월·실적 무접촉) · 실패해도 표는 그대로
+        const x = qtyExCtx(); if (!x || !x.cfg[p]) return; const plan = {}; (x.cfg[p].names || []).forEach(n => { plan[n] = qtyExNum(x.want[qtyExKey(p, n)]); });
+        api('/api/agent-office/final-order/except-plan', 'POST', { date: x.date, partner: p, label: x.cfg[p].label, plan }).catch(() => {});
+    }
     function qtyBuild() {
         const { nv, cp, cf } = QTY.src || {}; if (!nv) return false;
         const om = QTY.om && QTY.om.ok ? QTY.om : null, ml = om ? qtyOmLines(om) : [], tels = new Set(), cashPart = new Map();
@@ -1019,26 +1070,30 @@
         st.indiv = 0; st.indivQty = 0;
         const add = (ch, opt, memo, qty, r) => { if (ml.length && qtyOmOut(ch, r, ml)) { st.out++; st.outQty += parseInt(qty) || 1; return; }
             const it0 = ml.length ? qtyOmIndiv(ch, r, ml) : '', it = it0.replace(/^!/, ''); if (it && (cashK.has(it) || it0[0] === '!')) { st.indiv++; st.indivQty += parseInt(qty) || 1; indivTels.add(it); return; }
-            let o = String(opt || ''); try { o = addSizeSuffix(o, String(memo || '').trim()); } catch (e) { /* 꼬리 없이 */ } lines.push({ ch, opt: o, qty: parseInt(qty) || 1 }); const d = qtyTel(ch, r); if (d) tels.add(d); };   // #860 메모함 미래 날짜 줄의 주문 = 뺌
+            let o = String(opt || ''); try { o = addSizeSuffix(o, String(memo || '').trim()); } catch (e) { /* 꼬리 없이 */ } lines.push({ ch, opt: o, qty: parseInt(qty) || 1, jeju: qtyJeju(ch, r) }); const d = qtyTel(ch, r); if (d) tels.add(d); };   // #860 메모함 미래 날짜 줄의 주문 = 뺌
         if (nv.ok) (nv.rows || []).forEach(r => add('naver', r['옵션정보'], r['배송메세지'], r['수량'], r));
         if (cf.ok) (cf.rows || []).forEach(r => add('cafe24', r['주문상품명(세트상품 포함)'], r['배송메시지'], r['수량'], r));
         if (cp.ok) (cp.rows || []).forEach(r => add('coupang', r['노출상품명(옵션명)'] || r['등록상품명'], r['배송메세지'], r['구매수(수량)'], r));
         const map = new Map(), umap = new Map();
+        // #1383 ㉮ 택배예외(안성) 가름 — 그 거래처의 줄(주문 한 줄 = 한 줄)을 모아 두었다가 최종발주와 같은 함수(core.splitExcept)로 가름 · QTY.ex 가 없으면(예외 단가 없는 주·옛 서버) 아래 줄들은 한 번도 안 탐
+        const exHold = new Set(), exCtx = qtyExCtx(), exOn = !!exCtx, exRows = [], exAct = exOn ? qtyExActive(exCtx) : {};   // exAct = 이월 + 예정이 0 보다 큰 거래처만(0 이면 그 거래처 줄은 종전 길 그대로 = 표·줄 순서까지 같음)
+        const exTake = (name, qty, jeju, cashP) => { const p = window.FinalOrderCore.partnerOf(name, aoInvoicePricingByPartner) || cashP; if (!p || !exAct[p]) return false; if (!map.has(name)) { map.set(name, 0); exHold.add(name); }   /* 표 줄 순서를 종전과 같게: 처음 나온 자리에 0 으로 자리만 잡아 둠(가른 뒤 남는 수를 더하고 · 전부 예외로 가 0 이면 지움) */ exRows.push({ partner: p, opt: name, jeju: !!jeju, cells: [0, 0, 0, 0, 0, { v: qty }], cash: !!cashP }); return true; };
         const swp = QTY.swap && window.FinalOrderCore && window.FinalOrderCore.swapOpt ? QTY.swap : null, sw = n => (swp ? window.FinalOrderCore.swapOpt(n, swp) : n);   // #1385 행사 품목 바꿔 잡기(오늘이 기간 안일 때만 · 없으면 그대로)
         for (const g of lines) {
             const sm = QTY_SIZE.exec(g.opt);
             let name = matchProduct(sm ? sm[1] : g.opt);
             if (sm && typeof name === 'string' && !name.startsWith('[미매칭]')) name = name + ' ' + sm[2] + '사이즈로!';
             if (typeof name !== 'string' || name.startsWith('[미매칭]')) { const k = `[${g.ch}] ${g.opt}`; umap.set(k, (umap.get(k) || 0) + g.qty); continue; }
-            name = sw(name); map.set(name, (map.get(name) || 0) + g.qty);
+            name = sw(name); if (exOn && exTake(name, g.qty, g.jeju, null)) continue; map.set(name, (map.get(name) || 0) + g.qty);
         }
         // #860 현금 줄(올린 현금파일 행 뒤에 메모함 행 · 최종발주 omMergeCash 와 같은 순서) — 「!」 현금 손님 = 더함 · 입력삭제 주소 줄 = 그 구매자 주문이 이미 집계에 있으면 안 더함(박스 수 그대로)
         const cBlank = cashAll.filter(r => r && !(r.qty > 0 && String(r.opt || '').trim())).length; if (cBlank) umap.set('[현금] (품목 없음)', (umap.get('[현금] (품목 없음)') || 0) + cBlank);   // 품목·수량 빈 줄 = 미매칭 장에 줄 수로(조용히 안 버림)
         const cAdd = qtyCashPick(cashAll, tels, indivTels); st.cashRows = cashAll.length; st.cashSkip = cashAll.filter(r => !r.bang).length - cAdd.filter(r => !r.bang).length;
         cAdd.forEach(r => { const it = qtyCashItem(r.opt, aoInvoicePricingByPartner, window.FinalOrderCore); st.cashQty += r.qty;
             if (!it) { const k = `[현금] ${r.opt}`; umap.set(k, (umap.get(k) || 0) + r.qty); return; }
-            const nm = sw(it.name); map.set(nm, (map.get(nm) || 0) + r.qty); cashPart.set(nm, it.partner); });
-        const items = [...map.entries()].map(([name, qty]) => ({ name, qty, cat: qtyCategory(name), partner: aoItemPartner(name.replace(/\s+(2S|S|M)사이즈로!$/, '')) || cashPart.get(name) || '기타' }));
+            const nm = sw(it.name); if (exOn && exTake(nm, r.qty, qtyJejuAddr((r.cells || [])[8]), it.partner)) return; map.set(nm, (map.get(nm) || 0) + r.qty); cashPart.set(nm, it.partner); });
+        const exItems = exOn ? qtyExSplit(exRows, map, cashPart) : []; exHold.forEach(n => { if (!(map.get(n) > 0)) map.delete(n); });   // #1383 ㉮ 예외 대상 줄을 「남는 것 → 원래 거래처 표」·「예외 → 따로 표」로 가름(예정 0·이월 0 이면 전부 원래 표로 = 종전과 같은 표)
+        const items = [...map.entries()].map(([name, qty]) => ({ name, qty, cat: qtyCategory(name), partner: aoItemPartner(name.replace(/\s+(2S|S|M)사이즈로!$/, '')) || cashPart.get(name) || '기타' })).concat(exItems);
         const urows = [...umap.entries()].map(([name, qty]) => ({ name, qty, cat: 'none' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
         QTY.stat = st;
         if (!lines.length && !map.size && !umap.size) return false;
@@ -1062,7 +1117,8 @@
         const track = (p, key) => p.then(v => { chState[key] = v && v.ok ? nfmt(v.count != null ? v.count : (v.rows || []).length) + '건' : '실패'; paint(); return v; }, e => { chState[key] = '실패'; paint(); throw e; });
         try {
             await aoLoadInvoicePricing();   // 매번 오늘 단가표 품목명으로(#440)
-            QTY.swap = null; try { const cr = await api('/api/invoice/catalog'), C = window.FinalOrderCore; if (cr && cr.swap && C && C.swapActive) QTY.swap = C.swapActive(cr.swap, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), cr.byPartner); } catch (e) { QTY.swap = null; }   // #1385 오늘(KST)이 행사 기간 안이면 그 짝 · 실패·옛 서버 = 종전대로
+            QTY.swap = null; QTY.cat = null; try { const cr = QTY.cat = await api('/api/invoice/catalog'), C = window.FinalOrderCore; if (cr && cr.swap && C && C.swapActive) QTY.swap = C.swapActive(cr.swap, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), cr.byPartner); } catch (e) { QTY.swap = null; }   // #1385 오늘(KST)이 행사 기간 안이면 그 짝 · 실패·옛 서버 = 종전대로
+            await qtyExLoad();   // #1383 ㉮ 예외 단가가 든 주면 다음 발송일의 이월 잔여·예정 수를 읽음(없으면 QTY.ex = null)
             const omP = qtyOmLoad();   // #860 발주 메모함(읽기만 · used·비우기 없음) — 실패·옛 서버 = 메모함 없이 종전대로
             const rv = await Promise.allSettled([
                 track(api('/api/agent-office/naver/invoice-orders?days=' + QTY_DAYS), 'naver'),
@@ -1081,13 +1137,13 @@
             $('qty-sub').textContent = `${kst(new Date().toISOString(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 조회 · 최근 ${QTY_DAYS}일`;
             qtyExtraLoad();
             out.innerHTML = `<div class="ship-meta"><span>주문 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)}${partial ? ' · 부분취소 반영 ' + nfmt(partial) + '건' : ''}</span><button type="button" class="desk-btn sm" id="qty-again">다시 집계</button></div><div class="ship-meta qty-om" id="qty-om" role="status"></div><div class="qty-cash"><input type="file" id="qty-cash" accept=".xlsx,.xls" hidden><button type="button" class="desk-btn sm" id="qty-cash-pick">현금파일 고르기</button><button type="button" class="desk-btn sm" id="qty-cash-clear" hidden>파일 빼기</button><span class="desk-note" id="qty-cash-note"></span></div><div id="qty-figs"></div>`
-                + `<details class="qty-extra" id="qty-extra"${QTY.draft.length || QTY.xopen ? ' open' : ''}><summary>직접 추가 <span class="desk-note" id="qty-extra-n"></span></summary>
+                + `<div class="qty-ex" id="qty-ex" hidden></div><details class="qty-extra" id="qty-extra"${QTY.draft.length || QTY.xopen ? ' open' : ''}><summary>직접 추가 <span class="desk-note" id="qty-extra-n"></span></summary>
                     <p class="desk-note">전화·현금으로 받은 물량을 행으로 넣고 [그림 다시 만들기]를 누르면 그 거래처 그림의 같은 품목 줄에 더해져요(그림에 없던 품목은 새 줄). 오늘 하루 동안 기억해요.</p>
                     <div id="qty-extra-rows"></div>
                     <div class="qty-extra-acts"><button type="button" class="desk-btn sm" id="qty-extra-add">+ 행</button><button type="button" class="desk-btn sm primary" id="qty-extra-go">그림 다시 만들기</button></div>
                     <p class="desk-note" id="qty-extra-dirty" role="status" hidden>바꾼 내용은 [그림 다시 만들기]를 눌러야 그림에 들어가요.</p>
                 </details>`;
-            qtyExtraPaint(); qtyExtraDirty(false); qtyOmLine();
+            qtyExtraPaint(); qtyExtraDirty(false); qtyOmLine(); qtyExPaint();
             await qtyDraw();
             if (fails.length) qtyNote('불러오지 못한 채널은 빼고 집계했어요 · ' + fails.join(' / '), 'err');
         } catch (e) {
@@ -1131,7 +1187,7 @@
             .forEach(it => { const p = partners.get(it.partner) || { total: 0, added: 0, rows: [] }; p.rows.push(it); p.total += it.qty; p.added += it.added; partners.set(it.partner, p); });
         const tag = kstDay(0).slice(5, 7) + kstDay(0).slice(8, 10);
         const figs = [];
-        for (const [p, v] of partners) figs.push({ title: p, total: v.total, added: v.added, kinds: v.rows.length, file: `중간발주_${p}_${tag}.png`, blob: await qtyPng(v.rows, v.total, false) });
+        for (const [p, v] of partners) figs.push({ title: p + (QTY.exNames && QTY.exNames.has(p) ? '(예정 · 최종발주 때 확정)' : ''), total: v.total, added: v.added, kinds: v.rows.length, file: `중간발주_${p}_${tag}.png`, blob: await qtyPng(v.rows, v.total, false) });
         if (base.urows.length) { const t = base.urows.reduce((s, r) => s + r.qty, 0); figs.push({ title: '미매칭', total: t, kinds: base.urows.length, file: `중간발주_미매칭_${tag}.png`, blob: await qtyPng(base.urows, t, true), unmatched: true }); }
         const canCopy = !!(navigator.clipboard && window.ClipboardItem);
         box.innerHTML = figs.map((f, i) => { const u = URL.createObjectURL(f.blob); QTY.urls.push(u); QTY.blobs.set(String(i), f.blob);

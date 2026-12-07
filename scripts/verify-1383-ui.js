@@ -170,6 +170,30 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
             ok(jg.slice(1).every(r => typeof r[4] === 'string' && typeof r[7] === 'string' && (r[7] === '' || /^0/.test(r[7]))), '전화 칸 = 글자(앞 0 안 빠짐)');
             ok(JSON.stringify(r5.files[jogFile]['수량']) === JSON.stringify(r5.files[exFile]['수량']), '발주서 파일의 수량 시트 = 13칸 예외 파일 수량 시트와 같음');
         }
+        console.log('\n⑨ 네이버 엑셀 일괄발송 양식(택배예외분)');
+        {
+            const r = r3, tag = shortOf(pick.partner) + ' 안성', dotx = (exFile.match(/\)(.*)\.xlsx$/) || ['', ''])[1];
+            const upS = '네이버 일괄발송(' + tag + ')' + dotx + '.xls', upB = '네이버 일괄발송(' + tag + ' 직영몰)' + dotx + '.xls', ckN = '일괄발송 대조(' + tag + ')' + dotx + '.xlsx';
+            ok(!Object.keys(r0.files).some(n => /일괄발송/.test(n)) && !Object.keys(r1.files).some(n => /일괄발송/.test(n)), '예외로 나간 줄이 없으면 일괄발송 파일 없음(기준·빈칸 장면)');
+            const ck = r.files[ckN] && r.files[ckN]['대조'], e13 = r.files[exFile].Sheet1;
+            if (ok(!!ck && r.names.includes(ckN), '대조용 파일 「' + ckN + '」 생김', r.names)) {
+                ok(JSON.stringify(ck[0]) === JSON.stringify(['상품주문번호', '발주서 줄 번호', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '구분', '비고']) && ck.length === e13.length, '대조 머리 9칸 · 줄 수 = 예외 파일 줄 수');
+                ok(ck.slice(1).every((c, i) => { const o = e13[i + 1]; return Number(c[1]) === i + 2 && c[2] === String(o[3]) && c[3] === String(o[6]) && c[4] === String(o[8]) && c[5] === String(o[4]) && Number(c[6]) === Number(o[5]); }), '줄마다 발주서 줄 번호(2부터 차례) · 수취인명·연락처·주소·상품명·수량 = 예외 파일(발주서 G·H·I·J·K) 글자 그대로 · 같은 순서');
+                ok(ck.slice(1).every(c => (c[0] !== '' && ['스토어', '직영몰'].includes(c[7])) || (c[0] === '' && c[8] !== '')) && ck.slice(1).every(c => typeof c[3] === 'string' && (c[3] === '' || /^0/.test(c[3]))), '상품주문번호가 없는 줄(현금·쿠팡·자사몰)은 비고에 까닭 · 전화 글자형');
+                const pidsS = ck.slice(1).filter(c => c[7] === '스토어' && c[0] && !/일부만|다른 박스|못 읽음/.test(c[8])).map(c => String(c[0])), pidsB = ck.slice(1).filter(c => c[7] === '직영몰' && c[0] && !/일부만|다른 박스|못 읽음/.test(c[8])).map(c => String(c[0]));
+                for (const [name, want, lab] of [[upS, pidsS, '스토어'], [upB, pidsB, '직영몰']]) {
+                    const f = r.files[name];
+                    if (!want.length) { ok(!f, lab + ' 주문이 없으면 그 파일은 안 만듦'); continue; }
+                    if (!ok(!!f && Object.keys(f).length === 1 && !!f['발송처리'], lab + ' 올리는 파일 「' + name + '」 = .xls · 시트 「발송처리」 하나', f && Object.keys(f))) continue;
+                    const s = f['발송처리'];
+                    ok(JSON.stringify(s[0]) === JSON.stringify(['상품주문번호', '배송방법', '택배사', '송장번호']) && s.length === want.length + 1 && s.slice(1).every(x => x.length <= 4 || x.slice(4).every(v => v === '')), lab + ' 머리 4칸 · 머리 바로 아래부터 자료 ' + want.length + '줄 · 다른 칸 없음', [s[0], s.length]);
+                    ok(JSON.stringify(s.slice(1).map(x => String(x[0]))) === JSON.stringify(want) && s.slice(1).every(x => /^[0-9]{10,}$/.test(String(x[0])) && x[1] === '택배,등기,소포' && x[2] === '한진택배' && (x[3] === '' || x[3] === undefined)), lab + ' 줄 = 상품주문번호(글자 그대로 · 대조 파일과 같은 순서) · 「택배,등기,소포」 · 「한진택배」 · 송장번호 빈칸', s.slice(1, 3));
+                    ok(new Set(want).size === want.length, lab + ' 같은 상품주문번호가 두 번 안 들어감');
+                }
+                ok(r.posts[0] && Array.isArray(r.posts[0].keys) && r.posts[0].keys.filter(k => /^naver:/.test(k)).length === pidsS.length + pidsB.length && r.posts[0].keys.every(k => /^(naver|coupang|cafe24):.+/.test(k)), '택배예외 저장 요청의 주문 열쇠(자동 송장 건너뛰기용) 가운데 네이버 = 일괄발송 양식의 주문 수와 같음', r.posts[0] && r.posts[0].keys.length);
+            }
+            const fs2 = require('fs'), path2 = require('path');
+        }
         code = fail ? 1 : 0;
     } catch (e) { console.error('ERR', e && e.stack || e, tail); }
     finally { if (br) await br.close().catch(() => {}); srv.kill(); console.log(`\n결과 ${pass}/${pass + fail}`); process.exit(code); }

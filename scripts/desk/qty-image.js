@@ -66,7 +66,52 @@ function tableHtml(rows, total, opt) {
     return `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><div id="invoice-qty-capture"><table><tbody>${body}</tbody></table></div></body></html>`;
 }
 
-(async () => {
+// ── #1383 ㉮ 택배예외(안성) 가름(창구 길) — 화면 중간발주·최종발주와 같은 함수(core.splitExcept) · 저장 0 ──
+//   러너 결과는 「옵션 글·수량 묶음」이라 주소가 없음 → 제주도내 줄을 못 가림(표 아래 한 줄로 알림) · 묶음은 1박스 줄로 풀어 가름(줄을 안 쪼개는 규칙은 최종발주에서)
+// 다음 발송일 = server.js shipCal(메모함 ship_date · 최종발주 suggested)과 같은 식: 오늘이 발송일이고 정오 전이면 오늘 · 아니면 오늘 뒤 첫 발송일(발송휴무일 표 no_ship · 21일 안) · 못 구하면 오늘
+async function nextShipDate(pool, today) {
+    const SS = require(path.join(ROOT, 'shipping-schedule.js'));
+    const hr = await pool.query(`SELECT to_char(holiday_date, 'YYYY-MM-DD') AS d FROM shipping_holidays WHERE deleted_at IS NULL AND COALESCE(no_ship, TRUE)`);
+    return nextShipFrom(SS, new Set(hr.rows.map(x => x.d)), new Date(Date.now() + 9 * 3600e3));
+}
+function nextShipFrom(SS, set, kst) {   // 순수(검증용) · kst = 한국 시각을 UTC 칸에 담은 Date
+    const realToday = kst.toISOString().slice(0, 10), isShip = iso => SS.isShipDay(new Date(iso + 'T00:00:00Z'), set), addD = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
+    const shipDays = []; for (let i = 0, d = realToday; i < 21 && shipDays.length < 7; i++, d = addD(d, 1)) if (isShip(d)) shipDays.push(d);
+    return (isShip(realToday) && kst.getUTCHours() < 12) ? realToday : (shipDays.find(x => x > realToday) || realToday);
+}
+async function loadExcept(pool, byPartner) {
+    const FC = require(path.join(ROOT, 'public', 'final-order-core.js')); if (!FC.splitExcept || !FC.exceptOf) return null;
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const pr = (await pool.query(`SELECT partner, to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date ORDER BY id`, [today])).rows;
+    const cfg = {}; pr.forEach(r => { const names = (Array.isArray(r.ex_items) ? r.ex_items : []).map(x => x && x.name).filter(n => n && byPartner[r.partner] && byPartner[r.partner].has(n)); if (names.length) cfg[r.partner] = { label: String(r.ex_label || '').trim() || '예외', names }; });
+    if (!Object.keys(cfg).length) return null;
+    const sc = (await pool.query(`SELECT value FROM agent_office_config WHERE key = 'ship_except'`)).rows[0], sizeOk = !!(sc && sc.value && sc.value.size_ok === true);
+    const rows = (await pool.query(`SELECT ship_date::text AS ship_date, partner, items, to_jsonb(ship_except.*)->'plan' AS plan FROM ship_except WHERE ship_date >= $1::date - 120 ORDER BY ship_date`, [today])).rows;
+    const next = await nextShipDate(pool, today);   // 화면 중간발주·메모함과 같은 「다음 발송일」(server.js shipCal 과 같은 식)
+    const carry = require(path.join(ROOT, 'invoice-auto.js')).exCarry(rows, next);
+    const want = {};
+    Object.keys(cfg).forEach(p => { const row = rows.find(r => r.ship_date === next && r.partner === p) || {}, items = Array.isArray(row.items) ? row.items : [], plan = row.plan && typeof row.plan === 'object' ? row.plan : {}; want[p] = {};
+        cfg[p].names.forEach(n => { const it = items.find(x => x && x.name === n), saved = it ? Math.floor(Number(it.add != null ? it.add : it.want) || 0) : 0, add = saved > 0 ? saved : Math.max(0, Math.floor(Number(plan[n]) || 0)), c = Math.max(0, Math.floor(Number((carry[p] || {})[n]) || 0)); want[p][n] = { add, carry: c, saved: saved > 0 }; }); });
+    return { FC, cfg, date: next, want, sizeOk };
+}
+function splitExceptMap(map, ex, partnerOf, byPartner) {
+    const out = { list: [], lines: [] }; if (!ex) return out;
+    const short = n => String(n).split(' - ').pop();
+    for (const p of Object.keys(ex.cfg)) {
+        const c = ex.cfg[p], items = {}; c.names.forEach(n => { const w = ex.want[p][n]; if (w.add + w.carry > 0) items[n] = Math.min(w.add + w.carry, 99999); });
+        const exo = ex.FC.exceptOf({ [p]: { label: c.label, items, sizeOk: ex.sizeOk } }, p); if (!exo) continue;
+        const rows = []; for (const [name, qty] of map) { if (partnerOf(name) !== p && !(ex.FC.partnerOf(name, byPartner) === p)) continue; for (let i = 0; i < Math.min(qty, 20000); i++) rows.push({ opt: name, jeju: false, cells: [0, 0, 0, 0, 0, { v: 1 }] }); }
+        const sp = ex.FC.splitExcept(rows, exo, n => byPartner[p].has(n)), em = new Map();
+        sp.ex.forEach(r => { em.set(r.opt, (em.get(r.opt) || 0) + 1); map.set(r.opt, map.get(r.opt) - 1); });
+        const parts = sp.items.filter(i => i.want > 0).map(i => `${short(i.name)} ${i.got}박스(이월 ${ex.want[p][i.name].carry} + ${ex.want[p][i.name].saved ? '올린 수' : '예정'} ${ex.want[p][i.name].add} = ${i.want} · 남는 수 ${Math.max(0, i.want - i.got)}${i.over > 0 ? ' · ' + i.over + '박스는 ' + p + ' 택배로' : ''})`);
+        out.list.push({ title: p + ' ' + c.label, map: em, note: `예정 · 최종발주 때 확정 — ${ex.date.slice(5).replace('-', '/')} 발송분 기준 · ${parts.join(' / ')}` });
+        out.lines.push(`「${p} ${c.label}」 표는 예정이에요(최종발주 때 확정). 제주도내는 최종발주에서 ${p}으로 빠져요(이 표는 주소를 몰라 ${c.label} 쪽에 세었을 수 있어요).`);
+    }
+    return out;
+}
+module.exports = { splitExceptMap, nextShipFrom };
+
+const main = async () => {
     const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
     // ① 오늘 유효 단가표(품목명 + 거래처) — verify-406의 SQL + partner
     const pr = (await pool.query(`SELECT DISTINCT p.partner, it->>'name' AS nm FROM pricing p, jsonb_array_elements(p.items) it
@@ -77,6 +122,8 @@ function tableHtml(rows, total, opt) {
     // #1385 행사 품목 바꿔 잡기(화면 중간발주·최종발주와 같은 함수·같은 설정 · 오늘(KST)이 기간 안일 때만 · 설정 없음·실패 = 종전 그대로)
     let swaps = null, swapOpt = null;
     try { const FC = require(path.join(ROOT, 'public', 'final-order-core.js')), sc = (await pool.query(`SELECT value FROM agent_office_config WHERE key = 'order_item_swap'`)).rows[0]; swaps = sc ? FC.swapActive(sc.value, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), byPartner) : null; swapOpt = FC.swapOpt; } catch (e) { swaps = null; }
+    // #1383 ㉮ 택배예외(안성) 가름 재료 — 오늘 단가표의 예외 단가 품목 + 오늘(KST) 이후 가장 가까운 발송일 줄의 예정 수(plan · 그날 최종발주가 저장한 올린 수가 있으면 그것) + 그날 전 이월 잔여 · 읽기만 · 없으면 null(종전 표)
+    const exCtx = await loadExcept(pool, byPartner).catch(() => null);
     // ② 러너
     let res;
     if (NO_RUN) res = JSON.parse(fs.readFileSync(NO_RUN, 'utf8'));
@@ -97,9 +144,12 @@ function tableHtml(rows, total, opt) {
         if (swaps && swapOpt) name = swapOpt(name, swaps);
         map.set(name, (map.get(name) || 0) + qty);
     }
-    const agg = [...map.entries()].map(([name, qty]) => ({ name, qty, cat: M.qtyCategory(name), partner: partnerOf(name) || '기타' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    let exOut = { list: [], lines: [] };   // 예외로 가는 박스를 map 에서 빼 따로 묶음(재료가 없으면 map 그대로 · 빈 목록) · 가르다 실패하면 map 을 되돌려 종전 표로(중간발주 전체가 멈추지 않게)
+    { const snap = new Map(map); try { exOut = splitExceptMap(map, exCtx, partnerOf, byPartner); } catch (e) { map.clear(); snap.forEach((v, k) => map.set(k, v)); exOut = { list: [], lines: ['택배예외(안성) 가름을 하지 못해 전체 수량으로 냈어요: ' + String((e && e.message) || e).slice(0, 80)] }; } }
+    const agg = [...map.entries()].filter(([, qty]) => qty > 0).map(([name, qty]) => ({ name, qty, cat: M.qtyCategory(name), partner: partnerOf(name) || '기타' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     const partners = {};
     for (const it of agg) { const p = partners[it.partner] = partners[it.partner] || { total: 0, rows: [] }; p.rows.push({ name: it.name, qty: it.qty, cat: it.cat }); p.total += it.qty; }
+    for (const x of exOut.list) { const rows = [...x.map.entries()].map(([name, qty]) => ({ name, qty, cat: M.qtyCategory(name) })).sort((a, b) => a.name.localeCompare(b.name, 'ko')); if (rows.length) partners[x.title] = { total: rows.reduce((s, r) => s + r.qty, 0), rows, exNote: x.note }; }
     // 미매칭은 채널·옵션 원문 그대로 묶어 별도 표
     const umap = new Map(); for (const u of unmatched) { const k = `[${u.ch}] ${u.opt}`; umap.set(k, (umap.get(k) || 0) + u.qty); }
     const urows = [...umap.entries()].map(([name, qty]) => ({ name, qty, cat: 'none' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -120,9 +170,11 @@ function tableHtml(rows, total, opt) {
     const at = kstStr(res.at ? new Date(new Date(res.at).getTime() + 9 * 3600e3) : kstNow());
     const c = res.counts || {};
     console.log(`중간발주 집계 — 조회 ${at} KST · 주문 네이버 ${c.naver ?? '-'} · 자사몰 ${c.cafe24 ?? '-'} · 쿠팡 ${c.coupang ?? '-'}${(res.errors && res.errors.length) ? ' · ⚠️ 채널 오류 ' + res.errors.length : ''}`);
-    for (const [p, v] of Object.entries(partners)) { console.log(`\n[${p}] 합계 ${v.total}박스`); v.rows.forEach(r => console.log(`  ${String(r.qty).padStart(4)}  ${r.name}`)); }
+    for (const [p, v] of Object.entries(partners)) { console.log(`\n[${p}] 합계 ${v.total}박스`); v.rows.forEach(r => console.log(`  ${String(r.qty).padStart(4)}  ${r.name}`)); if (v.exNote) console.log('  ※ ' + v.exNote); }
+    exOut.lines.forEach(l => console.log('※ ' + l));
     if (urows.length) { console.log(`\n[미매칭] 합계 ${utotal}박스 — 품목별 금액에 없는 옵션(수기 확인)`); urows.forEach(r => console.log(`  ${String(r.qty).padStart(4)}  ${r.name}`)); }
     for (const [p, miss] of Object.entries(noOrder)) console.log(`\n(참고) ${p} 단가표에 있지만 주문 0: ${miss.length}종`);
     console.log(`\n파일 ${files.length}개: ${files.join(' · ')}\n`);
     console.log(JSON.stringify({ at, counts: c, errors: res.errors || [], partners: Object.fromEntries(Object.entries(partners).map(([p, v]) => [p, { total: v.total, rows: v.rows.map(r => ({ name: r.name, qty: r.qty })) }])), unmatched: urows.map(r => ({ name: r.name, qty: r.qty })), noOrder, files }));
-})().catch(e => { console.error('ERR', e.message); process.exit(1); });
+};
+if (require.main === module) main().catch(e => { console.error('ERR', e.message); process.exit(1); });   // 검증이 require 로 순수 함수만 부를 때는 실행하지 않음

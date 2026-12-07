@@ -132,6 +132,57 @@ console.log('②-3 예외로 간 주문 열쇠 · 자동 송장 건너뛰기');
     ok(/keys: P\.off \? \[\] : \(P\.keys \|\| \[\]\)/.test(fo) && /택배예외 \$\{Number\(s\.ship_except\)\}건/.test(fo), '최종발주 저장 요청에 keys(안 보내는 날 = 빈 목록) · 자동 송장 판에 「택배예외 n건 = 직접 발송처리」 줄');
 }
 
+console.log('②-4 중간발주 안성 가름(화면 ao-desk qtyBuild 실코드 · 창구 qty-image)');
+{
+    const vm = require('vm'), IA = require(path.join(ROOT, 'invoice-auto.js'));
+    const cutQ = src => { const a = src.indexOf('    const QTY_PH = new Set('), b = src.indexOf('    function qtyOpen() {'); const qs = src.match(/^    const QTY_SIZE = .*$/m); if (a < 0 || b < a || !qs) throw new Error('ao-desk 구간 못 찾음'); return qs[0] + '\n' + src.slice(a, b); };
+    const MATCH = { 't4': P4, 't8': P8, 't3': P3, 'hg': HG };
+    const HY = '효돈농협', BYS = { [HY]: new Set([P3, P4, P8]), '대성(시온)': new Set([HG]) };
+    const nvRow = (i, opt, q, addr) => ({ 구매자연락처: '0101234' + String(1000 + i), 옵션정보: opt, 배송메세지: '', 수량: String(q), 수취인명: '김손님', 통합배송지: addr || SEOUL, _pid: 'P' + i });
+    // 주문: 4kg 1·1·3·2 + 제주 1 · 8kg 1·1 · 3kg 1 · 황금향 1 / 현금 줄: 4kg S사이즈 2(「!」)
+    const ordersQ = [nvRow(1, 't4', 1), nvRow(2, 't4', 1), nvRow(3, 't4', 3), nvRow(4, 't4', 2), nvRow(5, 't4', 1, JEJU), nvRow(6, 't8', 1), nvRow(7, 't8', 1), nvRow(8, 't3', 1), nvRow(9, 'hg', 1)];
+    const runQ = (src, c, ex) => { const ctx = { window: { FinalOrderCore: c }, console, document: { getElementById: () => null }, QTY: { src: { nv: { ok: true, rows: ordersQ }, cp: { ok: true, rows: [] }, cf: { ok: true, rows: [] } }, om: { ok: true, date: '2026-12-09', lines: [], cash_aoa: [c.HEADERS.slice(), ['! 아꼼', '01099990000', '', '받는분', P4 + ' S사이즈로!', '2', '010-1111-2222', '', SEOUL, '', '01099990000', '', '']] }, cash: null, swap: null, ex }, addSizeSuffix: o => o, matchProduct: o => MATCH[o] || ('[미매칭] ' + o), qtyCategory: () => 'c', aoItemPartner: n => { for (const [p, a] of Object.entries(BYS)) if (a.has(n)) return p; return null; }, aoInvoicePricingByPartner: BYS, api: () => Promise.resolve({ ok: true }), esc: x => String(x), nfmt: x => String(x) }; vm.createContext(ctx); vm.runInContext(cutQ(src) + '\n;globalThis.__r = qtyBuild();', ctx); return { base: ctx.QTY.base, stat: ctx.QTY.exStat || null, names: ctx.QTY.exNames ? [...ctx.QTY.exNames] : null }; };
+    const NEW = fs.readFileSync(path.join(ROOT, 'public/ao-desk.js'), 'utf8'), OLD = cp.execSync('git show eb6793c~1:public/ao-desk.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+    const CFG = { [HY]: { label: '안성', names: [P4, P8], sizeOk: false } }, mkEx = (want, carry) => ({ cfg: CFG, date: '2026-12-09', carry: carry || {}, want: want || {}, touched: {} });
+    const k4 = HY + '\n' + P4, k8 = HY + '\n' + P8, q = (r, p, n) => ((r.base.items || []).find(x => x.partner === p && x.name === n) || {}).qty || 0, tot = (r, p) => (r.base.items || []).filter(x => x.partner === p).reduce((s, x) => s + x.qty, 0);
+    const base0 = runQ(OLD, headCore, undefined), none = runQ(NEW, core, null), zero = runQ(NEW, core, mkEx({}, {})), zero2 = runQ(NEW, core, mkEx({ [k4]: '', [k8]: '0' }, { [HY]: {} }));
+    ok(eq(none.base, base0.base) && none.stat === null, '예외 재료 없음(예외 단가 없는 주·옛 서버) = 종전 ao-desk 와 같은 표');
+    ok(eq(zero.base, base0.base) && eq(zero2.base, base0.base) && zero.names.length === 0, '예외 단가 있음 + 이월 0 + 예정 0·빈칸 = 종전과 같은 표(안성 표 없음)', zero.base.items);
+    const a1 = runQ(NEW, core, mkEx({ [k4]: '1200', [k8]: '400' }, {}));
+    ok(q(a1, HY + ' 안성', P4) === 7 && q(a1, HY + ' 안성', P8) === 2 && q(a1, HY, P4) === 1 && q(a1, HY, P4 + ' S사이즈로!') === 2 && q(a1, HY, P8) === 0 && q(a1, HY, P3) === 1 && tot(a1, '대성(시온)') === 1, '예정 1200·400 = 「효돈농협 안성」 표 4kg 7 · 8kg 2 / 「효돈농협」 표에 제주 1 · 사이즈 지정 현금 2 · 3kg 1 남음 · 대성 그대로', a1.base.items);
+    ok(tot(a1, HY) + tot(a1, HY + ' 안성') === tot(base0, HY) && eq(a1.names, [HY + ' 안성']) && eq(a1.base.urows, base0.base.urows), '두 표 합 = 원래 효돈 표 합 · 미매칭 그대로');
+    const s4 = a1.stat.find(x => x.name === P4); ok(s4.add === 1200 && s4.carry === 0 && s4.want === 1200 && s4.got === 7 && s4.over === 0, '칸 옆 숫자 재료 = 예정 1200 · 이월 0 · 나감 7 · 택배로 0', s4);
+    const a2 = runQ(NEW, core, mkEx({ [k4]: '1' }, { [HY]: { [P4]: 2, [P8]: 1 } })), t4 = a2.stat.find(x => x.name === P4), t8 = a2.stat.find(x => x.name === P8);
+    ok(t4.want === 3 && t4.got === 2 && t4.over === 5 && t8.want === 1 && t8.got === 1 && t8.over === 1 && q(a2, HY + ' 안성', P4) === 2 && q(a2, HY, P4) === 6, '이월 2 + 예정 1 = 3: 1박스 줄 둘이 나가고 3박스·2박스 줄은 남은 1 로는 못 나감(줄 안 쪼갬) → 나감 2 · 택배로 5 / 8kg 이월 1 = 나감 1 · 택배로 1', [t4, t8]);
+    const a3 = runQ(NEW, core, mkEx({}, { [HY]: { [P4]: 500 } }));
+    ok(q(a3, HY + ' 안성', P4) === 7 && a3.stat.find(x => x.name === P4).add === 0 && a3.stat.find(x => x.name === P4).carry === 500, '예정이 없어도 이월 잔여만으로 가름(이월 500 → 나감 7)');
+    ok(eq(runQ(NEW, core, mkEx({ [k4]: '1200', [k8]: '400' }, {})), a1), '같은 입력 두 번 = 같은 표');
+    const ord = r => r.base.items.filter(x => x.partner === HY || x.partner === '대성(시온)').map(x => x.name), gone = new Set(base0.base.items.map(x => x.name).filter(n => !a1.base.items.some(x => x.partner !== HY + ' 안성' && x.name === n)));
+    ok(eq(ord(a1), ord(base0).filter(n => !gone.has(n))) && eq(ord(a2), ord(base0)) && eq([...gone], [P8]), '안성이 켜져도 원래 표의 줄 순서 = 종전과 같음(전부 안성으로 간 품목 줄만 빠짐 · 남는 줄은 처음 나온 자리 그대로)', [ord(a1), ord(base0)]);
+    // 창구 qty-image(묶음을 1박스 줄로 풀어 가름 · 주소 없음)
+    const QI = require(path.join(ROOT, 'scripts/desk/qty-image.js')), pOf = n => { const b = String(n).replace(/\s+(2S|S|M)사이즈로!$/, ''); return Object.keys(BYS).find(p => BYS[p].has(b)) || null; };
+    const mapOf = () => new Map([[P4, 8], [P4 + ' S사이즈로!', 2], [P8, 2], [P3, 1], [HG, 1]]);
+    const SSv = require(path.join(ROOT, 'shipping-schedule.js')), K = (iso, h) => new Date(Date.parse(iso + 'T00:00:00Z') + h * 3600e3), noHol = new Set();
+    const calc = (set, kst) => { const realToday = kst.toISOString().slice(0, 10), isShip = iso => SSv.isShipDay(new Date(iso + 'T00:00:00Z'), set), addD = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10); const shipDays = []; for (let i = 0, d = realToday; i < 21 && shipDays.length < 7; i++, d = addD(d, 1)) if (isShip(d)) shipDays.push(d); return (isShip(realToday) && kst.getUTCHours() < 12) ? realToday : (shipDays.find(x => x > realToday) || realToday); };   // server.js shipCal 과 같은 식
+    const srvSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+    ok(/suggested: \(isShip\(realToday\) && kst\.getUTCHours\(\) < 12\) \? realToday : \(shipDays\.find\(x => x > realToday\) \|\| realToday\)/.test(srvSrc), '서버 달력 식(shipCal)이 그대로임(창구 도구가 같은 식을 씀)');
+    const cases = [['2026-12-08', 9, noHol], ['2026-12-08', 15, noHol], ['2026-12-11', 15, noHol], ['2026-12-12', 9, noHol], ['2026-12-08', 15, new Set(['2026-12-09'])], ['2026-12-08', 9, new Set(['2026-12-08'])]];
+    ok(cases.every(([d, h, set]) => QI.nextShipFrom(SSv, set, K(d, h)) === calc(set, K(d, h))) && QI.nextShipFrom(SSv, noHol, K('2026-12-08', 9)) === '2026-12-08' && QI.nextShipFrom(SSv, noHol, K('2026-12-08', 15)) > '2026-12-08' && QI.nextShipFrom(SSv, new Set(['2026-12-09']), K('2026-12-08', 15)) > '2026-12-09', '창구 길 다음 발송일 = 서버 달력과 같은 값(정오 전 = 오늘 · 정오 뒤 = 다음 발송일 · 발송휴무일은 건너뜀) 6가지', cases.map(([d, h, set]) => QI.nextShipFrom(SSv, set, K(d, h))));
+    const qsrc = fs.readFileSync(path.join(ROOT, 'scripts/desk/qty-image.js'), 'utf8');
+    ok(/try \{ exOut = splitExceptMap\(map, exCtx, partnerOf, byPartner\); \} catch \(e\) \{ map\.clear\(\); snap\.forEach/.test(qsrc) && /const exCtx = await loadExcept\(pool, byPartner\)\.catch\(\(\) => null\);/.test(qsrc), '창구 길: 가름 재료 읽기·가름이 실패해도 종전 표로(전체가 멈추지 않음)');
+    const m0 = mapOf(), o0 = QI.splitExceptMap(m0, null, pOf, BYS); ok(eq([...m0], [...mapOf()]) && o0.list.length === 0 && o0.lines.length === 0, '창구 길: 예외 재료 없음 = 표 그대로');
+    const exQ = (w4, w8) => ({ FC: core, cfg: { [HY]: { label: '안성', names: [P4, P8] } }, date: '2026-12-09', sizeOk: false, want: { [HY]: { [P4]: w4, [P8]: w8 } } });
+    const mz = mapOf(), oz = QI.splitExceptMap(mz, exQ({ add: 0, carry: 0 }, { add: 0, carry: 0 }), pOf, BYS); ok(eq([...mz], [...mapOf()]) && oz.list.length === 0, '창구 길: 이월 0 + 예정 0 = 표 그대로');
+    const m1 = mapOf(), o1 = QI.splitExceptMap(m1, exQ({ add: 5, carry: 1 }, { add: 0, carry: 400 }), pOf, BYS), e1 = o1.list[0];
+    ok(e1.title === HY + ' 안성' && e1.map.get(P4) === 6 && e1.map.get(P8) === 2 && m1.get(P4) === 2 && m1.get(P8) === 0 && m1.get(P4 + ' S사이즈로!') === 2 && m1.get(P3) === 1 && m1.get(HG) === 1, '창구 길: 이월 1 + 예정 5 = 4kg 6박스 안성 · 2박스는 효돈 / 8kg 이월 400 = 2박스 전부 안성 · 사이즈 지정·다른 품목 그대로', [[...e1.map], [...m1]]);
+    ok(/예정 · 최종발주 때 확정/.test(e1.note) && /이월 1 \+ 예정 5 = 6/.test(e1.note) && /2박스는 효돈농협 택배로/.test(e1.note) && o1.lines.length === 1 && /제주도내는 최종발주에서 효돈농협으로 빠져요/.test(o1.lines[0]), '창구 길: 표 아래 글 = 「예정 · 최종발주 때 확정」·셈·「제주도내는 최종발주에서 효돈으로 빠져요」', [e1.note, o1.lines]);
+    // 예정 수는 이월·실적에 안 섞임
+    const P = HY, D1 = { ship_date: '2026-12-09', partner: P, items: [], plan: { [P4]: 1200 } }, D0 = { ship_date: '2026-12-08', partner: P, items: [{ name: P4, add: 100, got: 30 }], plan: { [P4]: 999 } };
+    ok(eq(IA.exCarry([D1], '2026-12-10'), {}) && eq(IA.exCarry([D0, D1], '2026-12-10'), { [P]: { [P4]: 70 } }), '예정 수(plan)만 있는 줄은 이월에 0 · 실적 줄의 plan 값도 이월에 안 섞임(올린 수 100 − 나감 30 = 70)');
+    const src = fs.readFileSync(path.join(ROOT, 'invoice-auto.js'), 'utf8');
+    ok(/ON CONFLICT \(ship_date, partner\) DO UPDATE SET plan = EXCLUDED\.plan`/.test(src) && /ON CONFLICT \(ship_date, partner\) DO UPDATE SET label = EXCLUDED\.label, items = EXCLUDED\.items, keys = EXCLUDED\.keys, updated_at = now\(\), updated_by = EXCLUDED\.updated_by`/.test(src), '예정 저장은 plan 칸만 고침(items·keys 무접촉) · 최종발주 저장은 plan 을 안 건드림');
+}
+
 console.log('②-2 조공 발주서 양식(16칸)');
 {
     const JH = ['출하농협', '송장번호', '택배사', '주문자명', '주문자연락처', '주문자주소', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '배송메세지', '쇼핑몰명', '주문금액', '주문번호(사방넷)', '주문번호(쇼핑몰)'];

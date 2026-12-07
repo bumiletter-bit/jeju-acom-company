@@ -118,8 +118,10 @@ console.log('⑥ 연결 줄');
     ok(/naverCfgGet\('order_item_swap'\)/.test(sv) && /if \(swap\) out\.swap = swap;/.test(sv), '서버 단가표 응답 = 설정이 있을 때만 swap 칸');
     ok(/swapActive\(sc\.value, new Date\(Date\.now\(\) \+ 9 \* 3600 \* 1000\)/.test(qi) && /if \(swaps && swapOpt\) name = swapOpt\(name, swaps\);/.test(qi), '창구 중간발주(qty-image) = 같은 함수·같은 설정');
     ok(/QTY\.swap = C\.swapActive\(cr\.swap, new Date\(Date\.now\(\) \+ 9 \* 3600 \* 1000\)\.toISOString\(\)\.slice\(0, 10\), cr\.byPartner\)/.test(ad), '화면 중간발주 = 오늘(KST) 기준으로 짝을 받음');
-    const stripA = s => s.split(/\r?\n/).filter(l => !/#1385/.test(l) && !/sw\(/.test(l)).join('\n'), hA = head('public/ao-desk.js').split(/\r?\n/).filter(l => !/^            map\.set\(name, \(map\.get\(name\) \|\| 0\) \+ g\.qty\);$/.test(l) && !/map\.set\(it\.name, \(map\.get\(it\.name\) \|\| 0\) \+ r\.qty\); cashPart\.set\(it\.name, it\.partner\); \}\);$/.test(l)).join('\n');
-    ok(stripA(ad) === hA, 'ao-desk.js = #1385 줄을 빼면 HEAD 와 같음(다른 줄 무접촉)');
+    // 종전(#1385 직전) 파일과 견줌: 새로 생긴 줄은 전부 #1385(행사 품목 바꿔 잡기)·#1383(택배예외 가름) 것 · 사라진 줄은 그 두 묶음이 고쳐 쓴 6줄뿐
+    const baseA = head('public/ao-desk.js').split(/\r?\n/), nowA = ad.split(/\r?\n/), bs = new Set(baseA), ns = new Set(nowA), blkA = new Set(nowA.slice(nowA.findIndex(l => l.includes('#1383 ㉮(대표')), nowA.findIndex(l => l === '    function qtyBuild() {'))), addA = nowA.filter(l => !bs.has(l) && !blkA.has(l)), goneA = baseA.filter(l => !ns.has(l));   // blkA = #1383 ㉮ 도우미 덩이(qtyBuild 바로 위 · 통째로 새 줄)
+    const MARK = /#1385|#1383|sw\(|qtyEx|qty-ex|qtyJeju|exOn|exRows|exTake|exItems|QTY\.ex|QTY\.cat/;
+    ok(addA.every(l => MARK.test(l)) && goneA.length <= 10 && goneA.every(l => /map\.set\(name, \(map\.get\(name\) \|\| 0\) \+ g\.qty\);|map\.set\(it\.name,|lines\.push\(\{ ch, opt: o, qty: parseInt\(qty\) \|\| 1 \}\);|const items = \[\.\.\.map\.entries\(\)\]\.map|<details class="qty-extra" id="qty-extra"|qtyExtraPaint\(\); qtyExtraDirty\(false\); qtyOmLine\(\);|for \(const \[p, v\] of partners\) figs\.push|const omP = qtyOmLoad\(\);|aoLoadInvoicePricing\(\);/.test(l)), 'ao-desk.js = 새 줄은 전부 #1385·#1383 것 · 사라진 줄은 그 묶음이 고쳐 쓴 줄뿐(다른 줄 무접촉)', [addA.filter(l => !MARK.test(l)).map(l => l.trim().slice(0, 90)), goneA.map(l => l.trim().slice(0, 70))]);
 }
 console.log(`\n결과 ${pass}/${pass + fail}`);
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) { /* 임시 폴더 */ }

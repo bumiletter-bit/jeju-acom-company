@@ -545,7 +545,7 @@
         el.innerHTML = Object.keys(cfg).map(p => { const c = cfg[p], sp = core().shortPartner(p), off = !!st.exOff[p], lab = esc(c.label);
             const carSum = (c.names || []).reduce((s, n) => s + ((car[p] || {})[n] || 0), 0);
             return `<span class="fo-label">택배예외수량(${lab}) · ${esc(sp)} <span class="fo-ex-sub">오늘 ${lab}에 올리는 수</span></span><div class="fo-ex-rows">${(c.names || []).map((n, i) => { const id = 'fo-ex-' + esc(sp) + '-' + i, t = (car[p] || {})[n] || 0;
-                return `<div class="fo-ex-row"><label for="${id}">${esc(exShort(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="fo-ex-in" id="${id}" data-ex-p="${esc(p)}" data-ex-n="${esc(n)}" value="${esc(st.exWant[exKey(p, n)] || '')}" placeholder="0" aria-describedby="${id}-t"><span class="fo-ex-u">박스</span><span class="fo-ex-t" id="${id}-t">이월 잔여 ${t}박스</span></div>`; }).join('')}</div>
+                return `<div class="fo-ex-row"><label for="${id}">${esc(exShort(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="fo-ex-in" id="${id}" data-ex-p="${esc(p)}" data-ex-n="${esc(n)}" value="${esc(st.exWant[exKey(p, n)] || '')}" placeholder="0" aria-describedby="${id}-t"><span class="fo-ex-u">박스</span><span class="fo-ex-t" id="${id}-t">이월 잔여 ${t}박스${(st.exPlanned || {})[exKey(p, n)] && !(st.exTouched || {})[exKey(p, n)] ? ' · 중간발주 때 넣은 예정 수예요' : ''}</span></div>`; }).join('')}</div>
                 ${carSum > 0 ? `<p class="fo-ex-carry${off ? ' is-off' : ''}">${off ? `이월 잔여 ${carSum}박스는 그대로 두고 오늘은 ${lab}으로 안 보내요.` : `이월 잔여 ${carSum}박스가 오늘 ${lab}으로 나가요.`}</p>` : ''}
                 <label class="fo-check fo-ex-off"><input type="checkbox" data-ex-off="${esc(p)}"${off ? ' checked' : ''}> 오늘은 ${lab} 안 보냄</label>
                 <p class="fo-hint">이월 잔여 + 오늘 올리는 수만큼 「${esc(sp)} ${lab}」 파일이 따로 나와요. 주문이 더 적으면 남은 수는 다음 발송일로 넘어가고, 주문이 더 많으면 넘는 주문은 ${esc(sp)} 파일로 가요. 제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp)} 파일에 남아요.</p>`; }).join('');
@@ -565,7 +565,10 @@
             const r = await window.api('/api/agent-office/final-order/except?date=' + date); if (!r || !r.ok || ($('fo-ship') || {}).value !== date) return;
             if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exOff = {}; st.exOffTouched = false; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
             st.exCarry = r.carry || {}; st.exSaved = {};   // 이월 잔여 = 서버가 「그 발송일 전 줄만」으로 계산(올린 수 − 나간 박스)
-            (r.rows || []).forEach(row => { st.exSaved[row.partner] = true; (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); if (x.off === true && !st.exOffTouched) st.exOff[row.partner] = true; }); });
+            st.exPlanned = {};
+            (r.rows || []).forEach(row => { if ((row.items || []).length) st.exSaved[row.partner] = true; (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); if (x.off === true && !st.exOffTouched) st.exOff[row.partner] = true; }); });
+            // #1383 ㉮ 그날 저장된 올린 수가 없고 중간발주 때 넣은 예정 수가 있으면 칸에 미리 채움(사람이 그대로 두거나 고쳐서 파일을 만들 때 비로소 확정)
+            Object.keys(r.plan || {}).forEach(p => Object.keys(r.plan[p] || {}).forEach(n => { const k = exKey(p, n), v = Math.floor(Number(r.plan[p][n]) || 0); if (v > 0 && !st.exTouched[k] && !exNum(st.exWant[k])) { st.exWant[k] = String(v); st.exPlanned[k] = true; } }));
             exRender();
         } catch (e) { /* 못 읽으면 = 빈칸·이월 0(옛 서버 포함) · 넣은 값으로 파일은 그대로 만들어짐 */ }
     }
@@ -2450,6 +2453,7 @@
                 const jw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(jw, core().sheetOfJogong(XLSX, p), 'Sheet1'); XLSX.utils.book_append_sheet(jw, core().qtySheetOf(XLSX, p, colorOf), '수량');
                 files.push({ kind: 'jogong', of: p.short, name: `발주서(${p.short})${dot}.xlsx`, wb: jw });
             }
+            if (p.except) { try { nvBulkFiles(p, out, dot).forEach(x => files.push(x)); } catch (e) { /* 일괄발송 양식을 못 만들어도 택배 양식은 그대로 */ } }
         });
         const store = wb.Sheets['발주발송관리'];
         if (store) { const sw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(sw, store, '발주발송관리'); const rg = w.XLSX.utils.decode_range(store['!ref']); files.push({ kind: 'store', name: `스마트스토어 발주발송관리 ${dot}.xlsx`, wb: sw, rows: Math.max(rg.e.r - 1, 0), settle: storeSettle(store), indiv: s.merged.filter(e => e.ch === 'naver' && e.individual && !e.excluded && !isBiz(e)).length }); }
@@ -2473,8 +2477,11 @@
         // #656(대표 10/11 「중간발주처럼 그림 복사로」): 거래처별 수량 = 표 그림 + [그림 복사](카톡에 붙여넣기) + [내려받기] · 그림은 [내려받기]·정리 기록 첨부와 같은 qtyCanvas · 글자 표는 화면 낭독용으로만 남긴다
         const cvs = new Map(); st.qtyBlob = new Map();
         const qtyFig = f => { const p = f.partner, cv = qtyCanvas(f); cvs.set(f.short, cv); return `<figure class="fo-qfig" data-fo-qfig="${esc(f.short)}"><figcaption><span class="fo-qcap">수량 ${p.qty.length}종 · 합계 ${p.total}박스</span><span class="fo-qacts"><button type="button" class="fo-btn sm" data-fo-copy="${esc(f.short)}">그림 복사</button><button type="button" class="fo-btn sm" data-fo-png="${esc(f.short)}">내려받기</button></span></figcaption><div class="fo-qimg"><img src="${cv.toDataURL('image/png')}" width="${cv.width / 2}" height="${cv.height / 2}" alt="${esc(f.short)} 수량 표 ${p.qty.length}종 합계 ${p.total}박스"></div></figure>`; };
-        const jogOf = f => st.files.find(x => x.kind === 'jogong' && x.of === f.short) || null;   // #1383 그 묶음의 조공 발주서 파일(있을 때만)
-        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}${p.except ? ` · 택배예외(${esc(p.except.label)}) 파일` : ''}${Array.isArray(p.dong) && p.dong.length ? ` · 동봉물 ${p.dong.map(d => `${esc(d.name)} ${d.qty}박스`).join(' · ')}(일반 다음 · 제주 위)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}${jogOf(f) ? `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(jogOf(f).name)}">발주서 저장(조공 양식)</button><button type="button" class="fo-btn" data-fo-save="${esc(f.name)}">우리 양식 저장</button></div><p class="fo-fname">${esc(jogOf(f).name)} <span class="fo-settle-note">= 조공에 보내는 파일</span></p><p class="fo-fname">${esc(f.name)} <span class="fo-settle-note">= 우리 보관·이벤트 송장 올리기용(같은 줄)</span></p>` : `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p>`}</article>`; };
+        const jogOf = f => st.files.find(x => x.kind === 'jogong' && x.of === f.short) || null;
+        const nvHtml = f => { const bs = st.files.filter(x => x.kind === 'nvbulk' && x.of === f.short), ck = st.files.find(x => x.kind === 'nvcheck' && x.of === f.short); if (!bs.length && !ck) return '';
+            const man = ck && ck.manual ? Object.keys(ck.manual).filter(k => ck.manual[k] > 0).map(k => `${esc(k)} ${ck.manual[k]}건`).join(' · ') : '';
+            return `<div class="fo-nv"><p class="fo-hint"><b>네이버 엑셀 일괄발송(${esc(f.partner.except.label)}분)</b> — 송장번호 칸만 채워 센터에 올려요. 택배사 「${esc((bs[0] || ck).carrier)}」</p><div class="fo-acts">${bs.map(x => `<button type="button" class="fo-btn" data-fo-save="${esc(x.name)}">${x.biz ? '직영몰' : '스토어'} 일괄발송 양식 ${x.rows}건</button>`).join('')}${ck ? `<button type="button" class="fo-btn" data-fo-save="${esc(ck.name)}">대조용 파일</button>` : ''}</div>${man ? `<p class="fo-hint" id="fo-nv-manual-${esc(f.short)}">직접 확인: ${man} <span class="fo-settle-note">대조용 파일 「비고」 칸에 까닭</span></p>` : ''}</div>`; };   // #1383 그 묶음의 조공 발주서 파일(있을 때만)
+        const partner = f => { const p = f.partner, cash = p.rows.filter(r => r.src === 'cash').length, jeju = p.rows.filter(r => r.jeju).length; return `<article class="fo-file" data-short="${esc(f.short)}"><header><h4>${esc(f.short)}</h4><p>${p.rows.length}행 · ${p.total}박스${cash ? ` · 현금파일 ${cash}행 포함` : ''}${jeju ? ` · 제주 ${jeju}행(맨 아래)` : ''}${p.except ? ` · 택배예외(${esc(p.except.label)}) 파일` : ''}${Array.isArray(p.dong) && p.dong.length ? ` · 동봉물 ${p.dong.map(d => `${esc(d.name)} ${d.qty}박스`).join(' · ')}(일반 다음 · 제주 위)` : ''}</p></header>${qtyFig(f)}${qtyTable(p)}${jogOf(f) ? `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(jogOf(f).name)}">발주서 저장(조공 양식)</button><button type="button" class="fo-btn" data-fo-save="${esc(f.name)}">우리 양식 저장</button></div><p class="fo-fname">${esc(jogOf(f).name)} <span class="fo-settle-note">= 조공에 보내는 파일</span></p><p class="fo-fname">${esc(f.name)} <span class="fo-settle-note">= 우리 보관·이벤트 송장 올리기용(같은 줄)</span></p>` : `<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">택배사 양식 저장</button></div><p class="fo-fname">${esc(f.name)}</p>`}${p.except ? nvHtml(f) : ''}</article>`; };
         const store = f => `<article class="fo-file store"><header><h4>${f.biz ? '네이버 직영몰' : '스마트스토어'}</h4><p>${f.rows}행${f.indiv ? ` · 입력삭제 ${f.indiv}행은 노란 줄(맨 아래)` : ''}</p></header><div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-save="${esc(f.name)}">${f.biz ? '직영몰 양식 저장' : '스토어 양식 저장'}</button></div><p class="fo-fname">${esc(f.name)}</p></article>`;
         const ps = st.files.filter(f => f.kind === 'partner'), ss = st.files.filter(f => f.kind === 'store');
         const pl = patchItems(), jejuN = [...jejuCount().values()].reduce((a, n) => a + n, 0);   // #840 제주 0건이면 카드를 옅게
@@ -2493,6 +2500,29 @@
         if (anchorLive()) anchorApply(st.anchor, true);   // #583-j: 카드에서 고쳐서 다시 만든 파일 — 작업하던 카드 자리 그대로
         else el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         omResultNote(el);   // #850 넣은 메모함 줄이 있으면 [메모함 비우기]
+    }
+    // ── #1383 ㉯ 네이버 엑셀 일괄발송 양식(택배예외분) — 다른 택배사(한진)로 나가는 주문을 센터 [엑셀 일괄발송]에 올릴 파일 · 송장번호 칸은 빈칸(조공이 준 송장을 붙여 넣음)
+    //   올리는 파일 = .xls · 시트 「발송처리」 하나 · 4칸(상품주문번호·배송방법·택배사·송장번호) · 머리 바로 아래부터 자료(센터 양식 규격) · 스토어·직영몰 따로
+    //   넣는 주문 = 줄이 전부 예외 묶음으로 간 네이버 주문(수량 2 이상도 넣음) · 한 주문이 박스별 줄 여럿이면 한 줄로 · 줄 순서 = 발주서(조공 양식) 줄 순서
+    //   대조용 파일(.xlsx) = 예외 묶음 전 줄(발주서 줄 번호·수취인명·연락처·주소·상품명·수량 = 발주서 G·H·I·J·K 글자 그대로) + 구분·비고(직접 확인 까닭)
+    function nvBulkFiles(p, out, dot) {
+        const keys = Array.isArray(p.rowKeys) ? p.rowKeys : null; if (!keys || !core().jogongRow) return [];
+        const exInfo = (out.except || []).find(x => x.partner === p.except.of) || {}, full = new Set(exInfo.keys || []), byKey = new Map(); S().merged.forEach(e => byKey.set(keyOf(e), e));
+        const carrier = ((st.exceptCfg || {})[p.except.of] || {}).carrier || '한진택배', HEAD = ['상품주문번호', '배송방법', '택배사', '송장번호'];
+        const up = { store: [], biz: [] }, seen = new Set(), check = [['상품주문번호', '발주서 줄 번호', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '구분', '비고']], manual = { '현금·입력삭제 줄': 0, '박스 일부만': 0, '쿠팡': 0, '자사몰': 0 };
+        p.rows.forEach((row, i) => { const j = core().jogongRow(row.cells), k = keys[i], e = k ? byKey.get(k) : null; let pid = '', kind = '', note = '';
+            if (!e) { kind = '현금·입력삭제'; note = '주문번호 없는 줄 — 직접 발송처리'; manual['현금·입력삭제 줄']++; }
+            else if (e.ch !== 'naver') { kind = e.ch === 'coupang' ? '쿠팡' : '자사몰'; note = kind + ' 주문 — 그 판매처 화면에서 직접 발송처리'; manual[kind]++; }
+            else { pid = String(rawOf(e)._pid || ''); kind = isBiz(e) ? '직영몰' : '스토어';
+                if (!pid) { note = '상품주문번호를 못 읽음 — 직접 발송처리'; manual['박스 일부만']++; }
+                else if (!full.has(k)) { note = '이 주문의 박스 일부만 ' + p.except.label + ' — 일괄발송 양식에 안 넣음 · 직접 확인'; if (!seen.has('m' + k)) { seen.add('m' + k); manual['박스 일부만']++; } }
+                else { if (!seen.has(k)) { seen.add(k); up[isBiz(e) ? 'biz' : 'store'].push(pid); } else note = '같은 주문의 다른 박스 줄(양식에는 한 줄)'; if (Number(j[10]) > 1 && !note) note = '수량 ' + j[10] + ' · 송장이 여러 장이면 첫 장'; } }
+            check.push([pid, i + 2, j[6], j[7], j[8], j[9], j[10], kind, note]); });
+        const files = [], txt = aoa => { const ws = XLSX.utils.aoa_to_sheet(aoa); Object.keys(ws).forEach(a => { if (a[0] !== '!' && ws[a].t !== 'n') { ws[a].t = 's'; ws[a].v = String(ws[a].v == null ? '' : ws[a].v); } }); return ws; };
+        [['store', false], ['biz', true]].forEach(([k, biz]) => { if (!up[k].length) return; const wb = XLSX.utils.book_new(), ws = txt([HEAD].concat(up[k].map(id => [id, '택배,등기,소포', carrier, '']))); ws['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, ws, '발송처리');
+            files.push({ kind: 'nvbulk', of: p.short, biz, rows: up[k].length, carrier, name: `네이버 일괄발송(${p.short}${biz ? ' 직영몰' : ''})${dot}.xls`, wb }); });
+        if (check.length > 1) { const wb = XLSX.utils.book_new(), ws = txt(check); ws['!cols'] = [{ wch: 22 }, { wch: 8 }, { wch: 12 }, { wch: 15 }, { wch: 50 }, { wch: 50 }, { wch: 6 }, { wch: 12 }, { wch: 40 }]; XLSX.utils.book_append_sheet(wb, ws, '대조'); files.push({ kind: 'nvcheck', of: p.short, manual, carrier, name: `일괄발송 대조(${p.short})${dot}.xlsx`, wb }); }
+        return files;
     }
     const swapShort = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; };   // #1385 「… 가정용 - 3kg(로얄과 2S~M)」 → 「3kg(로얄과 2S~M)」
     function saveFile(name) { const f = st.files.find(x => x.name === name); if (!f) return; XLSX.writeFile(f.wb, f.name); }

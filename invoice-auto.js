@@ -322,7 +322,8 @@ module.exports = function mountInvoiceAuto(app, d) {
         await pool.query(`CREATE TABLE IF NOT EXISTS final_order_marks (ship_date DATE PRIMARY KEY, indiv JSONB NOT NULL DEFAULT '[]', hold JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT)`);
         // #1383 택배예외수량 그날 실적(거래처별 · 품목 이름·넣은 수 want·실제 빠진 박스 got · 손님 정보 0) = 날짜·거래처당 한 줄(같은 날 다시 만들면 통째 교체) · 누계·정산이 읽음
         await pool.query(`CREATE TABLE IF NOT EXISTS ship_except (ship_date DATE NOT NULL, partner TEXT NOT NULL, label TEXT, items JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT, PRIMARY KEY (ship_date, partner))`);
-        await pool.query(`ALTER TABLE ship_except ADD COLUMN IF NOT EXISTS keys JSONB NOT NULL DEFAULT '[]'`);   // 그날 예외로 나간 주문 열쇠(「채널:주문 열쇠」뿐 · 손님 정보 0) = 자동 송장이 건너뜀
+        await pool.query(`ALTER TABLE ship_except ADD COLUMN IF NOT EXISTS keys JSONB NOT NULL DEFAULT '[]'`);
+        await pool.query(`ALTER TABLE ship_except ADD COLUMN IF NOT EXISTS plan JSONB NOT NULL DEFAULT '{}'`);   // #1383 ㉮ 중간발주 때 넣은 「오늘 올릴 수(예정)」 { 품목: n } — 미리 채워 주는 값일 뿐 이월·실적(items)과 따로   // 그날 예외로 나간 주문 열쇠(「채널:주문 열쇠」뿐 · 손님 정보 0) = 자동 송장이 건너뜀
         await healSending();   // #1186 기동 복구(함수 선언은 아래 · 호출은 장착이 끝난 뒤라 닿음)
     }
 
@@ -335,12 +336,28 @@ module.exports = function mountInvoiceAuto(app, d) {
         try {
             const date = String(req.query.date || '');
             if (!realDay(date)) return res.status(400).json({ ok: false, error: '기준 발송일이 없어요' });
-            const cur = await pool.query(`SELECT partner, label, items, updated_at, updated_by FROM ship_except WHERE ship_date = $1::date ORDER BY partner`, [date]);
+            const cur = await pool.query(`SELECT partner, label, items, to_jsonb(ship_except.*)->'plan' AS plan, updated_at, updated_by FROM ship_except WHERE ship_date = $1::date ORDER BY partner`, [date]);
+            const plan = {}; cur.rows.forEach(r => { const p = exPlan(r.plan); if (Object.keys(p).length) plan[r.partner] = p; });   // 예정 수(있을 때만)
             const old = await pool.query(`SELECT ship_date::text AS ship_date, partner, items FROM ship_except WHERE ship_date < $1::date AND ship_date >= $1::date - 120`, [date]);
             const totals = {}; old.rows.forEach(r => exItems(r.items).forEach(x => { const t = totals[r.partner] = totals[r.partner] || {}; t[x.name] = (t[x.name] || 0) + x.got; }));
             const carry = exCarry(old.rows.map(r => ({ ship_date: r.ship_date, partner: r.partner, items: exItems(r.items) })), date);   // 이월 잔여 = 그 발송일 전 줄만
-            res.json({ ok: true, date, rows: cur.rows.map(r => ({ partner: r.partner, label: r.label || '', items: exItems(r.items), updated_by: r.updated_by || '' })), totals, carry });
+            res.json({ ok: true, date, rows: cur.rows.map(r => ({ partner: r.partner, label: r.label || '', items: exItems(r.items), updated_by: r.updated_by || '' })), totals, carry, plan });
         } catch (e) { log.error('[#1383 택배예외수량] 읽기 실패:', e && e.message); res.status(500).json({ ok: false, error: '택배예외수량을 읽지 못했어요' }); }
+    });
+    // 예정 수 정리: { 품목: 0~99,999 정수 } · 0 은 뺌 · 50개까지
+    const exPlan = v => { const out = {}; if (v && typeof v === 'object' && !Array.isArray(v)) Object.keys(v).slice(0, 50).forEach(k => { const n = Math.floor(Number(v[k])); if (k && n > 0 && n <= EX_MAX) out[String(k).slice(0, 200)] = n; }); return out; };
+    // #1383 ㉮ 중간발주가 넣는 「오늘 올릴 수(예정)」 — 그 발송일 줄의 plan 칸만 씀(줄이 없으면 items 빈 줄로 만듦) · items(올린 수·나간 박스)·keys 는 절대 안 건드림 = 이월·실적 무변동
+    app.post('/api/agent-office/final-order/except-plan', authMiddleware, staffOnly, async (req, res) => {
+        try {
+            const b = req.body || {}, date = String(b.date || ''), partner = String(b.partner || '').trim().slice(0, 50), label = String(b.label || '').trim().slice(0, 20);
+            if (!realDay(date) || !partner || !b.plan || typeof b.plan !== 'object' || Array.isArray(b.plan)) return res.status(400).json({ ok: false, error: '기준 발송일·거래처·예정 수가 필요해요' });
+            const bad = Object.keys(b.plan).length > 50 || Object.values(b.plan).some(v => typeof v === 'boolean' || v === '' || v == null || !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > EX_MAX);
+            if (bad) return res.status(400).json({ ok: false, error: '수량은 0~' + EX_MAX.toLocaleString('ko-KR') + ' 사이 정수여야 해요' });
+            if (Number(req.user && req.user.id) >= 990000 || (!process.env.RENDER && process.env.MARKS_LOCAL_WRITE !== '1')) return res.json({ ok: true, skipped: true });
+            const plan = exPlan(b.plan), who = (adminActor(req) || {}).name || null;
+            await pool.query(`INSERT INTO ship_except (ship_date, partner, label, items, plan, updated_at, updated_by) VALUES ($1::date, $2, $3, '[]'::jsonb, $4::jsonb, now(), $5) ON CONFLICT (ship_date, partner) DO UPDATE SET plan = EXCLUDED.plan`, [date, partner, label, JSON.stringify(plan), who]);
+            res.json({ ok: true, date, partner, plan });
+        } catch (e) { log.error('[#1383 택배예외 예정 수] 저장 실패:', e && e.message); res.status(500).json({ ok: false, error: '예정 수를 저장하지 못했어요' }); }
     });
     app.post('/api/agent-office/final-order/except', authMiddleware, staffOnly, async (req, res) => {
         try {

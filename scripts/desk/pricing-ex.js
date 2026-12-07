@@ -6,6 +6,7 @@
 //   node scripts/desk/pricing-ex.js clear <YYYY-MM-DD> --partner "<거래처>"                          예외 단가를 비움(= 최종발주 「택배예외수량」 칸이 사라짐)
 //   node scripts/desk/pricing-ex.js revert                                                          마지막 apply·clear 를 그 전 값으로(그 뒤 또 바뀌었으면 멈춤)
 //   🔴 품목 이름은 그 표 items 에 글자 그대로 있는 이름만(없으면 멈춤) · 단가 = 택배비 포함 값(정산에서 택배비 3,100 을 더하지 않는 줄) · 지어내지 않음 = 사람이 준 값만
+//   🔴 끝난 주의 예외 단가는 지우지 말 것(clear·revert 금지) — 그 주 정산 줄 「품목 [라벨]」이 이 단가로 다시 값 매겨짐 · 지우면 그 줄들이 일반 단가로 덮임
 //   🔴 표를 다음 주로 복사해도 예외 단가는 안 따라감(그 주에 다시 apply) · 매일 08:00~09:00(직원 발주 시간) = 쓰기 멈춤
 //   기록 = audit_logs 'pricing_ex'(전·후 값 · 표 번호)
 'use strict';

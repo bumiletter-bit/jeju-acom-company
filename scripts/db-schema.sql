@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 111 · 시퀀스 90 · 인덱스(제약 밖) 53 · 외래 키 36
+-- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 54 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -41,6 +41,8 @@ CREATE SEQUENCE "lucky_events_ro11852_assets_id_seq" AS integer START WITH 1 INC
 CREATE SEQUENCE "lucky_events_ro11852_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_ro1185_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_ro1185_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "lucky_events_v463_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "lucky_events_v463_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_v943_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_v943_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "lucky_events_vhead_assets_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -639,6 +641,8 @@ CREATE TABLE "lms_guide_log" (
     "guide_opt" text,
     "guide_pno" bigint,
     "guide_pid" integer,
+    "track_no" character varying(30),
+    "carrier" character varying(20),
     CONSTRAINT "lms_guide_log_order_key_key" UNIQUE (order_key),
     CONSTRAINT "lms_guide_log_pkey" PRIMARY KEY (id)
 );
@@ -749,6 +753,33 @@ CREATE TABLE "lucky_events_ro1185_assets" (
     "created_at" timestamp without time zone DEFAULT now(),
     "purged_at" timestamp without time zone,
     CONSTRAINT "lucky_events_ro1185_assets_pkey" PRIMARY KEY (id)
+);
+CREATE TABLE "lucky_events_v463" (
+    "id" integer DEFAULT nextval('lucky_events_v463_id_seq'::regclass) NOT NULL,
+    "title" text,
+    "data" jsonb NOT NULL,
+    "is_current" boolean DEFAULT true,
+    "created_at" timestamp without time zone DEFAULT now(),
+    "updated_at" timestamp without time zone DEFAULT now(),
+    "archived_at" timestamp without time zone,
+    CONSTRAINT "lucky_events_v463_pkey" PRIMARY KEY (id)
+);
+CREATE TABLE "lucky_events_v463_assets" (
+    "id" integer DEFAULT nextval('lucky_events_v463_assets_id_seq'::regclass) NOT NULL,
+    "round_id" integer,
+    "slot" text NOT NULL,
+    "label" text,
+    "mime" text NOT NULL,
+    "bytes" bytea,
+    "size" integer DEFAULT 0 NOT NULL,
+    "width" integer,
+    "height" integer,
+    "sha1" text,
+    "source" text,
+    "created_by" integer,
+    "created_at" timestamp without time zone DEFAULT now(),
+    "purged_at" timestamp without time zone,
+    CONSTRAINT "lucky_events_v463_assets_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "lucky_events_v943" (
     "id" integer DEFAULT nextval('lucky_events_v943_id_seq'::regclass) NOT NULL,
@@ -1434,6 +1465,7 @@ CREATE TABLE "ship_except" (
     "items" jsonb DEFAULT '[]'::jsonb NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_by" text,
+    "keys" jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT "ship_except_pkey" PRIMARY KEY (ship_date, partner)
 );
 CREATE TABLE "shipping_holidays" (
@@ -1692,6 +1724,8 @@ ALTER SEQUENCE "lucky_events_ro11852_assets_id_seq" OWNED BY "lucky_events_ro118
 ALTER SEQUENCE "lucky_events_ro11852_id_seq" OWNED BY "lucky_events_ro11852"."id";
 ALTER SEQUENCE "lucky_events_ro1185_assets_id_seq" OWNED BY "lucky_events_ro1185_assets"."id";
 ALTER SEQUENCE "lucky_events_ro1185_id_seq" OWNED BY "lucky_events_ro1185"."id";
+ALTER SEQUENCE "lucky_events_v463_assets_id_seq" OWNED BY "lucky_events_v463_assets"."id";
+ALTER SEQUENCE "lucky_events_v463_id_seq" OWNED BY "lucky_events_v463"."id";
 ALTER SEQUENCE "lucky_events_v943_assets_id_seq" OWNED BY "lucky_events_v943_assets"."id";
 ALTER SEQUENCE "lucky_events_v943_id_seq" OWNED BY "lucky_events_v943"."id";
 ALTER SEQUENCE "lucky_events_vhead_assets_id_seq" OWNED BY "lucky_events_vhead_assets"."id";
@@ -1787,6 +1821,7 @@ CREATE INDEX idx_sms_pre_buyer ON public.sms_preorders USING btree (buyer_digits
 CREATE INDEX idx_sms_pre_recipient ON public.sms_preorders USING btree (recipient_digits) WHERE (recipient_digits <> ''::text);
 CREATE INDEX idx_sms_selfcheck_hits ON public.sms_selfcheck_hits USING btree (kind, key_hash, at);
 CREATE INDEX idx_sms_threads_status ON public.sms_threads USING btree (status, updated_at DESC);
+CREATE INDEX lms_guide_log_track_idx ON public.lms_guide_log USING btree (track_no) WHERE (track_no IS NOT NULL);
 CREATE INDEX mail_index_at ON public.mail_index USING btree (at DESC);
 CREATE INDEX mail_index_kind ON public.mail_index USING btree (((parsed ->> 'kind'::text)), at DESC);
 CREATE INDEX naver_product_backups_pno_idx ON public.naver_product_backups USING btree (product_no, id DESC);

@@ -850,6 +850,13 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .qty-fig { margin: 14px 0 0; padding: 0; border: 1px solid var(--d-line); border-radius: 12px; overflow: hidden; }
 .qty-fig figcaption { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px 6px 14px; background: var(--d-soft); border-bottom: 1px solid var(--d-line); }
 .qty-fig figcaption b { font-size: 14.5px; font-weight: 800; }
+/* #1383 ㉮ 중간발주 택배예외(안성) 예정 수 칸 — 예외 단가가 든 주에만 뜸 · 색은 기존 변수만 */
+.qty-ex { margin: 10px 0; display: grid; gap: 10px; }
+.qty-ex-box { padding: 10px 12px; border: 1px solid var(--d-line); border-radius: 12px; background: var(--d-soft); display: grid; gap: 6px; }
+.qty-ex-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 4px 8px; }
+.qty-ex-row label { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.qty-ex-in { width: 96px; min-height: 44px; padding: 0 10px; border: 1px solid var(--d-line); border-radius: 10px; background: transparent; color: inherit; font-size: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.qty-ex-row .desk-note { grid-column: 1 / -1; }
 .qty-fig figcaption > span { color: var(--d-sub); font-size: 12.5px; }
 .qty-fig.unmatched figcaption b { color: var(--danger-ink); }
 .qty-acts { margin-left: auto; display: flex; gap: 6px; }
