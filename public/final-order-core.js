@@ -978,7 +978,10 @@
         const d = String(date || ''); if (!cfg || typeof cfg !== 'object' || cfg.enabled === false || !Array.isArray(cfg.pairs) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
         const iso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : ''), st = iso(cfg.start), en = iso(cfg.end); if (!st || !en || d < st || d > en) return null;
         const inCat = (n, p) => { if (!byPartner) return true; const ok = arr => (arr instanceof Set ? arr.has(n) : (arr || []).includes(n)); return p ? ok(byPartner[p]) : Object.values(byPartner).some(ok); };
-        const out = cfg.pairs.filter(p => p && typeof p.from === 'string' && typeof p.to === 'string' && p.from.trim() && p.to.trim() && p.from !== p.to && inCat(p.from, p.partner) && inCat(p.to, p.partner)).map(p => (p.partner ? { partner: String(p.partner), from: p.from, to: p.to } : { from: p.from, to: p.to }));
+        // 거래처를 적은 짝 = 그 품목 이름의 주인(단가표를 차례로 봐 처음 그 이름이 나오는 거래처 = partnerOf·aoItemPartner 와 같은 순서)이 그 거래처일 때만 — 이름만 보고 바꾸는 길(중간발주·자동 송장)이 다른 거래처의 같은 이름 줄을 바꾸지 않게
+        const owner = n => { if (!byPartner) return null; for (const [p, arr] of Object.entries(byPartner)) { if (arr instanceof Set ? arr.has(n) : (arr || []).includes(n)) return p; } return null; };
+        const mine = p => !p.partner || !byPartner || owner(p.from) === p.partner;
+        const out = cfg.pairs.filter(p => p && typeof p.from === 'string' && typeof p.to === 'string' && p.from.trim() && p.to.trim() && p.from !== p.to && inCat(p.from, p.partner) && inCat(p.to, p.partner) && mine(p)).map(p => (p.partner ? { partner: String(p.partner), from: p.from, to: p.to } : { from: p.from, to: p.to }));
         return out.length ? out : null;
     }
 

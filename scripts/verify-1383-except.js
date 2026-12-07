@@ -13,7 +13,7 @@ let pass = 0, fail = 0;
 const ok = (c, t, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + t + (!c && d !== undefined ? ' — ' + JSON.stringify(d).slice(0, 500) : '')); };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'v1383-'));
-const headCore = (() => { const f = path.join(TMP, 'core-head.js'); fs.writeFileSync(f, cp.execSync('git show HEAD:public/final-order-core.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })); return require(f); })();
+const headCore = (() => { const f = path.join(TMP, 'core-head.js'); fs.writeFileSync(f, cp.execSync('git show ' + (process.env.BASE1383 || 'eb6793c~1') + ':public/final-order-core.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })); return require(f); })();
 
 const T = '고당도 타이벡감귤 / 상품 및 과수: 가정용 - ';
 const P4 = T + '4kg(로얄과 2S~M)', P8 = T + '8kg(중대과 L이상)', P3 = T + '3kg(로얄과 2S~M)', HG = '노지 황금향 / 상품 및 과수: 선물용 - 3kg';

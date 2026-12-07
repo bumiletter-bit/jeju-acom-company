@@ -25,6 +25,7 @@ const pool = { query: async (sql, p) => {
     if (/^SELECT cells, service FROM order_memo_rows/.test(s)) return { rows: memoFake };
     if (/^CREATE TABLE IF NOT EXISTS invoice_auto_(runs|items)/.test(s)) return { rows: [] };
     if (/^ALTER TABLE invoice_auto_items ADD COLUMN IF NOT EXISTS (error_text TEXT|sent_at TIMESTAMPTZ)$/.test(s)) return { rows: [] };
+    if (/^CREATE TABLE IF NOT EXISTS ship_except /.test(s)) return { rows: [] };   // #1383 택배예외수량 표(기동 때 만들기)
     if (/^CREATE TABLE IF NOT EXISTS final_order_marks/.test(s) || /^SELECT indiv, hold, updated_at, updated_by FROM final_order_marks/.test(s)) return { rows: [] };   // #939 표식 없음 = 브라우저 값(종전 길)
     if (/^DELETE FROM invoice_auto_items WHERE created_at < now\(\) - interval '90 days'/.test(s)) { for (const [k, x] of items) if (x.created_at && Date.now() - x.created_at >= 90 * 86400e3) items.delete(k); return { rowCount: 0 }; }
     if (/^UPDATE invoice_auto_items SET state = 'sending', updated_at = now\(\) WHERE idem_key = ANY\(\$1::text\[\]\) AND run_id = \$2 AND state = 'ready' RETURNING idem_key$/.test(s)) { const got = []; for (const k of p[0]) { const x = items.get(k); if (x && x.run_id === p[1] && x.state === 'ready') { x.state = 'sending'; got.push({ idem_key: k }); } } return { rows: got, rowCount: got.length }; }

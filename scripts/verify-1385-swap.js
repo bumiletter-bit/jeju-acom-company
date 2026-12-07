@@ -15,7 +15,8 @@ const IA = require(path.join(ROOT, 'invoice-auto.js'));
 let pass = 0, fail = 0;
 const ok = (c, t, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + t + (!c && d !== undefined ? ' — ' + JSON.stringify(d).slice(0, 600) : '')); };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const head = f => cp.execSync('git show HEAD:' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+const BASE = process.env.BASE1385 || 'eb6793c~1';   // #1385 가 들어가기 직전 커밋(= 종전 코드) · 이 검증의 「HEAD 와 같음」은 전부 이 기준
+const head = f => cp.execSync('git show ' + BASE + ':' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'v1385-'));
 const headCore = (() => { const f = path.join(TMP, 'core-head.js'); fs.writeFileSync(f, head('public/final-order-core.js')); return require(f); })();
 
@@ -40,6 +41,13 @@ ok(core.swapActive(Object.assign({}, CFG, { enabled: false }), '2026-12-08', BY)
 ok(eq(core.swapActive(CFG, '2026-12-08', { '효돈농협': [P3, P4, P5J] }), [PAIRS[0]]) && core.swapActive(CFG, '2026-12-08', { '효돈농협': [P3, P5J] }) === null, '바뀔 이름(8kg)이 단가표에 없는 짝은 뺌 · 다 빠지면 null');
 ok(core.swapActive(CFG, '2026-12-08', { '대성(시온)': [P3, P4, P5J, P8] }) === null && eq(core.swapActive({ start: '2026-12-07', end: '2026-12-11', pairs: [{ from: P3, to: P4 }] }, '2026-12-08', { '대성(시온)': [P3], '효돈농협': [P4] }), [{ from: P3, to: P4 }]), '거래처를 적은 짝 = 그 거래처 단가표에 둘 다 있어야 · 거래처 없는 짝 = 어느 표든');
 ok(eq(core.swapActive(CFG, '2026-12-08', { '효돈농협': new Set(BY['효돈농협']) }), PAIRS) && eq(core.swapActive(CFG, '2026-12-08'), PAIRS), '단가표가 Set 이어도 · 단가표를 안 주면 이름 검사 없이');
+ok(core.swapActive(CFG, '2026-12-08', { '대성(시온)': [P3, P5J], '효돈농협': BY['효돈농협'] }) === null && eq(core.swapActive(CFG, '2026-12-08', { '효돈농협': BY['효돈농협'], '대성(시온)': [P3] }), PAIRS), '같은 이름이 다른 거래처 표에 먼저 있으면(그 이름의 주인이 다른 거래처) 그 짝은 뺌 · 짝의 거래처가 주인이면 씀(이름만 보는 중간발주·자동 송장 길 보호)');
+{
+    const v = x => ({ v: x, t: typeof x === 'number' ? 'n' : 's', s: {} });
+    const program = [{ key: 'k', cells: [v('s'), v('1'), v(''), v('r'), v(P3), v(2), v('2'), v(''), v('서울 어딘가'), v(''), v('')] }], cashRows = [{ no: 2, bang: true, qty: 3, cells: ['a!', '1', '', 'r2', P3, '3', '2', '', '서울 어딘가', '', '', '', ''] }];
+    const a = () => ({ program, cash: cashRows, byPartner: BY, picks: {}, swap: PAIRS }), o1 = core.buildRows(a()), o2 = core.buildRows(a());
+    ok(eq(o1.swap, [{ from: P3, to: P4, rows: 2, qty: 5 }]) && eq(o2.swap, o1.swap) && program[0].cells[4].v === P3 && cashRows[0].cells[4] === P3, '같은 입력 객체로 두 번 만들어도 바꾼 내역 같음 · 받은 줄의 옵션 글은 원래 글 그대로(입력을 고치지 않음)', [o1.swap, o2.swap]);
+}
 
 console.log('③ 최종발주 양식 줄');
 const SEOUL = '서울특별시 강남구 가짜로 1', JEJU = '제주특별자치도 제주시 가짜로 2';
@@ -99,9 +107,8 @@ console.log('⑤ 자동 송장 짝');
     ok(off.rows.find(r => r.order_key === 'N1').status !== 'auto', '짝 없이는 같은 분의 3kg 로얄 주문(+ 소과 주문) ↔ 4kg 운송장 = 자동으로 안 붙음(품목이 달라 사람 확인으로)', st(off));
     ok(on.rows.filter(r => r.status === 'auto').length === 3 && eq(st(on), ['N1:auto:500100000001', 'N2:auto:500100000002', 'N3:auto:500100000003']) && on.unmatched.length === 0, '짝이 있으면 3건 다 자동(같은 분 3kg 로얄 ↔ 4kg 운송장 · 소과 ↔ 소과 · 다른 분 5kg 중대 ↔ 8kg)', [st(on), on.unmatched]);
     ok(eq(run(null), off) && eq(run([]), off), 'swap null·빈 배열 = 인자 없을 때와 같은 결과');
-    const src = fs.readFileSync(path.join(ROOT, 'invoice-auto.js'), 'utf8'), hsrc = head('invoice-auto.js');
-    const strip = s => s.split(/\r?\n/).filter(l => !/#1385/.test(l) && !/swap/.test(l)).join('\n'), hstrip = s => s.split(/\r?\n/).filter(l => !/^function matchShipments\(/.test(l) && !/const m = matchShipments\(/.test(l)).join('\n');
-    ok(strip(src) === hstrip(hsrc), 'invoice-auto.js = #1385 줄을 빼면 HEAD 와 같음(다른 줄 무접촉)');
+    const cut = t => { const a = t.indexOf('function matchShipments('), b = t.indexOf('function stripPII('); return t.slice(a, b).split(/\r?\n/).filter(l => !/#1385/.test(l) && !/const SW = new Map\(swap/.test(l) && !/^function matchShipments\(/.test(l)).join('\n'); };
+    ok(cut(fs.readFileSync(path.join(ROOT, 'invoice-auto.js'), 'utf8')) === cut(head('invoice-auto.js')), 'invoice-auto.js 짝 맞추기 함수 = #1385 줄을 빼면 종전과 같음(다른 줄 무접촉)');
 }
 
 console.log('⑥ 연결 줄');

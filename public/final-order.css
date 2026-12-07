@@ -48,6 +48,15 @@ body.fo-open .mobile-menu-btn, body.fo-open .mobile-noti-btn { visibility: hidde
 .fo select:focus-visible, .fo input:focus-visible, .fo textarea:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 1px; border-color: var(--f-accent); }
 .fo-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--f-sub); overflow-wrap: anywhere; }
 .fo-hint.err { color: var(--f-err); font-weight: 600; }
+/* #1383 택배예외수량 칸(예외 단가가 든 주에만 뜸) */
+.fo-ex { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--f-card-line); border-radius: 12px; }
+.fo-ex-rows { display: grid; gap: 8px; }
+.fo-ex-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; align-items: center; gap: 4px 8px; }
+.fo-ex-row label { font-size: 14px; font-weight: 600; color: var(--f-ink); overflow-wrap: anywhere; }
+.fo-ex-in { width: 96px; min-height: 44px; padding: 0 10px; border: 1px solid var(--f-card-line); border-radius: 10px; background: transparent; color: var(--f-ink); font-size: 16px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.fo-ex-in:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 1px; }
+.fo-ex-u { font-size: 13px; color: var(--f-sub); }
+.fo-ex-t { grid-column: 1 / -1; font-size: 12.5px; color: var(--f-sub); }
 .fo-cashrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .fo-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
 .fo-check input { width: 18px; height: 18px; accent-color: var(--f-accent); }

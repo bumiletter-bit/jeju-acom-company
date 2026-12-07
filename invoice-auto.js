@@ -307,8 +307,38 @@ module.exports = function mountInvoiceAuto(app, d) {
         await pool.query(`ALTER TABLE invoice_auto_items ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ`);
         // #939 그날 최종발주 표식(입력삭제 주문·오늘 안 나감 주문 열쇠 · 주문번호뿐 · 손님 정보 0) = 날짜당 한 줄(같은 날 다시 만들면 통째 교체 = 마지막이 정본) · 30일
         await pool.query(`CREATE TABLE IF NOT EXISTS final_order_marks (ship_date DATE PRIMARY KEY, indiv JSONB NOT NULL DEFAULT '[]', hold JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT)`);
+        // #1383 택배예외수량 그날 실적(거래처별 · 품목 이름·넣은 수 want·실제 빠진 박스 got · 손님 정보 0) = 날짜·거래처당 한 줄(같은 날 다시 만들면 통째 교체) · 누계·정산이 읽음
+        await pool.query(`CREATE TABLE IF NOT EXISTS ship_except (ship_date DATE NOT NULL, partner TEXT NOT NULL, label TEXT, items JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT, PRIMARY KEY (ship_date, partner))`);
         await healSending();   // #1186 기동 복구(함수 선언은 아래 · 호출은 장착이 끝난 뒤라 닿음)
     }
+
+    // #1383(대표 12/7) 택배예외수량 — GET = 그 발송일에 저장된 값(rows) + 그 전날까지 나간 누계(totals · 최근 60일) / POST = 최종발주가 파일을 만들 때 그날 값 저장(통째 교체)
+    const EX_MAX = 99999;   // 한 품목 넣은 수·빠진 박스 한도(화면 final-order.js EX_MAX 와 같은 값)
+    const exItems = v => (Array.isArray(v) ? v : []).slice(0, 50).map(x => ({ name: String((x && x.name) || '').slice(0, 200), want: Math.max(0, Math.floor(Number(x && x.want) || 0)), got: Math.max(0, Math.floor(Number(x && x.got) || 0)) })).filter(x => x.name);
+    app.get('/api/agent-office/final-order/except', authMiddleware, async (req, res) => {
+        try {
+            const date = String(req.query.date || '');
+            if (!realDay(date)) return res.status(400).json({ ok: false, error: '기준 발송일이 없어요' });
+            const cur = await pool.query(`SELECT partner, label, items, updated_at, updated_by FROM ship_except WHERE ship_date = $1::date ORDER BY partner`, [date]);
+            const old = await pool.query(`SELECT partner, items FROM ship_except WHERE ship_date < $1::date AND ship_date >= $1::date - 60`, [date]);
+            const totals = {}; old.rows.forEach(r => exItems(r.items).forEach(x => { const t = totals[r.partner] = totals[r.partner] || {}; t[x.name] = (t[x.name] || 0) + x.got; }));
+            res.json({ ok: true, date, rows: cur.rows.map(r => ({ partner: r.partner, label: r.label || '', items: exItems(r.items), updated_by: r.updated_by || '' })), totals });
+        } catch (e) { log.error('[#1383 택배예외수량] 읽기 실패:', e && e.message); res.status(500).json({ ok: false, error: '택배예외수량을 읽지 못했어요' }); }
+    });
+    app.post('/api/agent-office/final-order/except', authMiddleware, staffOnly, async (req, res) => {
+        try {
+            const b = req.body || {}, date = String(b.date || ''), partner = String(b.partner || '').trim().slice(0, 50), label = String(b.label || '').trim().slice(0, 20);
+            if (!realDay(date) || !partner || !Array.isArray(b.items)) return res.status(400).json({ ok: false, error: '기준 발송일·거래처·품목이 필요해요' });
+            // 🔴 시험 번호 계정 · 로컬 기동 = 저장 안 함(위 표식 저장과 같은 막이 · 메모리 DB 검증만 MARKS_LOCAL_WRITE=1)
+            if (Number(req.user && req.user.id) >= 990000 || (!process.env.RENDER && process.env.MARKS_LOCAL_WRITE !== '1')) return res.json({ ok: true, skipped: true });
+            const exInt = v => typeof v !== 'boolean' && v !== '' && v != null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= EX_MAX;
+            if (b.items.length > 50 || b.items.some(x => !x || !exInt(x.want) || !exInt(x.got))) return res.status(400).json({ ok: false, error: '수량은 0~' + EX_MAX.toLocaleString('ko-KR') + ' 사이 정수여야 해요' });
+            const items = exItems(b.items), who = (adminActor(req) || {}).name || null;
+            await pool.query(`INSERT INTO ship_except (ship_date, partner, label, items, updated_at, updated_by) VALUES ($1::date, $2, $3, $4::jsonb, now(), $5) ON CONFLICT (ship_date, partner) DO UPDATE SET label = EXCLUDED.label, items = EXCLUDED.items, updated_at = now(), updated_by = EXCLUDED.updated_by`, [date, partner, label, JSON.stringify(items), who]);
+            await writeAudit({ action: 'ship_except', targetType: 'ship_except', targetId: null, changes: { date, partner, label, items }, source: 'invoice-auto', actor: adminActor(req) });
+            res.json({ ok: true, date, partner, items: items.length });
+        } catch (e) { log.error('[#1383 택배예외수량] 저장 실패:', e && e.message); res.status(500).json({ ok: false, error: '택배예외수량을 저장하지 못했어요' }); }
+    });
 
     // #939(대표 11/1 · 간혹 노트북에서 최종발주 · 자동 송장은 발주컴퓨터) 최종발주 표식을 서버에 → 자동 송장이 PC·브라우저와 무관하게 읽음
     const MARK_MAX = 5000, markList = v => (Array.isArray(v) ? v : []).map(k => String(k).slice(0, 120)).filter(k => /^(naver|coupang|cafe24):.*[^:|]$/.test(k));
