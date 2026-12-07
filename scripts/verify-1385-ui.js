@@ -21,7 +21,7 @@ async function run(br, fx, cfg) {
     await ctx.route('**/api/order-memo/for-ship*', r => r.fulfill({ json: EMPTY }));
     await ctx.route('**/api/order-memo/used', r => r.fulfill({ json: { ok: true, n: 1 } }));
     await ctx.route('**/api/agent-office/final-order/marks', r => r.fulfill({ json: { ok: true } }));
-    await ctx.route('**/api/invoice/catalog*', async r => { const resp = await r.fetch(); const j = await resp.json(); delete j.swap; if (cfg.swap) j.swap = cfg.swap; await r.fulfill({ json: j }); });
+    await ctx.route('**/api/invoice/catalog*', async r => { const resp = await r.fetch(); const j = await resp.json(); delete j.swap; delete j.except; if (cfg.swap) j.swap = cfg.swap;   /* #1391: 실DB 에 행사(order_item_swap)·안성 단가(ex_items)가 켜진 동안엔 진짜 응답에 swap·except 가 옴 → 기준 실행이 「설정 없음」이 되게 둘 다 지우고 시험 값만 얹음 */ await r.fulfill({ json: j }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);
     await plusGo(pg, SEL.btn); await pg.waitForSelector(SEL.panel, { state: 'visible', timeout: 10000 });
@@ -58,7 +58,9 @@ const kst = off => new Date(Date.now() + 9 * 3600e3 + off * 86400e3).toISOString
         await waitUp();
         const ver = await apiJ('/api/version').catch(() => null); ok(!!ver, '읽기 전용 기동 = /api/version 응답', ver);
         const cat = await apiJ('/api/invoice/catalog'), mp = await apiJ('/api/agent-office/invoice/memo-parse', 'POST', { memos: [] });
-        ok(cat && cat.byPartner && Object.keys(cat.byPartner).length > 0 && !('swap' in cat) && !('except' in cat), '진짜 서버 단가표 응답 = byPartner 만(설정·예외 단가 없음 = swap·except 칸 없음)', cat && Object.keys(cat));
+        /* #1391: 종전 단언 「진짜 응답에 swap·except 칸 없음」은 실DB 설정에 따라 바뀌는 값(12/7~12/11 행사·안성 켜짐 = 늘 실패)이라 낡음 → 진짜 응답은 byPartner 만 보고, swap·except 는 화면 쪽 route 가 지워 기준을 「설정 없음」으로 고정(위 route) · 실DB 상태는 참고로 찍음 */
+        ok(cat && cat.byPartner && Object.keys(cat.byPartner).length > 0, '진짜 서버 단가표 응답 = byPartner 있음(swap·except 는 화면 route 가 지우고 시험 값만 얹음)', cat && Object.keys(cat));
+        console.log(`    (참고) 지금 실DB 단가표 응답 칸 = ${cat ? Object.keys(cat).join(',') : '없음'}`);
         const ship = mp.suggested, later = (mp.shipDays || []).find(d => d > ship);
         const fx = FX.build({ byPartner: cat.byPartner || {}, ship, later, realToday: mp.realToday, noShip: mp.noShip || [] });
         const { chromium } = require('playwright'); br = await chromium.launch();

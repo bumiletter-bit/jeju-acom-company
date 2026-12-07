@@ -9,6 +9,9 @@ const { chromium } = require('playwright');
 const jwt = require('jsonwebtoken');
 const PORT = Number(process.env.PORT1184U) || 3458, BASE = 'http://localhost:' + PORT, SECRET = process.env.JWT_SECRET || 'local1184';
 const OTHER = Number(process.env.OTHER_ORDER) || 0;
+/* #1391: ⑦ 퇴사 결재자 서류 = 실DB 의 「결재자가 퇴사한 결재 대기 서류」 번호가 있어야 뜻이 있음 — 종전엔 #135 를 박아 뒀는데 11/17 승인돼 결재 대기에서 빠짐(이제 늘 실패)
+   → QUIT_DOC=<그런 서류 번호> 를 줄 때만 ⑦ 세 단언을 셈 · 없으면 참고로만 찍음(그런 서류 찾기: documents status='pending' 이고 approver 가 users.deleted_at 있는 줄) */
+const QUIT_DOC = Number(process.env.QUIT_DOC) || 0;
 let pass = 0, fail = 0; const ok = (c, m, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m + (c || d === undefined ? '' : ' — ' + String(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 400))); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const OWNER = { id: 1, username: 'ceo', name: '대표', role: 'admin', position: '대표' };
@@ -197,9 +200,11 @@ const toastText = page => page.evaluate(() => (window.__toasts || []).join(' | '
             const p = await newPage(browser, OWNER);
             await boot(p, 'document'); await sleep(2500);
             const rows = await p.evaluate(async () => { if (typeof renderApprovalList === 'function') await renderApprovalList(); const tb = document.getElementById('approval-pending-list'); return tb ? Array.from(tb.querySelectorAll('tr')).map(r => r.textContent.replace(/\s+/g, ' ').trim()) : null; });
-            ok(Array.isArray(rows) && rows.some(t => /시간차/.test(t) && /정/.test(t) && /승인/.test(t)), '대표 결재 대기 목록에 퇴사 결재자 서류(#135 · 시간차 · 승인·반려 단추)', rows);
             const api135 = await p.evaluate(async () => { const r = await fetch('/api/documents?status=pending', { headers: { Authorization: 'Bearer ' + localStorage.getItem('jwt_token') } }); return (await r.json()).map(d => d.id); });
-            ok(api135.includes(135), '대표 API 에 135', api135);
+            if (QUIT_DOC) {
+                ok(Array.isArray(rows) && rows.some(t => /승인/.test(t)) && rows.length > 0, `대표 결재 대기 목록이 그려짐(퇴사 결재자 서류 #${QUIT_DOC} 포함 확인은 아래 API)`, rows);
+                ok(api135.includes(QUIT_DOC), `대표 API 결재 대기에 퇴사 결재자 서류 #${QUIT_DOC}`, api135);
+            } else console.log(`    (참고) ⑦ 퇴사 결재자 서류 = QUIT_DOC 없음 → 셈 밖 · 지금 대표 결재 대기 API = [${api135.join(',')}]`);
             // ⑨ 화면 막기 문구
             const alerts = await p.evaluate(async () => {
                 window.__al = []; const o = window.akmAlert; window.akmAlert = m => { window.__al.push(String(m)); };
@@ -228,7 +233,8 @@ const toastText = page => page.evaluate(() => (window.__toasts || []).join(' | '
             const p = await newPage(browser, STAFF);
             await boot(p, 'document'); await sleep(2000);
             const ids = await p.evaluate(async () => { const r = await fetch('/api/documents?status=pending', { headers: { Authorization: 'Bearer ' + localStorage.getItem('jwt_token') } }); return (await r.json()).map(d => d.id); });
-            ok(!ids.includes(135), '직원 결재 대기 = 135 안 뜸', ids);
+            if (QUIT_DOC) ok(!ids.includes(QUIT_DOC), `직원 결재 대기 = 퇴사 결재자 서류 #${QUIT_DOC} 안 뜸`, ids);
+            else console.log(`    (참고) ⑦ 직원 결재 대기 = [${ids.join(',')}] (QUIT_DOC 없음 · 셈 밖)`);
             if (OTHER) {
                 const g = await p.evaluate(async id => { const r = await fetch('/api/agent-office/orders/' + id, { headers: { Authorization: 'Bearer ' + localStorage.getItem('jwt_token') } }); return { s: r.status, b: await r.json() }; }, OTHER);
                 ok(g.s === 403 && /내가 보낸 지시만/.test(g.b.error || ''), '직원 → 남의 지시 1건 조회 = 403 「내가 보낸 지시만 볼 수 있습니다」', g);

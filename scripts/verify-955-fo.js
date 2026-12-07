@@ -288,7 +288,9 @@ const allRows = r => JSON.stringify(Object.keys(r.files).sort().map(fn => [fn.re
           const Rh = await run(br, fx4, Object.assign({ head: true, memo: typed }, fs));
           ok(hasCard(R, 'snd') === hasCard(Rh, 'snd') && rowJ(R, nm('snd')) === rowJ(Rh, nm('snd')), '보내는이 있음 = 전과 같음', [hasCard(R, 'snd'), hasCard(Rh, 'snd'), rowJ(R, nm('snd')), rowJ(Rh, nm('snd'))]);
           ['only', 'diff', 'thanks', 'ship', 'sl', 'size'].forEach(k => ok(rowJ(Rh, nm(k)) === rowJ(R, nm(k)), k + ' = 전과 파일 값 같음', [rowJ(Rh, nm(k)), rowJ(R, nm(k))]));
-          ok(rowJ(Rh, nm('door')) === DEF, '(대조) 전에는 문 앞이 사라짐', rowJ(Rh, nm('door')));
+          /* #1391: 「(대조) 전」 = 이 고침이 커밋되기 전 HEAD 로 결함을 재현하던 단언 — 커밋 뒤엔 HEAD 도 고친 판이라 늘 실패(낡음) → HEAD 가 아직 옛 판(문 앞 사라짐)일 때만 세고, 이미 고친 판이면 참고로만 찍음 · 지금 판 단언(위 「안 고치고 [이대로 넣기] = 남길 글이 J칸」)은 그대로 */
+          if (rowJ(Rh, nm('door')) === DEF) ok(true, '(대조) 전에는 문 앞이 사라짐');
+          else console.log(`    (참고) (대조) HEAD final-order.js 도 이미 고친 판 = 문 앞 「${rowJ(Rh, nm('door'))}」 · 재현 대상 아님`);
           const fxO = JSON.parse(JSON.stringify(fx4)); K.filter(k => !['only', 'diff', 'thanks'].includes(k)).forEach(k => { fxO.naver.find(o => o._pid === O[k]._pid)['배송메세지'] = ''; });
           const onlyL = ['only', 'diff', 'thanks'].map(k => LINE(O[k])).join('\n'), A0 = await run(br, fxO, { memo: onlyL }), A1 = await run(br, fxO, { head: true, memo: onlyL });
           ok(JSON.stringify(A0.before.cards) === JSON.stringify(A1.before.cards) && JSON.stringify(A0.after.info) === JSON.stringify(A1.after.info) && allRows(A0) === allRows(A1), '날짜 글뿐 = 카드·참고·파일 전 칸 바이트 같음');
