@@ -21,8 +21,13 @@ let runs = [], items = new Map(), shipIdx = new Map(), unknownSql = [], queries 
 let PRICING_ROWS = [];   // #841 가짜 단가표(기본 빈 = 종전 판정 그대로)
 let memoFake = [];   // #965 그날 메모함 주소 줄
 const pool = { query: async (sql, p) => {
-    const s = String(sql).replace(/\s+/g, ' ').trim(); queries.push(s.slice(0, 60));
+    const s = String(sql).replace(/\s+/g, ' ').trim(); queries.push(s.slice(0, 160));   /* #1391: 60자면 #1146 뒤 메모함 두 SQL(주소 줄·짝 막이)의 머리가 같아 못 가름 → 160 */
     if (/^SELECT cells, service FROM order_memo_rows/.test(s)) return { rows: memoFake };
+    /* #1391: #1146(v5.9.795)부터 주소 줄 SQL = kind·pair_orig 칸 + kind='cash' · #1147(v5.9.796) 짝 줄 막이 SQL(pair_orig IS NOT NULL) 추가 → 가짜 표도 같은 칸으로 */
+    if (/^SELECT kind, cells, service, pair_orig FROM order_memo_rows WHERE kind = 'cash' AND pair_orig IS NOT NULL/.test(s)) return { rows: memoFake.filter(r => r.pair_orig).map(r => ({ kind: 'cash', pair_orig: null, ...r })) };
+    if (/^SELECT kind, cells, service, pair_orig FROM order_memo_rows WHERE kind = 'cash' AND \(ship_date/.test(s)) return { rows: memoFake.map(r => ({ kind: 'cash', pair_orig: null, ...r })) };
+    /* #1391: 멈춘 sending → unknown 복구(healSending · 기동·준비 저장 앞) — 가짜 표에서도 같은 뜻으로(10분 넘은 sending 만) */
+    if (/^UPDATE invoice_auto_items SET state = 'unknown', error_text = COALESCE\(error_text, '전송 중 서버가 멈춤/.test(s)) { let n = 0; for (const x of items.values()) if (x.state === 'sending' && x.updated_at && Date.now() - x.updated_at > p[0] * 60000) { x.state = 'unknown'; n++; } return { rowCount: n, rows: [] }; }
     if (/^CREATE TABLE IF NOT EXISTS invoice_auto_(runs|items)/.test(s)) return { rows: [] };
     if (/^ALTER TABLE invoice_auto_items ADD COLUMN IF NOT EXISTS (error_text TEXT|sent_at TIMESTAMPTZ)$/.test(s)) return { rows: [] };
     if (/^CREATE TABLE IF NOT EXISTS ship_except /.test(s) || /^ALTER TABLE ship_except ADD COLUMN IF NOT EXISTS (keys|plan) /.test(s) || /^SELECT keys FROM ship_except WHERE ship_date = \$1::date$/.test(s)) return { rows: [] };   // #1383 택배예외수량 표(기동 때 만들기)
@@ -219,7 +224,7 @@ async function xlsxOf(lines, withSheet1) {
     { memoFake = [{ cells: ['가족 드림', T(9998), '제주', '타L', '품목', '1', T(7777), '', '주소', '', T(16), '', ''], service: false }]; const iv = { date: '2026-10-24', keys: ['naver:1016'], hold: [], at: Date.now() };
       const r965 = await call('/api/agent-office/invoice-auto/match', { files: [{ name: '제주아꼼이네송장(효돈)10.24.xlsx', data: b64 }], ship_date: '2026-10-24', indiv: iv }); const y = r965.body.rows.find(x => String(x.order_key) === '1016');
       ok(r965.status === 200 && y && /^indiv_/.test(y.rule) && !r965.body.unmatched.some(x => /끝 7777/.test(x.recipient_masked)) && queries.some(q => /order_memo_rows/.test(q)), '#965 라우트: 입력삭제 표식 + 메모함 주소 줄 K → 번호 다른 운송장이 그 주문에 붙음', JSON.stringify(y));
-      { const n0 = queries.filter(q => /order_memo_rows/.test(q)).length; fetchFail = { cafe24: true }; const r2 = await call('/api/agent-office/invoice-auto/match', { files: [{ name: '제주아꼼이네송장(효돈)10.24.xlsx', data: b64 }], ship_date: '2026-10-24', indiv: iv }); fetchFail = {}; ok(r2.status === 200 && queries.filter(q => /order_memo_rows/.test(q)).length === n0 && r2.body.unmatched.some(u => /끝 7777/.test(u.recipient_masked)), '#965 채널 조회 실패 날 = 메모함 안 읽음 · 안 묶음', JSON.stringify(r2.body.unmatched)); }
+      { /* #1391: #1147(v5.9.796 · 대표 11/14) = 채널 조회 실패 날에도 메모함 주소 줄·짝 막이를 읽고, 대신 ordersPartial 로 묶기 갈래만 끔(설계) → 「안 읽음」 단언은 낡아 뺌 · 지키는 뜻(그날 안 묶음 = 7777 운송장이 짝 없이 남음)은 그대로 */ fetchFail = { cafe24: true }; const r2 = await call('/api/agent-office/invoice-auto/match', { files: [{ name: '제주아꼼이네송장(효돈)10.24.xlsx', data: b64 }], ship_date: '2026-10-24', indiv: iv }); fetchFail = {}; ok(r2.status === 200 && r2.body.unmatched.some(u => /끝 7777/.test(u.recipient_masked)), '#965 채널 조회 실패 날 = 메모함 줄로 안 묶음(#1147 뒤 읽기는 함 · 묶기 갈래만 꺼짐)', JSON.stringify(r2.body.unmatched)); }
       memoFake = []; }
     { const fc = fetchCalls.length, rc = runs.length; r = await call('/api/agent-office/invoice-auto/match', { files: [] }); ok(r.status === 400 && r.body.ok === false && fetchCalls.length === fc && runs.length === rc, '파일 없음 400 · 3채널 재조회 0 · 실행 행 0(화면 새 서버 확인용)'); }
     r = await call('/api/agent-office/invoice-auto/match', { files: [1, 2, 3, 4, 5].map(i => ({ name: 'a' + i + '.xlsx', data: 'x' })) }); ok(r.status === 400, '5개 400');

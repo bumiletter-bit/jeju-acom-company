@@ -1025,18 +1025,22 @@
     const qtyJejuAddr = a => String(a == null ? '' : a).trim().startsWith('제주');
     const qtyJeju = (ch, r) => qtyJejuAddr(!r ? '' : ch === 'naver' ? r['통합배송지'] : ch === 'coupang' ? r['수취인 주소'] : r['수령인 주소(전체)']);
     const qtyExKey = (p, n) => p + '\n' + n, qtyExNum = v => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return n > 0 ? Math.min(n, 99999) : 0; };
-    function qtyExActive(x) { const act = {}; Object.keys(x.cfg).forEach(p => { if ((x.cfg[p].names || []).some(n => qtyExNum(x.want[qtyExKey(p, n)]) + Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)) > 0)) act[p] = true; }); return act; }
+    //   🔴 기본 꺼짐(대표 12/7): 칸에 수를 넣는 것만으로는 표를 가르지도·예정을 저장하지도 않음 — 「안성으로 보냄」 체크 + [확인]을 눌러야 가르고 저장 · 체크를 풀고 [확인] = 예정 지움·표 하나로
+    //   x.on[거래처] = 반영된 상태(서버 저장) · x.chk = 체크 칸의 지금 값(아직 [확인] 전일 수 있음) · x.app['거래처\n품목'] = 반영된 예정 수(가름은 이것만 씀 · 치는 중인 x.want 는 [확인] 전까지 안 씀)
+    function qtyExActive(x) { const act = {}; Object.keys(x.cfg).forEach(p => { if (x.on[p] && (x.cfg[p].names || []).some(n => (x.app[qtyExKey(p, n)] || 0) + Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)) > 0)) act[p] = true; }); return act; }
     function qtyExCtx() { const x = QTY.ex, C = window.FinalOrderCore; return x && x.cfg && C && C.splitExcept && C.exceptOf && C.partnerOf ? x : null; }
     async function qtyExLoad() {
-        const keep = QTY.ex && QTY.ex.want ? { date: QTY.ex.date, want: QTY.ex.want, touched: QTY.ex.touched } : null; QTY.ex = null; QTY.exNames = null;
+        const keep = QTY.ex && QTY.ex.want ? QTY.ex : null; QTY.ex = null; QTY.exNames = null;
         try {
             const cfg = QTY.cat && QTY.cat.except; if (!cfg || !Object.keys(cfg).length) return;
             const a = await api('/api/order-memo'), d = a && a.ok && a.ship_date; if (!d) return;
             const r = await api('/api/agent-office/final-order/except?date=' + encodeURIComponent(d)); if (!r || !r.ok) return;
-            const want = {}, touched = keep && keep.date === d ? (keep.touched || {}) : {};
-            Object.keys(cfg).forEach(p => (cfg[p].names || []).forEach(n => { const k = qtyExKey(p, n), row = (r.rows || []).find(x => x.partner === p), it = row && (row.items || []).find(x => x.name === n), saved = it ? (it.add != null ? it.add : it.want) : 0, plan = ((r.plan || {})[p] || {})[n] || 0;
-                want[k] = touched[k] ? keep.want[k] : (saved > 0 ? String(saved) : plan > 0 ? String(plan) : ''); }));   // 그날 최종발주가 이미 저장한 올린 수 → 없으면 예정 수 → 없으면 빈칸 · 이 화면에서 친 값은 [다시 집계]에도 그대로
-            QTY.ex = { cfg, date: d, carry: r.carry || {}, want, touched };
+            const same = keep && keep.date === d, want = {}, touched = same ? (keep.touched || {}) : {}, on = {}, chk = {}, chkTouched = same ? (keep.chkTouched || {}) : {}, app = {};
+            Object.keys(cfg).forEach(p => { const row = (r.rows || []).find(x => x.partner === p), made = !!row && (row.items || []).some(x => x.off !== true && ((x.add != null ? x.add : x.want) > 0 || x.got > 0));
+                on[p] = !!(r.planOn || {})[p] || made; chk[p] = chkTouched[p] ? !!keep.chk[p] : on[p];   // 켜짐 = 여기서 [확인]으로 켠 날 · 그날 최종발주가 이미 안성으로 만든 날
+                (cfg[p].names || []).forEach(n => { const k = qtyExKey(p, n), it = row && (row.items || []).find(x => x.name === n), saved = it ? (it.add != null ? it.add : it.want) : 0, plan = ((r.plan || {})[p] || {})[n] || 0, base = saved > 0 ? saved : plan > 0 ? plan : 0;
+                    app[k] = on[p] ? qtyExNum(base) : 0; want[k] = touched[k] ? keep.want[k] : (base > 0 ? String(base) : ''); }); });   // 그날 최종발주가 저장한 올린 수 → 없으면 켠 날의 예정 수 → 없으면 빈칸 · 이 화면에서 친 값은 [다시 집계]에도 그대로
+            QTY.ex = { cfg, date: d, carry: r.carry || {}, want, touched, on, chk, chkTouched, app };
         } catch (e) { QTY.ex = null; }
     }
     // 모아 둔 예외 대상 줄을 가름: 남는 줄 = map(원래 거래처 표)에 더함 · 예외로 가는 줄 = 「거래처 라벨」 표의 줄로 돌려줌 · QTY.exStat = 품목별 { want, got, over, carry, add }
@@ -1044,8 +1048,8 @@
         const C = window.FinalOrderCore, x = QTY.ex, out = [], stat = []; QTY.exNames = new Set();
         Object.keys(x.cfg).forEach(p => {
             const rows = exRows.filter(r => r.partner === p), c = x.cfg[p], items = {}, parts = {};
-            (c.names || []).forEach(n => { const add = qtyExNum(x.want[qtyExKey(p, n)]), carry = Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)); parts[n] = { add, carry }; if (add + carry > 0) items[n] = Math.min(add + carry, 99999); });
-            const ex = C.exceptOf({ [p]: { label: c.label, items, sizeOk: c.sizeOk === true } }, p), list = aoInvoicePricingByPartner[p], has = n => (list && typeof list.has === 'function' ? list.has(n) : (list || []).includes(n));
+            (c.names || []).forEach(n => { const add = x.on[p] ? (x.app[qtyExKey(p, n)] || 0) : 0, carry = Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0)); parts[n] = { add, carry }; if (add + carry > 0) items[n] = Math.min(add + carry, 99999); });
+            const ex = x.on[p] ? C.exceptOf({ [p]: { label: c.label, items, sizeOk: c.sizeOk === true } }, p) : null, list = aoInvoicePricingByPartner[p], has = n => (list && typeof list.has === 'function' ? list.has(n) : (list || []).includes(n));
             const sp = ex ? C.splitExcept(rows, ex, has) : { keep: rows, ex: [], items: [] };
             sp.keep.forEach(r => { map.set(r.opt, (map.get(r.opt) || 0) + r.cells[5].v); if (r.cash) cashPart.set(r.opt, p); });
             const em = new Map(); sp.ex.forEach(r => em.set(r.opt, (em.get(r.opt) || 0) + r.cells[5].v));
@@ -1059,17 +1063,34 @@
         const el = document.getElementById('qty-ex'), x = qtyExCtx(); if (!el) return;
         if (!x) { el.hidden = true; el.innerHTML = ''; return; }
         const short = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; }, sp = p => (window.FinalOrderCore.shortPartner ? window.FinalOrderCore.shortPartner(p) : p), st = QTY.exStat || [];
+        const carOf = (p, n) => Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0));
+        const dirty = p => x.chk[p] !== x.on[p] || (x.chk[p] && (x.cfg[p].names || []).some(n => qtyExNum(x.want[qtyExKey(p, n)]) !== (x.app[qtyExKey(p, n)] || 0)));
+        const state = p => { const c = x.cfg[p], lab = c.label, carSum = (c.names || []).reduce((s, n) => s + carOf(p, n), 0);
+            if (dirty(p)) return x.chk[p] ? '[확인]을 눌러야 표가 「' + sp(p) + '」「' + sp(p) + ' ' + lab + '(예정)」으로 갈리고 예정 수가 저장돼요.' : '[확인]을 눌러야 ' + lab + ' 예정이 지워지고 전부 ' + sp(p) + ' 표로 돌아가요.';
+            if (x.on[p]) { const saved = (c.names || []).filter(n => (x.app[qtyExKey(p, n)] || 0) > 0).map(n => short(n) + ' ' + nfmt(x.app[qtyExKey(p, n)])).join(' · '); return x.date.slice(5).replace('-', '/') + ' 발송분 ' + lab + ' 예정으로 저장했어요' + (saved ? ' · ' + saved : ' · 오늘 올릴 수 0(이월 잔여만)') + '. 표가 「' + sp(p) + '」「' + sp(p) + ' ' + lab + '(예정)」으로 갈려 있어요(최종발주 때 확정). 지우려면 체크를 풀고 [확인]을 눌러 주세요 — 전부 ' + sp(p) + '으로 돌아가요.'; }
+            return '지금은 전부 ' + sp(p) + '으로 나가요.' + (carSum > 0 ? ' 이월 잔여 ' + nfmt(carSum) + '박스 있음 · ' + lab + '으로 보내려면 체크하고 [확인]을 눌러 주세요.' : ' ' + lab + '으로 보내려면 수를 넣고 체크한 뒤 [확인]을 눌러 주세요.'); };
         el.innerHTML = Object.keys(x.cfg).map(p => { const c = x.cfg[p], lab = esc(c.label);
-            return `<div class="qty-ex-box"><b>택배예외수량(${lab}) · ${esc(sp(p))}</b> <span class="desk-note">${esc(x.date.slice(5).replace('-', '/'))} 발송분 · 오늘 ${lab}에 올릴 수(예정) — 최종발주 때 확정해요</span>${(c.names || []).map((n, i) => { const id = 'qty-ex-' + i + '-' + esc(sp(p)), s = st.find(y => y.partner === p && y.name === n) || {}, car = Math.max(0, Math.floor(Number((x.carry[p] || {})[n]) || 0));
-                return `<div class="qty-ex-row"><label for="${id}">${esc(short(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="qty-ex-in" id="${id}" data-qex-p="${esc(p)}" data-qex-n="${esc(n)}" value="${esc(x.want[qtyExKey(p, n)] || '')}" placeholder="0"><span class="desk-note">박스 · 이월 잔여 ${nfmt(car)}박스${s.want > 0 ? ` → 지금 주문 기준 ${lab} ${nfmt(s.got)}박스 · 남는 수 ${nfmt(Math.max(0, s.want - s.got))}박스${s.over > 0 ? ' · ' + nfmt(s.over) + '박스는 ' + esc(sp(p)) + ' 택배로' : ''}` : ''}</span></div>`; }).join('')}<p class="desk-note">제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp(p))} 표에 남아요. 수를 고치면 표가 다시 그려지고 예정 수로 저장돼요(이월 잔여와 실적은 최종발주 때만 바뀌어요).</p></div>`; }).join('');
+            return `<div class="qty-ex-box"><b>택배예외수량(${lab}) · ${esc(sp(p))}</b> <span class="desk-note">${esc(x.date.slice(5).replace('-', '/'))} 발송분 · 오늘 ${lab}에 올릴 수(예정) — 최종발주 때 확정해요</span>${(c.names || []).map((n, i) => { const id = 'qty-ex-' + i + '-' + esc(sp(p)), s = x.on[p] ? (st.find(y => y.partner === p && y.name === n) || {}) : {}, car = carOf(p, n);
+                return `<div class="qty-ex-row"><label for="${id}">${esc(short(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="qty-ex-in" id="${id}" data-qex-p="${esc(p)}" data-qex-n="${esc(n)}" value="${esc(x.want[qtyExKey(p, n)] || '')}" placeholder="0"><span class="desk-note">박스 · 이월 잔여 ${nfmt(car)}박스${s.want > 0 ? ` → 지금 주문 기준 ${lab} ${nfmt(s.got)}박스 · 남는 수 ${nfmt(Math.max(0, s.want - s.got))}박스${s.over > 0 ? ' · ' + nfmt(s.over) + '박스는 ' + esc(sp(p)) + ' 택배로' : ''}` : ''}</span></div>`; }).join('')}
+                <div class="qty-ex-acts"><label class="qty-ex-chk"><input type="checkbox" class="qty-ex-on" data-qex-p="${esc(p)}"${x.chk[p] ? ' checked' : ''}> ${lab}으로 보냄</label><button type="button" class="desk-btn sm primary qty-ex-go" data-qex-p="${esc(p)}">확인</button></div>
+                <p class="desk-note qty-ex-state" data-qex-state="${esc(p)}" role="status">${esc(state(p))}</p>
+                <p class="desk-note">제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp(p))} 표에 남아요. 수를 넣거나 고치는 것만으로는 아무것도 바뀌지 않아요 — 체크하고 [확인]을 눌러야 표에 반영되고 예정으로 저장돼요. 이월 잔여와 실적은 최종발주 때만 바뀌어요.</p></div>`; }).join('');
         el.hidden = false;
-        el.oninput = e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-in')) return; const k = qtyExKey(t.dataset.qexP, t.dataset.qexN); x.want[k] = t.value; x.touched[k] = true; };   // 치는 중인 글자는 건드리지 않음
-        el.onchange = async e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-in') || QTY.busy) return; const p = t.dataset.qexP;
-            qtyExSavePlan(p); if (qtyBuild()) { await qtyDraw(); qtyExPaint(); } };
+        const repaintState = () => el.querySelectorAll('[data-qex-state]').forEach(n => { n.textContent = state(n.dataset.qexState); });
+        el.oninput = e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-in')) return; const k = qtyExKey(t.dataset.qexP, t.dataset.qexN); x.want[k] = t.value; x.touched[k] = true; repaintState(); };   // 치는 중인 글자는 건드리지 않음 · 표도 안 바뀜([확인] 전)
+        el.onchange = e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('qty-ex-on')) return; const p = t.dataset.qexP; x.chk[p] = !!t.checked; x.chkTouched[p] = true; repaintState(); };
+        el.onclick = async e => { const b = e.target && e.target.closest ? e.target.closest('.qty-ex-go') : null; if (!b || QTY.busy || b.disabled) return; const p = b.dataset.qexP; b.disabled = true;
+            const done = await qtyExConfirm(p); if (!done) { b.disabled = false; return; }
+            if (qtyBuild()) await qtyDraw(); qtyExPaint();
+            const nb = [...document.querySelectorAll('#qty-ex .qty-ex-go')].find(n => n.dataset.qexP === p); if (nb) nb.focus({ preventScroll: true }); };
     }
-    function qtyExSavePlan(p) {   // 예정 수만 저장(그 발송일 줄의 plan 칸 · 이월·실적 무접촉) · 실패해도 표는 그대로
-        const x = qtyExCtx(); if (!x || !x.cfg[p]) return; const plan = {}; (x.cfg[p].names || []).forEach(n => { plan[n] = qtyExNum(x.want[qtyExKey(p, n)]); });
-        api('/api/agent-office/final-order/except-plan', 'POST', { date: x.date, partner: p, label: x.cfg[p].label, plan }).catch(() => {});
+    // [확인]: 체크 상태와 예정 수를 서버에 저장한 뒤에만 화면에 반영(저장이 안 되면 표를 안 바꿈 = 최종발주 화면과 어긋나지 않게) · 저장하는 것은 그 발송일 줄의 plan 칸뿐(이월·실적 무접촉)
+    async function qtyExConfirm(p) {
+        const x = qtyExCtx(); if (!x || !x.cfg[p]) return false; const on = !!x.chk[p], plan = {}; (x.cfg[p].names || []).forEach(n => { plan[n] = on ? qtyExNum(x.want[qtyExKey(p, n)]) : 0; });
+        try { const r = await api('/api/agent-office/final-order/except-plan', 'POST', { date: x.date, partner: p, label: x.cfg[p].label, plan, on }); if (!r || !r.ok) throw new Error('save'); }
+        catch (e) { showToast('저장하지 못했어요. [확인]을 다시 눌러 주세요', 5000); return false; }
+        x.on[p] = on; x.chkTouched[p] = false; (x.cfg[p].names || []).forEach(n => { x.app[qtyExKey(p, n)] = plan[n]; });
+        return true;
     }
     function qtyBuild() {
         const { nv, cp, cf } = QTY.src || {}; if (!nv) return false;

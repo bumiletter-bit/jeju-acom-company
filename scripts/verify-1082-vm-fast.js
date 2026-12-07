@@ -82,8 +82,11 @@ function units() {
 
     console.log('\n[3] 프롬프트');
     const other = ['[VM] 체험 예약 화면 봐줘', '[VM] 쿠팡 윙 상품 목록 첫 줄 읽어줘', '[VM] 쇼핑 「제주아꼼이네 황금향」 검색 결과 알려줘', '[VM] 순위가 왜 떨어졌는지 원인 화면 보고 알려줘 자세히'];
-    if (H) for (const c of other) ok('그 밖 지시 프롬프트 HEAD 와 바이트 동일 = ' + c.slice(5, 30), W.promptFor({ id: 77, content: c }) === H.promptFor({ id: 77, content: c }));
-    if (H) ok('그 밖 지시 opt 를 줘도 동일(갈래 밖은 무시)', W.promptFor({ id: 77, content: other[0] }, { retry: false }) === H.promptFor({ id: 77, content: other[0] }));
+    /* #1391: #1082 뒤 모든 [VM] 지시 공통 규칙 줄이 일부러 두 번 바뀜 = ② 금고 로그인 1회(#1192 · 11/18) · ⑦ 뒷정리(#1242 · 11/22) → 그 두 줄만 빼고 바이트 같은지 · 두 줄은 지금 판에 그 지시 번호로 있는지 */
+    const LATER = l => /^②/.test(l) || /^⑦/.test(l);
+    const sameExceptLater = (n, h) => { const a = n.split('\n'), b = h.split('\n'); return a.filter(l => !LATER(l)).join('\n') === b.filter(l => !LATER(l)).join('\n') && a.some(l => /^②/.test(l) && /#1192/.test(l)) && a.some(l => /^⑦/.test(l) && /#1242/.test(l)); };
+    if (H) for (const c of other) ok('그 밖 지시 프롬프트 = #1082 전과 같음(②#1192·⑦#1242 공통 줄만 다름) = ' + c.slice(5, 30), sameExceptLater(W.promptFor({ id: 77, content: c }), H.promptFor({ id: 77, content: c })));
+    if (H) ok('그 밖 지시 opt 를 줘도 동일(갈래 밖은 무시 · ②⑦ 공통 줄만 다름)', sameExceptLater(W.promptFor({ id: 77, content: other[0] }, { retry: false }), H.promptFor({ id: 77, content: other[0] })));
     const pp = W.promptFor({ id: 9, content: '[VM] 아이디 saygoodjod 주문번호 2026110539641061 포인트 보상 5,000 · 사유 타이벡 파손 보상처리' }, { limitMs: 600000 });
     ok('포인트 = (b-0) 아이디+주문번호 → 대조만', /\(b-0\) #1082/.test(pp) && /셋 다 맞을 때만/.test(pp));
     ok('포인트 = ⑥ 10분(소넷 상한)', /⑥이 일은 지시당 10분/.test(pp));
@@ -98,12 +101,13 @@ function units() {
     ok('배송지 = 오늘 발주 안 나감 줄', /오늘 최종발주 = 아직 안 나감/.test(pa));
     ok('배송지 = 발주 나감이면 거래처 연락 줄 안내', /이미 나감 → 저장했으면/.test(W.promptFor({ id: 10, content: '[VM] 주소 변경 홍길동 010-1234-5678 → 서울' }, { sentToday: true })));
     ok('배송지 프롬프트에 포인트 절차 없음 · 포인트 프롬프트에 배송지 절차 없음', !/포인트 보상 지급\n/.test(pa) && !/\[절차\] 네이버페이/.test(pa) && !/\[절차\] 네이버 주문 배송지/.test(pp));
-    if (H) ok('포인트 프롬프트 = #1082 전(f6bb9c3) 대비 (b-0)·⑥·#1084 (b)(e)(f) 줄만 다름(그 밖 줄 동일)', (() => {
+    if (H) ok('포인트 프롬프트 = #1082 전(f6bb9c3) 대비 (b-0)·⑥·#1084 (b)(e)(f) + 뒤 (a)(a-2)②⑦ 줄만 다름(그 밖 줄 동일)', (() => {
         const a = pp.split('\n'), b = H.promptFor({ id: 9, content: '[VM] 아이디 saygoodjod 주문번호 2026110539641061 포인트 보상 5,000 · 사유 타이벡 파손 보상처리' }).split('\n');
         const extra = a.filter(l => !b.includes(l)), gone = b.filter(l => !a.includes(l));
-        const tag = l => (/^\(([a-z0-9-]+)\)/.exec(l) || /^(⑥)/.exec(l) || /^(규칙):/.exec(l) || [])[1];
+        const tag = l => (/^\(([a-z0-9-]+)\)/.exec(l) || /^(②|⑥|⑦)/.exec(l) || /^(규칙):/.exec(l) || [])[1];
         const ex = extra.map(tag).sort().join(','), gn = gone.map(tag).sort().join(',');
-        return ex === 'b,b-0,b-t,e,f,⑥,규칙' && gn === 'b,e,f,⑥,규칙' && extra.some(l => /수취인\(받는 분\) 이름·전체 번호/.test(l) && /운송장번호\(12자리/.test(l) && /구매자 아이디\*\*로 한다/.test(l)) && extra.some(l => /수취인으로 찾음 → 구매자/.test(l)) && extra.some(l => /「안 맞음」이 아니다/.test(l));
+        /* #1391: #1082·#1084·#1086 줄(b·b-0·b-t·e·f·⑥·규칙)에 더해 뒤에 일부러 바뀐 줄 = (a) 간편 로그인 길·(a-2) 스토어 확인(#1230 · 11/22) · ② 금고 1회(#1192) · ⑦ 뒷정리(#1242) — 그 밖 줄은 여전히 같아야 함 */
+        return ex === 'a,a-2,b,b-0,b-t,e,f,②,⑥,⑦,규칙' && gn === 'a,b,e,f,②,⑥,규칙' && extra.some(l => /수취인\(받는 분\) 이름·전체 번호/.test(l) && /운송장번호\(12자리/.test(l) && /구매자 아이디\*\*로 한다/.test(l)) && extra.some(l => /수취인으로 찾음 → 구매자/.test(l)) && extra.some(l => /「안 맞음」이 아니다/.test(l));
     })());
     // #1086 톡톡 대화방 길
     const tb = W.promptFor({ id: 9, content: '[VM] 톡톡 ceo 11/9 14시 「귤이 다 터졌어요」 포인트 보상 3,000 · 사유 타이벡 파손 보상처리' }, { limitMs: 600000 });
@@ -237,7 +241,7 @@ async function keeptests(db) {
     console.log('\n[6] 센터 로그인 유지 틱');
     const seen = [], told = [];
     let next = { state: 'ok', where: 'sell.smartstore.naver.com/' };
-    const fakeAside = () => ({ start: async () => ({}), replJson: async (title, code) => { seen.push({ title, lock: fs.existsSync(W.LOCK) ? fs.readFileSync(W.LOCK, 'utf8') : null }); if (next === 'throw') throw new Error('어사이드 응답 없음'); return next; }, stop: async o => { seen.push({ stop: o }); } });
+    const fakeAside = () => ({ start: async () => ({}), replJson: async (title, code) => { seen.push({ title, ro: /const RO = true/.test(String(code || '')), lock: fs.existsSync(W.LOCK) ? fs.readFileSync(W.LOCK, 'utf8') : null }); if (next === 'throw') throw new Error('어사이드 응답 없음'); return next; }, stop: async o => { seen.push({ stop: o }); } });
     W._setKeep(fakeAside, async reason => { told.push(reason); return true; });
     const reset = () => { try { fs.unlinkSync(W.KEEP_STATE); } catch (e) { /* 없음 */ } };
     const kst = new Date(Date.now() + 9 * 3600e3), hm = kst.toISOString().slice(11, 16);
@@ -258,10 +262,15 @@ async function keeptests(db) {
     const k3 = await W.keepMaybe(); const st3 = JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8'));
     ok('2단계·폰 승인 = 텔레그램 1통 · phone_at 적힘', k3.state === 'need_phone' && told.length === 1 && /2단계·폰 승인/.test(told[0]) && !!st3.phone_at && told[0].length <= 120, told);
     fs.writeFileSync(W.KEEP_STATE, JSON.stringify({ ...st3, at: new Date(Date.now() - 3600e3).toISOString() })); seen.length = 0;
-    ok('폰 승인 뒤 3시간 안 = 30분 지나도 안 누름', await W.keepMaybe() === null && seen.length === 0);
-    reset(); next = { state: 'login_fail' };
+    /* #1391: #1281(11/24) 뒤 폰 승인·로그인 실패 3시간 쉼 = 누름은 쉬되 30분마다 「상태 읽기만」 틱(RO) — 종전 「아예 안 돎(null)」 단언은 낡음 · 지키는 뜻(쉼 동안 누르지 않음 · 알림 더 0)은 그대로 */
+    { const kr = await W.keepMaybe(); ok('폰 승인 뒤 3시간 안 = 30분 지나면 읽기만(RO · 누름 0 · 알림 더 0)', kr && seen.length >= 1 && seen.filter(x => x.title).every(x => x.ro) && told.length === 1, [kr && kr.state, seen.map(x => x.ro)]); }
+    /* #1391: #1295·#1297(대표 11/25 「꺼」) 뒤 간편 로그인 실패 = 기본 알림 0 · 쉼 0(30분마다 다시 누름) · VM_CENTER_FAIL_TELL=N 일 때만 N번째에 텔레그램 + 3시간 쉼 → 두 갈래로 나눠 봄 */
+    reset(); next = { state: 'login_fail' }; delete process.env.VM_CENTER_FAIL_TELL;
     await W.keepMaybe();
-    ok('간편 로그인 안 됨 = 텔레그램 · 3시간 쉼', told.length === 2 && /간편 로그인 안 됨/.test(told[1]) && !!JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8')).phone_at);
+    { const st = JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8')); ok('간편 로그인 안 됨(기본) = 텔레그램 0 · 쉼 0 · 셈 1', told.length === 1 && !st.phone_at && st.fail_n === 1, st); }
+    reset(); process.env.VM_CENTER_FAIL_TELL = '1';
+    await W.keepMaybe(); delete process.env.VM_CENTER_FAIL_TELL;
+    ok('간편 로그인 안 됨(VM_CENTER_FAIL_TELL=1) = 텔레그램 · 3시간 쉼', told.length === 2 && /간편 로그인 안 됨/.test(told[1]) && !!JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8')).phone_at, told);
     reset(); next = 'throw';
     const k4 = await W.keepMaybe();
     ok('어사이드 오류 = state error · 텔레그램 0 · 잠금 풀림', k4.state === 'error' && told.length === 2 && !fs.existsSync(W.LOCK), k4);

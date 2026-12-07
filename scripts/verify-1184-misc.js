@@ -155,7 +155,10 @@ async function mailWorld(which, maxPer, o) {
     const HB = await headScenario(await headWorld('before')), HA = await headScenario(await headWorld('after'));
     console.log('\n[A12 응대 현황] 항목 | 고치기 전 | 고친 뒤'); for (const k of Object.keys(HA)) console.log(`${k} | ${HB[k]} | ${HA[k]}`);
     ok(HA['7일 기간 글'] === '2026-11-11~2026-11-17' && HA['7일 기간 글'] === HB['7일 기간 글'], '무변: 기간 글 = 오늘 포함 7일');
-    ok(HA['7일 톡톡'] === JSON.stringify({ total: 3, bot: 1, staff: 0, open: 2 }) && HB['7일 톡톡'] === JSON.stringify({ total: 4, bot: 1, staff: 0, open: 3 }), 'A12 셈 창 = 11/11 00시(KST)부터(전 = 11/10 12시 KST 글까지 셈 = 글보다 반나절 김)', [HB['7일 톡톡'], HA['7일 톡톡']]);
+    /* #1391: 고치기 전 response-head.js 는 창을 실제 NOW() 로 잡아(가짜 「지금」 11/17 을 못 받음) 11/24 뒤엔 가짜 글이 7일 창 밖 = 전 칸이 늘 0 → 전 재현은 그 기간에만 보고, 뒤(고친 판) 단언은 늘 그대로 */
+    const HB_TIMELY = Date.now() < Date.parse('2026-11-24T00:00:00+09:00');
+    if (!HB_TIMELY) console.log('  (A12 셈 창의 「전」 재현은 건너뜀 — 옛 코드가 실제 오늘 날짜로 창을 잡아 11/24 뒤엔 재현 불가)');
+    ok(HA['7일 톡톡'] === JSON.stringify({ total: 3, bot: 1, staff: 0, open: 2 }) && (!HB_TIMELY || HB['7일 톡톡'] === JSON.stringify({ total: 4, bot: 1, staff: 0, open: 3 })), 'A12 셈 창 = 11/11 00시(KST)부터(전 = 11/10 12시 KST 글까지 셈 = 글보다 반나절 김)', [HB['7일 톡톡'], HA['7일 톡톡']]);
     ok(HA['7일 상품문의'] === JSON.stringify({ total: 1, bot: 0, staff: 0, open: 1 }), 'A12 상품문의도 같은 창', HA['7일 상품문의']);
     ok(HA['open14'] === JSON.stringify({ all: 6, talk: 4, qna: 2, inquiry: 0 }) && HB['open14'] === 'null', 'A12 open14 = 14일(11/04~) 안 답함 · 채널별', HA['open14']);
     ok(HA['30일 기간 글'] === HB['30일 기간 글'] && HA['30일 톡톡 합'] === '5', '30일 = 기간 글 그대로 · 다섯 손님 다 셈', [HA['30일 기간 글'], HA['30일 톡톡 합']]);

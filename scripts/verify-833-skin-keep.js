@@ -9,8 +9,10 @@ const BANNER_NEW = 'https://shop-phinf.pstatic.net/20261018_237/1792311810775hV0
 const BANNER_OLD = 'https://shop-phinf.pstatic.net/20260929_174/179066175096160EfG_GIF/';                                      // 33,500 (네이버 품절 상세)
 const LIGHT832 = ['20261024_68/1792772187705EBASE_PNG', '20261024_294/17927721879150GjaK_PNG', '20261024_29/17927721880966Lq7L_GIF'];   // #832 꿀팁·먹는법·체험 GIF
 const EXPECT = { btnA: 2, btnAll: 7, light832: 8, mappedAll: 34 };   // mappedAll = 새 블록 안 주소 치환 수(imgs 목록 안 셈)   // 스냅샷 #129 · 상세 스냅샷 10-23 19:42Z · 정본 9d45e060 기준 → #844(10/25) 스냅샷 #143 · 상세 08:10Z · 지킬 주소 31줄 · 정본 = run 3053~3056·레몬 고침 뒤 = 치환 34(정본이 바뀌면 이 숫자도 바뀜)
-let pass = 0, fail = 0;
-const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
+//   #1391(12/7 · 총괄 「②로」): A·B·E 와 맨 앞 정본 셈은 실자료(홈 정본·오늘 스냅샷·설정)에 숫자를 박아 둔 갈래라 자료가 바뀔 때마다 낡는다(EXPECT 는 10/23 정본 9d45e060 기준이었음)
+//     → 그 갈래는 「참고」로만 찍고(맞음/다름·멈춘 까닭을 글로) 통과·실패 셈에서 뺀다 · 통과·실패로 세는 것 = C·D·F(keepButtons 규칙) + 끝의 「정본 파일 그대로(쓰기 0)」
+let pass = 0, fail = 0, refN = 0, REF = false;
+const ok = (c, m) => { if (REF) { refN++; console.log((c ? '  (참고 · 맞음) ' : '  (참고 · 다름) ') + m); return; } if (c) pass++; else fail++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
 const J = x => JSON.stringify(x), clone = x => JSON.parse(J(x));
 const occ = (s, w) => s.split(w).length - 1;
 // 종전 옵션 규칙(#833 전 apply-428-skin.js ① 그대로 · 대조용)
@@ -33,6 +35,7 @@ function oldOpts(D, snap, targets) {
   const keepMap = JSON.parse(fs.readFileSync(KEEP_MAP_FILE, 'utf8')).map;
   const keys = Object.keys(D0.detailImages);
   console.log(`정본 sha1 ${h0.slice(0, 12)} (${buf0.length}b) · 스냅샷 #${snap.id} ${snap.kst} · 상세 스냅샷 ${det.at} · 스킨 상세 ${keys.length}종 · 지킬 주소 ${keepMap.length}줄`);
+  REF = true;   // #1391 정본 셈·A·B = 실자료 갈래(참고)
   const localKeep = []; for (const k of keys) (D0.detailImages[k].blocks || []).forEach((b, i) => { if (b.t === 'x' && KEEP_RE.test(b.html || '')) localKeep.push({ k, i, b }); });
   ok(localKeep.length === EXPECT.btnAll, `정본 전용 버튼 블록 ${localKeep.length} = ${EXPECT.btnAll}`);
   const light832 = s => LIGHT832.reduce((n, w) => n + occ(s, w), 0);
@@ -53,7 +56,7 @@ function oldOpts(D, snap, targets) {
     ok(J(Object.keys(D)) === J(Object.keys(D0)), 'STORE_DATA 키 순서 그대로'); }
 
   console.log('B · 스킨 상세 전 상품 지정');
-  { const all = keys.filter(k => D0.items.some(x => String(x.no) === k) && snap.items.some(x => String(x.no) === k));
+  try { const all = keys.filter(k => D0.items.some(x => String(x.no) === k) && snap.items.some(x => String(x.no) === k));
     const D = clone(D0), R = clone(D0); const r = applySkin(D, snap, det, all, keepMap);
     console.log('   ' + J({ targets: all.length, kept_btn802: r.kept_btn802, kept_products: r.kept_products, mapped: r.mapped, changed: r.dChanged, missing: r.dMissing }));
     ok(all.length === keys.length, `지정 ${all.length} = 스킨 상세 ${keys.length}`);
@@ -71,7 +74,9 @@ function oldOpts(D, snap, targets) {
     console.log(`   (참고) 레몬·체험 상세 = 정본? ${J(D.detailImages[LEMON]) === J(D0.detailImages[LEMON])}·${J(D.detailImages[EXP]) === J(D0.detailImages[EXP])} — 네이버 상세가 바뀌면 false 가 정상(#844)`);
     ok(r.kept_products === 0 && r.mapped > 0, `kept_products 0 · mapped ${r.mapped} > 0`);
     ok(J(D.items) === J(oldOpts(R, snap, all)), '옵션·가격 갱신 = 종전 규칙 결과와 같음'); }
+  catch (e) { refN++; console.log('  (참고 · 멈춤) B 를 끝까지 못 돎 — ' + String(e.message).slice(0, 160) + ' (12/7 기준 = 체험 7673020911 상세에 예약 버튼 칸이 없어 #833 이 일부러 멈춤 · #1369)'); }
 
+  REF = false;   // #1391 C·D·F = 합성 자료(keepButtons 규칙) → 통과·실패로 셈
   console.log('C · 버튼 자리 못 찾으면 멈춤');
   { const old = clone(D0.detailImages[GAM].blocks), neo = clone(det.items[GAM].blocks).map(b => b);
     // #1369 버튼 앞 블록 자리를 고정 번호(종전 22)로 두지 않음 — 상세가 바뀌면 엉뚱한 블록을 지워 시험이 헛돎 → 실제로 찾은 버튼 자리 바로 앞을 지움
@@ -114,6 +119,7 @@ function oldOpts(D, snap, targets) {
     let t7 = false; try { keepButtons('T7', old7, n7); } catch (e) { t7 = /#833/.test(e.message); }
     ok(t7, '두 번 풀지 않음(&amp;lt; = 글자 「&lt;」 ≠ 「<」 → 멈춤)'); }
 
+  REF = true;   // #1391 E = 실자료(설정 cafe24_sync_ignore_opts·스냅샷) 갈래(참고)
   console.log('E · #844 네이버 전용 옵션(cafe24_sync_ignore_opts) 거름');
   { const ic = await M.cfgGet('cafe24_sync_ignore_opts'), mc = await M.cfgGet('cafe24_sync_map');
     const ign = { keys: new Set(((ic && ic.keys) || []).map(String)), mapped: new Set(Object.keys((mc && mc.map) || {})) };
@@ -126,8 +132,9 @@ function oldOpts(D, snap, targets) {
     const o0 = { n1: '제주 레몬', n2: '제주 그린레몬 못난이5kg(랜덤과)', usable: true, stock: 5 };
     ok(ignoredOpt(LEMON, o0, ign) && !ignoredOpt(LEMON, { ...o0, stock: 0 }, ign) && !ignoredOpt('99999', o0, ign) && !ignoredOpt(LEMON, o0, null), '거름 조건 = 연결표 상품 · 재고 > 0 · 열쇠 일치일 때만(서버 #689 와 같음)'); }
 
+  REF = false;   // 쓰기 0 확인은 셈
   const h1 = crypto.createHash('sha1').update(M.readLocal()).digest('hex');
   ok(h1 === h0, '정본 파일 그대로(쓰기 0)');
   await M.pool.end().catch(() => {});
-  console.log(`\n결과 ${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);
+  console.log(`\n결과 ${pass}/${pass + fail}(셈 = C·D·F·쓰기 0) · 참고 ${refN}줄(실자료 갈래 · 셈 밖)`); process.exit(fail ? 1 : 0);
 })().catch(async e => { console.error('ERR', e.stack || e.message); try { await M.pool.end(); } catch (_) { } process.exit(1); });

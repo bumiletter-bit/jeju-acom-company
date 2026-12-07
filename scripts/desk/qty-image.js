@@ -89,15 +89,17 @@ async function loadExcept(pool, byPartner) {
     const rows = (await pool.query(`SELECT ship_date::text AS ship_date, partner, items, to_jsonb(ship_except.*)->'plan' AS plan FROM ship_except WHERE ship_date >= $1::date - 120 ORDER BY ship_date`, [today])).rows;
     const next = await nextShipDate(pool, today);   // 화면 중간발주·메모함과 같은 「다음 발송일」(server.js shipCal 과 같은 식)
     const carry = require(path.join(ROOT, 'invoice-auto.js')).exCarry(rows, next);
-    const want = {};
+    const want = {}, on = {};   // on = 화면에서 「안성으로 보냄」 체크 + [확인]으로 켠 날(plan._on) 또는 그날 최종발주가 이미 안성으로 만든 날 · 아니면 그 거래처는 가르지 않음(전부 원래 표)
     Object.keys(cfg).forEach(p => { const row = rows.find(r => r.ship_date === next && r.partner === p) || {}, items = Array.isArray(row.items) ? row.items : [], plan = row.plan && typeof row.plan === 'object' ? row.plan : {}; want[p] = {};
-        cfg[p].names.forEach(n => { const it = items.find(x => x && x.name === n), saved = it ? Math.floor(Number(it.add != null ? it.add : it.want) || 0) : 0, add = saved > 0 ? saved : Math.max(0, Math.floor(Number(plan[n]) || 0)), c = Math.max(0, Math.floor(Number((carry[p] || {})[n]) || 0)); want[p][n] = { add, carry: c, saved: saved > 0 }; }); });
-    return { FC, cfg, date: next, want, sizeOk };
+        on[p] = Number(plan._on) === 1 || items.some(x => x && x.off !== true && (Math.floor(Number(x.add != null ? x.add : x.want) || 0) > 0 || Math.floor(Number(x.got) || 0) > 0));
+        cfg[p].names.forEach(n => { const it = items.find(x => x && x.name === n), saved = it ? Math.floor(Number(it.add != null ? it.add : it.want) || 0) : 0, add = saved > 0 ? saved : (on[p] ? Math.max(0, Math.floor(Number(plan[n]) || 0)) : 0), c = Math.max(0, Math.floor(Number((carry[p] || {})[n]) || 0)); want[p][n] = { add, carry: c, saved: saved > 0 }; }); });
+    return { FC, cfg, date: next, want, sizeOk, on };
 }
 function splitExceptMap(map, ex, partnerOf, byPartner) {
     const out = { list: [], lines: [] }; if (!ex) return out;
     const short = n => String(n).split(' - ').pop();
     for (const p of Object.keys(ex.cfg)) {
+        if (ex.on && !ex.on[p]) continue;   // 켜지 않은 날 = 이월 잔여가 있어도 가르지 않음
         const c = ex.cfg[p], items = {}; c.names.forEach(n => { const w = ex.want[p][n]; if (w.add + w.carry > 0) items[n] = Math.min(w.add + w.carry, 99999); });
         const exo = ex.FC.exceptOf({ [p]: { label: c.label, items, sizeOk: ex.sizeOk } }, p); if (!exo) continue;
         const rows = []; for (const [name, qty] of map) { if (partnerOf(name) !== p && !(ex.FC.partnerOf(name, byPartner) === p)) continue; for (let i = 0; i < Math.min(qty, 20000); i++) rows.push({ opt: name, jeju: false, cells: [0, 0, 0, 0, 0, { v: 1 }] }); }

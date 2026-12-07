@@ -9,9 +9,10 @@ function pglite() {
     if (!process.env.PGLITE_DIR) { console.log('PGLITE_DIR 필요(@electric-sql/pglite 가 깔린 폴더)'); process.exit(2); }
     return require(path.join(process.env.PGLITE_DIR, 'node_modules', '@electric-sql', 'pglite')).PGlite;
 }
-// 고치기 전 = git HEAD 의 파일 · 고친 뒤 = 작업 트리 파일
+// 고치기 전 = #1184 직전 커밋(c1d49bb~1)의 파일 · 고친 뒤 = 작업 트리 파일
 function srcOf(file, which) {
-    if (which === 'before') return cp.execFileSync('git', ['show', 'HEAD:' + file], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
+    /* #1391: 「고치기 전」 = #1184 커밋(c1d49bb) 바로 전 판(env V1184_BASE 로 바꿀 수 있음) — 종전 git HEAD 는 #1184 가 커밋된 뒤 이미 고친 판이라 전/후가 같아 「전 = 결함」 단언이 늘 실패 */
+    if (which === 'before') return cp.execFileSync('git', ['show', (process.env.V1184_BASE || 'c1d49bb~1') + ':' + file], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
     return fs.readFileSync(path.join(ROOT, file), 'utf8');
 }
 const norm = s => s.split('\r\n').join('\n');

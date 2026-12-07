@@ -1,13 +1,14 @@
 // #1121 중간발주 qtyBuild — 오늘 입력삭제 주문 = 주문 수량 대신 그날 주소 줄 박스로 셈
 //   실코드(public/ao-desk.js 「#860 순수 도우미 시작」 ~ qtyBuild 끝)를 떼어 가짜 자료로 실행 · DB·서버·네트워크 0 · 쓰기 0
-//   비교 기준(종전) = 인자 1 로 준 옛 파일(기본 = git HEAD 의 ao-desk.js)
+//   비교 기준(종전) = 인자 1 로 준 옛 파일(기본 = #1121 커밋 4055dd8~1 의 ao-desk.js · 윈도 cmd 에서 ^ 는 지워져 ~1 로 씀)
+//   #1391: 종전 기본값 git HEAD 는 #1121 이 커밋된 뒤 이미 고친 판이라 「종전 = 결함 재현」(B·C)·「종전 stat 칸」(A)이 늘 실패 → #1121 직전 판으로 고정
 //   사용: node scripts/verify-1121-qty.js
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), cp = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const core = require(path.join(ROOT, 'public/final-order-core.js'));
 const NEW_SRC = fs.readFileSync(path.join(ROOT, 'public/ao-desk.js'), 'utf8');
-const OLD_SRC = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8') : cp.execSync('git show HEAD:public/ao-desk.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+const OLD_SRC = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8') : cp.execSync('git show 4055dd8~1:public/ao-desk.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 
 function cut(src) {
     const a = src.indexOf('    const QTY_PH = new Set('); const b = src.indexOf('    function qtyOpen() {');

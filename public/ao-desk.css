@@ -857,6 +857,11 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .qty-ex-row label { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .qty-ex-in { width: 96px; min-height: 44px; padding: 0 10px; border: 1px solid var(--d-line); border-radius: 10px; background: transparent; color: inherit; font-size: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .qty-ex-row .desk-note { grid-column: 1 / -1; }
+.qty-ex-acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.qty-ex-chk { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.qty-ex-chk input { width: 20px; height: 20px; margin: 0; }
+.qty-ex-acts .desk-btn { min-height: 44px; min-width: 72px; justify-content: center; }
+.qty-ex-state { font-weight: 700; }
 .qty-fig figcaption > span { color: var(--d-sub); font-size: 12.5px; }
 .qty-fig.unmatched figcaption b { color: var(--danger-ink); }
 .qty-acts { margin-left: auto; display: flex; gap: 6px; }

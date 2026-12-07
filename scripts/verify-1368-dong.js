@@ -15,7 +15,9 @@ const core = require(path.join(ROOT, 'public/final-order-core.js'));
 let pass = 0, fail = 0;
 const ok = (c, t, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + t + (!c && d !== undefined ? ' — ' + JSON.stringify(d).slice(0, 400) : '')); };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const head = f => cp.execSync('git show HEAD:' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+/* #1391: 「종전」 = #1368 커밋(c832ee8) 바로 전 판 — 종전 기본값 git HEAD 는 #1368 이 커밋된 뒤 이미 동봉물이 든 판이라 HEAD itemKeyOf 가 core 를 불러 「core is not defined」로 죽었음 */
+const BASE_REV = 'c832ee8~1';
+const head = f => cp.execSync('git show ' + BASE_REV + ':' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'v1368-'));
 const headCore = (() => { const f = path.join(TMP, 'core-head.js'); fs.writeFileSync(f, head('public/final-order-core.js')); return require(f); })();
 

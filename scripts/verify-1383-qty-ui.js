@@ -21,18 +21,25 @@ async function qty(br, fx, cfg) {
     const ctx = await newCtx(br, fx, hits, cfg.vp || { width: 1400, height: 900 }, !!cfg.touch, {});
     await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
     await ctx.route('**/api/agent-office/final-order/except-plan', r => { plans.push(r.request().postDataJSON()); r.fulfill({ json: { ok: true } }); });
-    await ctx.route('**/api/agent-office/final-order/except?*', r => { if (r.request().method() !== 'GET') { other.push(r.request().url()); return r.fulfill({ json: { ok: true } }); } r.fulfill({ json: { ok: true, date: '', rows: [], totals: {}, carry: cfg.carry || {}, plan: cfg.plan || {} } }); });
+    await ctx.route('**/api/agent-office/final-order/except?*', r => { if (r.request().method() !== 'GET') { other.push(r.request().url()); return r.fulfill({ json: { ok: true } }); } r.fulfill({ json: { ok: true, date: '', rows: [], totals: {}, carry: cfg.carry || {}, plan: cfg.plan || {}, planOn: cfg.planOn || {} } }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);
     await plusGo(pg, '#desk-qty-now');
     await pg.waitForSelector('#qty-figs figure', { timeout: 90000 }); await pg.waitForTimeout(500);
     const read = () => pg.evaluate(() => ({ figs: [...document.querySelectorAll('#qty-figs figure')].map(f => { const b = f.querySelector('figcaption b'), s = f.querySelector('figcaption span'); const m = /합계 ([0-9,]+)박스/.exec(s ? s.textContent : ''); return { title: b ? b.textContent : '', total: m ? Number(m[1].replace(/,/g, '')) : -1, text: s ? s.textContent : '' }; }),
-        ex: (() => { const e = document.getElementById('qty-ex'); return e ? { hidden: e.hidden, text: e.textContent.replace(/\s+/g, ' ').trim(), ins: [...e.querySelectorAll('.qty-ex-in')].map(i => ({ v: i.value, h: Math.round(i.getBoundingClientRect().height), n: i.dataset.qexN })) } : null; })(), docOver: document.documentElement.scrollWidth > window.innerWidth + 1 }));
-    const first = await read(); let after = null;
-    if (cfg.type) { const loc = pg.locator('.qty-ex-in[data-qex-n="' + cfg.type[0].replace(/"/g, '\\"') + '"]').first(); await loc.scrollIntoViewIfNeeded(); if (cfg.touch) await loc.tap(); else await loc.click(); await pg.keyboard.type(String(cfg.type[1]), { delay: 30 }); await pg.keyboard.press('Tab'); await pg.waitForTimeout(1500); after = await read(); }
+        ex: (() => { const e = document.getElementById('qty-ex'); return e ? { hidden: e.hidden, text: e.textContent.replace(/\s+/g, ' ').trim(), chk: (e.querySelector('.qty-ex-on') || {}).checked === true, chkH: e.querySelector('.qty-ex-chk') ? Math.round(e.querySelector('.qty-ex-chk').getBoundingClientRect().height) : 0, goH: e.querySelector('.qty-ex-go') ? Math.round(e.querySelector('.qty-ex-go').getBoundingClientRect().height) : 0, state: (e.querySelector('.qty-ex-state') || {}).textContent || '', ins: [...e.querySelectorAll('.qty-ex-in')].map(i => ({ v: i.value, h: Math.round(i.getBoundingClientRect().height), n: i.dataset.qexN })) } : null; })(), docOver: document.documentElement.scrollWidth > window.innerWidth + 1 }));
+    const first = await read(); let after = null; const snaps = [];
+    const hit = async loc => { await loc.scrollIntoViewIfNeeded(); if (cfg.touch) await loc.tap(); else await loc.click(); };
+    for (const st of cfg.steps || []) {   // ['type', 품목, 수] · ['check'](체크 칸 누름) · ['go']([확인])
+        if (st[0] === 'type') { await hit(pg.locator('.qty-ex-in[data-qex-n="' + st[1].replace(/"/g, '\\"') + '"]').first()); await pg.keyboard.type(String(st[2]), { delay: 30 }); await pg.keyboard.press('Tab'); await pg.waitForTimeout(900); }
+        else if (st[0] === 'check') { await hit(pg.locator('#qty-ex .qty-ex-on').first()); await pg.waitForTimeout(300); }
+        else if (st[0] === 'go') { await hit(pg.locator('#qty-ex .qty-ex-go').first()); await pg.waitForTimeout(2500); }
+        snaps.push(Object.assign(await read(), { plans: plans.length }));
+    }
+    after = snaps[snaps.length - 1] || null;
     if (cfg.shot) await pg.locator('#desk-qty').screenshot({ path: cfg.shot }).catch(() => {});
     await ctx.close();
-    return { first, after, plans, other, errs };
+    return { first, after, snaps, plans, other, errs };
 }
 
 (async () => {
@@ -61,38 +68,49 @@ async function qty(br, fx, cfg) {
         ok(r1.errs.length === 0 && r1.first.ex && r1.first.ex.hidden === false && /택배예외수량\(안성\)/.test(r1.first.ex.text) && /오늘 안성에 올릴 수\(예정\)/.test(r1.first.ex.text) && /최종발주 때 확정/.test(r1.first.ex.text) && r1.first.ex.ins.length === names.length && r1.first.ex.ins.every(i => i.v === ''), '칸이 뜸(제목 · 「오늘 안성에 올릴 수(예정) — 최종발주 때 확정」 · 품목마다 빈칸)', r1.first.ex && r1.first.ex.text.slice(0, 200));
         ok(JSON.stringify(r1.first.figs) === JSON.stringify(r0.first.figs) && r1.plans.length === 0, '표 = 기준과 같음(제목·종 수·합계) · 저장 요청 0', [r1.first.figs, r0.first.figs]);
 
-        console.log('\n③ 이월 잔여가 있음(품목마다 1박스)');
-        const CAR = { [partner]: Object.fromEntries(names.map(n => [n, 1])) };
-        const r2 = await qty(br, fx, { except: EXC, carry: CAR, shot: path.join(T.TMP, 'v1383q-carry.png') });
-        const ex2 = sum(r2.first, exTitle), keep2 = sum(r2.first, partner);
-        ok(r2.errs.length === 0 && ex2 >= 1 && ex2 + keep2 === total0, '「' + exTitle + '」 표가 따로 · 두 표 합 ' + (ex2 + keep2) + ' = 기준 ' + total0, r2.first.figs);
-        ok(r2.first.figs.filter(f => f.title !== partner && f.title !== exTitle).every(f => JSON.stringify(f) === JSON.stringify(r0.first.figs.find(g => g.title === f.title))), '다른 거래처·미매칭 표 = 기준과 같음');
-        ok(/이월 잔여 1박스/.test(r2.first.ex.text) && /지금 주문 기준 안성 \d+박스/.test(r2.first.ex.text) && r2.plans.length === 0, '칸 옆 「이월 잔여 1박스 → 지금 주문 기준 안성 n박스 · 남는 수 …」 · 읽기만으로는 저장 0', r2.first.ex.text.slice(0, 260));
+        console.log('\n③ 이월 잔여가 있음(품목마다 1박스) · 체크 안 함 = 가르지 않음');
+        const CAR = { [partner]: Object.fromEntries(names.map(n => [n, 1])) }, same = r => JSON.stringify(r.figs) === JSON.stringify(r0.first.figs);
+        const r2 = await qty(br, fx, { except: EXC, carry: CAR });
+        ok(r2.errs.length === 0 && same(r2.first) && r2.first.ex.chk === false && r2.plans.length === 0, '열면 꺼져 있음 · 표 = 기준과 같음(이월 잔여가 있어도 안 갈림) · 저장 요청 0', r2.first.figs);
+        ok(/이월 잔여 1박스/.test(r2.first.ex.text) && new RegExp('이월 잔여 ' + names.length + '박스 있음 · 안성으로 보내려면 체크하고 \\[확인\\]').test(r2.first.ex.state) && !/지금 주문 기준/.test(r2.first.ex.text), '안내 「지금은 전부 … 으로 나가요. 이월 잔여 n박스 있음 · 안성으로 보내려면 체크하고 [확인]」', r2.first.ex.state);
 
-        console.log('\n④ 예정 수를 침 · 폭 390 터치');
-        const r3 = await qty(br, fx, { except: EXC, vp: { width: 390, height: 844 }, touch: true, type: [names[0], 999] });
-        const pick = r3.after.ex.ins.find(i => i.n === names[0]);
-        ok(r3.errs.length === 0 && pick && pick.v === '999' && pick.h >= 44 && !r3.after.docOver, '친 값 999 그대로 · 칸 높이 ≥ 44 · 가로 넘침 없음', [pick, r3.after.docOver]);
-        ok(r3.plans.length === 1 && r3.plans[0].partner === partner && r3.plans[0].label === '안성' && /^\d{4}-\d{2}-\d{2}$/.test(r3.plans[0].date) && r3.plans[0].plan[names[0]] === 999 && Object.keys(r3.plans[0]).sort().join() === 'date,label,partner,plan' && r3.other.length === 0, '예정 저장 요청 1번 = 발송일·거래처·라벨·plan 뿐(올린 수·나간 박스·열쇠 없음) · 다른 저장 요청 0', [r3.plans, r3.other]);
-        const ex3 = sum(r3.after, exTitle), keep3 = sum(r3.after, partner);
-        ok(ex3 + keep3 === total0 && JSON.stringify(r3.first.figs) === JSON.stringify(r0.first.figs), '치기 전 표 = 기준 · 친 뒤 두 표 합 ' + (ex3 + keep3) + ' = 기준 ' + total0 + '(그 품목 주문이 있으면 안성 표가 생김 · 지금 ' + ex3 + '박스)', r3.after.figs);
+        console.log('\n③-2 체크 → [확인] = 그때 갈리고 저장');
+        const r2b = await qty(br, fx, { except: EXC, carry: CAR, steps: [['check'], ['go']], shot: path.join(T.TMP, 'v1383q-carry.png') });
+        ok(r2b.errs.length === 0 && same(r2b.snaps[0]) && r2b.snaps[0].plans === 0 && r2b.snaps[0].ex.chk === true && /\[확인\]을 눌러야/.test(r2b.snaps[0].ex.state), '체크만 = 표 그대로 · 저장 0 · 「[확인]을 눌러야 …」', r2b.snaps[0].ex.state);
+        const ex2 = sum(r2b.after, exTitle), keep2 = sum(r2b.after, partner);
+        ok(ex2 >= 1 && ex2 + keep2 === total0, '[확인] 뒤 「' + exTitle + '」 표가 따로 · 두 표 합 ' + (ex2 + keep2) + ' = 기준 ' + total0, r2b.after.figs);
+        ok(r2b.after.figs.filter(f => f.title !== partner && f.title !== exTitle).every(f => JSON.stringify(f) === JSON.stringify(r0.first.figs.find(g => g.title === f.title))), '다른 거래처·미매칭 표 = 기준과 같음');
+        ok(/지금 주문 기준 안성 \d+박스/.test(r2b.after.ex.text) && /발송분 안성 예정으로 저장했어요 · 오늘 올릴 수 0\(이월 잔여만\)/.test(r2b.after.ex.state) && /지우려면 체크를 풀고 \[확인\]/.test(r2b.after.ex.state) && r2b.after.ex.chk === true, '칸 옆 「지금 주문 기준 안성 n박스 · 남는 수 …」 · 상태 「안성으로 보냄 — 표가 … 갈려 있어요」', r2b.after.ex.state);
+        ok(r2b.plans.length === 1 && r2b.plans[0].on === true && r2b.plans[0].partner === partner && r2b.plans[0].label === '안성' && /^\d{4}-\d{2}-\d{2}$/.test(r2b.plans[0].date) && Object.values(r2b.plans[0].plan).every(v => v === 0) && Object.keys(r2b.plans[0]).sort().join() === 'date,label,on,partner,plan' && r2b.other.length === 0, '저장 요청 1번 = 발송일·거래처·라벨·plan·on 뿐(올린 수·나간 박스·열쇠 없음) · 다른 저장 요청 0', [r2b.plans, r2b.other]);
 
-        console.log('\n⑤ 저장된 예정 수가 있으면 중간발주·최종발주 칸에 미리 채움');
-        const PLAN = { [partner]: { [names[0]]: 37 } };
-        const r4 = await qty(br, fx, { except: EXC, plan: PLAN });
-        ok(r4.first.ex.ins.find(i => i.n === names[0]).v === '37' && r4.plans.length === 0, '중간발주 칸에 37 이 채워져 있음 · 열기만 해서는 저장 0', r4.first.ex.ins.slice(0, 2));
+        console.log('\n④ 수를 침 → 체크 → [확인] → 체크 풀고 [확인] · 폭 390 터치');
+        const r3 = await qty(br, fx, { except: EXC, vp: { width: 390, height: 844 }, touch: true, steps: [['type', names[0], 999], ['check'], ['go'], ['check'], ['go']] });
+        const [sT, sC, sG, sU, sX] = r3.snaps, pick = sT.ex.ins.find(i => i.n === names[0]);
+        ok(r3.errs.length === 0 && pick && pick.v === '999' && pick.h >= 44 && sT.ex.chkH >= 44 && sT.ex.goH >= 44 && !sT.docOver, '친 값 999 그대로 · 칸·체크 줄·[확인] 높이 ≥ 44 · 가로 넘침 없음', [pick, sT.ex.chkH, sT.ex.goH, sT.docOver]);
+        ok(same(sT) && sT.plans === 0 && sT.ex.chk === false, '수만 넣음 = 표 그대로 · 저장 요청 0(체크 꺼짐)', sT.figs);
+        ok(same(sC) && sC.plans === 0, '체크만 = 표 그대로 · 저장 요청 0');
+        const ex3 = sum(sG, exTitle), keep3 = sum(sG, partner);
+        ok(sG.plans === 1 && r3.plans[0].on === true && r3.plans[0].plan[names[0]] === 999 && ex3 + keep3 === total0 && sG.ex.ins.find(i => i.n === names[0]).v === '999' && sG.ex.chk === true && /예정으로 저장했어요 · .+ 999./.test(sG.ex.state) && !sG.docOver, '[확인] = 저장 1번(on · 999) · 두 표 합 ' + (ex3 + keep3) + ' = 기준 ' + total0 + '(안성 표 ' + ex3 + '박스) · 친 값 그대로', [r3.plans[0], sG.figs]);
+        ok(sU.plans === 1 && sU.ex.chk === false && JSON.stringify(sU.figs) === JSON.stringify(sG.figs) && /\[확인\]을 눌러야 안성 예정이 지워지고/.test(sU.ex.state), '체크를 풀기만 = 표·저장 그대로 · 「[확인]을 눌러야 안성 예정이 지워지고 …」', sU.ex.state);
+        ok(sX.plans === 2 && r3.plans[1].on === false && Object.values(r3.plans[1].plan).every(v => v === 0) && same(sX) && sX.ex.chk === false && r3.other.length === 0, '풀고 [확인] = 저장(on false · 예정 0) · 표 = 기준과 같음(하나로)', [r3.plans[1], sX.figs]);
+
+        console.log('\n⑤ [확인]으로 켠 날을 다시 열면 = 켜진 채 · 예정 수 채워짐(중간발주·최종발주)');
+        const PLAN = { [partner]: { [names[0]]: 37 } }, PON = { [partner]: true };
+        const r4 = await qty(br, fx, { except: EXC, plan: PLAN, planOn: PON });
+        ok(r4.first.ex.ins.find(i => i.n === names[0]).v === '37' && r4.first.ex.chk === true && sum(r4.first, exTitle) + sum(r4.first, partner) === total0 && r4.plans.length === 0, '중간발주 = 체크 켜짐 · 칸에 37 · 두 표 합 = 기준 · 열기만 해서는 저장 0', [r4.first.ex.chk, r4.first.figs]);
+
         {   // 최종발주 화면
             const hits = { naver: 0, cafe24: 0, coupang: 0, cancel: 0 };
             const ctx = await newCtx(br, fx, hits, { width: 1400, height: 900 }, false, {});
             await ctx.route('**/api/order-memo/for-ship*', r => r.fulfill({ json: { ok: true, memo_text: '', lines: [], cash_aoa: [], cash_ids: [], waiting: [], held: [], ids: [] } }));
             await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; j.except = EXC; await r.fulfill({ json: j }); });
-            await ctx.route('**/api/agent-office/final-order/except?*', r => r.fulfill({ json: { ok: true, date: '', rows: [{ partner, label: '안성', items: [] }], totals: {}, carry: {}, plan: PLAN } }));
+            await ctx.route('**/api/agent-office/final-order/except?*', r => r.fulfill({ json: { ok: true, date: '', rows: [{ partner, label: '안성', items: [] }], totals: {}, carry: {}, plan: PLAN, planOn: PON } }));
             const pg = await ctx.newPage(); pg.on('dialog', d => d.accept());
             await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);
             await plusGo(pg, SEL.btn); await pg.waitForSelector(SEL.panel, { state: 'visible', timeout: 10000 });
             await pg.waitForFunction(sel => /^\d{4}-\d{2}-\d{2}$/.test(document.querySelector(sel.ship).value), SEL, { timeout: 40000 }); await idle(pg); await pg.waitForTimeout(800);
-            const fo = await pg.evaluate(n => { const e = document.getElementById('fo-ex'), i = e && [...e.querySelectorAll('.fo-ex-in')].find(x => x.dataset.exN === n); return { v: i ? i.value : null, text: e ? e.textContent.replace(/\s+/g, ' ').trim() : '' }; }, names[0]);
-            ok(fo.v === '37' && /중간발주 때 넣은 예정 수예요/.test(fo.text), '최종발주 칸에 37 + 「중간발주 때 넣은 예정 수예요」 표시', fo.v);
+            const fo = await pg.evaluate(n => { const e = document.getElementById('fo-ex'), i = e && [...e.querySelectorAll('.fo-ex-in')].find(x => x.dataset.exN === n); return { on: (e && e.querySelector('[data-ex-on]') || {}).checked === true, v: i ? i.value : null, text: e ? e.textContent.replace(/\s+/g, ' ').trim() : '' }; }, names[0]);
+            ok(fo.v === '37' && fo.on === true && /중간발주 때 넣은 예정 수예요/.test(fo.text) && /오늘 안성으로 37박스까지 나가요\(이월 0 \+ 오늘 37\)/.test(fo.text), '최종발주 = 「오늘 안성으로 보냄」 켜진 채 · 칸에 37 + 「중간발주 때 넣은 예정 수예요」 · 「오늘 안성으로 37박스까지 나가요(이월 0 + 오늘 37)」', fo);
             await ctx.close();
         }
         code = fail ? 1 : 0;

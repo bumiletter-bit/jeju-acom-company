@@ -534,28 +534,39 @@
     }
     // ── #1383(대표 12/7) 택배예외수량 — 거래처가 다른 곳(효돈 안성센터)에 미리 올려 둔 물량으로 나갈 박스 수를 날마다 사람이 넣음 ──
     //   칸은 그 주 단가표에 예외 단가(pricing.ex_items)가 든 거래처·품목만 · 빈칸·0 = 지금과 완전히 같은 파일 · 넣은 수만큼 「거래처 라벨」 파일이 따로(가르는 규칙 = core splitExcept)
-    //   st.exWant = { '거래처\n품목': 친 글자 } · st.exCarry = 이월 잔여(그 발송일 전까지 올린 수 − 나간 박스 · 서버 계산) · st.exOff = 「오늘은 안 보냄」 · 저장 = 파일을 만들 때 그날 값(넣은 수·실제 빠진 박스)
+    //   st.exWant = { '거래처\n품목': 친 글자 } · st.exCarry = 이월 잔여(그 발송일 전까지 올린 수 − 나간 박스 · 서버 계산) · 저장 = 파일을 만들 때 그날 값(넣은 수·실제 빠진 박스)
+    //   🔴 기본 꺼짐(대표 12/7 「체크로 확인 누르면 반영 · 안 누르면 기본 효돈」): st.exOn[거래처] = 「오늘 안성으로 보냄」 체크 — 꺼져 있으면 이월 잔여가 있어도·칸에 수가 있어도 가르지 않고 저장도 안 함(= 예외 없는 날과 같은 파일)
+    //   켜진 채 열리는 날 = 중간발주에서 체크 + [확인]으로 예정을 저장한 날(planOn) · 그날 이미 안성으로 파일을 만든 날
     const exKey = (p, n) => p + '\n' + n, exNum = v => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return n > 0 ? n : 0; };
     const EX_MAX = 99999;   // 서버 저장 한도와 같은 값(invoice-auto.js EX_MAX)
     const exShort = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; };
+    // 상태 한 줄: 켠 날 = 오늘 나갈 수 있는 수(이월 + 오늘) · 끈 날 = 전부 원래 거래처 파일(이월 잔여가 있으면 잊히지 않게 알림)
+    function exStateText(p) {
+        const c = (st.exceptCfg || {})[p]; if (!c) return ''; const sp = core().shortPartner(p), lab = c.label, car = (st.exCarry || {})[p] || {};
+        const carSum = (c.names || []).reduce((s, n) => s + Math.max(0, Math.floor(Number(car[n]) || 0)), 0), addSum = (c.names || []).reduce((s, n) => s + exNum((st.exWant || {})[exKey(p, n)]), 0);
+        if ((st.exOn || {})[p]) return carSum + addSum > 0 ? `오늘 ${lab}으로 ${carSum + addSum}박스까지 나가요(이월 ${carSum} + 오늘 ${addSum}).` : `「오늘 ${lab}으로 보냄」을 체크했지만 이월 잔여도 오늘 올리는 수도 0이에요.`;
+        if (carSum > 0) return `이월 잔여 ${carSum}박스 있음 · ${lab}으로 보내려면 「오늘 ${lab}으로 보냄」을 체크해 주세요.${addSum > 0 ? ' 넣은 수도 체크해야 쓰여요.' : ''} 체크하지 않으면 전부 ${sp} 파일로 나가요.`;
+        return addSum > 0 ? `체크하지 않으면 넣은 수는 쓰이지 않고 전부 ${sp} 파일로 나가요.` : `오늘은 전부 ${sp} 파일로 나가요.`;
+    }
+    function exStatePaint() { const el = $('fo-ex'); if (!el) return; el.querySelectorAll('[data-ex-state]').forEach(n => { n.textContent = exStateText(n.dataset.exState); }); }
     function exRender() {
         const el = $('fo-ex'); if (!el) return; const cfg = st.exceptCfg;
         if (!cfg || !Object.keys(cfg).length) { el.hidden = true; el.innerHTML = ''; return; }
-        st.exWant = st.exWant || {}; st.exOff = st.exOff || {}; const car = st.exCarry || {};
-        el.innerHTML = Object.keys(cfg).map(p => { const c = cfg[p], sp = core().shortPartner(p), off = !!st.exOff[p], lab = esc(c.label);
-            const carSum = (c.names || []).reduce((s, n) => s + ((car[p] || {})[n] || 0), 0);
-            return `<span class="fo-label">택배예외수량(${lab}) · ${esc(sp)} <span class="fo-ex-sub">오늘 ${lab}에 올리는 수</span></span><div class="fo-ex-rows">${(c.names || []).map((n, i) => { const id = 'fo-ex-' + esc(sp) + '-' + i, t = (car[p] || {})[n] || 0;
+        st.exWant = st.exWant || {}; st.exOn = st.exOn || {}; const car = st.exCarry || {};
+        el.innerHTML = Object.keys(cfg).map(p => { const c = cfg[p], sp = core().shortPartner(p), on = !!st.exOn[p], lab = esc(c.label);
+            return `<span class="fo-label">택배예외수량(${lab}) · ${esc(sp)} <span class="fo-ex-sub">오늘 ${lab}에 올리는 수</span></span>
+                <label class="fo-check fo-ex-on"><input type="checkbox" data-ex-on="${esc(p)}"${on ? ' checked' : ''}> 오늘 ${lab}으로 보냄</label>
+                <div class="fo-ex-rows">${(c.names || []).map((n, i) => { const id = 'fo-ex-' + esc(sp) + '-' + i, t = (car[p] || {})[n] || 0;
                 return `<div class="fo-ex-row"><label for="${id}">${esc(exShort(n))}</label><input type="text" inputmode="numeric" autocomplete="off" class="fo-ex-in" id="${id}" data-ex-p="${esc(p)}" data-ex-n="${esc(n)}" value="${esc(st.exWant[exKey(p, n)] || '')}" placeholder="0" aria-describedby="${id}-t"><span class="fo-ex-u">박스</span><span class="fo-ex-t" id="${id}-t">이월 잔여 ${t}박스${(st.exPlanned || {})[exKey(p, n)] && !(st.exTouched || {})[exKey(p, n)] ? ' · 중간발주 때 넣은 예정 수예요' : ''}</span></div>`; }).join('')}</div>
-                ${carSum > 0 ? `<p class="fo-ex-carry${off ? ' is-off' : ''}">${off ? `이월 잔여 ${carSum}박스는 그대로 두고 오늘은 ${lab}으로 안 보내요.` : `이월 잔여 ${carSum}박스가 오늘 ${lab}으로 나가요.`}</p>` : ''}
-                <label class="fo-check fo-ex-off"><input type="checkbox" data-ex-off="${esc(p)}"${off ? ' checked' : ''}> 오늘은 ${lab} 안 보냄</label>
-                <p class="fo-hint">이월 잔여 + 오늘 올리는 수만큼 「${esc(sp)} ${lab}」 파일이 따로 나와요. 주문이 더 적으면 남은 수는 다음 발송일로 넘어가고, 주문이 더 많으면 넘는 주문은 ${esc(sp)} 파일로 가요. 제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp)} 파일에 남아요.</p>`; }).join('');
+                <p class="fo-ex-carry${on ? '' : ' is-off'}" data-ex-state="${esc(p)}" role="status">${esc(exStateText(p))}</p>
+                <p class="fo-hint">체크했을 때만 이월 잔여 + 오늘 올리는 수만큼 「${esc(sp)} ${lab}」 파일이 따로 나와요. 체크하지 않으면 전부 ${esc(sp)} 파일로 나가요. 주문이 더 적으면 남은 수는 다음 발송일로 넘어가고, 주문이 더 많으면 넘는 주문은 ${esc(sp)} 파일로 가요. 제주도·동봉물${c.sizeOk ? '' : '·사이즈 지정'} 줄은 ${esc(sp)} 파일에 남아요.</p>`; }).join('');
         el.hidden = false;
     }
     function exInput(e) {
         const t = e.target; if (!t || !t.dataset) return;
-        st.exWant = st.exWant || {}; st.exTouched = st.exTouched || {}; st.exOff = st.exOff || {};
-        if (t.dataset.exOff != null) { if (e.type !== 'change') return; st.exOff[t.dataset.exOff] = !!t.checked; st.exOffTouched = true; exRender(); }   // 체크는 칸을 다시 그림(친 글자는 st.exWant 에서 되살림)
-        else if (t.classList && t.classList.contains('fo-ex-in')) { if (e.type !== 'input') return; const k = exKey(t.dataset.exP, t.dataset.exN); st.exWant[k] = t.value; st.exTouched[k] = true; }   // 치는 중인 글자는 건드리지 않음(숫자만 읽어 씀)
+        st.exWant = st.exWant || {}; st.exTouched = st.exTouched || {}; st.exOn = st.exOn || {};
+        if (t.dataset.exOn != null) { if (e.type !== 'change') return; st.exOn[t.dataset.exOn] = !!t.checked; st.exOnTouched = true; exRender(); }   // 체크는 칸을 다시 그림(친 글자는 st.exWant 에서 되살림)
+        else if (t.classList && t.classList.contains('fo-ex-in')) { if (e.type !== 'input') return; const k = exKey(t.dataset.exP, t.dataset.exN); st.exWant[k] = t.value; st.exTouched[k] = true; exStatePaint(); }   // 치는 중인 글자는 건드리지 않음(숫자만 읽어 씀 · 아래 상태 글만 고침)
         else return;
         if (st.phase === 'result' && st.out) { st.out = null; $('fo-result').hidden = true; $('fo-make-msg').classList.remove('err'); $('fo-make-msg').textContent = '택배예외수량을 바꿨어요. [파일 만들기]를 다시 눌러 주세요.'; }
     }
@@ -563,33 +574,35 @@
         const cfg = st.exceptCfg, date = ($('fo-ship') || {}).value; if (!cfg || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || typeof window.api !== 'function') return;
         try {
             const r = await window.api('/api/agent-office/final-order/except?date=' + date); if (!r || !r.ok || ($('fo-ship') || {}).value !== date) return;
-            if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exOff = {}; st.exOffTouched = false; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
+            if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exOn = {}; st.exOnTouched = false; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
             st.exCarry = r.carry || {}; st.exSaved = {};   // 이월 잔여 = 서버가 「그 발송일 전 줄만」으로 계산(올린 수 − 나간 박스)
-            st.exPlanned = {};
-            (r.rows || []).forEach(row => { if ((row.items || []).length) st.exSaved[row.partner] = true; (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); if (x.off === true && !st.exOffTouched) st.exOff[row.partner] = true; }); });
+            st.exPlanned = {}; if (!st.exOnTouched) st.exOn = {};   // 사람이 체크를 건드리기 전에는 서버 상태대로(중간발주에서 켠 날 · 이미 안성으로 만든 날만 켜짐)
+            Object.keys(r.planOn || {}).forEach(p => { if (r.planOn[p] && !st.exOnTouched) st.exOn[p] = true; });
+            (r.rows || []).forEach(row => { if ((row.items || []).length) st.exSaved[row.partner] = true; const made = (row.items || []).some(x => x.off !== true && ((x.add != null ? x.add : x.want) > 0 || x.got > 0)); if (made && !st.exOnTouched) st.exOn[row.partner] = true;
+                (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); }); });
             // #1383 ㉮ 그날 저장된 올린 수가 없고 중간발주 때 넣은 예정 수가 있으면 칸에 미리 채움(사람이 그대로 두거나 고쳐서 파일을 만들 때 비로소 확정)
             Object.keys(r.plan || {}).forEach(p => Object.keys(r.plan[p] || {}).forEach(n => { const k = exKey(p, n), v = Math.floor(Number(r.plan[p][n]) || 0); if (v > 0 && !st.exTouched[k] && !exNum(st.exWant[k])) { st.exWant[k] = String(v); st.exPlanned[k] = true; } }));
             exRender();
         } catch (e) { /* 못 읽으면 = 빈칸·이월 0(옛 서버 포함) · 넣은 값으로 파일은 그대로 만들어짐 */ }
     }
     // 파일 만들기 직전: 서버 이월 잔여를 다시 읽어 화면이 갖고 있던 값과 견줌 — 다르면 칸의 이월 표시를 새 값으로 바꾸고 파일을 만들지 않음(친 「오늘 올리는 수」는 그대로)
-    //   못 읽으면 = 파일을 만들지 않음(이월을 모른 채 가르면 재고보다 많이 나갈 수 있음) · 전부 「오늘은 안 보냄」이면 이월이 필요 없어 안 읽음(= 서버가 안 될 때 전부 택배 파일로 만드는 길)
+    //   못 읽으면 = 파일을 만들지 않음(이월을 모른 채 가르면 재고보다 많이 나갈 수 있음) · 켠 거래처가 없으면 이월이 필요 없어 안 읽음(= 평소 날은 요청 0 · 종전과 같음)
     async function exRecheck(date) {
         const cfg = st.exceptCfg; if (!cfg || typeof window.api !== 'function') return;
-        const ps = Object.keys(cfg).filter(p => !(st.exOff || {})[p]); if (!ps.length) return;
+        const ps = Object.keys(cfg).filter(p => (st.exOn || {})[p]); if (!ps.length) return;
         let r = null; try { r = await window.api('/api/agent-office/final-order/except?date=' + date); } catch (e) { r = null; }
-        if (!r || !r.ok) throw new Error('이월 잔여를 읽지 못해 파일을 만들지 않았어요. [파일 만들기]를 다시 눌러 주세요. 계속 안 되면 「오늘은 ' + cfg[ps[0]].label + ' 안 보냄」을 체크하면 전부 ' + core().shortPartner(ps[0]) + ' 파일로 만들 수 있어요.');
+        if (!r || !r.ok) throw new Error('이월 잔여를 읽지 못해 파일을 만들지 않았어요. [파일 만들기]를 다시 눌러 주세요. 계속 안 되면 「오늘 ' + cfg[ps[0]].label + '으로 보냄」 체크를 풀면 전부 ' + core().shortPartner(ps[0]) + ' 파일로 만들 수 있어요.');
         const now = r.carry || {}, old = st.exCarry || {}, diff = [];
         ps.forEach(p => (cfg[p].names || []).forEach(n => { const a = Math.floor(Number((old[p] || {})[n]) || 0), b = Math.floor(Number((now[p] || {})[n]) || 0); if (a !== b) diff.push(`${exShort(n)} ${a} → ${b}박스`); }));
         if (!diff.length) return;
         st.exCarry = now; exRender();
         throw new Error(`이월 잔여가 바뀌었어요(${diff.join(' · ')}). 숫자를 확인하고 [파일 만들기]를 다시 눌러 주세요.`);
     }
-    // 그날 품목별 셈: add = 오늘 올리는 수 · carry = 이월 잔여 · want = 둘의 합(쓸 수 있는 수) · off = 「오늘은 안 보냄」
+    // 그날 품목별 셈: add = 오늘 올리는 수 · carry = 이월 잔여 · want = 둘의 합(쓸 수 있는 수) · off = 「오늘 안성으로 보냄」 체크가 꺼짐(올린 수도 0 으로 봄 = 재고에 안 더함)
     function exPlan() {
         const cfg = st.exceptCfg; if (!cfg) return null; const car = st.exCarry || {};
-        return Object.keys(cfg).map(p => ({ partner: p, label: cfg[p].label, off: !!(st.exOff || {})[p], sizeOk: cfg[p].sizeOk === true, format: cfg[p].format === 'jogong' ? 'jogong' : null,
-            items: (cfg[p].names || []).map(n => { const add = exNum((st.exWant || {})[exKey(p, n)]), carry = Math.max(0, Math.floor(Number((car[p] || {})[n]) || 0)); return { name: n, add, carry, want: carry + add }; }) }));
+        return Object.keys(cfg).map(p => ({ partner: p, label: cfg[p].label, off: !(st.exOn || {})[p], sizeOk: cfg[p].sizeOk === true, format: cfg[p].format === 'jogong' ? 'jogong' : null,
+            items: (cfg[p].names || []).map(n => { const add = (st.exOn || {})[p] ? exNum((st.exWant || {})[exKey(p, n)]) : 0, carry = Math.max(0, Math.floor(Number((car[p] || {})[n]) || 0)); return { name: n, add, carry, want: carry + add }; }) }));
     }
     function exArg() {
         const plan = exPlan(); if (!plan) return null; const out = {}; let any = false;
@@ -610,7 +623,7 @@
         out.except.forEach(x => { const set = new Set(x.keys || []); if (!set.size) return; res[x.partner] = S().merged.filter(e => set.has(keyOf(e))).map(e => e.ch + ':' + ik(e)).filter(k => !/:\|?$/.test(k)).slice(0, 5000); });
         return res;
     }
-    function exSave(sum, date) {   // 그날 값 저장 — 올린 것도 나간 것도 없으면(전에 저장한 날이 아니면) 안 씀 · 같은 날 다시 만들면 통째 교체 · 실패해도 파일 만들기는 성공
+    function exSave(sum, date) {   // 그날 값 저장 — 올린 것도 나간 것도 없으면(전에 저장한 날이 아니면) 안 씀 = 꺼진 날은 저장 요청 0 · 그날 이미 안성으로 만들었다가 끄고 다시 만들면 그 줄을 0 으로 고쳐 씀(낡은 나간 수·주문 열쇠가 남지 않게) · 같은 날 다시 만들면 통째 교체 · 실패해도 파일 만들기는 성공
         if (!Array.isArray(sum) || typeof window.api !== 'function') return;
         sum.forEach(P => {
             if (!P.items.some(x => x.add > 0 || x.got > 0) && !(st.exSaved || {})[P.partner]) return;

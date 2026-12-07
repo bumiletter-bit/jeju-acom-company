@@ -60,7 +60,7 @@ body.fo-open .mobile-menu-btn, body.fo-open .mobile-noti-btn { visibility: hidde
 .fo-ex-sub { font-weight: 500; color: var(--f-sub); margin-left: 6px; }
 .fo-ex-carry { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--f-accent); overflow-wrap: anywhere; }
 .fo-ex-carry.is-off { color: var(--f-sub); font-weight: 600; }
-.fo-ex-off { margin-top: 2px; }
+.fo-ex-on { margin: 6px 0 8px; }
 .fo-nv { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--f-card-line); display: grid; gap: 6px; }
 .fo-cashrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .fo-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }

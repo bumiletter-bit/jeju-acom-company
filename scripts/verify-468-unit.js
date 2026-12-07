@@ -30,6 +30,8 @@ const pool = {
 const ctx = {
     pool, naverCallWithRetry: async (req) => { S.calls.push(req); const pages = S.casePages[req.query.searchDate] || [[]]; const p = pages[req.query.pageNumber - 1] || []; return { elements: p, pagination: { totalPages: pages.length } }; },
     createNotification: async (uid, type, title, msg, link) => { S.notes.push({ uid, type, title, msg, link }); }, kstTodayStr: () => S.today, console,
+    /* #1391: #1111(v5.9.764)부터 settleReconNotify 가 notifyRoutes.routeIds 로 받는 사람을 고름 → 실모듈 pickIds 를 설정 없음(= 종전 받는 사람 그대로)으로 물림 · 단언(활성 관리자 1·7)은 그대로 */
+    notifyRoutes: { routeIds: async (type, fallback) => require(path.join(__dirname, '..', 'notify-routes.js')).pickIds(null, type, fallback) },
 };
 const fn = new Function(...Object.keys(ctx), block + '\nreturn { settleReconRun, settleReconClassify, settleReconStatus, settleReconRecomputeInputs, settleReconMessage, settleReconFetchCase };');
 const R = fn(...Object.values(ctx));

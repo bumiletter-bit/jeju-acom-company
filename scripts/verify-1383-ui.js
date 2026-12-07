@@ -25,7 +25,7 @@ async function run(br, fx, cfg) {
     await ctx.route('**/api/order-memo/used', r => r.fulfill({ json: { ok: true, n: 1 } }));
     await ctx.route('**/api/agent-office/final-order/marks', r => r.fulfill({ json: { ok: true } }));
     await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
-    await ctx.route('**/api/agent-office/final-order/except*', r => { if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); } gets++; if (phase.make && cfg.failAtMake) return r.fulfill({ status: 500, json: { ok: false, error: '가짜 실패' } }); return r.fulfill({ json: { ok: true, date: '', rows: cfg.saved || [], totals: {}, carry: (phase.make && cfg.carryAtMake) || cfg.carry || {} } }); });
+    await ctx.route('**/api/agent-office/final-order/except*', r => { if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); } gets++; if (phase.make && cfg.failAtMake) return r.fulfill({ status: 500, json: { ok: false, error: '가짜 실패' } }); return r.fulfill({ json: { ok: true, date: '', rows: cfg.saved || [], totals: {}, planOn: cfg.planOn || {}, plan: cfg.plan || {}, carry: (phase.make && cfg.carryAtMake) || cfg.carry || {} } }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);
     await plusGo(pg, SEL.btn); await pg.waitForSelector(SEL.panel, { state: 'visible', timeout: 10000 });
@@ -33,8 +33,12 @@ async function run(br, fx, cfg) {
     await setCash(pg, null); await pg.waitForTimeout(600);
     const exBefore = await pg.evaluate(() => { const e = document.getElementById('fo-ex'); return e ? { hidden: e.hidden, text: e.textContent.replace(/\s+/g, ' ').trim(), ins: [...e.querySelectorAll('.fo-ex-in')].map(i => ({ v: i.value, h: Math.round(i.getBoundingClientRect().height), n: i.dataset.exN })), docOver: document.documentElement.scrollWidth > window.innerWidth + 1 } : null; });
     if (cfg.fill) for (const val of cfg.fill) { const loc = pg.locator('.fo-ex-in').first(); await loc.scrollIntoViewIfNeeded(); if (cfg.touch) await loc.tap(); else await loc.click(); await pg.keyboard.type(String(val), { delay: 30 }); }
-    if (cfg.off) { const cb = pg.locator('#fo-ex [data-ex-off]').first(); await cb.scrollIntoViewIfNeeded(); if (cfg.touch) await cb.tap(); else await cb.click(); await pg.waitForTimeout(150); }
-    const exAfter = await pg.evaluate(() => { const e = document.getElementById('fo-ex'), cb = e && e.querySelector('[data-ex-off]'), lb = cb && cb.closest('label'); return e ? { text: e.textContent.replace(/\s+/g, ' ').trim(), checked: !!(cb && cb.checked), offH: lb ? Math.round(lb.getBoundingClientRect().height) : 0, vals: [...e.querySelectorAll('.fo-ex-in')].map(i => i.value) } : null; });
+    const clickOn = async () => { const cb = pg.locator('#fo-ex [data-ex-on]').first(); await cb.scrollIntoViewIfNeeded(); if (cfg.touch) await cb.tap(); else await cb.click(); await pg.waitForTimeout(150); };
+    const exMid = await pg.evaluate(() => { const e = document.getElementById('fo-ex'), cb = e && e.querySelector('[data-ex-on]'); return e ? { text: e.textContent.replace(/\s+/g, ' ').trim(), checked: !!(cb && cb.checked) } : null; });   // 수를 넣은 뒤 · 체크 누르기 전
+    if ((cfg.fill || cfg.carry) && !cfg.noOn && !cfg.saved && !cfg.planOn) await clickOn();
+    if (cfg.toggle) { await clickOn(); await clickOn(); }   // 켰다가 끔
+    if (cfg.turnOff) await clickOn();   // 켜진 채 열린 날(저장값·예정)을 끔
+    const exAfter = await pg.evaluate(() => { const e = document.getElementById('fo-ex'), cb = e && e.querySelector('[data-ex-on]'), lb = cb && cb.closest('label'); return e ? { text: e.textContent.replace(/\s+/g, ' ').trim(), checked: !!(cb && cb.checked), offH: lb ? Math.round(lb.getBoundingClientRect().height) : 0, vals: [...e.querySelectorAll('.fo-ex-in')].map(i => i.value) } : null; });
     await pg.click(SEL.start); await idle(pg);
     await pg.waitForFunction(() => window.AkmFinalOrder.state.judged, null, { timeout: 60000 }); await idle(pg);
     for (let g = 0; g < 80; g++) {
@@ -49,7 +53,7 @@ async function run(br, fx, cfg) {
     if (cfg.carryAtMake || cfg.failAtMake) {   // 파일 만들기 직전 이월 다시 읽기에서 멈추는 장면 → 멈춘 모습을 적어 두고 다시 누름(실패 장면은 「안 보냄」 체크 뒤)
         await pg.waitForTimeout(900);
         stop = await pg.evaluate(sel => { const e = document.getElementById('fo-ex'); return { msg: (document.getElementById('fo-make-msg') || {}).textContent || '', files: document.querySelectorAll(sel).length, text: e ? e.textContent.replace(/\s+/g, ' ').trim() : '', vals: e ? [...e.querySelectorAll('.fo-ex-in')].map(i => i.value) : [] }; }, SEL.save);
-        if (cfg.failAtMake) { const cb = pg.locator('#fo-ex [data-ex-off]').first(); await cb.scrollIntoViewIfNeeded(); await cb.click(); await pg.waitForTimeout(150); }
+        if (cfg.failAtMake) { const cb = pg.locator('#fo-ex [data-ex-on]').first(); await cb.scrollIntoViewIfNeeded(); await cb.click(); await pg.waitForTimeout(150); }
         await pg.click(SEL.make); await idle(pg);
     }
     await pg.waitForFunction(sel => document.querySelectorAll(sel).length > 0, SEL.save, { timeout: 60000 });
@@ -60,7 +64,7 @@ async function run(br, fx, cfg) {
     const outEx = await pg.evaluate(() => { const s = window.AkmFinalOrder.state; return s.out && s.out.except ? s.out.except : null; });
     await pg.waitForTimeout(300);
     await ctx.close();
-    return { files, errs, note, outEx, exBefore, exAfter, posts, names, stop, getsAtMake: gets - getsBefore };
+    return { files, errs, note, outEx, exBefore, exMid, exAfter, posts, names, stop, getsAtMake: gets - getsBefore };
 }
 const norm = r => JSON.stringify(Object.keys(r.files).sort().map(fn => [fn, r.files[fn]]));
 const sum = sh => sh.slice(1).reduce((s, y) => s + Number(y[5]), 0);
@@ -109,7 +113,7 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
 
         console.log('\n② 예외 단가 있음 · 이월 0 · 칸 빈칸');
         const r1 = await run(br, fx, { except: EXC });
-        ok(r1.errs.length === 0 && r1.exBefore && r1.exBefore.hidden === false && /택배예외수량\(안성\)/.test(r1.exBefore.text) && /오늘 안성에 올리는 수/.test(r1.exBefore.text) && /이월 잔여 0박스/.test(r1.exBefore.text) && !/나가요/.test(r1.exBefore.text) && /오늘은 안성 안 보냄/.test(r1.exBefore.text) && r1.exBefore.ins.length === 1 && r1.exBefore.ins[0].v === '', '칸이 뜸(제목 「오늘 안성에 올리는 수」 · 품목 1칸 빈칸 · 「이월 잔여 0박스」 · 「오늘은 안성 안 보냄」 체크 · 「나가요」 안내 없음)', r1.exBefore);
+        ok(r1.errs.length === 0 && r1.exBefore && r1.exBefore.hidden === false && /택배예외수량\(안성\)/.test(r1.exBefore.text) && /오늘 안성에 올리는 수/.test(r1.exBefore.text) && /이월 잔여 0박스/.test(r1.exBefore.text) && /오늘 안성으로 보냄/.test(r1.exBefore.text) && /오늘은 전부 .+ 파일로 나가요/.test(r1.exBefore.text) && !/까지 나가요/.test(r1.exBefore.text) && r1.exAfter.checked === false && r1.exBefore.ins.length === 1 && r1.exBefore.ins[0].v === '', '칸이 뜸(제목 · 품목 1칸 빈칸 · 「이월 잔여 0박스」 · 「오늘 안성으로 보냄」 체크 = 꺼짐 · 「오늘은 전부 … 파일로 나가요」)', r1.exBefore);
         ok(norm(r1) === norm(r0) && r1.note === null && r1.outEx === null && r1.posts.length === 0, '이월 0 + 빈칸 = 기준과 파일 내용 같음 · 결과 안내 줄 없음 · 저장 요청 0', [Object.keys(r1.files), r1.posts]);
 
         for (const [vp, touch, add, label] of [[{ width: 390, height: 844 }, true, pick.can + 50, '넘치게'], [{ width: 884, height: 1104 }, false, pick.rows[0], '첫 줄만큼'], [{ width: 1400, height: 900 }, false, pick.can + 50, '넘치게']]) {
@@ -124,7 +128,8 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
 
         console.log('\n④ 이월 잔여가 있으면 빈칸이어도 나감 · 이월 + 오늘 합산');
         const c1 = pick.rows[0], r6 = await run(br, fx, { except: EXC, carry: CAR(c1), vp: { width: 390, height: 844 }, touch: true }), a6 = alloc(c1);
-        ok(r6.errs.length === 0 && new RegExp('이월 잔여 ' + c1 + '박스가 오늘 안성으로 나가요').test(r6.exBefore.text) && r6.exBefore.ins[0].v === '', '파일 만들기 전에 「이월 잔여 ' + c1 + '박스가 오늘 안성으로 나가요」가 보임 · 칸은 빈칸', r6.exBefore);
+        ok(r6.errs.length === 0 && r6.exBefore.text.includes('이월 잔여 ' + c1 + '박스 있음') && /보내려면 「오늘 안성으로 보냄」을 체크/.test(r6.exBefore.text) && r6.exMid.checked === false && r6.exBefore.ins[0].v === '', '열면 꺼져 있고 「이월 잔여 ' + c1 + '박스 있음 · 안성으로 보내려면 체크」가 보임 · 칸은 빈칸', r6.exBefore);
+        ok(r6.exAfter.checked === true && r6.exAfter.text.includes('오늘 안성으로 ' + c1 + '박스까지 나가요(이월 ' + c1 + ' + 오늘 0)'), '체크하면 파일 만들기 전에 「오늘 안성으로 ' + c1 + '박스까지 나가요(이월 ' + c1 + ' + 오늘 0)」가 보임', r6.exAfter);
         if (checkFiles(r6, a6.got, '(이월만) ')) {
             ok(r6.posts.length === 1 && JSON.stringify(r6.posts[0].items) === JSON.stringify([{ name: pick.A, add: 0, carry: c1, want: c1, got: a6.got, over: a6.over }]) && r6.note.text.includes('잔여 ' + (c1 - a6.got) + '박스(이월 ' + c1 + ' + 오늘 0)'), '저장 = 올린 수 0 · 이월 ' + c1 + ' · 나감 ' + a6.got + ' / 결과 글 「잔여 ' + (c1 - a6.got) + '박스(이월 ' + c1 + ' + 오늘 0)」', [r6.posts, r6.note]);
         }
@@ -135,27 +140,42 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
         const big = 500, r8 = await run(br, fx, { except: EXC, carry: CAR(big) }), a8 = alloc(big);
         ok(r8.posts.length === 1 && r8.posts[0].items[0].got === pick.can && r8.posts[0].items[0].over === 0 && r8.note.text.includes('잔여 ' + (big - pick.can) + '박스(이월 ' + big + ' + 오늘 0)') && !/택배로/.test(r8.note.text) && a8.got === pick.can, '이월이 주문보다 많으면 = 대상 전부 나가고 잔여 ' + (big - pick.can) + '박스가 남음(택배로 0)', [r8.posts, r8.note]);
 
-        console.log('\n⑤ 「오늘은 안성 안 보냄」');
-        const r9 = await run(br, fx, { except: EXC, carry: CAR(c1), off: true, vp: { width: 390, height: 844 }, touch: true });
-        ok(r9.errs.length === 0 && /이월 잔여 \d+박스는 그대로 두고 오늘은 안성으로 안 보내요/.test(r9.exAfter.text) && r9.exAfter.checked === true, '체크하면 안내가 「이월 잔여 n박스는 그대로 두고 오늘은 안성으로 안 보내요」로 바뀜', r9.exAfter);
+        console.log('\n⑤ 체크하지 않은 날(기본) = 이월이 있어도·수를 넣어도 전부 원래 파일 · 저장 0');
+        const r9 = await run(br, fx, { except: EXC, carry: CAR(c1), noOn: true, vp: { width: 390, height: 844 }, touch: true });
+        ok(r9.errs.length === 0 && r9.exAfter.checked === false && r9.exAfter.text.includes('이월 잔여 ' + c1 + '박스 있음') && r9.getsAtMake === 0, '꺼진 채 = 「이월 잔여 ' + c1 + '박스 있음 · 보내려면 체크」 안내만 · 파일 만들 때 서버 이월 다시 읽기 0번', r9.exAfter);
         ok(norm(r9) === norm(r0) && r9.posts.length === 0 && r9.outEx === null, '파일 = 기준과 같음(예외 파일 없음) · 저장 요청 0(이월 그대로)', [r9.names, r9.posts]);
         ok(!!r9.note && /오늘은 안 보냄/.test(r9.note.text) && r9.note.text.includes('잔여 ' + c1 + '박스(이월 ' + c1 + ' + 오늘 0)'), '결과 글 「오늘은 안 보냄 · 잔여 ' + c1 + '박스(이월 ' + c1 + ' + 오늘 0)」', r9.note);
-        const r10 = await run(br, fx, { except: EXC, carry: CAR(c1), off: true, fill: [7] });
-        ok(norm(r10) === norm(r0) && r10.posts.length === 1 && JSON.stringify(r10.posts[0].items) === JSON.stringify([{ name: pick.A, add: 7, carry: c1, want: c1 + 7, got: 0, over: 0, off: true }]) && r10.note.text.includes('잔여 ' + (c1 + 7) + '박스'), '안 보내는 날에 올린 수 7 = 파일은 기준 그대로 · 저장(올린 수 7 · 나감 0 · off) → 잔여 ' + (c1 + 7), [r10.posts, r10.note]);
+        const r10 = await run(br, fx, { except: EXC, carry: CAR(c1), noOn: true, fill: [7] });
+        ok(norm(r10) === norm(r0) && r10.posts.length === 0 && r10.outEx === null && /넣은 수도 체크해야 쓰여요/.test(r10.exMid.text) && r10.note.text.includes('잔여 ' + c1 + '박스(이월 ' + c1 + ' + 오늘 0)'), '꺼진 날에 수 7 을 넣어도 = 파일은 기준 그대로 · 저장 요청 0(재고에 안 더함) · 「넣은 수도 체크해야 쓰여요」 · 잔여 ' + c1 + ' 그대로', [r10.posts, r10.note, r10.exMid]);
+        const r11 = await run(br, fx, { except: EXC, noOn: true, fill: [pick.can + 50] });
+        ok(norm(r11) === norm(r0) && r11.posts.length === 0 && r11.outEx === null && r11.note === null && r11.getsAtMake === 0 && /체크하지 않으면 넣은 수는 쓰이지 않고/.test(r11.exMid.text), '이월 0 · 수만 넣고 체크 안 함 = 기준과 파일 같음 · 저장 0 · 결과 안내 없음 · 이월 다시 읽기 0번', [r11.names, r11.posts, r11.exMid]);
+        const r12 = await run(br, fx, { except: EXC, carry: CAR(c1), noOn: true, toggle: true, fill: [3], vp: { width: 390, height: 844 }, touch: true });
+        ok(r12.errs.length === 0 && r12.exAfter.checked === false && norm(r12) === norm(r0) && r12.posts.length === 0 && r12.outEx === null, '켰다가 끔 = 기준과 파일 같음 · 저장 0', [r12.names, r12.posts]);
+        console.log('\n⑤-2 중간발주에서 [확인]으로 켠 날 = 켜진 채 + 예정 수가 채워진 채 열림');
+        const r13 = await run(br, fx, { except: EXC, carry: CAR(c1), planOn: { [pick.partner]: true }, plan: { [pick.partner]: { [pick.A]: pick.rows[1] } }, vp: { width: 390, height: 844 }, touch: true }), a13 = alloc(c1 + pick.rows[1]);
+        ok(r13.errs.length === 0 && r13.exMid.checked === true && r13.exBefore.ins[0].v === String(pick.rows[1]) && /중간발주 때 넣은 예정 수예요/.test(r13.exBefore.text) && r13.exBefore.text.includes('오늘 안성으로 ' + (c1 + pick.rows[1]) + '박스까지 나가요(이월 ' + c1 + ' + 오늘 ' + pick.rows[1] + ')'), '체크 켜짐 · 칸에 예정 ' + pick.rows[1] + ' · 「오늘 안성으로 ' + (c1 + pick.rows[1]) + '박스까지 나가요(이월 ' + c1 + ' + 오늘 ' + pick.rows[1] + ')」가 파일 만들기 전에 보임', [r13.exMid, r13.exBefore]);
+        if (checkFiles(r13, a13.got, '(예정으로 켠 날) ')) ok(r13.posts.length === 1 && JSON.stringify(r13.posts[0].items) === JSON.stringify([{ name: pick.A, add: pick.rows[1], carry: c1, want: c1 + pick.rows[1], got: a13.got, over: a13.over }]), '그대로 [파일 만들기] = 이월 + 예정으로 가르고 저장', r13.posts);
+        const r14 = await run(br, fx, { except: EXC, planOn: { [pick.partner]: true }, plan: { [pick.partner]: { [pick.A]: pick.rows[1] } }, turnOff: true });
+        ok(norm(r14) === norm(r0) && r14.posts.length === 0 && r14.exAfter.checked === false, '예정으로 켜진 날을 최종발주에서 끔 = 기준과 파일 같음 · 저장 0', [r14.names, r14.posts]);
+        const r15 = await run(br, fx, { except: EXC, plan: { [pick.partner]: { [pick.A]: 9 } } });
+        ok(r15.exMid.checked === false && norm(r15) === norm(r0) && r15.posts.length === 0, '켜지 않은 날의 예정 수(planOn 없음)만으로는 안 켜짐 = 기준과 같음', [r15.exMid, r15.posts]);
+        console.log('\n⑤-3 그날 이미 안성으로 만든 뒤 끄고 다시 만들기 = 그 줄을 0 으로 고쳐 씀');
+        const r16 = await run(br, fx, { except: EXC, carry: CAR(c1), turnOff: true, saved: [{ partner: pick.partner, label: '안성', items: [{ name: pick.A, add: 2, carry: c1, want: c1 + 2, got: 1, over: 0 }] }] });
+        ok(r16.exMid.checked === true && r16.exAfter.checked === false && norm(r16) === norm(r0) && r16.posts.length === 1 && JSON.stringify(r16.posts[0].items) === JSON.stringify([{ name: pick.A, add: 0, carry: c1, want: c1, got: 0, over: 0, off: true }]) && JSON.stringify(r16.posts[0].keys) === '[]', '저장값이 있는 날은 켜진 채 열림 → 끄고 만들면 파일 = 기준 · 그날 줄을 올린 수 0·나감 0·열쇠 없음으로 고쳐 씀(낡은 나간 수·자동 송장 건너뛰기 열쇠가 남지 않게)', r16.posts);
 
         console.log('\n⑥ 그날 저장값이 있으면 칸에 미리 채움(다시 열기·다시 만들기)');
         const r4 = await run(br, fx, { except: EXC, carry: CAR(c1), saved: [{ partner: pick.partner, label: '안성', items: [{ name: pick.A, add: pick.rows[1], carry: c1, want: c1 + pick.rows[1], got: 1, over: 0 }] }] }), a4 = alloc(c1 + pick.rows[1]);
         ok(r4.errs.length === 0 && r4.exBefore.ins[0].v === String(pick.rows[1]) && r4.posts.length === 1 && JSON.stringify(r4.posts[0].items) === JSON.stringify([{ name: pick.A, add: pick.rows[1], carry: c1, want: c1 + pick.rows[1], got: a4.got, over: a4.over }]) && !!r4.files[exFile], '칸에 그날 올린 수 ' + pick.rows[1] + ' 가 채워져 있고 이월 ' + c1 + '(그날 전까지)과 더해 같은 값으로 다시 저장(두 번 더해지지 않음)', [r4.exBefore.ins, r4.posts]);
 
         console.log('\n⑧ 파일 만들기 직전 이월 다시 읽기');
-        ok(r6.getsAtMake >= 1 && r1.getsAtMake >= 1, '[파일 만들기]를 누르면 서버 이월을 한 번 더 읽음');
+        ok(r6.getsAtMake >= 1 && r1.getsAtMake === 0, '켠 날은 [파일 만들기]를 누르면 서버 이월을 한 번 더 읽음 · 꺼진 날은 안 읽음(종전과 같은 요청)', [r6.getsAtMake, r1.getsAtMake]);
         const hi = pick.rows[0] + pick.rows[1], lo = pick.rows[0], rA = await run(br, fx, { except: EXC, carry: CAR(hi), carryAtMake: CAR(lo), fill: [3], vp: { width: 390, height: 844 }, touch: true }), aA = alloc(lo + 3);
         ok(rA.errs.length === 0 && !!rA.stop && rA.stop.files === 0 && rA.stop.msg.includes('이월 잔여가 바뀌었어요') && rA.stop.msg.includes(hi + ' → ' + lo + '박스') && /다시 눌러/.test(rA.stop.msg), '화면이 본 이월 ' + hi + ' 이 그 사이 ' + lo + ' 로 바뀜 = 파일을 안 만들고 「이월 잔여가 바뀌었어요(… ' + hi + ' → ' + lo + '박스) … 다시 눌러 주세요」', rA.stop);
         ok(!!rA.stop && rA.stop.text.includes('이월 잔여 ' + lo + '박스') && !rA.stop.text.includes('이월 잔여 ' + hi + '박스') && rA.stop.vals[0] === '3', '칸의 이월 표시가 새 값 ' + lo + ' 으로 바뀜 · 친 「오늘 올리는 수」 3 은 그대로', rA.stop);
         ok(rA.posts.length === 1 && JSON.stringify(rA.posts[0].items) === JSON.stringify([{ name: pick.A, add: 3, carry: lo, want: lo + 3, got: aA.got, over: aA.over }]) && sum(rA.files[exFile].Sheet1) === aA.got, '다시 누르면 새 이월 ' + lo + ' + 오늘 3 으로 가름(옛 이월로는 한 번도 안 나감)', rA.posts);
         const rB = await run(br, fx, { except: EXC, carry: CAR(lo), failAtMake: true, fill: [3] });
-        ok(rB.errs.length === 0 && !!rB.stop && rB.stop.files === 0 && /이월 잔여를 읽지 못해 파일을 만들지 않았어요/.test(rB.stop.msg) && /안 보냄/.test(rB.stop.msg), '이월을 못 읽으면 = 파일을 안 만들고 알림(「오늘은 안성 안 보냄」 길 안내)', rB.stop);
-        ok(!rB.files[exFile] && JSON.stringify(Object.keys(rB.files).sort().map(fn => [fn, rB.files[fn]])) === norm(r0), '그 상태에서 「오늘은 안성 안 보냄」을 체크하고 다시 누르면 = 전부 기준 파일로 만들어짐(안성 가름 0)', rB.names);
+        ok(rB.errs.length === 0 && !!rB.stop && rB.stop.files === 0 && /이월 잔여를 읽지 못해 파일을 만들지 않았어요/.test(rB.stop.msg) && /체크를 풀면 전부/.test(rB.stop.msg), '이월을 못 읽으면 = 파일을 안 만들고 알림(「오늘 안성으로 보냄」 체크를 푸는 길 안내)', rB.stop);
+        ok(!rB.files[exFile] && JSON.stringify(Object.keys(rB.files).sort().map(fn => [fn, rB.files[fn]])) === norm(r0), '그 상태에서 체크를 풀고 다시 누르면 = 전부 기준 파일로 만들어짐(안성 가름 0)', rB.names);
 
         console.log('\n⑦ 조공 발주서 양식(format jogong) · 폭 390 터치');
         const EXJ = { [pick.partner]: { label: '안성', names: [pick.A], sizeOk: false, format: 'jogong' } }, jogFile = '발주서(' + shortOf(pick.partner) + ' 안성)' + (exFile.match(/\)(.*)\.xlsx$/) || ['', ''])[1] + '.xlsx';

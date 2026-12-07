@@ -12,10 +12,16 @@ const newPath = path.join(ROOT, 'public', 'final-order-core.js');
 let oldPath = process.argv[2];
 if (!oldPath) { oldPath = path.join(os.tmpdir(), 'v1186-core-old-' + process.pid + '.js'); fs.writeFileSync(oldPath, cp.execSync('git show b754433:public/final-order-core.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })); process.on('exit', () => { try { fs.unlinkSync(oldPath); } catch (e) { } }); }
 const O = require(oldPath), N = require(newPath);
+/* #1391: ①·④ 는 「#1186(+#1187) 이 바꾼 줄이 날짜 읽기뿐」이라는 그때 변경 기록을 지키는 단언 — 그 뒤 #1336·#1368·#1383·#1385 가 core 에 내보낸 이름·줄을 일부러 더해
+   지금 파일과 견주면 늘 실패한다 → ①·④ 는 #1187 커밋(c7f90f3)의 core 와 견줌(기록 고정) · ②·③ 은 종전처럼 지금 파일(N)로 「날짜 무관 동작이 옛 판과 같은지」를 계속 지킴 */
+const frozenPath = path.join(os.tmpdir(), 'v1186-core-c7f-' + process.pid + '.js');
+fs.writeFileSync(frozenPath, cp.execSync('git show c7f90f3:public/final-order-core.js', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })); process.on('exit', () => { try { fs.unlinkSync(frozenPath); } catch (e) { } });
+const F = require(frozenPath);
 const J = v => JSON.stringify(v, (k, x) => x instanceof Map ? ['__map', [...x]] : x instanceof Set ? ['__set', [...x]] : x === undefined ? '__undef' : x);
 const same = (name, fn) => { let a, b, ea = null, eb = null; try { a = J(fn(O)); } catch (e) { ea = String(e && e.message); } try { b = J(fn(N)); } catch (e) { eb = String(e && e.message); } return a === b && ea === eb ? null : { name, old: (ea || a || '').slice(0, 200), neu: (eb || b || '').slice(0, 200) }; };
 
-ok('① 내보낸 이름 = 종전 + ghostDate·ghostInLine 둘뿐', Object.keys(N).filter(k => !(k in O)).sort().join() === 'ghostDate,ghostInLine' && Object.keys(O).every(k => k in N), [Object.keys(O).length, Object.keys(N).length]);
+ok('① 내보낸 이름 = 종전 + ghostDate·ghostInLine 둘뿐(#1187 판 기준)', Object.keys(F).filter(k => !(k in O)).sort().join() === 'ghostDate,ghostInLine' && Object.keys(O).every(k => k in F), [Object.keys(O).length, Object.keys(F).length]);
+ok('① 지금 파일도 옛 내보낸 이름을 하나도 안 잃음', Object.keys(O).every(k => k in N), Object.keys(O).filter(k => !(k in N)));
 ok('① 상수 같음(HEADERS·WIDTHS·CAT_RGB·DEFAULT_MEMO)', ['HEADERS', 'WIDTHS', 'CAT_RGB', 'DEFAULT_MEMO'].every(k => J(O[k]) === J(N[k])));
 
 // ② prepLines
@@ -63,7 +69,7 @@ push('splitSignal', c => c.splitSignal('3박스 중 1박스만 먼저'));
 ok(`③ 날짜와 무관한 함수 구/신 같음`, !T.length, T.slice(0, 3));
 
 // ④ 소스 차이 줄
-const a = fs.readFileSync(oldPath, 'utf8').replace(/\r\n/g, '\n').split('\n'), b = fs.readFileSync(newPath, 'utf8').replace(/\r\n/g, '\n').split('\n');
+const a = fs.readFileSync(oldPath, 'utf8').replace(/\r\n/g, '\n').split('\n'), b = fs.readFileSync(frozenPath, 'utf8').replace(/\r\n/g, '\n').split('\n');
 const sa = new Set(a), sb = new Set(b), gone = a.filter(l => !sb.has(l)), came = b.filter(l => !sa.has(l));
 const GONE = ['const isoOf = (y, m, d)', '일/))) { d = +m[1]; mo = tm;', 'let iso = isoOf(y, mo, d); if (!iso) return null;', 'Date.parse(iso) < Date.parse(today) - 300', 'if (indivNoDate && shipDate) { date = shipDate;', 'else if (indivNoDate) notes.push({ srcLine, raw: line, type:', 'parseDate, fmtPhone, readSender, DEFAULT_MEMO', '))?/))) { mo = +m[1]; d = +m[2]; if (m[3]) y =', '.월]'];   // 끝 2줄 = #1187(「2.5kg」 무게 · 날짜 아님)
 ok('④ 소스 차이 = 사라진 줄 9(날짜 읽기 4 · 없는 날짜 처리로 조건이 붙은 2 · 내보내기 1 · #1187 kg 2)뿐 · 새 줄 ' + came.length + '(전부 날짜 읽기·없는 날짜 구간)', gone.length === 9 && GONE.every(g => gone.some(l => l.includes(g))) && came.length === 30, { gone: gone.map(l => l.trim().slice(0, 60)), came: came.length });

@@ -8,7 +8,8 @@ const { ok, end } = L.counter('#1184 지시 권한 검증');
 
 const SCHEMA = `
 CREATE TABLE pending_orders (id SERIAL PRIMARY KEY, content TEXT, status VARCHAR(20) DEFAULT '대기', result JSONB, run_id INTEGER, created_at TIMESTAMP DEFAULT NOW(), processed_at TIMESTAMP, created_by TEXT, created_by_id INTEGER, is_deleted BOOLEAN DEFAULT false,
-  image_data TEXT, image_mime VARCHAR(40), file_name TEXT, image_more JSONB, mine_hidden BOOLEAN DEFAULT false, hist_hidden BOOLEAN DEFAULT false, payload JSONB, reply_to INTEGER);
+  image_data TEXT, image_mime VARCHAR(40), file_name TEXT, image_more JSONB, mine_hidden BOOLEAN DEFAULT false, hist_hidden BOOLEAN DEFAULT false, payload JSONB, reply_to INTEGER,
+  thread_name TEXT, thread_name_set BOOLEAN DEFAULT false);   -- #1391: #1364(v5.9.882) 채널 이름 칸을 목록 라우트가 읽음 → 가짜 표에도(없으면 목록 500 = 빈 목록)
 CREATE TABLE agent_runs (id SERIAL PRIMARY KEY, steps JSONB DEFAULT '[]'::jsonb, result JSONB, is_deleted BOOLEAN DEFAULT false, status TEXT);
 CREATE TABLE report_files (id SERIAL PRIMARY KEY, filename VARCHAR(200) NOT NULL, run_id INTEGER, data BYTEA NOT NULL, size_bytes INTEGER, created_at TIMESTAMP DEFAULT NOW(), is_deleted BOOLEAN DEFAULT false, purged_at TIMESTAMP);
 INSERT INTO agent_runs (id, steps, result) VALUES (10, '[{"t":"a"},{"t":"b"}]', null), (11, '[]', '{"file_id": 4}'), (12, '[{"t":"x"}]', null);
