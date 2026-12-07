@@ -1466,6 +1466,7 @@ CREATE TABLE "ship_except" (
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_by" text,
     "keys" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "plan" jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT "ship_except_pkey" PRIMARY KEY (ship_date, partner)
 );
 CREATE TABLE "shipping_holidays" (
