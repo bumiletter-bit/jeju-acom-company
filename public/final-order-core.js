@@ -895,8 +895,13 @@
         const senderOf = k => (a.senderByKey instanceof Map ? a.senderByKey.get(k) : (a.senderByKey || {})[k]) || null;
         const blank = () => ({ v: '', t: 's', s: ST_BASE });
         const all = [], unknown = [];
+        const swaps = Array.isArray(a.swap) && a.swap.length ? a.swap : null, swapSum = new Map();   // #1385 행사 품목 바꿔 잡기(없으면 아래 한 줄도 안 탐 = 종전 그대로)
         const place = (cells, src, seq) => {
-            const opt = String(cells[4].v == null ? '' : cells[4].v).trim();
+            let opt = String(cells[4].v == null ? '' : cells[4].v).trim();
+            if (swaps) {
+                const p0 = partnerOf(opt, byPartner) || picks[opt] || null, hit = swapHit(opt, swaps.filter(x => !x.partner || x.partner === p0));
+                if (hit && partnerOf(hit.opt, byPartner)) { const k = hit.from + '>' + hit.to, v = swapSum.get(k) || { from: hit.from, to: hit.to, rows: 0, qty: 0 }; v.rows++; v.qty += Number(cells[5].v) || 0; swapSum.set(k, v); opt = hit.opt; cells[4] = Object.assign({}, cells[4], { v: opt }); }
+            }
             const partner = partnerOf(opt, byPartner) || picks[opt] || null;
             if (!partner) { if (!unknown.includes(opt)) unknown.push(opt); return; }
             const jeju = isJeju(cells[8].v);
@@ -926,17 +931,74 @@
         const dongCmp = (x, y) => { const a = dongOf(x), b = dongOf(y); return (a ? 1 : 0) - (b ? 1 : 0) || (a && b ? cmpOpt(a, b) : 0); };
         const order = (x, y) => (x.jeju - y.jeju) || dongCmp(x, y) || cmpOpt(x.opt, y.opt) || (rank(x) - rank(y)) || (x.seq - y.seq);   // 제주 아닌 행 → 제주 행 · (#1368 그 안에서 일반 → 동봉물 이름순) · 옵션 글자순 · 같은 옵션은 현금 먼저
         const names = [...new Set(all.map(r => r.partner))].sort((x, y) => x.localeCompare(y, 'ko'));   // 행이 있는 거래처만 · 이름순
-        const partners = [];
-        names.forEach(name => {
-            const rows = all.filter(r => r.partner === name).sort(order); if (!rows.length) return;
+        const partners = [], exOut = [];
+        const mkP = (name, short, rows) => {
             const sum = new Map(); rows.forEach(r => sum.set(r.opt, (sum.get(r.opt) || 0) + (Number(r.cells[5].v) || 0)));
             const qty = [...sum.keys()].sort(cmpOpt).map(n => ({ name: n, qty: sum.get(n), cat: typeof a.catOf === 'function' ? a.catOf(n) : null }));
-            const P = { name, short: shortPartner(name), rows: rows.map(r => ({ src: r.src, cells: r.cells, jeju: r.jeju })), qty, total: qty.reduce((s, q) => s + q.qty, 0) };
+            const P = { name, short, rows: rows.map(r => ({ src: r.src, cells: r.cells, jeju: r.jeju })), qty, total: qty.reduce((s, q) => s + q.qty, 0) };
             const dm = new Map(); rows.forEach(r => { const d = dongOf(r); if (d) dm.set(d, (dm.get(d) || 0) + (Number(r.cells[5].v) || 0)); });
             if (dm.size) P.dong = [...dm.keys()].sort(cmpOpt).map(d => ({ name: d, qty: dm.get(d) }));   // #1368 동봉물 이름별 박스(있을 때만 칸이 생김)
-            partners.push(P);
+            return P;
+        };
+        names.forEach(name => {
+            const rows = all.filter(r => r.partner === name).sort(order); if (!rows.length) return;
+            const ex = exceptOf(a.except, name);   // #1383 택배예외수량(넣은 수가 하나도 없으면 null = 아래 한 줄이 종전 그대로)
+            if (!ex) { partners.push(mkP(name, shortPartner(name), rows)); return; }
+            const list = byPartner[name], has = n => (list instanceof Set ? list.has(n) : (list || []).includes(n));
+            const sp = splitExcept(rows, ex, has);
+            if (sp.keep.length) partners.push(mkP(name, shortPartner(name), sp.keep));
+            if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = { of: name, label: ex.label }; partners.push(P); }
+            exOut.push({ partner: name, label: ex.label, items: sp.items });
         });
-        return { partners, unknown };
+        const out = { partners, unknown };
+        if (exOut.length) out.except = exOut;   // 예외를 쓴 날에만 칸이 생김
+        if (swapSum.size) out.swap = [...swapSum.values()];   // #1385 바꿔 잡은 줄이 있을 때만
+        return out;
+    }
+
+    // #1383(대표 12/7) 택배예외수량 — 거래처가 다른 곳(효돈 안성센터)에 미리 올려 둔 물량에서 나갈 줄을 가른다. 순수 함수 · 매칭 규칙 무접촉.
+    //   except = { '<거래처>': { label:'안성', items:{ '<단가표 품목 이름>': 넣은 수 }, sizeOk:false } } · 넣은 수 0·빈칸뿐이면 null(= 안 쓴 것)
+    //   rows = 그 거래처 양식 줄(이미 정렬됨 · { opt, jeju, cells }) · has(이름) = 그 거래처 단가표에 있는 이름인가
+    //   규칙: ①품목(요청 꼬리 뗀 이름)이 예외 품목과 같은 줄만 ②제주도내·동봉물 줄은 남김 ③사이즈·과수 요청 꼬리 줄은 남김(sizeOk:true 면 보냄 = 한 칸으로 켜고 끔)
+    //         ④줄은 안 쪼갬(남은 수 < 줄 수량이면 건너뛰고 다음 줄) ⑤순서 = 받은 순서 그대로(같은 입력 = 같은 결과)
+    //   돌려줌 = { keep, ex, items:[{ name, want, got }] } · keep·ex 는 받은 줄 객체 그대로(순서 유지)
+    // #1385(대표 12/7 「행사 기간 동안 중간발주·최종발주에 행사로 들어가도록」) 행사 옵션과 값이 같은 일반 줄을 고른 주문 = 행사 품목으로 바꿔 잡음(예: …3kg(로얄과 2S~M) → …4kg(로얄과 2S~M))
+    //   매칭이 끝난 품목 이름에만 · 이름이 통째로 같을 때만(뒤에 요청 꼬리 「 S사이즈로!」·동봉물 꼬리 「 -동봉물 이름」이 붙은 꼴은 꼬리째 따라감) · 매칭 규칙 무접촉
+    //   swapActive(설정, 발송일, 단가표) = 그날 쓸 짝 목록 또는 null — 설정 { enabled, start, end, pairs:[{ partner, from, to }] } · 기간 밖·꺼짐·단가표에 없는 이름 = 안 씀
+    function swapHit(opt, pairs) {
+        const s = String(opt == null ? '' : opt);
+        for (const p of (Array.isArray(pairs) ? pairs : [])) {
+            const f = String((p && p.from) || ''), t = String((p && p.to) || ''); if (!f || !t || f === t || !s.startsWith(f)) continue;
+            const rest = s.slice(f.length); if (rest === '' || /^\s/.test(rest) || /^-\s*동봉물/.test(rest)) return { opt: t + rest, from: f, to: t };
+        }
+        return null;
+    }
+    const swapOpt = (opt, pairs) => { const h = swapHit(opt, pairs); return h ? h.opt : String(opt == null ? '' : opt); };
+    function swapActive(cfg, date, byPartner) {
+        const d = String(date || ''); if (!cfg || typeof cfg !== 'object' || cfg.enabled === false || !Array.isArray(cfg.pairs) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+        const iso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : ''), st = iso(cfg.start), en = iso(cfg.end); if (!st || !en || d < st || d > en) return null;
+        const inCat = (n, p) => { if (!byPartner) return true; const ok = arr => (arr instanceof Set ? arr.has(n) : (arr || []).includes(n)); return p ? ok(byPartner[p]) : Object.values(byPartner).some(ok); };
+        const out = cfg.pairs.filter(p => p && typeof p.from === 'string' && typeof p.to === 'string' && p.from.trim() && p.to.trim() && p.from !== p.to && inCat(p.from, p.partner) && inCat(p.to, p.partner)).map(p => (p.partner ? { partner: String(p.partner), from: p.from, to: p.to } : { from: p.from, to: p.to }));
+        return out.length ? out : null;
+    }
+
+    function exceptOf(except, partner) {
+        const e = except && typeof except === 'object' ? except[partner] : null; if (!e || !e.items) return null;
+        const items = {}; let any = false;
+        Object.keys(e.items).forEach(k => { const n = Math.floor(Number(e.items[k])); if (n > 0) { items[k] = n; any = true; } });
+        return any ? { label: String(e.label || '예외').trim() || '예외', items, sizeOk: e.sizeOk === true } : null;
+    }
+    function splitExcept(rows, ex, has) {
+        const left = Object.assign({}, ex.items), got = {}; Object.keys(left).forEach(k => { got[k] = 0; });
+        const keep = [], out = [];
+        (rows || []).forEach(r => {
+            const opt = String(r.opt == null ? '' : r.opt), q = Number(r.cells && r.cells[5] && r.cells[5].v) || 0;
+            const base = DONG_WORD.test(opt) ? null : stripTail(opt, has);
+            const ok = base != null && Object.prototype.hasOwnProperty.call(left, base) && !r.jeju && q > 0 && (base === opt || ex.sizeOk) && q <= left[base];
+            if (!ok) { keep.push(r); return; }
+            left[base] -= q; got[base] += q; out.push(r);
+        });
+        return { keep, ex: out, items: Object.keys(ex.items).map(k => ({ name: k, want: ex.items[k], got: got[k] })) };
     }
 
     // 택배사 양식 워크시트(머리글 13칸 · 너비 · 서식). XLSX 는 인자로 받는다(xlsx-js-style).
@@ -973,7 +1035,7 @@
         return !/[가-힣A-Za-z0-9]/.test(m.replace(SO_SIZE, ' ').replace(SO_WORDS, ' '));
     }
 
-    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, splitDong, dongBad, DONG_HINT, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
+    const api = { sizeOnlyMemo, prepLines, sizeLines, gwaLines, boxTails, parseCash, cashCheck, splitSignal, partnerOf, stripTail, splitDong, dongBad, DONG_HINT, shortPartner, isJeju, applySenders, buildRows, buildOutput: buildRows, splitExcept, exceptOf, swapHit, swapOpt, swapActive, sheetOf, qtySheetOf, senderHint, senderCue, sameDayOnly, memoRest,
         parseDate, ghostDate, ghostInLine, fmtPhone, readSender, DEFAULT_MEMO, HEADERS, WIDTHS, CAT_RGB };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.FinalOrderCore = api;

@@ -1024,19 +1024,20 @@
         if (cf.ok) (cf.rows || []).forEach(r => add('cafe24', r['주문상품명(세트상품 포함)'], r['배송메시지'], r['수량'], r));
         if (cp.ok) (cp.rows || []).forEach(r => add('coupang', r['노출상품명(옵션명)'] || r['등록상품명'], r['배송메세지'], r['구매수(수량)'], r));
         const map = new Map(), umap = new Map();
+        const swp = QTY.swap && window.FinalOrderCore && window.FinalOrderCore.swapOpt ? QTY.swap : null, sw = n => (swp ? window.FinalOrderCore.swapOpt(n, swp) : n);   // #1385 행사 품목 바꿔 잡기(오늘이 기간 안일 때만 · 없으면 그대로)
         for (const g of lines) {
             const sm = QTY_SIZE.exec(g.opt);
             let name = matchProduct(sm ? sm[1] : g.opt);
             if (sm && typeof name === 'string' && !name.startsWith('[미매칭]')) name = name + ' ' + sm[2] + '사이즈로!';
             if (typeof name !== 'string' || name.startsWith('[미매칭]')) { const k = `[${g.ch}] ${g.opt}`; umap.set(k, (umap.get(k) || 0) + g.qty); continue; }
-            map.set(name, (map.get(name) || 0) + g.qty);
+            name = sw(name); map.set(name, (map.get(name) || 0) + g.qty);
         }
         // #860 현금 줄(올린 현금파일 행 뒤에 메모함 행 · 최종발주 omMergeCash 와 같은 순서) — 「!」 현금 손님 = 더함 · 입력삭제 주소 줄 = 그 구매자 주문이 이미 집계에 있으면 안 더함(박스 수 그대로)
         const cBlank = cashAll.filter(r => r && !(r.qty > 0 && String(r.opt || '').trim())).length; if (cBlank) umap.set('[현금] (품목 없음)', (umap.get('[현금] (품목 없음)') || 0) + cBlank);   // 품목·수량 빈 줄 = 미매칭 장에 줄 수로(조용히 안 버림)
         const cAdd = qtyCashPick(cashAll, tels, indivTels); st.cashRows = cashAll.length; st.cashSkip = cashAll.filter(r => !r.bang).length - cAdd.filter(r => !r.bang).length;
         cAdd.forEach(r => { const it = qtyCashItem(r.opt, aoInvoicePricingByPartner, window.FinalOrderCore); st.cashQty += r.qty;
             if (!it) { const k = `[현금] ${r.opt}`; umap.set(k, (umap.get(k) || 0) + r.qty); return; }
-            map.set(it.name, (map.get(it.name) || 0) + r.qty); cashPart.set(it.name, it.partner); });
+            const nm = sw(it.name); map.set(nm, (map.get(nm) || 0) + r.qty); cashPart.set(nm, it.partner); });
         const items = [...map.entries()].map(([name, qty]) => ({ name, qty, cat: qtyCategory(name), partner: aoItemPartner(name.replace(/\s+(2S|S|M)사이즈로!$/, '')) || cashPart.get(name) || '기타' }));
         const urows = [...umap.entries()].map(([name, qty]) => ({ name, qty, cat: 'none' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
         QTY.stat = st;
@@ -1061,6 +1062,7 @@
         const track = (p, key) => p.then(v => { chState[key] = v && v.ok ? nfmt(v.count != null ? v.count : (v.rows || []).length) + '건' : '실패'; paint(); return v; }, e => { chState[key] = '실패'; paint(); throw e; });
         try {
             await aoLoadInvoicePricing();   // 매번 오늘 단가표 품목명으로(#440)
+            QTY.swap = null; try { const cr = await api('/api/invoice/catalog'), C = window.FinalOrderCore; if (cr && cr.swap && C && C.swapActive) QTY.swap = C.swapActive(cr.swap, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), cr.byPartner); } catch (e) { QTY.swap = null; }   // #1385 오늘(KST)이 행사 기간 안이면 그 짝 · 실패·옛 서버 = 종전대로
             const omP = qtyOmLoad();   // #860 발주 메모함(읽기만 · used·비우기 없음) — 실패·옛 서버 = 메모함 없이 종전대로
             const rv = await Promise.allSettled([
                 track(api('/api/agent-office/naver/invoice-orders?days=' + QTY_DAYS), 'naver'),

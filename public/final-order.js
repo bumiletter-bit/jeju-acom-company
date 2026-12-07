@@ -517,6 +517,7 @@
         try {
             await ensureFrame(); fillShip();
             if (!st.byPartner) st.byPartner = await loadCatalog();
+            else swapRefresh();   // #1385 창을 다시 열 때마다 행사 품목 설정만 새로(단가표 이름은 종전대로 처음 한 번)
         } catch (err) { showError(err); }
         syncInput();
     }
@@ -528,10 +529,12 @@
         if (window.__aoDesk && typeof window.__aoDesk.plusFocus === 'function') window.__aoDesk.plusFocus('final');   // #653-나: 「최종발주」는 [+] 메뉴 안 → 그 일의 바로가기(없으면 [+])로
         else { const b = $('desk-final-now'); if (b) b.focus({ preventScroll: true }); }
     }
+    function swapRefresh() { try { if (typeof window.api !== 'function') return; window.api('/api/invoice/catalog').then(r => { if (r && r.byPartner) st.swapCfg = r.swap || null; }).catch(() => {}); } catch (e) { /* 못 읽으면 앞 값 그대로 */ } }
     async function loadCatalog() {
         const r = typeof window.api === 'function' ? await window.api('/api/invoice/catalog') : await (await fetch('/api/invoice/catalog', { headers: { Authorization: 'Bearer ' + localStorage.getItem('jwt_token') } })).json();
         if (!r || !r.byPartner) throw new Error('품목별 금액(단가표)을 불러오지 못했어요.');
         if (!Object.keys(r.byPartner).length) throw new Error('이번 주 품목별 금액이 등록돼 있지 않아요. 먼저 등록한 뒤 다시 눌러 주세요.');
+        st.swapCfg = r.swap || null;   // #1385 행사 품목 바꿔 잡기 설정(없으면 null = 종전 그대로)
         return r.byPartner;
     }
     function fillShip() {
@@ -2336,7 +2339,7 @@
                 program2.push({ key, cells }); }); });
         // #1146(대표 11/14) 입력삭제에 묶인 메모함 주소 줄 = 택배 양식에는 처음 넣은 보내는 분 번호(B)·구매자 연락처(K) · 짝짓기·카드·수량은 위에서 끝남(열쇠 번호 그대로) · 여기서 양식 칸만 바꿔 끼움
         const cashOut = rows => rows.map(r => { if (!r || !r.om || !r.out) return r; const cells = r.cells.slice(); cells[1] = r.out.b; cells[10] = r.out.k; return Object.assign({}, r, { cells }); });
-        const out = core().buildRows({ program: program2, cash: cashOut(cashRowsWithSize(cashLive())), byPartner: st.byPartner, picks, senderByKey: sby, defaultMemo: DEFAULT_MEMO });
+        const out = core().buildRows({ program: program2, cash: cashOut(cashRowsWithSize(cashLive())), byPartner: st.byPartner, picks, senderByKey: sby, defaultMemo: DEFAULT_MEMO, swap: st.swapCfg && core().swapActive ? core().swapActive(st.swapCfg, kstToday(), st.byPartner) : null });   // #1385 swap = 오늘(파일 만드는 날 · KST)이 행사 기간 안일 때 쓸 짝(기간 밖·설정 없음 = null)
         if (out.unknown && out.unknown.length) { buildCards(); applyOrderDecisions(); renderReview(); throw new Error('거래처를 못 정한 품목이 새로 생겼어요. 위에서 골라 주세요.'); }
         const dot = mdDot(s.shipDate), files = [];
         const colorOf = name0 => { const name = dongBase(name0); return (/!$/.test(name) && !inCatalog(name) && core().stripTail(name, inCatalog) !== name ? CAT_RGB.orange : CAT_RGB[typeof window.qtyCategory === 'function' ? window.qtyCategory(name) : '']) || null; };   // #1368 동봉물 줄은 꼬리 뗀 품목 색(사이즈 꼬리 줄 = 주황 그대로)   // #525: 요청 꼬리가 붙은 줄 = 사이즈 꼬리 줄과 같은 주황
@@ -2378,6 +2381,7 @@
             <div class="fo-notes">
             <p class="fo-jeju fo-note sea${jejuN ? '' : ' is-empty'}" id="fo-jeju-result"><span class="fo-note-k">제주도 배송:</span> <b>${esc(jejuText())}</b></p>
             ${settleText() ? `<p class="fo-jeju fo-note ink" id="fo-settle-result"><span class="fo-note-k">스토어 정산예정:</span> <b>${esc(settleText())}</b> <span class="fo-settle-note">네이버 스토어 양식 기준</span></p>` : ''}${bizSettleText() ? `<p class="fo-jeju fo-note ink" id="fo-settle-biz"><span class="fo-note-k">직영몰 정산예정:</span> <b>${esc(bizSettleText())}</b> <span class="fo-settle-note">네이버 직영몰 양식 기준 · 위 스토어 합계와 따로</span></p>` : ''}
+            ${Array.isArray(st.out.swap) && st.out.swap.length ? `<p class="fo-jeju fo-note ink" id="fo-swap-result"><span class="fo-note-k">행사 품목으로 바꿈:</span> <b>${esc(st.out.swap.map(x => `${swapShort(x.from)} → ${swapShort(x.to)} ${x.qty}박스`).join(' · '))}</b> <span class="fo-settle-note">행사 기간 설정 · 양식·수량표에 행사 품목으로 들어갔어요</span></p>` : ''}
             ${pl.length ? `<div class="fo-patched fo-note warn" id="fo-patched"><span class="fo-note-k">특이사항:</span> <b>${patchHead(pl)}</b> <span class="fo-settle-note">(바뀐 칸은 연보라색)</span><ul>${pl.map(x => `<li>${srcTag(pl, x)}${esc(x.screen)}</li>`).join('')}</ul></div>` : `<p class="fo-note warn is-empty" id="fo-patched-none"><span class="fo-note-k">특이사항:</span> 없음</p>`}
             </div>
             ${/재확인 실패/.test(cpMsg) ? `<p class="fo-hint err">${esc(cpMsg.replace(/^⚠️?\s*/, ''))}</p>` : /취소/.test(cpMsg) && /자동 제외/.test(cpMsg) ? `<p class="fo-hint">${esc(cpMsg.replace(/^🛡️\s*/, ''))}</p>` : ''}
@@ -2388,6 +2392,7 @@
         else el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         omResultNote(el);   // #850 넣은 메모함 줄이 있으면 [메모함 비우기]
     }
+    const swapShort = n => { const s = String(n || ''), i = s.lastIndexOf(' - '); return i >= 0 ? s.slice(i + 3) : s; };   // #1385 「… 가정용 - 3kg(로얄과 2S~M)」 → 「3kg(로얄과 2S~M)」
     function saveFile(name) { const f = st.files.find(x => x.name === name); if (!f) return; XLSX.writeFile(f.wb, f.name); }
     function savePng(short) {
         const f = st.files.find(x => x.short === short); if (!f) return;

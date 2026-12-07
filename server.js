@@ -294,6 +294,9 @@ async function initDB() {
             created_at TIMESTAMP DEFAULT NOW()
         )
     `);
+    // #1383(대표 12/7) 택배예외 단가 = 품목 줄(items)이 아니라 따로 칸 — 품목 이름을 매칭 재료로 읽는 곳들이 같은 품목 줄을 둘로 보지 않게 · ex_items = [{ name:'<items 안 품목 이름>', price }] · ex_label = '안성'
+    await pool.query(`ALTER TABLE pricing ADD COLUMN IF NOT EXISTS ex_items JSONB DEFAULT '[]'::jsonb`);
+    await pool.query(`ALTER TABLE pricing ADD COLUMN IF NOT EXISTS ex_label TEXT`);
     await pool.query(`
         CREATE TABLE IF NOT EXISTS users (
             id SERIAL PRIMARY KEY,
@@ -4849,13 +4852,24 @@ app.get('/api/invoice/catalog', authMiddleware, async (req, res) => {
     try {
         const date = String(req.query.date || kstTodayStr()).slice(0, 10);
         const r = await pool.query(
-            `SELECT partner, items FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date`, [date]);
-        const byPartner = {};
+            `SELECT partner, items, to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label FROM pricing WHERE start_date <= $1::date AND end_date >= $1::date ORDER BY id`, [date]);   // #1383 ex_* 는 칸이 아직 없어도 null 로 읽힘(to_jsonb)
+        const byPartner = {}, except = {};
         r.rows.forEach(row => {
             const s = byPartner[row.partner] = byPartner[row.partner] || [];
             (row.items || []).forEach(it => { if (it && it.name && !s.includes(it.name)) s.push(it.name); });
         });
-        res.json({ byPartner });
+        // #1383 택배예외 단가가 든 거래처만 { label, names }(이름뿐 · 단가 제외) — 그 거래처 단가표에 실제 있는 품목 이름만 · 없으면 except 칸 자체가 안 나감(응답 종전과 같음)
+        r.rows.forEach(row => {
+            const names = (Array.isArray(row.ex_items) ? row.ex_items : []).map(it => it && it.name).filter(n => n && (byPartner[row.partner] || []).includes(n));
+            if (!names.length) return;
+            const e = except[row.partner] = except[row.partner] || { label: String(row.ex_label || '').trim() || '예외', names: [] };
+            names.forEach(n => { if (!e.names.includes(n)) e.names.push(n); });
+        });
+        // #1385 행사 품목 바꿔 잡기 설정(order_item_swap { enabled, start, end, pairs:[{ partner, from, to }] }) — 아직 안 끝났고 짝 이름이 이 단가표에 다 있을 때만 { start, end, pairs } · 발송일이 기간 안인지는 화면이 봄 · 없으면 swap 칸 자체가 안 나감
+        let swap = null;
+        try { const cfg = await naverCfgGet('order_item_swap'); const pairs = cfg && cfg.end >= date ? require('./public/final-order-core.js').swapActive(cfg, cfg.end, byPartner) : null; if (pairs) swap = { start: cfg.start, end: cfg.end, pairs }; } catch (e) { swap = null; }
+        const out = { byPartner }; if (Object.keys(except).length) out.except = except; if (swap) out.swap = swap;
+        res.json(out);
     } catch (err) { handleAdminErr(res, err); }
 });
 

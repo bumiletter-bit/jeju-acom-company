@@ -93,10 +93,12 @@ function memoBuyerMap(memoAddr) {
 }
 // #1147(대표 11/14) memoGuard = 그날 짝 지은 주소 줄(pair_orig 있음 · 최종발주 「오늘 씀」 전 줄 포함 · 표식 없어도 읽음) — 묶기엔 안 쓰고 「이 운송장은 보내는 분 번호 주인 것이 아님」 막이에만
 //   ordersPartial = 채널 하나라도 조회 실패(주문 목록이 덜 옴) → 주문 목록이 온전해야 안전한 갈래(#965 「보내는 분 번호가 그날 구매자 아님」 묶기 · #1145 「그 구매자 주문 하나뿐」)는 끔
-function matchShipments({ ships, orders: ordersAll, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial }) {
+function matchShipments({ ships, orders: ordersAll, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial, swap }) {
     const HOLD = new Set(Array.isArray(holdKeys) ? holdKeys.map(String) : []), orders = HOLD.size ? ordersAll.filter(o => !HOLD.has(o.channel + ':' + o.order_key)) : ordersAll;
     const IND = indivKeys instanceof Set ? indivKeys : new Set(Array.isArray(indivKeys) ? indivKeys.map(String) : []);
     for (const o of orders) if (o.canon === undefined) o.canon = canonOf(o.option, pricingNames);
+    // #1385 행사 품목 바꿔 잡기(그 발송일에 쓰는 짝만 넘어옴) — 최종발주가 「3kg 로얄과」 주문을 「4kg 로얄과」 줄로 내보낸 날은 주문 쪽 단가표 이름도 같은 짝으로 바꿔 운송장 상품명과 견줌(주문 옵션 글·손님 안내는 그대로)
+    if (Array.isArray(swap) && swap.length) { const SW = new Map(swap.map(p => [normProd(p.from), normProd(p.to)])); for (const o of orders) if (o.canon && !o.swapped && SW.has(o.canon)) { o.canon = SW.get(o.canon); o.swapped = true; } }
     for (const s of ships) if (s.canon === undefined) { const c = canonOf(s.product, pricingNames); s.canonReal = !!c; s.canon = c || normProd(s.product); }
     const byT = (a, b) => (a.tracking < b.tracking ? -1 : a.tracking > b.tracking ? 1 : 0);
     const cash = ships.filter(s => s.cash).sort(byT), live = ships.filter(s => !s.cash).sort(byT);
@@ -385,7 +387,8 @@ module.exports = function mountInvoiceAuto(app, d) {
             // #1147 막이용(묶기엔 안 씀) = 그날 짝 지은 주소 줄 + 최종발주 「오늘 씀」 전 열린 줄 · 표식 없어도 · 실패하면 막이 없이 종전
             try { const gr = await pool.query(`SELECT kind, cells, service, pair_orig FROM order_memo_rows WHERE kind = 'cash' AND pair_orig IS NOT NULL AND (ship_date = $1::date OR (ship_date IS NULL AND (used_on = $1::date OR (used_on IS NULL AND state = 'open'))))`, [shipDate]);
                 memoGuard = memoOut(gr.rows); } catch (e) { log.error('[#1147 메모함 짝 줄 막이] 읽기 실패(막이 없이):', e && e.message); }
-            const m = matchShipments({ ships, orders, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial });
+            let swap = null; try { const SA = require('./public/final-order-core.js').swapActive, sc = await cfgGet('order_item_swap'); swap = SA(sc, today, byPartner) || SA(sc, shipDate, byPartner); } catch (e) { swap = null; }   // #1385 기준 = 돌리는 날(KST) · 뒤늦게 올리는 날을 위해 발송일이 기간 안이어도 · 설정 없음·기간 밖 = null(종전 그대로)
+            const m = matchShipments({ ships, orders, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial, swap });
             const card = buildCard(m, orders);
             // 송장 색인(delivery_shipments) — 종전 LOIS 업로드와 같은 upsert(파일마다 · 같은 운송장은 합침) · 실패해도 짝 결과는 돌려줌
             let indexUp = 0, indexErr = null;

@@ -74,6 +74,9 @@ function tableHtml(rows, total, opt) {
     const names = [...new Set(pr.map(r => r.nm).filter(Boolean))];
     const byPartner = {}; pr.forEach(r => { if (!r.nm) return; (byPartner[r.partner] = byPartner[r.partner] || new Set()).add(r.nm); });
     const partnerOf = nm => { const base = String(nm).replace(/\s+(2S|S|M)사이즈로!$/, ''); return Object.keys(byPartner).find(p => byPartner[p].has(base)) || null; };
+    // #1385 행사 품목 바꿔 잡기(화면 중간발주·최종발주와 같은 함수·같은 설정 · 오늘(KST)이 기간 안일 때만 · 설정 없음·실패 = 종전 그대로)
+    let swaps = null, swapOpt = null;
+    try { const FC = require(path.join(ROOT, 'public', 'final-order-core.js')), sc = (await pool.query(`SELECT value FROM agent_office_config WHERE key = 'order_item_swap'`)).rows[0]; swaps = sc ? FC.swapActive(sc.value, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), byPartner) : null; swapOpt = FC.swapOpt; } catch (e) { swaps = null; }
     // ② 러너
     let res;
     if (NO_RUN) res = JSON.parse(fs.readFileSync(NO_RUN, 'utf8'));
@@ -91,6 +94,7 @@ function tableHtml(rows, total, opt) {
         let name = M.matchProduct(sm ? sm[1] : (g.opt || ''));
         if (sm && typeof name === 'string' && !name.startsWith('[미매칭]')) name = name + ' ' + sm[2] + '사이즈로!';
         if (typeof name !== 'string' || name.startsWith('[미매칭]')) { unmatched.push({ ch: g.ch, opt: String(g.opt || ''), qty }); continue; }
+        if (swaps && swapOpt) name = swapOpt(name, swaps);
         map.set(name, (map.get(name) || 0) + qty);
     }
     const agg = [...map.entries()].map(([name, qty]) => ({ name, qty, cat: M.qtyCategory(name), partner: partnerOf(name) || '기타' })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
