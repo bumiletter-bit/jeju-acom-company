@@ -102,7 +102,7 @@ async function settleTotals(pool, helpers, ym) {
     for (const r of rows) {
         if (r.partner === SETTLE_PARTNER.sion) out.sion += r.amount;
         else if (r.partner === SETTLE_PARTNER.hyodon) out.hyodon += r.amount;
-        if (CJ_PARTNERS.includes(r.partner)) boxes += (r.items || []).reduce((q, it) => q + (Number(it && it.qty) || 0), 0);
+        if (CJ_PARTNERS.includes(r.partner)) boxes += require('./ship-except.js').cjQty(r.items || []);   // #1383 택배예외 줄은 박스 수에서 뺌(정산관리와 같은 계산)
     }
     const carry = Number(((await pool.query(`SELECT amount FROM cj_carryover WHERE month = $1 LIMIT 1`, [ym])).rows[0] || {}).amount) || 0;
     out.cj = boxes * CJ_BOX_FEE + carry;

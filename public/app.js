@@ -2043,7 +2043,7 @@ async function renderSettlementCalendar() {
         // CJ 결제완료는 대성/효돈/애월과 독립적으로 cjPaidMap에서 관리
         if (s.partner === '대성(시온)' || s.partner === '효돈농협' || s.partner === '기타거래처') {
             const items = s.items || [];
-            const boxCount = items.reduce((sum, item) => sum + (item.qty || 0), 0);
+            const boxCount = cjBoxQty(items);   // #1383 택배예외 줄(이름 끝 「 [안성]」 · 택배비 포함 단가)은 안 셈
             const cjCost = boxCount * 3100;
             dailyPayments[s.date].cj += cjCost;
         }
@@ -3207,6 +3207,8 @@ function getInheritedBoxTypeMap() {
     return map;
 }
 
+// #1383 택배비를 세는 박스 수 = 택배예외 줄(이름이 「 [글자]」로 끝남 = 택배비 포함 단가)을 뺀 수량 합 · 그런 줄이 없으면 종전 합과 같음(서버 ship-except.js cjQty 와 같은 규칙)
+function cjBoxQty(items) { return (items || []).reduce((sum, item) => sum + (item && /\s\[[^\[\]]{1,10}\]$/.test(String(item.name || '')) ? 0 : ((item && item.qty) || 0)), 0); }
 function addPricingRow(name, price, boxType) {
     name = name || ''; price = price || ''; boxType = boxType || '해당없음';
     const container = document.getElementById('pricing-rows');
@@ -3297,6 +3299,7 @@ async function renderPricingList() {
                         <td style="white-space:nowrap;">${pricingBoxBadge(it.boxType)}</td>
                     </tr>`;
                 });
+                if (Array.isArray(item.exItems) && item.exItems.length) rows += `<tr class="${colorClass} pricing-ex"><td colspan="5" style="font-size:13px;"><strong>택배예외(${aoEsc(item.exLabel || '예외')}) 단가</strong> · ${item.exItems.map(x => `${aoEsc(String(x.name || '').split(' - ').pop())} ${(Number(x.price) || 0).toLocaleString()}원`).join(' · ')} <span style="color:var(--text-mid);">— 택배비 포함 · 최종발주 「택배예외수량」으로 나간 박스에만 · 고치기는 총괄·에이전트 오피스에</span></td></tr>`;   // #1383 읽기 줄(있을 때만)
             }
         });
         tbody.innerHTML = rows;
@@ -7411,21 +7414,21 @@ async function renderWeeklySettlement() {
                     if (s.partner === '대성(시온)') {
                         daesungTotal += (s.amount || 0);
                         const items = s.items || [];
-                        const cjCost = items.reduce((sum, item) => sum + (item.qty || 0), 0) * 3100;
+                        const cjCost = cjBoxQty(items) * 3100;
                         if (!cjByDate[s.date]) cjByDate[s.date] = 0;
                         cjByDate[s.date] += cjCost;
                     }
                     if (s.partner === '효돈농협') {
                         hyodonTotal += (s.amount || 0);
                         const items = s.items || [];
-                        const cjCost = items.reduce((sum, item) => sum + (item.qty || 0), 0) * 3100;
+                        const cjCost = cjBoxQty(items) * 3100;
                         if (!cjByDate[s.date]) cjByDate[s.date] = 0;
                         cjByDate[s.date] += cjCost;
                     }
                     if (s.partner === '기타거래처') {
                         aewolTotal += (s.amount || 0);
                         const items = s.items || [];
-                        const cjCost = items.reduce((sum, item) => sum + (item.qty || 0), 0) * 3100;
+                        const cjCost = cjBoxQty(items) * 3100;
                         if (!cjByDate[s.date]) cjByDate[s.date] = 0;
                         cjByDate[s.date] += cjCost;
                     }
@@ -10992,7 +10995,10 @@ function aoSettleBodyHtml(r, partner) {
     const dupWarn = c.existing
         ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:8px;color:#a67c00;font-size:13px;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). <strong>저장하면 덮어씁니다</strong>.</div>`
         : '';
-    return `${dupWarn}${warn}
+    const exNote = c.except && Array.isArray(c.except.applied) && c.except.applied.length
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#eef4ff;border:1px solid #c7d7fe;border-radius:8px;color:#1e3a8a;font-size:13px;">택배예외(${aoEsc(c.except.label)}) 반영: ${c.except.applied.map(a => `${aoEsc(String(a.name).split(' - ').pop())} ${a.moved}박스`).join(' · ')} — 최종발주에 넣은 택배예외수량으로 나간 박스예요. 아래 「[${aoEsc(c.except.label)}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.</div>`
+        : '';   // #1383
+    return `${dupWarn}${warn}${exNote}
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
         <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:420px;">
             <thead><tr style="background:#f7f7f7;">

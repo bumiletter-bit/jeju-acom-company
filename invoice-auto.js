@@ -274,6 +274,11 @@ function exCarry(rows, date) {
     const out = {}; Object.keys(sum).forEach(p => Object.keys(sum[p]).forEach(n => { if (sum[p][n] > 0) (out[p] = out[p] || {})[n] = sum[p][n]; }));
     return out;
 }
+// #1383 그날 택배예외로 나간 주문(열쇠 「채널:주문 열쇠」)을 짝 대상에서 뺌(순수) — 열쇠가 없으면 받은 배열 그대로(같은 객체 = 종전 길)
+function skipExcept(orders, keys) {
+    const set = keys instanceof Set ? keys : new Set(Array.isArray(keys) ? keys.map(String) : []);
+    return set.size ? (orders || []).filter(o => !set.has(o.channel + ':' + o.order_key)) : orders;
+}
 function fileShipDate(name, today) {
     const s = String(name || ''), ty = +String(today).slice(0, 4), re = /(\d{1,2})\.(\d{1,2})/g; let m;
     while ((m = re.exec(s))) {
@@ -317,6 +322,7 @@ module.exports = function mountInvoiceAuto(app, d) {
         await pool.query(`CREATE TABLE IF NOT EXISTS final_order_marks (ship_date DATE PRIMARY KEY, indiv JSONB NOT NULL DEFAULT '[]', hold JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT)`);
         // #1383 택배예외수량 그날 실적(거래처별 · 품목 이름·넣은 수 want·실제 빠진 박스 got · 손님 정보 0) = 날짜·거래처당 한 줄(같은 날 다시 만들면 통째 교체) · 누계·정산이 읽음
         await pool.query(`CREATE TABLE IF NOT EXISTS ship_except (ship_date DATE NOT NULL, partner TEXT NOT NULL, label TEXT, items JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by TEXT, PRIMARY KEY (ship_date, partner))`);
+        await pool.query(`ALTER TABLE ship_except ADD COLUMN IF NOT EXISTS keys JSONB NOT NULL DEFAULT '[]'`);   // 그날 예외로 나간 주문 열쇠(「채널:주문 열쇠」뿐 · 손님 정보 0) = 자동 송장이 건너뜀
         await healSending();   // #1186 기동 복구(함수 선언은 아래 · 호출은 장착이 끝난 뒤라 닿음)
     }
 
@@ -350,8 +356,9 @@ module.exports = function mountInvoiceAuto(app, d) {
             if (over) return res.status(400).json({ ok: false, code: 'EX_OVER', error: '나간 박스가 재고(이월 잔여 + 오늘 올린 수)보다 많아요 — 이월 잔여가 그 사이 바뀌었을 수 있어요. [파일 만들기]를 다시 눌러 주세요', name: over.name, carry: car[over.name] || 0 });
             // 🔴 시험 번호 계정 · 로컬 기동 = 저장 안 함(위 표식 저장과 같은 막이 · 메모리 DB 검증만 MARKS_LOCAL_WRITE=1)
             if (Number(req.user && req.user.id) >= 990000 || (!process.env.RENDER && process.env.MARKS_LOCAL_WRITE !== '1')) return res.json({ ok: true, skipped: true });
-            await pool.query(`INSERT INTO ship_except (ship_date, partner, label, items, updated_at, updated_by) VALUES ($1::date, $2, $3, $4::jsonb, now(), $5) ON CONFLICT (ship_date, partner) DO UPDATE SET label = EXCLUDED.label, items = EXCLUDED.items, updated_at = now(), updated_by = EXCLUDED.updated_by`, [date, partner, label, JSON.stringify(items), who]);
-            await writeAudit({ action: 'ship_except', targetType: 'ship_except', targetId: null, changes: { date, partner, label, items }, source: 'invoice-auto', actor: adminActor(req) });
+            const keys = Array.isArray(b.keys) ? markList(b.keys).slice(0, MARK_MAX) : [];   // 예외로 나간 주문 열쇠(표식과 같은 꼴 · 주문번호뿐)
+            await pool.query(`INSERT INTO ship_except (ship_date, partner, label, items, keys, updated_at, updated_by) VALUES ($1::date, $2, $3, $4::jsonb, $6::jsonb, now(), $5) ON CONFLICT (ship_date, partner) DO UPDATE SET label = EXCLUDED.label, items = EXCLUDED.items, keys = EXCLUDED.keys, updated_at = now(), updated_by = EXCLUDED.updated_by`, [date, partner, label, JSON.stringify(items), who, JSON.stringify(keys)]);
+            await writeAudit({ action: 'ship_except', targetType: 'ship_except', targetId: null, changes: { date, partner, label, items, keys: keys.length }, source: 'invoice-auto', actor: adminActor(req) });
             res.json({ ok: true, date, partner, items: items.length });
         } catch (e) { log.error('[#1383 택배예외수량] 저장 실패:', e && e.message); res.status(500).json({ ok: false, error: '택배예외수량을 저장하지 못했어요' }); }
     });
@@ -434,12 +441,16 @@ module.exports = function mountInvoiceAuto(app, d) {
             try { const gr = await pool.query(`SELECT kind, cells, service, pair_orig FROM order_memo_rows WHERE kind = 'cash' AND pair_orig IS NOT NULL AND (ship_date = $1::date OR (ship_date IS NULL AND (used_on = $1::date OR (used_on IS NULL AND state = 'open'))))`, [shipDate]);
                 memoGuard = memoOut(gr.rows); } catch (e) { log.error('[#1147 메모함 짝 줄 막이] 읽기 실패(막이 없이):', e && e.message); }
             let swap = null; try { const SA = require('./public/final-order-core.js').swapActive, sc = await cfgGet('order_item_swap'); swap = SA(sc, today, byPartner) || SA(sc, shipDate, byPartner); } catch (e) { swap = null; }   // #1385 기준 = 돌리는 날(KST) · 뒤늦게 올리는 날을 위해 발송일이 기간 안이어도 · 설정 없음·기간 밖 = null(종전 그대로)
-            const m = matchShipments({ ships, orders, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial, swap });
-            const card = buildCard(m, orders);
+            // #1383 그날 택배예외(안성)로 나간 주문 = 다른 택배사로 직접 발송처리 → 이 짝 맞추기 대상에서 뺌(운송장을 안 붙임 · 「운송장 없는 주문」·실패에도 안 셈 · 따로 ship_except 로 셈) · 그날 열쇠가 없으면 주문 목록 그대로 = 종전 결과
+            let exSkip = new Set();
+            try { const xr = await pool.query(`SELECT keys FROM ship_except WHERE ship_date = $1::date`, [shipDate]); xr.rows.forEach(r => markList(r.keys).forEach(k => exSkip.add(k))); } catch (e) { exSkip = new Set(); log.error('[#1383 택배예외 주문 열쇠] 읽기 실패(종전대로 전부 짝 대상):', e && e.message); }
+            const ordersM = skipExcept(orders, exSkip), exSkipped = orders.length - ordersM.length;
+            const m = matchShipments({ ships, orders: ordersM, pricingNames, indivKeys, holdKeys, memoAddr, memoGuard, ordersPartial, swap });
+            const card = buildCard(m, ordersM);
             // 송장 색인(delivery_shipments) — 종전 LOIS 업로드와 같은 upsert(파일마다 · 같은 운송장은 합침) · 실패해도 짝 결과는 돌려줌
             let indexUp = 0, indexErr = null;
             for (const p of parsed) { try { indexUp += await lois.upsert(p.wb, p.rows, shipDate, p.partner === '?' ? '' : p.partner); } catch (e) { indexErr = String(e.message || e).slice(0, 120); } }
-            const summary = { shipments: ships.length, auto: card.rows.filter(r => r.status === 'auto').length, todo: card.rows.filter(r => r.status === 'todo').length, cash: card.cash.length, extra: card.extra.length, unmatched: card.unmatched.length, todo_indiv_none: card.rows.filter(r => r.rule === 'todo_indiv_none').length, orders_without_tracking: card.orders_without_tracking, marks_source: marks.source, index_upserted: indexUp, ...(indexErr ? { index_error: indexErr } : {}) };
+            const summary = { shipments: ships.length, auto: card.rows.filter(r => r.status === 'auto').length, todo: card.rows.filter(r => r.status === 'todo').length, cash: card.cash.length, extra: card.extra.length, unmatched: card.unmatched.length, todo_indiv_none: card.rows.filter(r => r.rule === 'todo_indiv_none').length, orders_without_tracking: card.orders_without_tracking, marks_source: marks.source, ...(exSkipped ? { ship_except: exSkipped } : {}), index_upserted: indexUp, ...(indexErr ? { index_error: indexErr } : {}) };
             const filesOut = parsed.map(p => ({ name: p.name, partner: p.partner, partner_label: p.partner !== '?' ? p.partner : partnerGuess(p.rows, byPartner), rows: p.rows.length }));   // #1051 partner_label = 화면 요약 글 전용
             await pool.query(`DELETE FROM invoice_auto_runs WHERE created_at < now() - interval '90 days'`);
             await pool.query(`DELETE FROM invoice_auto_items WHERE created_at < now() - interval '90 days'`);   // #838-4 E
@@ -702,5 +713,6 @@ module.exports.canonOf = canonOf;
 module.exports.partnerGuess = partnerGuess;   // #1051
 
 module.exports.fileShipDate = fileShipDate;
-module.exports.exCarry = exCarry;   // #1383   // #1186
+module.exports.exCarry = exCarry;   // #1383
+module.exports.skipExcept = skipExcept;   // #1383   // #1186
 module.exports.realDay = realDay;

@@ -896,7 +896,7 @@
         const blank = () => ({ v: '', t: 's', s: ST_BASE });
         const all = [], unknown = [];
         const swaps = Array.isArray(a.swap) && a.swap.length ? a.swap : null, swapSum = new Map();   // #1385 행사 품목 바꿔 잡기(없으면 아래 한 줄도 안 탐 = 종전 그대로)
-        const place = (cells, src, seq) => {
+        const place = (cells, src, seq, key) => {
             let opt = String(cells[4].v == null ? '' : cells[4].v).trim();
             if (swaps) {
                 const p0 = partnerOf(opt, byPartner) || picks[opt] || null, hit = swapHit(opt, swaps.filter(x => !x.partner || x.partner === p0));
@@ -908,7 +908,7 @@
             if (jeju) cells[8] = Object.assign({}, cells[8], { s: ST_YELLOW });
             else if (fillRgb(cells[8].s) === 'FFFF00') cells[8] = Object.assign({}, cells[8], { s: ST_BASE });   // v2 는 「제주」가 들어 있기만 해도 칠한다 — 사람 기준은 「제주로 시작」
             if (String(cells[9].v == null ? '' : cells[9].v).trim() === '') cells[9] = Object.assign({}, cells[9], { v: memoDef, t: 's' });   // 빈칸에만 기본 문구(글자가 있으면 손대지 않는다)
-            all.push({ partner, src, seq, opt, jeju, cells });
+            all.push({ partner, src, seq, opt, jeju, cells, key: key == null ? null : String(key) });   // key = 화면 주문 열쇠(program 줄만 · 양식에는 안 실림 · #1383 예외로 간 주문 열쇠용)
         };
         (a.cash || []).forEach((r, i) => {
             const cells = r.cells.map((v, c) => (c === 5 ? { v: r.qty || Number(v) || 0, t: 'n', s: ST_BASE } : { v: String(v == null ? '' : v), t: 's', s: ST_BASE }));
@@ -924,7 +924,7 @@
                 if (sd.phone) cells[1] = { v: sd.phone, t: 's', s: ST_BLUE };
                 if (sd.addr) cells[12] = { v: sd.addr, t: 's', s: ST_BLUE };
             }
-            place(cells, 'program', i);
+            place(cells, 'program', i, p.key);
         });
         const rank = r => (r.src === 'cash' ? 0 : 1);
         const dongOf = r => (r.dong != null ? r.dong : (r.dong = splitDong(r.opt).dong));   // #1368 동봉물 이름('' = 일반)
@@ -948,7 +948,9 @@
             const sp = splitExcept(rows, ex, has);
             if (sp.keep.length) partners.push(mkP(name, shortPartner(name), sp.keep));
             if (sp.ex.length) { const P = mkP(name + ' ' + ex.label, shortPartner(name) + ' ' + ex.label, sp.ex); P.except = Object.assign({ of: name, label: ex.label }, ex.format ? { format: ex.format } : {}); partners.push(P); }
-            exOut.push({ partner: name, label: ex.label, items: sp.items });
+            // 줄이 「전부」 예외 묶음으로 간 주문의 화면 열쇠(박스별로 나뉜 줄은 열쇠 뒤 꼬리를 떼고 봄 · 한 줄이라도 남은 주문은 뺌 = 그 주문의 택배 박스가 자동 송장에서 빠지지 않게 · 현금 줄은 열쇠 없음)
+            const kOf = r => (r.key ? r.key.split('\u0001')[0] : ''), stay = new Set(sp.keep.map(kOf).filter(Boolean)), keys = [...new Set(sp.ex.map(kOf).filter(k => k && !stay.has(k)))];
+            exOut.push({ partner: name, label: ex.label, items: sp.items, keys });
         });
         const out = { partners, unknown };
         if (exOut.length) out.except = exOut;   // 예외를 쓴 날에만 칸이 생김

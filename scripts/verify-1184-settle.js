@@ -45,8 +45,8 @@ async function world(which) {
     const parts = [L.fn(src, 'adminOnly'), L.fn(src, 'handleAdminErr'), L.fn(src, 'normDateSafe'), L.fn(src, 'extractFeatures'), L.fn(src, 'matchItemToPricing'), L.fn(src, 'matchSettlementItemExact'), L.fn(src, 'settleDisplayCalc') || '',
         L.route(src, 'get', '/api/settlements'), L.route(src, 'put', '/api/settlements/:id/toggle-paid'),
         L.route(src, 'post', '/api/agent-office/settlement-ocr-save'), L.route(src, 'get', '/api/settlement-completions'), L.route(src, 'delete', '/api/settlement-status/:date'), 'return null;'];
-    L.load(['app', 'pool', 'authMiddleware', 'writeAudit', 'adminActor', 'settleReconRecomputeInputs', 'console'],
-        [app, W.pool, (q, r, nx) => nx(), async () => { }, () => ({ id: 1 }), async d => { recon.push(d); return []; }, { log: (...a) => logs.push(a.join(' ')), error() { } }], parts.join('\n'));
+    L.load(['app', 'pool', 'authMiddleware', 'writeAudit', 'adminActor', 'settleReconRecomputeInputs', 'console', 'SHIPEX'],   // #1383 SHIPEX = 정산 SQL 조각·택배비 박스 수 도우미(server.js 머리의 require 와 같은 모듈)
+        [app, W.pool, (q, r, nx) => nx(), async () => { }, () => ({ id: 1 }), async d => { recon.push(d); return []; }, { log: (...a) => logs.push(a.join(' ')), error() { } }, require('../ship-except.js')], parts.join('\n'));
     W.call = (m, url, body) => app.call(m, url, { user: CEO, body }).then(r => r, e => ({ code: 'THROW', body: { error: e.message } }));
     W.logs = logs; W.recon = recon;
     return W;

@@ -1250,6 +1250,7 @@ CREATE TABLE "pricing" (
     "created_at" timestamp without time zone DEFAULT now(),
     "ex_items" jsonb DEFAULT '[]'::jsonb,
     "ex_label" text,
+    "ex_format" text,
     CONSTRAINT "pricing_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "product_mappings" (

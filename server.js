@@ -11,7 +11,8 @@ const { GoogleGenAI } = require('@google/genai');
 const officeCrypto = require('officecrypto-tool');
 const { VERSION } = require('./version.js');
 const { parseExplicitDate, parseExplicitMonth, hasExplicitDay, periodRangeOf, needsQueryConfirm, isValidDateStr, parseExplicitRange, parseComparePeriods, parseWeekSpec, parseWeekdayRange } = require('./date-utils.js');
-const naverRelay = require('./naver-relay.js'); // 대표 7/24: 네이버 커머스API 중계서버 호출 클라이언트
+const naverRelay = require('./naver-relay.js');
+const SHIPEX = require('./ship-except.js');   // #1383 택배예외 정산 도우미(이름 꼬리 「 [안성]」 줄 = 예외 단가 · 택배비 제외) // 대표 7/24: 네이버 커머스API 중계서버 호출 클라이언트
 const kakaoNotify = require('./kakao-notify.js');       // 지시 #68 C4: 알림톡 뼈대 (KAKAO_NOTIFY=off 기본 — dry-run만)
 const mallApi = require('./mall-api.js');               // 지시 #85: 자사몰 게임 백엔드 (MALL_API=off 기본 — 전 라우트 503)
 const shippingSchedule = require('./shipping-schedule.js'); // 지시 #68 C3: 발송일·도착예정일 계산 (독립 모듈)
@@ -1068,6 +1069,9 @@ async function initDB() {
     await pool.query(`ALTER TABLE kakao_notify_log ADD COLUMN IF NOT EXISTS cp_tel VARCHAR(30)`);
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS cp_name VARCHAR(50)`);
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS cp_tel VARCHAR(30)`);
+    // #1387-2 발송안내 [배송조회] 한진 갈래 — 한진 송장일 때만 적음(CJ 는 안 적음 = 종전 줄 그대로) · /track 이 송장번호로 찾음
+    await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS track_no VARCHAR(30), ADD COLUMN IF NOT EXISTS carrier VARCHAR(20)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS lms_guide_log_track_idx ON lms_guide_log (track_no) WHERE track_no IS NOT NULL`);
     // ── 지시 #107: 일일 상품 스냅샷 (자사몰 실서비스 동기화 1단계 — 읽기 전용·기본 OFF·새벽 04:30 앵커)
     await pool.query(`INSERT INTO naver_auto_collect (key, enabled, interval_min) VALUES ('product_snapshot', false, 1440)
         ON CONFLICT (key) DO NOTHING`);
@@ -4127,11 +4131,11 @@ app.get('/api/settlements', authMiddleware, adminOnly, async (req, res) => {
         // jsonb_agg ORDER BY p.id ASC: 최신 pricing 기록(높은 id)이 나중에 적용되어 우선순위 가짐 (for-date API와 동일 방식)
         const settlementQuery = month
             ? `SELECT s.*,
-                 (SELECT jsonb_agg(p.items ORDER BY p.id ASC) FROM pricing p
+                 (SELECT ${SHIPEX.PRICING_ITEMS_EX_SQL} FROM pricing p
                   WHERE p.partner = s.partner AND p.start_date <= s.date AND p.end_date >= s.date) as pricing_items
                FROM settlements s WHERE TO_CHAR(s.date, 'YYYY-MM') = $1 ORDER BY s.date, s.id`
             : `SELECT s.*,
-                 (SELECT jsonb_agg(p.items ORDER BY p.id ASC) FROM pricing p
+                 (SELECT ${SHIPEX.PRICING_ITEMS_EX_SQL} FROM pricing p
                   WHERE p.partner = s.partner AND p.start_date <= s.date AND p.end_date >= s.date) as pricing_items
                FROM settlements s ORDER BY s.date, s.id`;
 
@@ -4340,7 +4344,7 @@ app.put('/api/settlements/:id/toggle-paid', authMiddleware, adminOnly, async (re
         // #1184 B6(점검 #1183): 입금 표시하는 순간의 화면 금액을 paid_amount 로 고정(나중에 단가표를 고쳐도 입금한 금액이 남게) · 입금 풀면 NULL
         //   금액 = 목록과 같은 settleDisplayCalc(그 날짜 단가표 + 품목 매칭) · 계산식 무변경
         const cur = (await pool.query(
-            `SELECT s.*, (SELECT jsonb_agg(p.items ORDER BY p.id ASC) FROM pricing p
+            `SELECT s.*, (SELECT ${SHIPEX.PRICING_ITEMS_EX_SQL} FROM pricing p
                           WHERE p.partner = s.partner AND p.start_date <= s.date AND p.end_date >= s.date) as pricing_items
              FROM settlements s WHERE s.id = $1`, [req.params.id])).rows[0];
         if (!cur) return res.status(404).json({ error: '정산 데이터를 찾을 수 없습니다' });
@@ -4432,7 +4436,7 @@ app.get('/api/settlements/total-unpaid', authMiddleware, adminOnly, async (req, 
         // 대성/효돈 미결제 합계 (pricing 동적 적용 - GET /api/settlements과 동일 방식)
         const partnerResult = await pool.query(`
             SELECT s.*,
-                (SELECT jsonb_agg(p.items ORDER BY p.id ASC) FROM pricing p
+                (SELECT ${SHIPEX.PRICING_ITEMS_EX_SQL} FROM pricing p
                  WHERE p.partner = s.partner AND p.start_date <= s.date AND p.end_date >= s.date) as pricing_items
             FROM settlements s
             WHERE COALESCE(s.is_paid, false) = false
@@ -4504,7 +4508,7 @@ app.get('/api/settlements/total-unpaid', authMiddleware, adminOnly, async (req, 
         // CJ택배: 미결제 날짜의 박스수 합산 × 3100 + 모든 이월금액
         const cjBoxResult = await pool.query(`
             SELECT s.date, SUM(
-                COALESCE((SELECT SUM((item->>'qty')::int) FROM jsonb_array_elements(
+                COALESCE((SELECT ${SHIPEX.CJ_QTY_SQL} FROM jsonb_array_elements(
                     CASE WHEN jsonb_typeof(s.items) = 'array' THEN s.items ELSE '[]'::jsonb END
                 ) item), 0)
             ) as box_count
@@ -4572,7 +4576,7 @@ app.get('/api/settlements/box-count', authMiddleware, adminOnly, async (req, res
         let daesung = 0, hyodon = 0, aewol = 0;
         result.rows.forEach(row => {
             const items = row.items || [];
-            const qty = items.reduce((sum, item) => sum + (item.qty || 0), 0);
+            const qty = SHIPEX.cjQty(items);   // #1383 택배예외 줄(택배비 포함 단가)은 박스 수에서 뺌
             if (row.partner === '대성(시온)') daesung += qty;
             else if (row.partner === '효돈농협') hyodon += qty;
             else if (row.partner === '기타거래처') aewol += qty;
@@ -4881,7 +4885,8 @@ app.get('/api/pricing', authMiddleware, adminOnly, async (req, res) => {
         const result = await pool.query('SELECT * FROM pricing ORDER BY start_date DESC, id DESC');
         const data = result.rows.map(row => ({
             id: row.id, startDate: normDateSafe(row.start_date), endDate: normDateSafe(row.end_date),
-            partner: row.partner, items: row.items
+            partner: row.partner, items: row.items,
+            ...(Array.isArray(row.ex_items) && row.ex_items.length ? { exItems: row.ex_items, exLabel: row.ex_label || '예외' } : {})   // #1383 택배예외 단가(있을 때만 · 화면 읽기 줄)
         }));
         res.json(data);
     } catch (err) {
@@ -6554,9 +6559,26 @@ app.get('/guide', async (req, res) => {
 
 // ── 지시 #99: 택배 조회 중계 — /track?n=송장번호 → 주 택배사(CJ대한통운) 조회 페이지 리다이렉트.
 //    알림톡 E 버튼 URL을 자체 주소로 고정 → 택배사·조회 URL이 바뀌어도 템플릿 무변경(재심사 없음). PII 0(송장번호만·숫자 필터).
-app.get('/track', (req, res) => {
+//    #1387-2 한진 송장(발송안내 때 lms_guide_log 에 적어 둔 송장) = 한진 조회로 자동 제출(한진 공식 조회는 GET 주소가 없어 POST 양식) · 표에 없음·옛 링크·CJ·DB 오류 = 종전 CJ 넘김
+// 택배사 글자 → 'hanjin' | ''(모름·CJ = 빈칸 = 종전 CJ 조회) — 판매처 응답의 택배사 코드·이름 어느 쪽이 와도 글자로 판정
+const guideCarrierKind = v => (/HANJIN|한진/i.test(String(v == null ? '' : v)) ? 'hanjin' : '');
+// 발송안내를 보낸 뒤 한진이면 그 줄에 송장·택배사를 적음(한진이 아니면 쓰기 0 · 실패해도 발송·기록은 그대로 = 조회만 CJ 로)
+async function guideCarrierSave(orderKey, tracking, carrierText) {
+    const kind = guideCarrierKind(carrierText), tr = String(tracking == null ? '' : tracking).replace(/[^0-9]/g, '').slice(0, 30);
+    if (!kind || !tr || !orderKey) return;
+    try { await pool.query(`UPDATE lms_guide_log SET track_no = $2, carrier = $3 WHERE order_key = $1`, [String(orderKey).slice(0, 50), tr, kind]); } catch (e) { console.error('[#1387-2 한진 송장 기록] 실패(조회는 CJ 로):', e && e.message); }
+}
+const TRACK_CJ = 'https://www.cjlogistics.com/ko/tool/parcel/tracking';
+const trackHanjinHtml = n => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>한진택배 배송조회</title></head><body style="font-family:sans-serif;text-align:center;margin:40px 16px">
+<form id="f" method="post" action="https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillResult.do"><input type="hidden" name="mCode" value="MN038"><input type="hidden" name="schLang" value="KR"><input type="hidden" name="wblnum" value="${n}">
+<p>한진택배 배송조회로 이동하고 있어요.</p><p style="color:#555">운송장 ${n}</p><button type="submit" style="min-height:44px;padding:0 20px;font-size:16px">한진택배 배송조회 열기</button></form>
+<script>document.getElementById('f').submit();</script></body></html>`;
+app.get('/track', async (req, res) => {
     const n = String(req.query.n || '').replace(/[^0-9]/g, '').slice(0, 20);
-    res.redirect('https://www.cjlogistics.com/ko/tool/parcel/tracking' + (n ? ('?gnbInvcNo=' + n) : ''));
+    let kind = '';
+    if (n) { try { const r = await pool.query(`SELECT carrier FROM lms_guide_log WHERE track_no = $1 AND carrier IS NOT NULL ORDER BY id DESC LIMIT 1`, [n]); kind = (r.rows[0] && r.rows[0].carrier) || ''; } catch (e) { kind = ''; } }
+    if (kind === 'hanjin') return res.set('Content-Type', 'text/html; charset=utf-8').set('Cache-Control', 'no-store').send(trackHanjinHtml(n));   // n 은 숫자만(위에서 거름)
+    res.redirect(TRACK_CJ + (n ? ('?gnbInvcNo=' + n) : ''));
 });
 
 // ── 지시 #92: 주문 알림톡·발주확인 이력 조회 — ?filter=manual 이면 수기 발주확인 필요 건만
@@ -7018,6 +7040,7 @@ app.post('/api/agent-office/lms-guide/:orderKey/send', authMiddleware, adminOnly
             [orderKey, ((out.matched ? out.matched.name : (po.productName || '')) + (out.noGuide ? ' (안내문 미등록)' : '')).slice(0, 200),
              kakaoNotify.maskPhone((out && out.recvTel) || od.ordererTel || (po.shippingAddress && (po.shippingAddress.tel1 || po.shippingAddress.tel2)) || ''), out.message, out.res.mode, out.res.status, out.res.error || null]);
         await guideLogMeta(orderKey, { opt: `${po.productName || ''} ${po.productOption || ''}`, pno: (await naverBizIdsMap()).has(String(orderKey)) ? '' : (po.productId || po.originalProductId || ''), pid: out.matched ? out.matched.id : null });   // #642 · #1197-B 직영몰 번호면 구매 단추 번호 안 적음(자동 길과 같게)
+        await guideCarrierSave(orderKey, tracking, (c.delivery && c.delivery.deliveryCompany) || (po.delivery && po.delivery.deliveryCompany) || '');   // #1387-2 한진이면 송장·택배사 기록(조회 버튼이 한진으로)
         await writeAudit({ action: 'manual_send', targetType: 'lms_guide', targetId: null,
             changes: { after: { order_key: orderKey, mode: out.res.mode, status: out.res.status } }, source: 'lms-guide', actor: adminActor(req) });
         res.json({ ok: true, mode: out.res.mode, status: out.res.status });
@@ -9411,6 +9434,7 @@ async function collectLmsGuideStore(store, ctx) {
                         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (order_key) DO NOTHING`,
                         [orderKey, ((out.matched ? out.matched.name : (po.productName || '')) + (out.noGuide ? ' (안내문 미등록)' : '')).slice(0, 200),
                          kakaoNotify.maskPhone((out && out.recvTel) || od.ordererTel || (po.shippingAddress && (po.shippingAddress.tel1 || po.shippingAddress.tel2)) || ''), out.message, out.res.mode, out.res.status, out.res.error || null]);
+                    await guideCarrierSave(orderKey, tracking, (c.delivery && c.delivery.deliveryCompany) || (po.delivery && po.delivery.deliveryCompany) || '');   // #1387-2 한진이면 송장·택배사 기록
                     if (out.res.status === 'sent') done++;
                     else if (out.res.mode === 'real') failed++;
                 }
@@ -12818,6 +12842,7 @@ async function collectCafe24Guide() {
                 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (order_key) DO NOTHING`,
                 [orderKey, ((matched ? matched.name : it0.product_name || '') + (hasGuide ? '' : ' (안내문 미등록)')).slice(0, 200),
                  kakaoNotify.maskPhone(recvTel), res.messageText || lmsMessage, res.mode, res.status, res.error || null]);
+            await guideCarrierSave(orderKey, it0.tracking_no, it0.shipping_company_name || it0.shipping_company_code || '');   // #1387-2 한진이면 송장·택배사 기록
             if (res.status === 'sent') done++; else if (res.mode === 'real') failed++;
         } catch (e) {
             failed++;
@@ -13076,6 +13101,7 @@ async function collectCoupangGuide() {
             await pool.query(`INSERT INTO lms_guide_log (order_key, product_name, receiver_masked, message, mode, status, error)
                 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (order_key) DO NOTHING`,
                 [orderKey, ((matched ? matched.name : optText) + (hasGuide ? '' : ' (안내문 미등록)')).slice(0, 200), kakaoNotify.maskPhone(recvTel), message, res.mode, res.status, res.error || null]);
+            await guideCarrierSave(orderKey, tracking, s.deliveryCompanyName || first.deliveryCompanyName || s.deliveryCompanyCode || '');   // #1387-2 한진이면 송장·택배사 기록
             if (res.status === 'sent') done++; else if (res.mode === 'real') failed++;
         } catch (e) {
             failed++;
@@ -15533,10 +15559,29 @@ async function settlementCalcForPartner(partner, readItems, dateStr) {
         if (!hit) { unmatched.push(it.name); rows.push({ name: it.name, matched: null, qty: it.qty, price: null, subtotal: null }); }
         else { matched++; const sub = hit.price * it.qty; total += sub; rows.push({ name: it.name, matched: hit.name, qty: it.qty, price: hit.price, subtotal: sub }); }
     }
+    // #1383 택배예외: 그날 최종발주가 저장한 실제 빠진 박스(ship_except.got)가 있으면 확인표 줄을 일반·예외로 가름(설정 ship_except.settle_mode = merged(기본)|none|separate) · 없으면 종전 그대로
+    let exInfo = null;
+    try {
+        const ex = await shipExceptForSettle(partner, dateStr);
+        if (ex) { const sp = SHIPEX.splitConfirm(rows, ex, ex.mode); if (sp.applied.length) { rows.splice(0, rows.length, ...sp.rows); total = sp.total; exInfo = { label: ex.label, mode: ex.mode, applied: sp.applied }; Object.keys(ex.price).forEach(n => { priceMap[SHIPEX.exName(n, ex.label)] = ex.price[n]; }); } }
+    } catch (e) { exInfo = null; }
     const dup = (await pool.query(`SELECT id, amount FROM settlements WHERE partner=$1 AND date::text=$2 ORDER BY id DESC LIMIT 1`, [partner, dateStr])).rows[0];
     // 수동 매칭용 품목 목록 (대표 7/20): 미매칭 품목을 대표가 직접 pricing 상품으로 고를 수 있게 확인표에 첨부
     const catalog = Object.entries(priceMap).map(([name, price]) => ({ name, price: Number(price) || 0 }));
-    return { rows, total, matched, unmatched, existing: dup ? { id: dup.id, amount: Number(dup.amount) } : null, catalog };
+    return { rows, total, matched, unmatched, existing: dup ? { id: dup.id, amount: Number(dup.amount) } : null, catalog, ...(exInfo ? { except: exInfo } : {}) };
+}
+// #1383 그 거래처·그 날짜의 택배예외 재료: { label, mode, price:{ 품목: 예외 단가 }, got:{ 품목: 그날 실제 빠진 박스 } } · 예외 단가도 실적도 없으면 null
+async function shipExceptForSettle(partner, dateStr) {
+    const pr = await pool.query(`SELECT to_jsonb(pricing.*)->'ex_items' AS ex_items, to_jsonb(pricing.*)->>'ex_label' AS ex_label FROM pricing WHERE partner = $1 AND (start_date IS NULL OR start_date <= $2) AND (end_date IS NULL OR end_date >= $2) ORDER BY start_date ASC NULLS FIRST, id ASC`, [partner, dateStr]);
+    const price = {}; let label = '';
+    pr.rows.forEach(r => { (Array.isArray(r.ex_items) ? r.ex_items : []).forEach(it => { if (it && it.name && Number(it.price) > 0) { price[it.name] = Number(it.price); label = String(r.ex_label || '').trim() || label; } }); });
+    if (!Object.keys(price).length) return null;
+    const got = {};
+    const sr = await pool.query(`SELECT items FROM ship_except WHERE partner = $1 AND ship_date::text = $2`, [partner, dateStr]);
+    sr.rows.forEach(r => (Array.isArray(r.items) ? r.items : []).forEach(x => { if (x && x.name && Number(x.got) > 0) got[x.name] = (got[x.name] || 0) + Math.floor(Number(x.got)); }));
+    const cfg = await naverCfgGet('ship_except').catch(() => null), mode = cfg && ['merged', 'none', 'separate'].includes(cfg.settle_mode) ? cfg.settle_mode : 'merged';
+    if (mode !== 'separate' && !Object.keys(got).length) return null;
+    return { label: label || '예외', mode, price, got };
 }
 // 확인표 생성 — 3개 거래처 전부 계산(candidates) + 품목 최다 매칭으로 자동 인식. 대표가 드롭다운으로 수정 가능
 async function settlementOcrBuildConfirm(order, partnerHint, readItems, runId, settleDate) {

@@ -8,6 +8,7 @@
 
 const CJ_PARTNERS = ['대성(시온)', '효돈농협', '기타거래처'];
 const CJ_BOX_FEE = 3100; // 정산관리 화면과 동일 단가
+const SHIPEX = require('../ship-except.js');   // #1383 택배예외 줄(이름 꼬리 「 [안성]」) = 예외 단가 · 택배비 박스 수에서 뺌
 const ExcelJS = require('exceljs'); // 4단계: 보고서 xlsx 생성 (순수 코드 — AI 호출 없음)
 
 function kstNow() { return new Date(Date.now() + 9 * 3600 * 1000); }
@@ -24,7 +25,7 @@ function safeItems(val) {
 async function fetchSettlements(pool, helpers, from, to) {
     const rs = await pool.query(
         `SELECT s.id, s.date, s.partner, s.amount, s.items,
-            (SELECT jsonb_agg(p.items ORDER BY p.id ASC) FROM pricing p
+            (SELECT ${SHIPEX.PRICING_ITEMS_EX_SQL} FROM pricing p
              WHERE p.partner = s.partner AND p.start_date <= s.date AND p.end_date >= s.date) AS pricing_items
          FROM settlements s
          WHERE s.date >= $1::date AND s.date <= $2::date
@@ -104,7 +105,7 @@ function groupByPartner(rows) {
 // CJ택배비: 대성/효돈/기타 정산의 박스수(qty 합계) × 3,100원 (정산관리와 동일 계산)
 function cjBoxCount(rows) {
     return rows.reduce((s, r) => CJ_PARTNERS.includes(r.partner)
-        ? s + r.items.reduce((q, it) => q + (Number(it.qty) || 0), 0) : s, 0);
+        ? s + SHIPEX.cjQty(r.items) : s, 0);
 }
 
 // ===== 지시 #5-9: 보고서 목록 통일 상한 — 초과분은 '외 N종 생략' 명시 (정직 원칙) =====

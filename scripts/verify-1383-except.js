@@ -109,6 +109,29 @@ console.log('②-1 수가 모자라 택배로 남는 박스(over) · 이월 잔�
     ok(sw.got === 2 && sw.over === 1, '3kg → 4kg 로 바뀐 줄도 같은 재고에서 나감(2박스 줄 나감 · 1박스 줄은 택배로)', sw);
 }
 
+console.log('②-3 예외로 간 주문 열쇠 · 자동 송장 건너뛰기');
+{
+    const IA = require(path.join(ROOT, 'invoice-auto.js'));
+    const o = build(core, EX({ [P4]: 1200, [P8]: 400 })), x = o.except[0], exP = o.partners.find(p => p.name === '효돈농협 안성');
+    // 가짜 자료의 program 줄 열쇠 = k0,k1,… · 4kg 일반 줄 = k0(1)·k1(3)·k4(2)·k10(1) · 8kg = k5·k6 · 제주 k2 · 사이즈 k3 · 동봉물 k9 · 현금 줄은 열쇠 없음
+    ok(eq([...x.keys].sort(), ['k0', 'k1', 'k10', 'k4', 'k5', 'k6'].sort()), '예외로 간 주문 열쇠 = 그 주문 줄만(제주·사이즈·동봉물·다른 품목·현금 줄 열쇠 없음)', x.keys);
+    ok(!JSON.stringify(exP.rows).includes('"key"') && !JSON.stringify(o.partners).includes('"key"'), '열쇠는 묶음 줄(양식 재료)에는 안 실림 = 양식·수량표 JSON 그대로');
+    ok(eq(build(core, EX({ [P4]: 3 })).except[0].keys, ['k0', 'k10']), '넣은 수 3 = 현금 1 + k0 + k10 → 주문 열쇠는 k0·k10 만');
+    // 박스별로 나뉜 한 주문(열쇠 꼬리 \u0001b…)의 일부만 예외로 가면 그 주문은 열쇠에서 뺌
+    seq = 0; const a = prog(P4, 1, SEOUL), b = prog(P4, 5, SEOUL), c = prog(P4, 1, SEOUL); b.key = a.key + '\u0001b1'; c.key = 'solo';
+    const part = core.buildRows({ program: [a, b, c], cash: [], byPartner: BY, picks: {}, defaultMemo: core.DEFAULT_MEMO, except: EX({ [P4]: 2 }) }).except[0];
+    ok(part.items[0].got === 2 && eq(part.keys, ['solo']), '같은 주문의 줄이 하나라도 택배에 남으면(1박스 줄만 예외 · 5박스 줄은 남음) 그 주문은 열쇠에서 빠짐 · 전부 간 주문만', part);
+    const whole = core.buildRows({ program: [a, b, c], cash: [], byPartner: BY, picks: {}, defaultMemo: core.DEFAULT_MEMO, except: EX({ [P4]: 99 }) }).except[0];
+    ok(eq([...whole.keys].sort(), [a.key, 'solo'].sort()), '나뉜 줄이 전부 예외로 가면 그 주문 열쇠 하나로(꼬리 뗌)', whole.keys);
+    const orders = [{ channel: 'naver', order_key: 'N1' }, { channel: 'naver', order_key: 'N2' }, { channel: 'coupang', order_key: 'B1|V1' }, { channel: 'cafe24', order_key: 'O1|I1' }];
+    ok(IA.skipExcept(orders, []) === orders && IA.skipExcept(orders, new Set()) === orders && IA.skipExcept(orders, null) === orders, '그날 예외 열쇠가 없으면 주문 목록 그대로(같은 객체 = 종전 길)');
+    ok(eq(IA.skipExcept(orders, ['naver:N2', 'coupang:B1|V1', 'naver:없는것']).map(o2 => o2.order_key), ['N1', 'O1|I1']) && orders.length === 4, '열쇠에 든 주문만 짝 대상에서 빠짐(채널까지 같아야) · 받은 배열은 안 고침');
+    const src = fs.readFileSync(path.join(ROOT, 'invoice-auto.js'), 'utf8');
+    ok(/const ordersM = skipExcept\(orders, exSkip\), exSkipped = orders\.length - ordersM\.length;/.test(src) && /matchShipments\(\{ ships, orders: ordersM,/.test(src) && /const card = buildCard\(m, ordersM\);/.test(src) && /\.\.\.\(exSkipped \? \{ ship_except: exSkipped \} : \{\}\)/.test(src), '짝 맞추기 라우트 = 뺀 목록으로 짝·카드(운송장 없는 주문 수에도 안 셈) · 요약에 ship_except 는 뺀 주문이 있을 때만');
+    const fo = fs.readFileSync(path.join(ROOT, 'public/final-order.js'), 'utf8');
+    ok(/keys: P\.off \? \[\] : \(P\.keys \|\| \[\]\)/.test(fo) && /택배예외 \$\{Number\(s\.ship_except\)\}건/.test(fo), '최종발주 저장 요청에 keys(안 보내는 날 = 빈 목록) · 자동 송장 판에 「택배예외 n건 = 직접 발송처리」 줄');
+}
+
 console.log('②-2 조공 발주서 양식(16칸)');
 {
     const JH = ['출하농협', '송장번호', '택배사', '주문자명', '주문자연락처', '주문자주소', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '배송메세지', '쇼핑몰명', '주문금액', '주문번호(사방넷)', '주문번호(쇼핑몰)'];

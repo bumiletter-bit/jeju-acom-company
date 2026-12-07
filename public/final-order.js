@@ -600,12 +600,19 @@
         return plan.map(P => { const done = ((out.except || []).find(x => x.partner === P.partner) || {}).items || [];
             return Object.assign({}, P, { items: P.items.map(x => { const d = done.find(y => y.name === x.name) || {}, got = P.off ? 0 : (d.got || 0), over = P.off ? 0 : (d.over || 0); return Object.assign({}, x, { got, over, left: Math.max(0, x.want - got) }); }) }); });
     }
+    // 예외로 간 주문의 「채널:주문 열쇠」(표식 저장과 같은 꼴 · 주문번호뿐 · 손님 정보 0) — 자동 송장이 그 주문을 건너뛰게(다른 택배사로 직접 발송처리하는 주문)
+    function exOrderKeys(out) {
+        const res = {}; if (!out || !Array.isArray(out.except)) return res;
+        const ik = e => { const r = rawOf(e); return e.ch === 'naver' ? String(r._pid || '') : e.ch === 'coupang' ? String(r._shipmentBoxId || r._orderId || '') + '|' + String(r._vendorItemId || '') : String(r._orderId || '') + '|' + String(r._itemCode || ''); };
+        out.except.forEach(x => { const set = new Set(x.keys || []); if (!set.size) return; res[x.partner] = S().merged.filter(e => set.has(keyOf(e))).map(e => e.ch + ':' + ik(e)).filter(k => !/:\|?$/.test(k)).slice(0, 5000); });
+        return res;
+    }
     function exSave(sum, date) {   // 그날 값 저장 — 올린 것도 나간 것도 없으면(전에 저장한 날이 아니면) 안 씀 · 같은 날 다시 만들면 통째 교체 · 실패해도 파일 만들기는 성공
         if (!Array.isArray(sum) || typeof window.api !== 'function') return;
         sum.forEach(P => {
             if (!P.items.some(x => x.add > 0 || x.got > 0) && !(st.exSaved || {})[P.partner]) return;
             st.exSaved = st.exSaved || {}; st.exSaved[P.partner] = true;
-            window.api('/api/agent-office/final-order/except', 'POST', { date, partner: P.partner, label: P.label, items: P.items.map(x => Object.assign({ name: x.name, add: x.add, carry: x.carry, want: x.want, got: x.got, over: x.over }, P.off ? { off: true } : {})) }).catch(() => { toast('택배예외수량 저장에 실패했어요. 잔여 계산에 필요하니 [파일 만들기]를 한 번 더 눌러 주세요', 7000); });
+            window.api('/api/agent-office/final-order/except', 'POST', { date, partner: P.partner, label: P.label, items: P.items.map(x => Object.assign({ name: x.name, add: x.add, carry: x.carry, want: x.want, got: x.got, over: x.over }, P.off ? { off: true } : {})), keys: P.off ? [] : (P.keys || []) }).catch(() => { toast('택배예외수량 저장에 실패했어요. 잔여 계산에 필요하니 [파일 만들기]를 한 번 더 눌러 주세요', 7000); });
         });
     }
     function exNoteHtml() {   // 결과 화면 한 줄(대표가 최종발주 뒤 보는 숫자 = 나감·잔여)
@@ -2456,7 +2463,7 @@
             if (typeof window.api === 'function') window.api('/api/agent-office/final-order/marks', 'POST', { date: S().shipDate, indiv: mkI, hold: mkH }).catch(() => {});
         } catch (e) { /* 저장 못 하면 = 종전대로(서버가 남은 박스 수로 가름) */ }
         st.out = out; st.files = files; st.colorOf = colorOf; st.phase = 'result'; omMarkShip();
-        try { st.exLast = exSummary(out); exSave(st.exLast, s.shipDate); } catch (e) { st.exLast = []; /* 저장 못 해도 파일은 만들어짐 */ }
+        try { st.exLast = exSummary(out); const xk = exOrderKeys(out); st.exLast.forEach(P => { P.keys = xk[P.partner] || []; }); exSave(st.exLast, s.shipDate); } catch (e) { st.exLast = []; /* 저장 못 해도 파일은 만들어짐 */ }
         renderResult(D().getElementById('msg-coupang').textContent || '');
         sendLog();   // #525: 전체 지시에 남길 정리 기록 1건(다시 만들면 같은 기록을 고쳐 씀) — 실패해도 파일 만들기는 성공
     }
@@ -3502,7 +3509,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         const chRow = c => { const b = chB(c); return `<li><b>${DLABEL[c]}</b><span>자동 <em>${b.auto || 0}</em> · 할 일 <em>${b.todo || 0}</em>${b.skipped ? ` · 등록 안 하는 박스 <em>${b.skipped}</em>` : ""}</span></li>`; };
         out.innerHTML = `
             ${r.marks && r.marks.source === 'none' ? `<p class="fo-hint fo-ia-warn" role="alert"><b>최종발주 표식 없음 · 날짜 확인</b> — ${esc(r.ship_date || '')} 날짜로 저장된 최종발주 표식(입력삭제 · 오늘 안 나감)이 없어요. 발송일이 맞는지 위 「발송일」 칸에서 확인해 주세요 · 그날 최종발주를 안 만들었다면 그대로 진행해도 돼요</p>` : ''}
-            <p class="fo-hint"><b>${esc(r.ship_date || '')} 발송분</b>${r.ship_date_src === 'picked' ? '(고른 날짜)' : r.ship_date_src === 'file' ? '(파일 이름에서 읽음)' : r.ship_date_src === 'today' ? '(파일 이름에 날짜가 없어 오늘로)' : ''} · ${files || '파일 없음'} · 운송장 ${s.shipments || 0}개 · 금일 미발송건 ${Number(r.orders_without_tracking) || 0}건(지정일 안 보낸 줄)${r.marks && r.marks.source === 'server' && r.marks.differs ? ` · 서버 표식 사용(${r.marks.local === 'none' ? '이 브라우저엔 표식 없음' : '이 브라우저 값과 달라 마지막 저장 기준'}${marksWho(r.marks)})` : ''}</p>
+            <p class="fo-hint"><b>${esc(r.ship_date || '')} 발송분</b>${r.ship_date_src === 'picked' ? '(고른 날짜)' : r.ship_date_src === 'file' ? '(파일 이름에서 읽음)' : r.ship_date_src === 'today' ? '(파일 이름에 날짜가 없어 오늘로)' : ''} · ${files || '파일 없음'} · 운송장 ${s.shipments || 0}개 · 금일 미발송건 ${Number(r.orders_without_tracking) || 0}건(지정일 안 보낸 줄)${Number(s.ship_except) > 0 ? ` · <b>택배예외 ${Number(s.ship_except)}건</b> = 다른 택배사로 직접 발송처리(이 짝 맞추기 대상 아님)` : ''}${r.marks && r.marks.source === 'server' && r.marks.differs ? ` · 서버 표식 사용(${r.marks.local === 'none' ? '이 브라우저엔 표식 없음' : '이 브라우저 값과 달라 마지막 저장 기준'}${marksWho(r.marks)})` : ''}</p>
             ${fetchErr.length ? `<p class="fo-hint err" role="alert">${fetchErr.map(c => `${CH_LABEL[c]} 주문을 못 불러왔어요(${esc(r.fetch[c].error || '오류')}) — 그 채널 운송장은 「주문 없음」으로 남아요`).join('<br>')}</p>` : ''}
             <div class="fo-sum fo-ia-sum">
                 <span>자동 <b>${s.auto || 0}</b></span><span class="${todo.length ? 'warn' : ''}">할 일 <b>${todo.length}</b></span><span>현금(송장만) <b>${s.cash || 0}</b></span><span>수량2 <b>${qty2}</b></span><span>다른 주소 박스 <b>${s.extra || 0}</b></span><span${fetchErr.length && s.unmatched ? ' class="warn"' : ''}>주문 없음 <b>${s.unmatched || 0}</b></span>
