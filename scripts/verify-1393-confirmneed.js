@@ -52,7 +52,7 @@ function makeEnv(opt) {
     {
         const s0 = src.indexOf('async function collectKakaoNotifyStore('), s1 = src.indexOf('async function collectLmsGuide', s0);
         const body = src.slice(s0, s1);
-        ok(/ctx = ctx \|\| \{\};\n\s+await confirmNeedSecond\(store\);/.test(body), '회차 시작(변경 목록 받기 전)에 confirmNeedSecond(store)');
+        ok(/ctx = ctx \|\| \{\};\r?\n\s+await confirmNeedSecond\(store\);/.test(body), '회차 시작(변경 목록 받기 전)에 confirmNeedSecond(store)');
         ok(body.indexOf('confirmNeedSecond(store)') < body.indexOf("return '신규 결제 0건"), '「신규 0건」으로 일찍 끝나는 길보다 앞');
         ok(/await confirmNeedHold\(store, manualKeys\);/.test(body), '회차 끝 = manualKeys 만 담음');
         ok(!/manualTotal/.test(body) && !/alertText\('confirmneed'/.test(body), '옛 즉시 알림(manualKeys + confirmFailed 합산) 빠짐');

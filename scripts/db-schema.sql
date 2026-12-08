@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 54 · 외래 키 36
+-- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 57 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -1797,8 +1797,11 @@ CREATE INDEX idx_ds_tail_phone ON public.delivery_shipments USING btree ("right"
 CREATE INDEX idx_inquiry_scenarios_no ON public.inquiry_scenarios USING btree (scenario_no);
 CREATE INDEX idx_items_name ON public.items USING btree (name);
 CREATE INDEX idx_kakao_notify_log_created ON public.kakao_notify_log USING btree (created_at DESC);
+CREATE INDEX idx_kakao_notify_log_kstday_1394 ON public.kakao_notify_log USING btree ((((COALESCE(order_at, created_at) + '09:00:00'::interval))::date));
 CREATE INDEX idx_lms_guide_log_created ON public.lms_guide_log USING btree (created_at DESC);
+CREATE INDEX idx_lms_guide_log_kstday_1394 ON public.lms_guide_log USING btree ((((COALESCE(order_at, created_at) + '09:00:00'::interval))::date));
 CREATE INDEX idx_lms_guide_log_token ON public.lms_guide_log USING btree (guide_token) WHERE (guide_token IS NOT NULL);
+CREATE INDEX idx_lms_guide_log_track_carrier_1394 ON public.lms_guide_log USING btree (track_no, id DESC) WHERE (carrier IS NOT NULL);
 CREATE INDEX idx_mall_game_invites_inviter ON public.mall_game_invites USING btree (inviter_member_id, done_day);
 CREATE INDEX idx_mall_game_scores_member ON public.mall_game_scores USING btree (member_id, game);
 CREATE INDEX idx_mall_game_scores_rank ON public.mall_game_scores USING btree (game, score DESC, created_at);
