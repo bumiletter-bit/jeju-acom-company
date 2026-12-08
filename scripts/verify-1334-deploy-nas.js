@@ -21,10 +21,11 @@ process.argv[1]=o.file;if(o.arg)process.argv[2]=o.arg;require('module').runMain?
 function drive(src, o) {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), 'v1334h-')), root = path.join(T, 'r'); fs.mkdirSync(path.join(root, 'scripts', 'nas'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'version.js'), path.join(root, 'version.js')); fs.copyFileSync(path.join(ROOT, 'scripts/nas/nas-env.js'), path.join(root, 'scripts/nas/nas-env.js'));
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ main: 'srv.js' })); fs.writeFileSync(path.join(root, 'srv.js'), 'module.exports = 1;\n');   // #1399 문법 확인 대상(통과하는 진입 파일 1개)
     const file = path.join(root, 'scripts', 'deploy.js'); fs.writeFileSync(file, src); const drv = path.join(T, 'd.js'); fs.writeFileSync(drv, DRV); const OUT = path.join(T, 'o.json');
     const env = Object.assign({}, process.env, { OUT, O: JSON.stringify(Object.assign({ root, file, env: path.join(root, 'scripts/nas/nas-env.js') }, o)) }); delete env.BACKUP_DIR; delete env.DEPLOY_SKIP_LIVE_CHECK; if (o.backupEnv) env.BACKUP_DIR = o.backupEnv;
     cp.spawnSync(process.execPath, [drv], { env, encoding: 'utf8', timeout: 60000 });
-    const r = JSON.parse(fs.readFileSync(OUT, 'utf8')); r.log = r.log.map(x => x.split(root).join('<R>')); fs.rmSync(T, { recursive: true, force: true }); return r;
+    const r = JSON.parse(fs.readFileSync(OUT, 'utf8')); r.log = r.log.map(x => x.split(root).join('<R>')).filter(x => !/^log 문법 확인 /.test(x)); /* #1399 새 단계 한 줄은 BASE 판과 대조에서 뺌 */ fs.rmSync(T, { recursive: true, force: true }); return r;
 }
 const OLD = show('scripts/deploy.js'), NEW = fs.readFileSync(path.join(__dirname, 'deploy.js'), 'utf8');
 console.log('① 노트북(Windows) = 고치기 전과 같음');

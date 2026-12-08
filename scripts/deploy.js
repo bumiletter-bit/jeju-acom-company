@@ -1,5 +1,6 @@
 // 배포 스크립트 (0단계) — 백업 없이는 배포 불가를 코드로 강제
 // 사용법: npm run deploy
+// #1399 맨 앞 = 문법 확인(서버 진입 파일·그 1단계 require·public .js · 실패면 백업 전에 멈춤 · --desk-only 는 안 함)
 // 절차: ⓪직전 배포가 실서버에 반영됐는지(#1310) → ①커밋 안 된 변경 확인 → ②DB 백업 (실패 시 배포 중단) → ③버전 태그 → ④git push (Render 자동 배포) → ⑤실서버 반영 확인(#1310)
 // #1310(대표 11/27 「이런 시행착오가 안 나오도록」): 11/27 v5.9.859 가 Render 기동에서 죽었는데(DB 초기화 시간 초과) 20분 넘게 몰랐다
 //   → push 뒤 공개 버전 길(/api/public/version · 로그인 없음 · 버전 글자만)을 15초마다 최대 9분 읽어 새 버전이 떴는지 확인
@@ -56,6 +57,49 @@ function prevDeployedVersion() {
     return m ? m[1] : null;
 }
 
+// #1399(대표 12/9 「이거 안 하고 작동되도록 · 10~15분 더 걸리지 않도록」) 배포 앞 문법 확인 — 오타면 백업·태그·푸시 전에 멈춤(Render 기동 실패 뒤 재배포를 안 씀)
+//   대상 = package.json main(서버 진입 파일) + 그 파일이 require('./…') 하는 리포 안 .js(1단계 · node_modules 제외) + public/ 아래 .js 전부(하위 폴더 포함)
+//   파일마다 자식 프로세스 process.execPath --check · 결과 { ok, files, bad:[{ file, err }] } · runner 주입 = 검증용
+function syntaxTargets(root = ROOT) {
+    const fs = require('fs');
+    const out = new Set();
+    const inRepo = f => { const rel = path.relative(root, f); return rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('node_modules'); };
+    let entry = 'server.js';
+    try { const pj = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); if (pj && typeof pj.main === 'string' && pj.main.trim()) entry = pj.main.trim(); } catch (_) { /* 기본 진입 파일 */ }
+    const entryAbs = path.resolve(root, entry);
+    if (fs.existsSync(entryAbs)) {
+        out.add(entryAbs);
+        const src = fs.readFileSync(entryAbs, 'utf8');
+        const re = /require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
+        let m;
+        while ((m = re.exec(src))) {
+            let f = path.resolve(path.dirname(entryAbs), m[1]);
+            if (!/\.js$/i.test(f)) { if (fs.existsSync(f + '.js')) f += '.js'; else if (fs.existsSync(path.join(f, 'index.js'))) f = path.join(f, 'index.js'); else continue; }
+            if (inRepo(f) && fs.existsSync(f) && fs.statSync(f).isFile()) out.add(f);
+        }
+    }
+    const walk = dir => { let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+        for (const e of ents) { const f = path.join(dir, e.name); if (e.isDirectory()) { if (e.name !== 'node_modules') walk(f); } else if (e.isFile() && /\.js$/i.test(e.name)) out.add(f); } };
+    walk(path.join(root, 'public'));
+    return [...out];
+}
+function syntaxCheck({ root = ROOT, files = null, runner = null } = {}) {
+    const { spawnSync } = require('child_process');
+    const list = files || syntaxTargets(root);
+    const check = runner || (f => { const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8', timeout: 60000, windowsHide: true }); return { status: r.status, stderr: String(r.stderr || (r.error && r.error.message) || '') }; });
+    const bad = [];
+    for (const f of list) {
+        const r = check(f);
+        if (r.status !== 0) {
+            const lines = String(r.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            const err = lines.find(s => /(Error|error):/.test(s)) || lines[0] || ('종료 코드 ' + r.status);   // 첫 줄은 「파일:줄」이라 오류 이름 줄을 먼저
+            const at = lines[0] && lines[0] !== err ? ' (' + lines[0].replace(/^.*[\\/]/, '') + ')' : '';
+            bad.push({ file: path.relative(root, f) || f, err: (err + at).slice(0, 200) });
+        }
+    }
+    return { ok: bad.length === 0 && list.length > 0, files: list.length, bad };
+}
+
 function bigWarn(lines) {
     const bar = '🔴'.repeat(20);
     console.error('\n' + bar);
@@ -70,6 +114,15 @@ async function main() {
         if (path.resolve(ROOT) === NAS.DESK) { bigWarn(['여기(/work)는 창구가 도는 사본이라 배포하지 않아요', '코딩용 사본(~/dev/jeju)에서 npm run deploy']); process.exit(1); }
         NAS.markOn();   // 배포 중 표시(노트북이 켜져도 나스 터미널을 끄지 않게 · 끝나면 지움)
     }
+
+    // 문법 확인(#1399) — 실패면 백업·태그·푸시 전에 멈춤
+    const sc = syntaxCheck();
+    if (!sc.ok) {
+        bigWarn([sc.files ? `문법 확인 실패 ${sc.bad.length}개 — 고친 뒤 다시 배포(백업·푸시 안 함)` : '문법 확인할 파일을 못 찾았어요(package.json main · public)',
+            ...sc.bad.map(b => `${b.file}: ${b.err}`)]);
+        process.exit(1);
+    }
+    console.log(`문법 확인 ${sc.files}개 통과`);
 
     // ⓪ 직전 배포가 실서버에 반영됐는지(#1310)
     if (process.env.DEPLOY_SKIP_LIVE_CHECK === '1') console.log('⓪ 직전 배포 반영 확인 건너뜀(DEPLOY_SKIP_LIVE_CHECK=1)');
@@ -172,4 +225,4 @@ if (require.main === module && process.argv.includes('--desk-only')) {   // #131
         process.exit(1);
     });
 }
-module.exports = { liveVersion, waitLive, checkPrevLive, deskPull, nasDeskPull };
+module.exports = { liveVersion, waitLive, checkPrevLive, deskPull, nasDeskPull, syntaxTargets, syntaxCheck };
