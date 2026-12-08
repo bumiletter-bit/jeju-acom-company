@@ -54,9 +54,44 @@ models_json() {   # 기본 틀 위에 표 파일 값을 얹어 {"chief":"fable",
     node -e 'const d=JSON.parse(process.argv[2]);let j={};try{j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch(e){}const m=(j&&j.models)||{};for(const k of Object.keys(d)){if(["fable","opus","sonnet"].includes(m[k]))d[k]=m[k]}console.log(JSON.stringify(d))' "$CFG" "$MODEL_DEFAULT" 2>/dev/null || echo "$MODEL_DEFAULT"
 }
 model_of() { models_json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let m="";try{m=JSON.parse(s)[process.argv[1]]||""}catch(e){}console.log(m||"opus")})' "$1" 2>/dev/null || echo opus; }
-win_cmd() {   # --spawn 없으면 「Choose [1/2]」 물음에서 멈춤(10/29 실측) · 모델 = 워커 --model · chief 는 ANTHROPIC_MODEL(remote-control 에 --model 없음)
+# #1396 나스 터미널 권한 = 노트북 창과 같게(승인 창 없이 · 대표 12/8 「한번 허용·항상 허용·거부가 엄청 많이 떴어 · 너로 맞춰야 해」)
+#   노트북 = PowerShell 함수 cc = `claude --dangerously-skip-permissions` + 사용자 settings.json skipDangerousModePermissionPrompt true(12/8 실측)
+#   여기 = 워커 창 `--dangerously-skip-permissions --settings <이 파일>`(확인 창 건너뛰기 열쇠는 이 창들에만 · ~/.claude/settings.json(창구와 같이 씀)은 무접촉)
+#          chief 창 `remote-control --permission-mode bypassPermissions`(spawn 되는 새 세션의 권한 · remote-control 에 --settings 를 주면 그 세션들의 자동 압축이 꺼져서 안 줌 · 노트북 2.1.337 --help 실측)
+#   🔴 창구(/work 의 claude -p · launcher.js)는 이 스크립트와 무관 = 권한 그대로 · 이 플래그는 코딩용 사본($DEV) 창 4개에만
+#   안전: 그 플래그가 이 기계 claude 의 --help 에 없으면 붙이지 않음(옛 판에서 모르는 플래그로 창이 바로 꺼지지 않게 · 로그 한 줄) · root 로 돌면 안 붙임(claude 가 root 의 건너뛰기를 거절)
+#   끄기 = ~/.akkome/sessions.json {"bypass":false} 또는 env AKM_SESSIONS_BYPASS=0 → 다음 on 부터 종전(승인 창)
+PERM_SETTINGS="$AK/nas-term-settings.json"
+bypass_on() {
+    case "${AKM_SESSIONS_BYPASS:-}" in 0|false|off) return 1 ;; esac
+    [ -f "$CFG" ] && node -e 'try{const j=require(process.argv[1]);process.exit(j&&j.bypass===false?0:1)}catch(e){process.exit(1)}' "$CFG" 2>/dev/null && return 1
+    return 0
+}
+perm_init() {   # PERM_W(워커 창 덧붙일 글) · PERM_C(chief 창) · PERM_NOTE(로그용) 를 정함 — on·model 에서 창을 띄우기 전에 한 번
+    PERM_W=""; PERM_C=""; PERM_NOTE="승인 창(종전)"
+    bypass_on || { PERM_NOTE="승인 창(bypass 끔 설정)"; return 0; }
+    [ "$(id -u)" = 0 ] && { PERM_NOTE="승인 창(root 라 건너뛰기 안 붙임)"; log "root 로 돎 → 권한 건너뛰기 안 붙임"; return 0; }
+    local h hr; h="$(timeout 20 claude --help 2>/dev/null)"; hr="$(timeout 20 claude remote-control --help 2>/dev/null)"
+    # 워커 창 = 건너뛰기 플래그와 확인 창 열쇠(--settings 파일)를 반드시 같이(워커2 점검 ① · 열쇠 없이 플래그만 붙으면 「Bypass … Yes, I accept」 창에서 멈추고 Enter 면 창이 꺼짐)
+    #   → 판이 --settings 를 모르거나 · 열쇠 파일을 못 쓰거나 · 다시 읽은 내용이 다르면 워커 창 전부 종전 방식 + 로그 한 줄
+    local want='{"skipDangerousModePermissionPrompt":true}' tmp
+    if ! printf '%s' "$h" | grep -q -- '--dangerously-skip-permissions'; then log "이 claude 의 --help 에 --dangerously-skip-permissions 없음 → 워커 창은 승인 창 그대로"
+    elif ! printf '%s' "$h" | grep -q -- '--settings'; then log "이 claude 의 --help 에 --settings 없음(확인 창 열쇠를 못 줌) → 워커 창은 승인 창 그대로"
+    else
+        if [ "$(cat "$PERM_SETTINGS" 2>/dev/null)" != "$want" ]; then
+            tmp="$PERM_SETTINGS.tmp-$$"
+            { printf '%s' "$want" > "$tmp" && mv -f "$tmp" "$PERM_SETTINGS"; } 2>/dev/null
+        fi
+        if [ "$(cat "$PERM_SETTINGS" 2>/dev/null)" = "$want" ]; then PERM_W="--dangerously-skip-permissions --settings \"$PERM_SETTINGS\""
+        else log "확인 창 열쇠 파일($PERM_SETTINGS)을 못 씀 → 워커 창은 승인 창 그대로"; fi
+    fi
+    if printf '%s' "$hr" | grep -q -- '--permission-mode'; then PERM_C="--permission-mode bypassPermissions"
+    else log "이 claude 의 remote-control --help 에 --permission-mode 없음 → 총괄 창은 승인 창 그대로"; fi
+    PERM_NOTE="워커 $([ -n "$PERM_W" ] && echo 건너뛰기 || echo 승인창) · 총괄 $([ -n "$PERM_C" ] && echo 건너뛰기 || echo 승인창)"
+}
+win_cmd() {   # --spawn 없으면 「Choose [1/2]」 물음에서 멈춤(10/29 실측) · 모델 = 워커 --model · chief 는 ANTHROPIC_MODEL(remote-control 에 --model 없음) · 권한 = perm_init(#1396)
     local id; id="$(model_id "$(model_of "$1")")"
-    case "$1" in chief) echo "ANTHROPIC_MODEL=$id claude remote-control --name \"총괄 나스\" --spawn=same-dir" ;; *) echo "claude --model $id" ;; esac
+    case "$1" in chief) echo "ANTHROPIC_MODEL=$id claude remote-control --name \"총괄 나스\" --spawn=same-dir${PERM_C:+ $PERM_C}" ;; *) echo "claude --model $id${PERM_W:+ $PERM_W}" ;; esac
 }
 # 노트북이 켜져 있나 = 실DB agent_office_config 'notebook_alive' {at, host}(노트북 창구가 2분마다 씀 · 워커2) → 지난 분(음수 = 노트북 시계 빠름 = 켜짐) · 없음 = NONE · DB 못 읽음 = ERR(읽기만 · _db.js pool)
 #   #1340(대표 12/2 「노트북 터미널은 다 꺼져 있었는데 안 켜짐」) 출력 = 「지난분 창수 host」 · 창수 = notebook_alive.claude_n(노트북 Claude Code 창 수 · 옛 신호·못 셈 = -)
@@ -150,6 +185,7 @@ do_on() {
     else log "코딩용 사본에 커밋 안 한 것이 있거나 이미 켜져 있어 당기지 않음: $(git -C "$DEV" log -1 --format=%h 2>/dev/null)"; fi
     ensure_memory || { log "켜지 않음 · 메모리 링크 확인 필요($(proj_dir "$DEV")/memory)"; echo "메모리 폴더 연결이 맞지 않아 나스 터미널을 켜지 않아요 — 총괄에게"; DB_EXTRA=',"refused":"memory"' status_json; exit 4; }
     ensure_trust || { log "켜지 않음 · ~/.claude.json 을 못 읽음(쓰지 않음)"; echo "Claude 설정 파일(~/.claude.json)을 못 읽어 나스 터미널을 켜지 않아요 — 총괄에게"; DB_EXTRA=',"refused":"claudejson"' status_json; exit 5; }
+    perm_init   # #1396 창을 띄우기 전에 권한 플래그를 정함
     if has; then
         local missing=0
         for w in $WINS; do wins_now | tr ' ' '\n' | grep -qx "$w" || { start_win "$w"; missing=$((missing+1)); sleep 3; }; done
@@ -157,7 +193,7 @@ do_on() {
     else
         for w in $WINS; do start_win "$w"; sleep 4; done     # 네 개가 한꺼번에 뜨지 않게(램 피크)
         tmux set-option -t "=$S" history-limit 20000 2>/dev/null || true
-        log "켬$([ "$FORCE" = 1 ] && echo "(--force · 노트북 신호 무시)") · 창 4 = $(wins_now)· 총괄 창 = remote-control 「총괄 나스」 · 모델 $(models_json) · 쉬면 $(idle_limit_h)시간 뒤 저절로 끔"
+        log "켬$([ "$FORCE" = 1 ] && echo "(--force · 노트북 신호 무시)") · 창 4 = $(wins_now)· 총괄 창 = remote-control 「총괄 나스」 · 모델 $(models_json) · 권한 ${PERM_NOTE:-} · 쉬면 $(idle_limit_h)시간 뒤 저절로 끔"
     fi
     if ! wpid_ok; then
         rm -f "$WPID"
@@ -266,7 +302,8 @@ fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$CFG" "$tgt" "$val" "$MODEL_
             if [ "$w" = chief ]; then   # remote-control 서버 창 = /model 받을 곳이 없음 → 모델이 다를 때만 새 환경으로 다시 띄움(④ · 폰 목록의 「총괄 나스」가 새 세션으로 바뀜 · 대화 중이면 끊김)
                 if [ "$(chief_model_now)" = "$wid" ]; then chief_state=unchanged
                 else
-                    chief_restart; sleep 6; local nrc; nrc="$(pgrep -fc "^claude remote-control" 2>/dev/null)"; nrc="${nrc:-0}"   # 재기동 뒤 확인(ⓒ) · 프로세스 이름 = 「claude remote-control …」(tmux 서버·bash 감싸개 cmdline 도 그 글을 품어 ^ 로 가름)
+                    perm_init; chief_restart; sleep 6;   # #1396 권한 플래그는 chief 를 다시 띄울 때만 정함(워커2 점검 ② · 아래 재시도 start_win chief 도 같은 값)
+ local nrc; nrc="$(pgrep -fc "^claude remote-control" 2>/dev/null)"; nrc="${nrc:-0}"   # 재기동 뒤 확인(ⓒ) · 프로세스 이름 = 「claude remote-control …」(tmux 서버·bash 감싸개 cmdline 도 그 글을 품어 ^ 로 가름)
                     if [ "$nrc" -eq 0 ]; then
                         log "chief 다시 띄운 뒤 remote-control 프로세스 0 → 한 번 더 띄움"
                         wins_now | tr ' ' '\n' | grep -qx chief || start_win chief; sleep 6; nrc="$(pgrep -fc "^claude remote-control" 2>/dev/null)"; nrc="${nrc:-0}"
