@@ -297,8 +297,11 @@ module.exports = function mountInvoiceAuto(app, d) {
     const FETCH_RETRY_MS = Number.isFinite(Number(d.fetchRetryMs)) ? Number(d.fetchRetryMs) : 2500;
     async function fetchOnce(ch, days) {
         try { return { r: await fetchers[ch](days), retried: false }; }
-        catch (e) { if (!FETCH_RETRY.test(String((e && e.message) || e))) throw e; await new Promise(z => setTimeout(z, FETCH_RETRY_MS)); return { r: await fetchers[ch](days), retried: true }; }
+        catch (e) { if (!FETCH_RETRY.test(String((e && e.message) || e)) || innerRetried(ch, e)) throw e; await new Promise(z => setTimeout(z, FETCH_RETRY_MS)); return { r: await fetchers[ch](days), retried: true }; }
     }
+    // #1398 쿠팡 중계 응답 오류(500·502·503·504)는 서버 coupangCallWithRetry 가 이미 다섯 번 다시 시도한 뒤라 여기서 통째로 또 돌리지 않음(최악 240초 → 화면 180초 상한 초과 막이)
+    //   바깥 1번은 안쪽이 다시 안 하는 꼴(중계서버 못 닿음 relay_unreachable·timeout 등 = 상태 번호 없음)에만 · 네이버·자사몰 길은 종전 그대로
+    function innerRetried(ch, e) { const st = e && Number(e.status); return ch === 'coupang' && [500, 502, 503, 504].includes(st); }
     const log = d.log || console;
     const transport = d.transport || {};   // #838-4 { naver(body) · coupang(body) · cafe24(body) } = 실제 호출(서버가 주입 · 검증은 가짜) · naverQuery(ids) = 전송 뒤 상태 확인(선택)
     const cfgGet = d.naverCfgGet || (async () => null);

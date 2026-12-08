@@ -12597,7 +12597,9 @@ async function coupangCallWithRetry(reqObj) {
         try { return await naverRelay.callCoupang(reqObj, null); }
         catch (e) {
             const st = e && e.status;
-            if ((st === 429 || st === 500 || st === 502 || st === 503) && attempt < 5) { await sleep(1000 * Math.pow(2, attempt)); continue; }
+            // #1398 쿠팡 조회 504(응답 지연)도 다시 시도 — 읽기(GET)만 · 발주확인 PATCH 등 쓰기는 504 여도 종전처럼 안 함(쿠팡이 받고 늦게 답했을 수 있어 두 번 들어감 방지) · 간격·횟수 종전 그대로
+            const isGet = String((reqObj && reqObj.method) || 'GET').toUpperCase() === 'GET';
+            if ((st === 429 || st === 500 || st === 502 || st === 503 || (st === 504 && isGet)) && attempt < 5) { await sleep(1000 * Math.pow(2, attempt)); continue; }
             throw e;
         }
     }
@@ -12674,8 +12676,15 @@ app.get('/api/agent-office/coupang/invoice-orders', authMiddleware, async (req, 
         });
         res.json({ ok: true, days, fetched: r.fetched, count: r.rows.length, rows: r.rows,
             sample: r.sample, partial_adjusted: r.partialAdjusted });
-    } catch (err) { res.json(naverFriendlyError(err)); }
+    } catch (err) { res.json(coupangFriendlyError(err)); }   // #1398 쿠팡 길은 「쿠팡」 글로(종전 = 네이버 글이 붙음)
 });
+// #1398 쿠팡 조회 오류 글 — 504 = 응답 지연 안내 · 그 밖은 naverFriendlyError 글의 「네이버」를 「쿠팡」으로(ok:false·칸 꼴 그대로 · 네이버 길의 naverFriendlyError 는 무변경)
+function coupangFriendlyError(err) {
+    if (err && err.status === 504) return { ok: false, message: '쿠팡 응답 지연(504) — 잠시 뒤 다시 불러와 주세요.' };
+    const r = naverFriendlyError(err);
+    if (r && typeof r.message === 'string') r.message = r.message.replace(/네이버/g, '쿠팡');
+    return r;
+}
 
 // ══════════════ 카페24(자사몰) 송장변환 연동 (2026-07-26 — 지시문 카페24 v1) ══════════════
 //   스펙: docs/superpowers/specs/2026-07-26-cafe24-invoice-design.md · 모듈: cafe24.js (주문 조회만, 토큰 암호화 저장)
@@ -13371,7 +13380,7 @@ app.get('/api/agent-office/coupang/canceled-since', authMiddleware, async (req, 
         }
         res.json({ ok: true, canceled: [...canceled],
             checked_from: new Date(fromMs).toISOString(), checked_to: new Date(now).toISOString() });
-    } catch (err) { res.json(naverFriendlyError(err)); }
+    } catch (err) { res.json(coupangFriendlyError(err)); }   // #1398 쿠팡 길 글
 });
 
 // 네이버 중계 오류를 대표가 이해할 메시지로 변환 (403 원인 구분: 중계 재실행 필요 vs 네이버 권한/IP)

@@ -722,7 +722,7 @@
         const failed = CH.filter(c => st.chState[c] && st.chState[c].fail);
         if (failed.length) {
             const all = failed.length === CH.length;
-            drawProgress(`<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-load="retry">실패한 ${failed.map(c => CH_LABEL[c]).join('·')} 다시 불러오기</button>${all ? '' : `<button type="button" class="fo-btn" data-fo-load="skip">${failed.map(c => CH_LABEL[c]).join('·')} 없이 계속</button>`}</div><p class="fo-hint">실패한 채널의 주문은 결과 파일에 들어가지 않아요.</p>`);
+            drawProgress(`<div class="fo-acts"><button type="button" class="fo-btn primary" data-fo-load="retry">실패한 ${failed.map(c => CH_LABEL[c]).join('·')} 다시 불러오기</button>${all ? '' : `<button type="button" class="fo-btn" data-fo-load="skip">${failed.map(c => CH_LABEL[c]).join('·')} 없이 계속</button>`}</div><p class="fo-hint">실패한 채널의 주문은 결과 파일에 들어가지 않아요.</p>${all ? '' : `<p class="fo-hint">없이 계속하면 오늘 그 채널 주문은 내일 발주로 넘어가요.</p>`}`);   /* #1398 안내 한 줄(단추·판정 무접촉) */
             st.loaded = false; st.phase = 'loading'; return;   // 버튼(다시 불러오기 / 없이 계속)을 눌러야 넘어간다
         }
         st.loaded = true; st.loadedOn = kstToday(); st.loadedAt = Date.now();

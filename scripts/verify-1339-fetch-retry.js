@@ -24,10 +24,21 @@ const IA = require(path.join(ROOT, 'invoice-auto.js'));
     const mk = new Function('d', 'fetchers', src.slice(i, j) + '; return fetchOnce;');
     const fetchOnce = mk({ fetchRetryMs: 0 }, fetchers);
     const run = async (ch, seq) => { plan[ch] = seq.slice(); calls = []; try { const x = await fetchOnce(ch, 30); return { ok: true, retried: x.retried, calls: calls.length }; } catch (e) { return { ok: false, err: e.message, calls: calls.length }; } };
-    let r = await run('coupang', [new Error('coupang_relay_error_504')]);
-    ok(r.ok && r.retried && r.calls === 2, '504 1번 뒤 성공 = 다시 1번 · retried', r);
-    r = await run('coupang', [new Error('coupang_relay_error_504'), new Error('coupang_relay_error_504')]);
-    ok(!r.ok && r.calls === 2 && /504/.test(r.err), '504 두 번 = 실패(종전대로 ok:false 로 감)', r);
+    // #1398 쿠팡 중계 응답 오류(status 500·502·503·504)는 서버 coupangCallWithRetry 가 이미 다섯 번 다시 시도 → 바깥은 다시 안 함(종전 단언 「쿠팡 504 1번 뒤 성공 = 바깥 다시 1번」을 바꿈)
+    const SE = (msg, st) => Object.assign(new Error(msg), { status: st });
+    let r = await run('coupang', [SE('coupang_relay_error_504', 504)]);
+    ok(!r.ok && r.calls === 1 && /504/.test(r.err), '쿠팡 504(status) = 바깥 다시 안 함(안쪽이 이미 다시 시도 · #1398)', r);
+    for (const st of [500, 502, 503]) { r = await run('coupang', [SE('coupang_relay_error_' + st, st)]); ok(!r.ok && r.calls === 1, `쿠팡 ${st}(status) = 바깥 다시 안 함(#1398)`, r); }
+    r = await run('coupang', [new Error('relay_unreachable: timeout')]);
+    ok(r.ok && r.retried && r.calls === 2, '쿠팡 중계서버 못 닿음(상태 번호 없음) = 바깥 다시 1번(종전 그대로)', r);
+    r = await run('coupang', [new Error('relay_unreachable: ECONNRESET'), new Error('relay_unreachable: ECONNRESET')]);
+    ok(!r.ok && r.calls === 2, '쿠팡 못 닿음 두 번 = 실패(종전대로 ok:false 로 감)', r);
+    r = await run('naver', [SE('naver_relay_error_504', 504)]);
+    ok(r.ok && r.retried && r.calls === 2, '네이버 504 = 바깥 다시 1번(종전 그대로)', r);
+    r = await run('naver', [SE('naver_relay_error_504', 504), SE('naver_relay_error_504', 504)]);
+    ok(!r.ok && r.calls === 2 && /504/.test(r.err), '네이버 504 두 번 = 실패(종전대로)', r);
+    r = await run('cafe24', [SE('cafe24 504', 504)]);
+    ok(r.ok && r.retried && r.calls === 2, '자사몰 504 = 바깥 다시 1번(종전 그대로)', r);
     r = await run('coupang', [new Error('coupang 429')]);
     ok(!r.ok && r.calls === 1, '429 = 다시 안 함(종전 그대로)', r);
     r = await run('cafe24', [new Error('재승인 필요')]);
