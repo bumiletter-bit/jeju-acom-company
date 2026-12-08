@@ -577,7 +577,7 @@
             if (st.exDate !== date) { st.exWant = {}; st.exTouched = {}; st.exOn = {}; st.exOnTouched = false; st.exDate = date; }   // 날짜가 바뀌면 친 값은 버리고 그날 저장값부터
             st.exCarry = r.carry || {}; st.exSaved = {};   // 이월 잔여 = 서버가 「그 발송일 전 줄만」으로 계산(올린 수 − 나간 박스)
             st.exPlanned = {}; if (!st.exOnTouched) st.exOn = {};   // 사람이 체크를 건드리기 전에는 서버 상태대로(중간발주에서 켠 날 · 이미 안성으로 만든 날만 켜짐)
-            Object.keys(r.planOn || {}).forEach(p => { if (r.planOn[p] && !st.exOnTouched) st.exOn[p] = true; });
+            st.exPlanSrv = {}; Object.keys(r.planOn || {}).forEach(p => { if (r.planOn[p]) st.exPlanSrv[p] = true; if (r.planOn[p] && !st.exOnTouched) st.exOn[p] = true; });   // exPlanSrv = 서버에 켜짐 표식이 남아 있는 거래처(#1392 끄고 만든 날 지우는 데 씀)
             (r.rows || []).forEach(row => { if ((row.items || []).length) st.exSaved[row.partner] = true; const made = (row.items || []).some(x => x.off !== true && ((x.add != null ? x.add : x.want) > 0 || x.got > 0)); if (made && !st.exOnTouched) st.exOn[row.partner] = true;
                 (row.items || []).forEach(x => { const k = exKey(row.partner, x.name), add = x.add != null ? x.add : x.want; if (!st.exTouched[k] && add > 0) st.exWant[k] = String(add); }); });
             // #1383 ㉮ 그날 저장된 올린 수가 없고 중간발주 때 넣은 예정 수가 있으면 칸에 미리 채움(사람이 그대로 두거나 고쳐서 파일을 만들 때 비로소 확정)
@@ -626,6 +626,8 @@
     function exSave(sum, date) {   // 그날 값 저장 — 올린 것도 나간 것도 없으면(전에 저장한 날이 아니면) 안 씀 = 꺼진 날은 저장 요청 0 · 그날 이미 안성으로 만들었다가 끄고 다시 만들면 그 줄을 0 으로 고쳐 씀(낡은 나간 수·주문 열쇠가 남지 않게) · 같은 날 다시 만들면 통째 교체 · 실패해도 파일 만들기는 성공
         if (!Array.isArray(sum) || typeof window.api !== 'function') return;
         sum.forEach(P => {
+            // #1392 끄고 만든 날 = 중간발주가 남긴 켜짐 표식·예정 수도 지움(안 지우면 다시 열 때 켜진 채) · 표식이 있던 날·그날 이미 저장한 날에만 보냄 = 평소 꺼진 날은 요청 0
+            if (P.off && ((st.exPlanSrv || {})[P.partner] || (st.exSaved || {})[P.partner])) { const plan = {}; P.items.forEach(x => { plan[x.name] = 0; }); if (st.exPlanSrv) delete st.exPlanSrv[P.partner]; window.api('/api/agent-office/final-order/except-plan', 'POST', { date, partner: P.partner, label: P.label, plan, on: false }).catch(() => {}); }
             if (!P.items.some(x => x.add > 0 || x.got > 0) && !(st.exSaved || {})[P.partner]) return;
             st.exSaved = st.exSaved || {}; st.exSaved[P.partner] = true;
             window.api('/api/agent-office/final-order/except', 'POST', { date, partner: P.partner, label: P.label, items: P.items.map(x => Object.assign({ name: x.name, add: x.add, carry: x.carry, want: x.want, got: x.got, over: x.over }, P.off ? { off: true } : {})), keys: P.off ? [] : (P.keys || []) }).catch(() => { toast('택배예외수량 저장에 실패했어요. 잔여 계산에 필요하니 [파일 만들기]를 한 번 더 눌러 주세요', 7000); });
@@ -2466,7 +2468,7 @@
                 const jw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(jw, core().sheetOfJogong(XLSX, p), 'Sheet1'); XLSX.utils.book_append_sheet(jw, core().qtySheetOf(XLSX, p, colorOf), '수량');
                 files.push({ kind: 'jogong', of: p.short, name: `발주서(${p.short})${dot}.xlsx`, wb: jw });
             }
-            if (p.except) { try { nvBulkFiles(p, out, dot).forEach(x => files.push(x)); } catch (e) { /* 일괄발송 양식을 못 만들어도 택배 양식은 그대로 */ } }
+            if (p.except) { try { nvBulkFiles(p, out, dot, wb).forEach(x => files.push(x)); } catch (e) { /* 일괄발송 양식을 못 만들어도 택배 양식은 그대로 */ } }
         });
         const store = wb.Sheets['발주발송관리'];
         if (store) { const sw = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(sw, store, '발주발송관리'); const rg = w.XLSX.utils.decode_range(store['!ref']); files.push({ kind: 'store', name: `스마트스토어 발주발송관리 ${dot}.xlsx`, wb: sw, rows: Math.max(rg.e.r - 1, 0), settle: storeSettle(store), indiv: s.merged.filter(e => e.ch === 'naver' && e.individual && !e.excluded && !isBiz(e)).length }); }
@@ -2515,10 +2517,25 @@
         omResultNote(el);   // #850 넣은 메모함 줄이 있으면 [메모함 비우기]
     }
     // ── #1383 ㉯ 네이버 엑셀 일괄발송 양식(택배예외분) — 다른 택배사(한진)로 나가는 주문을 센터 [엑셀 일괄발송]에 올릴 파일 · 송장번호 칸은 빈칸(조공이 준 송장을 붙여 넣음)
-    //   올리는 파일 = .xls · 시트 「발송처리」 하나 · 4칸(상품주문번호·배송방법·택배사·송장번호) · 머리 바로 아래부터 자료(센터 양식 규격) · 스토어·직영몰 따로
+    //   #1392(대표 12/8) 올리는 파일 = 「스마트스토어 발주발송관리」 파일과 같은 꼴(.xlsx · 시트 「발주발송관리」 · 1행 안내 · 2행 머리글 27칸 · 그 시트의 그 주문 줄을 그대로 옮김) · 택배사 칸만 예외 택배사 · 송장번호 빈칸 · 스토어·직영몰 따로
+    //   (그 시트가 없을 때만 옛 꼴 = .xls · 시트 「발송처리」 · 4칸)
     //   넣는 주문 = 줄이 전부 예외 묶음으로 간 네이버 주문(수량 2 이상도 넣음) · 한 주문이 박스별 줄 여럿이면 한 줄로 · 줄 순서 = 발주서(조공 양식) 줄 순서
     //   대조용 파일(.xlsx) = 예외 묶음 전 줄(발주서 줄 번호·수취인명·연락처·주소·상품명·수량 = 발주서 G·H·I·J·K 글자 그대로) + 구분·비고(직접 확인 까닭)
-    function nvBulkFiles(p, out, dot) {
+    // 스토어 시트(발주발송관리)에서 상품주문번호가 ids 인 줄만 ids 순서로 옮긴 새 시트 — 1·2행·칸 너비·병합은 원본 그대로 · 원본 시트는 안 건드림(셀을 새로 만듦) · 원본에 없는 번호는 앞 5칸만 채운 줄
+    function nvStoreSheet(src, ids, carrier) {
+        const U = XLSX.utils, rg = U.decode_range(src['!ref']), at = new Map(), ws = {}, W = Math.max(rg.e.c, 4);
+        for (let r = 2; r <= rg.e.r; r++) { const c = src[U.encode_cell({ r, c: 0 })], v = c ? String(c.v == null ? '' : c.v).trim() : ''; if (v && !at.has(v)) at.set(v, r); }
+        for (let r = 0; r < 2; r++) for (let c = 0; c <= W; c++) { const x = src[U.encode_cell({ r, c })]; if (x) ws[U.encode_cell({ r, c })] = Object.assign({}, x); }
+        ids.forEach((id, n) => { const r = n + 2, from = at.get(String(id).trim()), put = (c, cell) => { ws[U.encode_cell({ r, c })] = cell; }, styleOf = c => { const x = from == null ? null : src[U.encode_cell({ r: from, c })]; return x && x.s ? { s: x.s } : {}; };
+            if (from == null) { put(0, { t: 's', v: String(id) }); put(1, { t: 's', v: '택배,등기,소포' }); put(2, { t: 's', v: '택배,등기,소포' }); }
+            else for (let c = 0; c <= W; c++) { const x = src[U.encode_cell({ r: from, c })]; if (x) put(c, Object.assign({}, x)); }
+            put(3, Object.assign({ t: 's', v: carrier }, styleOf(3))); put(4, Object.assign({ t: 's', v: '' }, styleOf(4))); });
+        ws['!ref'] = U.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(ids.length + 1, 1), c: W } });
+        if (src['!merges']) ws['!merges'] = src['!merges'].filter(m => m.e.r < 2).map(m => ({ s: Object.assign({}, m.s), e: Object.assign({}, m.e) }));
+        if (src['!rows']) ws['!rows'] = src['!rows'].slice(0, 2); if (src['!cols']) ws['!cols'] = src['!cols'].slice();
+        return ws;
+    }
+    function nvBulkFiles(p, out, dot, srcWb) {
         const keys = Array.isArray(p.rowKeys) ? p.rowKeys : null; if (!keys || !core().jogongRow) return [];
         const exInfo = (out.except || []).find(x => x.partner === p.except.of) || {}, full = new Set(exInfo.keys || []), byKey = new Map(); S().merged.forEach(e => byKey.set(keyOf(e), e));
         const carrier = ((st.exceptCfg || {})[p.except.of] || {}).carrier || '한진택배', HEAD = ['상품주문번호', '배송방법', '택배사', '송장번호'];
@@ -2532,7 +2549,10 @@
                 else { if (!seen.has(k)) { seen.add(k); up[isBiz(e) ? 'biz' : 'store'].push(pid); } else note = '같은 주문의 다른 박스 줄(양식에는 한 줄)'; if (Number(j[10]) > 1 && !note) note = '수량 ' + j[10] + ' · 송장이 여러 장이면 첫 장'; } }
             check.push([pid, i + 2, j[6], j[7], j[8], j[9], j[10], kind, note]); });
         const files = [], txt = aoa => { const ws = XLSX.utils.aoa_to_sheet(aoa); Object.keys(ws).forEach(a => { if (a[0] !== '!' && ws[a].t !== 'n') { ws[a].t = 's'; ws[a].v = String(ws[a].v == null ? '' : ws[a].v); } }); return ws; };
-        [['store', false], ['biz', true]].forEach(([k, biz]) => { if (!up[k].length) return; const wb = XLSX.utils.book_new(), ws = txt([HEAD].concat(up[k].map(id => [id, '택배,등기,소포', carrier, '']))); ws['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, ws, '발송처리');
+        [['store', false], ['biz', true]].forEach(([k, biz]) => { if (!up[k].length) return;
+            const src = srcWb && srcWb.Sheets ? srcWb.Sheets[biz ? '직영몰 발주발송관리' : '발주발송관리'] : null;
+            if (src && src['!ref']) { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, nvStoreSheet(src, up[k], carrier), '발주발송관리'); files.push({ kind: 'nvbulk', of: p.short, biz, rows: up[k].length, carrier, name: `${biz ? '네이버 직영몰' : '스마트스토어'} 발주발송관리(${p.short}) ${dot}.xlsx`, wb }); return; }
+            const wb = XLSX.utils.book_new(), ws = txt([HEAD].concat(up[k].map(id => [id, '택배,등기,소포', carrier, '']))); ws['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, ws, '발송처리');
             files.push({ kind: 'nvbulk', of: p.short, biz, rows: up[k].length, carrier, name: `네이버 일괄발송(${p.short}${biz ? ' 직영몰' : ''})${dot}.xls`, wb }); });
         if (check.length > 1) { const wb = XLSX.utils.book_new(), ws = txt(check); ws['!cols'] = [{ wch: 22 }, { wch: 8 }, { wch: 12 }, { wch: 15 }, { wch: 50 }, { wch: 50 }, { wch: 6 }, { wch: 12 }, { wch: 40 }]; XLSX.utils.book_append_sheet(wb, ws, '대조'); files.push({ kind: 'nvcheck', of: p.short, manual, carrier, name: `일괄발송 대조(${p.short})${dot}.xlsx`, wb }); }
         return files;

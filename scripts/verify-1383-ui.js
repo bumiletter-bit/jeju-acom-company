@@ -19,13 +19,13 @@ const shortOf = p => p.replace(/\([^)]*\)/g, '').replace(/농협/g, '').trim();
 const isJeju = a => String(a).trim().startsWith('제주');
 
 async function run(br, fx, cfg) {
-    const hits = { naver: 0, cafe24: 0, coupang: 0, cancel: 0 }, posts = [], phase = { make: false }; let gets = 0, stop = null;
+    const hits = { naver: 0, cafe24: 0, coupang: 0, cancel: 0 }, posts = [], plans = [], phase = { make: false }; let gets = 0, stop = null;
     const ctx = await newCtx(br, fx, hits, cfg.vp || { width: 1400, height: 900 }, !!cfg.touch, {});
     await ctx.route('**/api/order-memo/for-ship*', r => r.fulfill({ json: EMPTY }));
     await ctx.route('**/api/order-memo/used', r => r.fulfill({ json: { ok: true, n: 1 } }));
     await ctx.route('**/api/agent-office/final-order/marks', r => r.fulfill({ json: { ok: true } }));
     await ctx.route('**/api/invoice/catalog*', async r => { let resp; try { resp = await r.fetch(); } catch (e) { return; } const j = await resp.json(); delete j.swap; delete j.except; if (cfg.except) j.except = cfg.except; await r.fulfill({ json: j }); });
-    await ctx.route('**/api/agent-office/final-order/except*', r => { if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); } gets++; if (phase.make && cfg.failAtMake) return r.fulfill({ status: 500, json: { ok: false, error: '가짜 실패' } }); return r.fulfill({ json: { ok: true, date: '', rows: cfg.saved || [], totals: {}, planOn: cfg.planOn || {}, plan: cfg.plan || {}, carry: (phase.make && cfg.carryAtMake) || cfg.carry || {} } }); });
+    await ctx.route('**/api/agent-office/final-order/except*', r => { if (r.request().method() === 'POST') { (/except-plan/.test(r.request().url()) ? plans : posts).push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); } gets++; if (phase.make && cfg.failAtMake) return r.fulfill({ status: 500, json: { ok: false, error: '가짜 실패' } }); return r.fulfill({ json: { ok: true, date: '', rows: cfg.saved || [], totals: {}, planOn: cfg.planOn || {}, plan: cfg.plan || {}, carry: (phase.make && cfg.carryAtMake) || cfg.carry || {} } }); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500); await pg.evaluate(() => switchPage('agent-office')); await pg.waitForTimeout(1000);
     await plusGo(pg, SEL.btn); await pg.waitForSelector(SEL.panel, { state: 'visible', timeout: 10000 });
@@ -64,7 +64,7 @@ async function run(br, fx, cfg) {
     const outEx = await pg.evaluate(() => { const s = window.AkmFinalOrder.state; return s.out && s.out.except ? s.out.except : null; });
     await pg.waitForTimeout(300);
     await ctx.close();
-    return { files, errs, note, outEx, exBefore, exMid, exAfter, posts, names, stop, getsAtMake: gets - getsBefore };
+    return { files, errs, note, outEx, exBefore, exMid, exAfter, posts, plans, names, stop, getsAtMake: gets - getsBefore };
 }
 const norm = r => JSON.stringify(Object.keys(r.files).sort().map(fn => [fn, r.files[fn]]));
 const sum = sh => sh.slice(1).reduce((s, y) => s + Number(y[5]), 0);
@@ -156,12 +156,13 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
         ok(r13.errs.length === 0 && r13.exMid.checked === true && r13.exBefore.ins[0].v === String(pick.rows[1]) && /중간발주 때 넣은 예정 수예요/.test(r13.exBefore.text) && r13.exBefore.text.includes('오늘 안성으로 ' + (c1 + pick.rows[1]) + '박스까지 나가요(이월 ' + c1 + ' + 오늘 ' + pick.rows[1] + ')'), '체크 켜짐 · 칸에 예정 ' + pick.rows[1] + ' · 「오늘 안성으로 ' + (c1 + pick.rows[1]) + '박스까지 나가요(이월 ' + c1 + ' + 오늘 ' + pick.rows[1] + ')」가 파일 만들기 전에 보임', [r13.exMid, r13.exBefore]);
         if (checkFiles(r13, a13.got, '(예정으로 켠 날) ')) ok(r13.posts.length === 1 && JSON.stringify(r13.posts[0].items) === JSON.stringify([{ name: pick.A, add: pick.rows[1], carry: c1, want: c1 + pick.rows[1], got: a13.got, over: a13.over }]), '그대로 [파일 만들기] = 이월 + 예정으로 가르고 저장', r13.posts);
         const r14 = await run(br, fx, { except: EXC, planOn: { [pick.partner]: true }, plan: { [pick.partner]: { [pick.A]: pick.rows[1] } }, turnOff: true });
-        ok(norm(r14) === norm(r0) && r14.posts.length === 0 && r14.exAfter.checked === false, '예정으로 켜진 날을 최종발주에서 끔 = 기준과 파일 같음 · 저장 0', [r14.names, r14.posts]);
+        ok(norm(r14) === norm(r0) && r14.posts.length === 0 && r14.exAfter.checked === false && r14.plans.length === 1 && r14.plans[0].on === false && r14.plans[0].partner === pick.partner && Object.values(r14.plans[0].plan).every(v => v === 0), '예정으로 켜진 날을 최종발주에서 끔 = 기준과 파일 같음 · 실적 저장 0 · #1392 예정 지우기 요청 1번(on false · 다시 열 때 꺼진 채)', [r14.names, r14.posts, r14.plans]);
         const r15 = await run(br, fx, { except: EXC, plan: { [pick.partner]: { [pick.A]: 9 } } });
         ok(r15.exMid.checked === false && norm(r15) === norm(r0) && r15.posts.length === 0, '켜지 않은 날의 예정 수(planOn 없음)만으로는 안 켜짐 = 기준과 같음', [r15.exMid, r15.posts]);
+        ok([r0, r1, r9, r10, r11, r12, r15, r13].every(x => x.plans.length === 0), '#1392 평소 꺼진 날·켜서 만든 날 = 예정 지우기 요청 0(표식이 있던 날을 끌 때만 보냄)', [r0, r1, r9, r10, r11, r12, r15, r13].map(x => x.plans.length));
         console.log('\n⑤-3 그날 이미 안성으로 만든 뒤 끄고 다시 만들기 = 그 줄을 0 으로 고쳐 씀');
         const r16 = await run(br, fx, { except: EXC, carry: CAR(c1), turnOff: true, saved: [{ partner: pick.partner, label: '안성', items: [{ name: pick.A, add: 2, carry: c1, want: c1 + 2, got: 1, over: 0 }] }] });
-        ok(r16.exMid.checked === true && r16.exAfter.checked === false && norm(r16) === norm(r0) && r16.posts.length === 1 && JSON.stringify(r16.posts[0].items) === JSON.stringify([{ name: pick.A, add: 0, carry: c1, want: c1, got: 0, over: 0, off: true }]) && JSON.stringify(r16.posts[0].keys) === '[]', '저장값이 있는 날은 켜진 채 열림 → 끄고 만들면 파일 = 기준 · 그날 줄을 올린 수 0·나감 0·열쇠 없음으로 고쳐 씀(낡은 나간 수·자동 송장 건너뛰기 열쇠가 남지 않게)', r16.posts);
+        ok(r16.exMid.checked === true && r16.exAfter.checked === false && norm(r16) === norm(r0) && r16.posts.length === 1 && JSON.stringify(r16.posts[0].items) === JSON.stringify([{ name: pick.A, add: 0, carry: c1, want: c1, got: 0, over: 0, off: true }]) && JSON.stringify(r16.posts[0].keys) === '[]' && r16.plans.length === 1 && r16.plans[0].on === false, '저장값이 있는 날은 켜진 채 열림 → 끄고 만들면 파일 = 기준 · 그날 줄을 올린 수 0·나감 0·열쇠 없음으로 고쳐 씀(낡은 나간 수·자동 송장 건너뛰기 열쇠가 남지 않게)', r16.posts);
 
         console.log('\n⑥ 그날 저장값이 있으면 칸에 미리 채움(다시 열기·다시 만들기)');
         const r4 = await run(br, fx, { except: EXC, carry: CAR(c1), saved: [{ partner: pick.partner, label: '안성', items: [{ name: pick.A, add: pick.rows[1], carry: c1, want: c1 + pick.rows[1], got: 1, over: 0 }] }] }), a4 = alloc(c1 + pick.rows[1]);
@@ -190,29 +191,36 @@ const getq = (t, n) => { const x = (t || []).find(y => String(y[0]) === n); retu
             ok(jg.slice(1).every(r => typeof r[4] === 'string' && typeof r[7] === 'string' && (r[7] === '' || /^0/.test(r[7]))), '전화 칸 = 글자(앞 0 안 빠짐)');
             ok(JSON.stringify(r5.files[jogFile]['수량']) === JSON.stringify(r5.files[exFile]['수량']), '발주서 파일의 수량 시트 = 13칸 예외 파일 수량 시트와 같음');
         }
-        console.log('\n⑨ 네이버 엑셀 일괄발송 양식(택배예외분)');
+        console.log('\n⑨ 네이버 일괄발송 양식(택배예외분) = 「스마트스토어 발주발송관리」 파일과 같은 꼴(#1392)');
         {
             const r = r3, tag = shortOf(pick.partner) + ' 안성', dotx = (exFile.match(/\)(.*)\.xlsx$/) || ['', ''])[1];
-            const upS = '네이버 일괄발송(' + tag + ')' + dotx + '.xls', upB = '네이버 일괄발송(' + tag + ' 직영몰)' + dotx + '.xls', ckN = '일괄발송 대조(' + tag + ')' + dotx + '.xlsx';
-            ok(!Object.keys(r0.files).some(n => /일괄발송/.test(n)) && !Object.keys(r1.files).some(n => /일괄발송/.test(n)), '예외로 나간 줄이 없으면 일괄발송 파일 없음(기준·빈칸 장면)');
+            const stS = '스마트스토어 발주발송관리 ' + dotx + '.xlsx', stB = '네이버 직영몰 발주발송관리 ' + dotx + '.xlsx';
+            const upS = '스마트스토어 발주발송관리(' + tag + ') ' + dotx + '.xlsx', upB = '네이버 직영몰 발주발송관리(' + tag + ') ' + dotx + '.xlsx', ckN = '일괄발송 대조(' + tag + ')' + dotx + '.xlsx';
+            const exName = n => /일괄발송|발주발송관리\(/.test(n);
+            ok(!Object.keys(r0.files).some(exName) && !Object.keys(r1.files).some(exName), '예외로 나간 줄이 없으면 안성 일괄발송 파일 없음(기준·빈칸 장면)');
+            ok(!r.names.some(n => /\.xls$/.test(n)) && !r.names.some(n => /^네이버 일괄발송/.test(n)), '옛 4칸 .xls 파일은 더 안 나옴', r.names);
+            ok(!!r.files[stS] && JSON.stringify(r.files[stS]) === JSON.stringify(r0.files[stS]) && JSON.stringify(r.files[stB] || null) === JSON.stringify(r0.files[stB] || null), '전체 스토어·직영몰 양식 파일 = 기준과 내용 같음(안성으로 가른 날에도 무변화)');
             const ck = r.files[ckN] && r.files[ckN]['대조'], e13 = r.files[exFile].Sheet1;
             if (ok(!!ck && r.names.includes(ckN), '대조용 파일 「' + ckN + '」 생김', r.names)) {
                 ok(JSON.stringify(ck[0]) === JSON.stringify(['상품주문번호', '발주서 줄 번호', '수취인명', '수취인연락처', '수취인주소', '상품명(수집)', '수량', '구분', '비고']) && ck.length === e13.length, '대조 머리 9칸 · 줄 수 = 예외 파일 줄 수');
                 ok(ck.slice(1).every((c, i) => { const o = e13[i + 1]; return Number(c[1]) === i + 2 && c[2] === String(o[3]) && c[3] === String(o[6]) && c[4] === String(o[8]) && c[5] === String(o[4]) && Number(c[6]) === Number(o[5]); }), '줄마다 발주서 줄 번호(2부터 차례) · 수취인명·연락처·주소·상품명·수량 = 예외 파일(발주서 G·H·I·J·K) 글자 그대로 · 같은 순서');
                 ok(ck.slice(1).every(c => (c[0] !== '' && ['스토어', '직영몰'].includes(c[7])) || (c[0] === '' && c[8] !== '')) && ck.slice(1).every(c => typeof c[3] === 'string' && (c[3] === '' || /^0/.test(c[3]))), '상품주문번호가 없는 줄(현금·쿠팡·자사몰)은 비고에 까닭 · 전화 글자형');
                 const pidsS = ck.slice(1).filter(c => c[7] === '스토어' && c[0] && !/일부만|다른 박스|못 읽음/.test(c[8])).map(c => String(c[0])), pidsB = ck.slice(1).filter(c => c[7] === '직영몰' && c[0] && !/일부만|다른 박스|못 읽음/.test(c[8])).map(c => String(c[0]));
-                for (const [name, want, lab] of [[upS, pidsS, '스토어'], [upB, pidsB, '직영몰']]) {
+                const HDR27 = ['상품주문번호', '배송방법(구매자 요청)', '배송방법', '택배사', '송장번호', '구매자명', '수취인명', '옵션정보', '수량', '수취인연락처1', '수취인연락처2', '통합배송지', '배송메세지', '구매자연락처', '주문번호', '발송일', '주문상태', '결제일', '상품번호', '상품명', '정산예정금액', '주문일시', '발송기한', '구매자ID', '고객 등급', '1년 주문건수', '주문 유입경로'];
+                for (const [name, want, lab, full] of [[upS, pidsS, '스토어', stS], [upB, pidsB, '직영몰', stB]]) {
                     const f = r.files[name];
                     if (!want.length) { ok(!f, lab + ' 주문이 없으면 그 파일은 안 만듦'); continue; }
-                    if (!ok(!!f && Object.keys(f).length === 1 && !!f['발송처리'], lab + ' 올리는 파일 「' + name + '」 = .xls · 시트 「발송처리」 하나', f && Object.keys(f))) continue;
-                    const s = f['발송처리'];
-                    ok(JSON.stringify(s[0]) === JSON.stringify(['상품주문번호', '배송방법', '택배사', '송장번호']) && s.length === want.length + 1 && s.slice(1).every(x => x.length <= 4 || x.slice(4).every(v => v === '')), lab + ' 머리 4칸 · 머리 바로 아래부터 자료 ' + want.length + '줄 · 다른 칸 없음', [s[0], s.length]);
-                    ok(JSON.stringify(s.slice(1).map(x => String(x[0]))) === JSON.stringify(want) && s.slice(1).every(x => /^[0-9]{10,}$/.test(String(x[0])) && x[1] === '택배,등기,소포' && x[2] === '한진택배' && (x[3] === '' || x[3] === undefined)), lab + ' 줄 = 상품주문번호(글자 그대로 · 대조 파일과 같은 순서) · 「택배,등기,소포」 · 「한진택배」 · 송장번호 빈칸', s.slice(1, 3));
+                    if (!ok(!!f && Object.keys(f).length === 1 && !!f['발주발송관리'], lab + ' 올리는 파일 「' + name + '」 = .xlsx · 시트 「발주발송관리」 하나(전체 양식 파일과 같은 시트 이름)', f && Object.keys(f))) continue;
+                    const s = f['발주발송관리'], src = (r0.files[full] || {})['발주발송관리'] || [], byId = new Map(src.slice(2).map(x => [String(x[0]), x]));
+                    ok(JSON.stringify(s[0]) === JSON.stringify(src[0]) && /엑셀 일괄발송/.test(String(s[0][0])) && JSON.stringify(s[1]) === JSON.stringify(HDR27) && JSON.stringify(s[1]) === JSON.stringify(src[1]), lab + ' 1행 안내 글·2행 머리글 27칸 = 전체 양식 파일과 글자 같음', [String(s[0][0]).slice(0, 30), s[1].length]);
+                    ok(s.length === want.length + 2 && JSON.stringify(s.slice(2).map(x => String(x[0]))) === JSON.stringify(want), lab + ' 3행부터 자료 ' + want.length + '줄 · 상품주문번호 순서 = 대조 파일(조공 발주서 줄 순서)', [s.length, want.length]);
+                    ok(s.slice(2).every(x => x[3] === '한진택배' && x[4] === '' && x[2] === '택배,등기,소포'), lab + ' 택배사 「한진택배」 · 송장번호 빈칸 · 배송방법 「택배,등기,소포」');
+                    ok(s.slice(2).every(x => { const o = byId.get(String(x[0])); return !!o && x.length === o.length && x.every((v, c) => c === 3 || c === 4 || JSON.stringify(v) === JSON.stringify(o[c])); }) && s.slice(2).every(x => String(x[6]) !== '' && String(x[7]) !== ''), lab + ' 나머지 25칸(구매자명·수취인명·옵션정보… 뒤 칸 전부) = 전체 양식 파일의 그 주문 줄과 값 같음');
                     ok(new Set(want).size === want.length, lab + ' 같은 상품주문번호가 두 번 안 들어감');
+                    const o2 = path.join(TMP, 'v1392-' + (lab === '스토어' ? 'store' : 'biz') + '.json'); fs.writeFileSync(o2, JSON.stringify({ name, rows: s })); console.log('     저장(그림용): ' + o2);
                 }
                 ok(r.posts[0] && Array.isArray(r.posts[0].keys) && r.posts[0].keys.filter(k => /^naver:/.test(k)).length === pidsS.length + pidsB.length && r.posts[0].keys.every(k => /^(naver|coupang|cafe24):.+/.test(k)), '택배예외 저장 요청의 주문 열쇠(자동 송장 건너뛰기용) 가운데 네이버 = 일괄발송 양식의 주문 수와 같음', r.posts[0] && r.posts[0].keys.length);
             }
-            const fs2 = require('fs'), path2 = require('path');
         }
         code = fail ? 1 : 0;
     } catch (e) { console.error('ERR', e && e.stack || e, tail); }
