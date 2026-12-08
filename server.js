@@ -9016,6 +9016,46 @@ async function kakaoBrokenAlert(key, text, opts) {
         return 'sent';
     } catch (e) { console.error('[알림톡 고장 알림] 실패:', e.message); return 'err'; }
 }
+// #1393(대표 12/8 「취소 이런 거로 연락 오지 않고, 알림톡 발송 텀마다 해서 2번째도 안 나간 건이 있으면 텔레그램」) 수기 발주확인 알림 = 두 회차 연속
+//   회차 끝 = 알림톡이 안 나간 주문(manualKeys)을 설정 confirmneed_pending {main:[], biz:[]} 에 담음 · 다음 회차 시작 = 꺼내 먼저 비우고
+//   아직 안 나간 채(삭제·수기 발송·발주확인 안 됨) 남은 건수로 confirmneed 1통 = 주문당 1번 · 자동 재발송 없음 · 발주확인 거절은 안 셈
+//   읽기 실패·꼴 이상 = 빈 것으로(수집 본 흐름 안 막음) · 스위치 꺼짐(dry-run) = 담지도 울리지도 않음
+const CONFIRMNEED_PENDING_KEY = 'confirmneed_pending';
+function confirmNeedSlot(store) { return store === 'biz' ? 'biz' : 'main'; }
+async function confirmNeedPendingRead() {
+    try {
+        const v = await naverCfgGet(CONFIRMNEED_PENDING_KEY);
+        return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    } catch (_) { return {}; }
+}
+async function confirmNeedSecond(store) {
+    try {
+        const slot = confirmNeedSlot(store);
+        const v = await confirmNeedPendingRead();
+        const keys = (Array.isArray(v[slot]) ? v[slot] : []).map(k => String(k || '')).filter(Boolean).slice(0, 500);
+        if (!keys.length) return 0;
+        v[slot] = [];
+        await naverCfgSet(CONFIRMNEED_PENDING_KEY, v);   // 먼저 비우고 셈(틱 겹쳐도 두 번 안 감)
+        if (!kakaoNotify.switchOn()) return 0;
+        const r = await pool.query(`SELECT COUNT(*)::int AS n FROM kakao_notify_log WHERE order_key = ANY($1) AND deleted_at IS NULL
+            AND status IS DISTINCT FROM 'sent' AND confirm_status = 'manual-needed'`, [keys]);
+        const n = Number(r.rows[0] && r.rows[0].n) || 0;
+        if (n > 0 && await alertEnabled('confirmneed')) {
+            if (await alertQuietNow()) await alertNightAcc('confirmneed', n);
+            else notifyTelegram(await alertText('confirmneed', { '건수': n }));
+        }
+        return n;
+    } catch (e) { console.error('[#1393 수기 발주확인 알림] 실패:', e.message); return 0; }
+}
+async function confirmNeedHold(store, keys) {
+    try {
+        if (!kakaoNotify.switchOn()) return;
+        const v = await confirmNeedPendingRead();
+        v[confirmNeedSlot(store)] = [...new Set((keys || []).map(k => String(k || '')).filter(Boolean))].slice(0, 500);
+        v.at = new Date().toISOString();
+        await naverCfgSet(CONFIRMNEED_PENDING_KEY, v);
+    } catch (e) { console.error('[#1393 수기 발주확인 담기] 실패:', e.message); }
+}
 // ③ 낮(09:00~19:59 KST · 08시대 = hold-0809 라 뺌) 결제 주문(20~90분 전 · 받는 분 번호 있음 · 8시대 결제·체험/입장 옵션 뺌)이 있는데 최근 90분 sent 0 = 「안내가 계속 안 나감」 · 10분마다 · 하루 1통
 let _kakaoStallAt = 0;
 async function kakaoStallCheck() {
@@ -9051,6 +9091,7 @@ async function collectKakaoNotify() {
 }
 async function collectKakaoNotifyStore(store, ctx) {
     ctx = ctx || {};
+    await confirmNeedSecond(store);   // #1393 앞 회차에 안 나간 주문이 아직 그대로면 1통(변경 목록·일찍 끝나는 길보다 앞)
     const now = Date.now();
     const cpKey = store === 'biz' ? 'kakao_notify_checkpoint_biz' : 'kakao_notify_checkpoint';
     const cp = await naverCfgGet(cpKey);
@@ -9299,12 +9340,8 @@ async function collectKakaoNotifyStore(store, ctx) {
             await pool.query(`UPDATE kakao_notify_log SET confirm_status='dry-run' WHERE order_key = ANY($1) AND confirm_status IS NULL`, [sentReal]).catch(() => {});
         }
     }
-    // 수기 발주확인 필요 통지 — 실발송 모드에서만 (발송 실패 + 발주확인 실패 합산 · 기본 ON · 야간 준수)
-    const manualTotal = kakaoNotify.switchOn() ? manualKeys.length + confirmFailed : 0;
-    if (manualTotal > 0 && await alertEnabled('confirmneed')) {
-        if (await alertQuietNow()) await alertNightAcc('confirmneed', manualTotal);
-        else notifyTelegram(await alertText('confirmneed', { '건수': manualTotal }));
-    }
+    // 수기 발주확인 필요 통지 — #1393: 이번 회차엔 담기만(다음 회차 시작 때 아직 안 나갔으면 confirmNeedSecond 가 1통) · 발주확인 거절(confirmFailed)은 안 셈
+    await confirmNeedHold(store, manualKeys);
     const mode = kakaoNotify.switchOn() ? '실발송' : 'dry-run';
     if (experienceSkipped) console.log(`[#775-A] 주문안내 알림톡·자동 발주확인에서 체험 주문 ${experienceSkipped}건 뺌`);
     await savePick();
