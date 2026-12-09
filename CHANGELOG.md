@@ -1,3 +1,14 @@
+## v5.9.898 (2026-12-09) — #1401 클로브AI(은행·카드·홈택스 모음) 연결 준비 = 받기 문·「결의서 없는 카드 사용」·수정 계산서 짝 · 창구 쪽 권한·문지기·매일 09시 자동 받기(전부 기본 꺼짐)
+
+- **발단(대표 12/9)**: 클로브AI 가입·연결 뒤 「지출결의랑 에이전트 오피스 연결 · 가나다라 다 해줘」 · 조회 실물 = 면세 계산서 포함 · 11월 우리 계산서 17건 전부 일치 · 클로브는 Claude 에 MCP(https://api.clobe.ai/mcp · 사람 로그인)로만 붙음 = 서버가 직접 못 부름 → 나스 창구가 읽어 서버에 넣는 구조.
+- **서버**: 새 모듈 clobe-intake.js(server.js 장착 1줄) · POST /api/clobe/ingest(창구 문 X-Desk-Token · 설정 clobe_desk {enabled, token_sha256} · 없음·꺼짐·틀림 = 401 · 200줄 · dry) · kind card_approvals = card_transactions 새 칸 8개(approval_no·card_last4·used_at·cancel_type·orig_amount·source·clobe_approval_id 부분 UNIQUE·card_kind · 기동 때 ADD COLUMN IF NOT EXISTS) · 겹침 = 클로브 id → 승인번호+사용일+끝4자리 → 옛 엑셀 줄(날짜+원 승인액+가맹점 · 한 줄에 하나) · 엑셀 줄 금액은 몇 번을 받아도 무접촉(취소 표시만 · 응답 cancel_excel) · 전액 취소 = 금액 0·목록 제외·결의서 거절 · 결의서 붙은 줄 취소 = cancel_with_report · kind tax_invoices = 승인번호(하이픈 떼고 소문자 24자) 열쇠 · 있는 줄은 빈칸만(orig_approval_no 등) · 새 줄은 지금 모으는 공급자만(tax_scope 'purchase' 면 매입 전부) · 매출은 건너뜀 · 메일 수집 길 무접촉.
+- **지출결의 화면**: 작성 칸 「엑셀 일괄 업로드」 옆 「결의서 없는 카드 사용」(관리자·세무사만 · public/card-unbilled.js·card-unbilled.css) = 고른 합계 큰 숫자·카드별 걸러 보기·「신용 5384」「체크 8236」 알약(설정 clobe_desk.cards)·「비슷한 결의서 있음」(체크 빠짐)·「부분 취소」 · 640 이하 줄 카드 · 고르면 기존 일괄 업로드 미리보기 → /api/expense-reports/bulk 의 card_tx_id 갈래(관리자·세무사만 · 한 트랜잭션 · 금액은 서버 카드 줄 값) · card_tx_id 없는 기존 요청·check-duplicates 는 글자 그대로.
+- **수정 계산서(tax-invoices.js offsetModified)**: 음수 수정 줄이 같은 공급자의 원본을 결제 짝 큐에서 뺌(원 승인번호 먼저 · 번호가 있는데 못 찾으면 상쇄 안 함 · 번호 없으면 같은 금액·그날 이전 가장 가까운 1개) · 금액·합계 무접촉 · 실DB 읽기 전후 14개 조회 JSON 동일.
+- **창구(나스 반영 전 · 기본 꺼짐)**: scripts/desk/clobe.js(계정·지시별 허용 = money_users 조회 20개 · doc_users 서류 5개 + 계산서 발행 · issue_all 기본 false) · clobe-gate.js(PreToolUse 문지기 = 목록 밖 mcp__ 전부 거절 · 붙이기 직전 문지기 시험 · 서버 열쇠 정확히 clobe 하나) · 「발급」 확정 = 문지기가 남긴 미리보기 표식 10분 안 + 바로 앞 되묻기 · clobe-raw.js(PostToolUse 가 응답 원문 저장 → 건수·쪽·중복·거름 칸 대조 뒤에만 넣음 = AI 가 줄을 옮겨 적지 않음) · clobe-sync.js(매일 09시 뒤 하루 1번 카드 14일·계산서 지난달~오늘 · 실패 30분 뒤 1번 · sync.enabled 기본 false) · clobe-push.js(raw·send·60초) · 순서 문서 docs/914/clobe/README.md · 업무지식 6-2-5절.
+- **대표 결정**: 계좌·카드 조회 = 대표·조가영 / 계산서 발행·계산서·현금영수증 조회 = 대표·조가영·발주컴퓨터 / 현금영수증 발행 = 클로브에 도구 없음(홈택스) / 매일 아침 9시 자동 받기.
+- **검증**: verify-1401-clobe 85/85(서버·화면 · 390·884·1280 터치) · verify-1401-clobe-desk 363/363 · verify-814-tax-invoice 136/136 · verify-1378-slim 61/61 · verify-1334-deploy-nas 28/28 · 로컬 읽기 전용 기동(version 200 · ingest 401) · 워커 교차 읽기 점검 서버 3회·창구 6회(막을 것 전부 반영).
+- **못 본 것**: 나스 판에서 문지기·원문 훅·저장된 로그인이 도는지 · 실제 클로브 응답 칸(다르면 「대조 못 함」으로 닫힘) · 실서버 판 첫 열림·실기기 · 발급 1건 실물 · 남는 위험 = 창구 Bash 로 표식·원문 파일을 꾸밀 수 있음(막이는 규칙 문장).
+
 ## v5.9.897 (2026-12-09) — #1398 쿠팡 조회 504 = 자동으로 다시 시도 · 오류 글 「쿠팡 응답 지연」 · #1399 배포 명령이 스스로 문법 확인
 
 - **발단(대표 12/8 밤)**: 에이전트 오피스 중간발주에 「쿠팡: 네이버 API 오류 504 (경로/권한/IP 확인)」 · 쿠팡 실패 → 「요즘 왜 이렇게 504 가 나지 · 우리 탓은 0 이야? · 최종발주 때도 이러면 안 됨 · 고쳐 무회귀로」.

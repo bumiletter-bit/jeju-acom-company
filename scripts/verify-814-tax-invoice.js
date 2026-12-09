@@ -394,6 +394,28 @@ const CJ_TXT = '전자세금계산서\n승인번호 20261031-41000000-00000099\n
         ok(JSON.stringify(s8.period) === JSON.stringify({ from: '2026-07-01', to: '2026-08-01', paid: 4000, paid_count: 1, invoice: 0, diff: 4000 }), '#826 to 달 중간(8/1) = 7/29 계산서는 8/2 갚음이라 기간 밖 · 8/1 부분 입금만', s8.period);
         ok(s8.cum_paid === 109000 && s8.cum_invoice === 105000 && s8.unissued === 4000 && s8.month_rows.map(x => x.month + ':' + x.diff).join() === '2026-07:0,2026-08:0' && s8.pre_issued.map(x => x.issue_date).join() === '2026-07-02,2026-07-29',
             'to 달 중간(8/1) = 7/29 계산서는 8/2 에 다 갚혀 to 까지 안 붙음 → 미발행 +4,000(8/1 부분 입금) · 달 줄은 달 전체(8월 0)', s8);
+        // #1401-S3 수정 계산서(음수 줄)가 원본을 상쇄 = 원본은 입금 짝 큐에서 빠짐(효돈 · 위 자료 4/15 는 이미 갚음)
+        const ap = async (id) => (await db.query(`SELECT approval_no FROM tax_invoices WHERE id = $1`, [id])).rows[0].approval_no;
+        await inv('hyodon', '2026-10-20', 1000000); await inv('hyodon', '2026-10-28', 500000); await inv('hyodon', '2026-11-10', -1000000);   // 원본(오래됨) · 다른 계산서 · 수정(원 번호 없음 = 같은 금액으로 짝)
+        await pay('hyodon', '2026-11-22', 500000);
+        r = await call('GET', '/api/tax-invoices?from=2026-10-01&to=2026-11-30');
+        const hm = st('hyodon').month_rows.map(x => x.month.slice(5) + ':' + x.invoice).join(' '), hp = st('hyodon').pre_issued.map(x => x.issue_date + '>' + x.paid_on).join(' ');
+        ok(hm === '10:0 11:500000' && hp === '2026-10-20>2026-11-10 2026-10-28>2026-11-22' && st('hyodon').unissued === 0,
+            '#1401-S3 11/22 입금은 원본(10/20) 대신 10/28 계산서를 갚음 · 원본은 수정 계산서 날(11/10)에 서로 지워짐', { hm, hp, u: st('hyodon').unissued });
+        await db.query(`DELETE FROM tax_invoices WHERE supplier = 'hyodon' AND mail_uid > 900 AND issue_date >= '2026-10-01'`); await db.query(`DELETE FROM tax_invoice_payments WHERE supplier = 'hyodon' AND paid_on >= '2026-10-01'`);
+        const x1 = await inv('hyodon', '2026-10-05', 300000); await inv('hyodon', '2026-10-06', 300000); const m1 = await inv('hyodon', '2026-11-03', -300000);
+        await db.query(`UPDATE tax_invoices SET orig_approval_no = $2 WHERE id = $1`, [m1, (await ap(x1)).replace(/(\d{8})(\w{8})(\w{8})/, '$1-$2-$3').toUpperCase()]);   // 원 번호가 하이픈·대문자 꼴이어도
+        await pay('hyodon', '2026-11-20', 300000);
+        r = await call('GET', '/api/tax-invoices?from=2026-10-01&to=2026-11-30');
+        const hp2 = st('hyodon').pre_issued.map(x => x.issue_date + '>' + x.paid_on).join(' ');
+        ok(hp2 === '2026-10-05>2026-11-03 2026-10-06>2026-11-20' && st('hyodon').unissued === 0, '#1401-S3 원 승인번호가 있으면 그 원본 먼저(같은 금액 둘 중 가까운 날이 아니라 10/05) · 남은 10/06 은 입금이 갚음', hp2);
+        await db.query(`DELETE FROM tax_invoices WHERE supplier = 'hyodon' AND mail_uid > 900 AND issue_date >= '2026-10-01'`); await db.query(`DELETE FROM tax_invoice_payments WHERE supplier = 'hyodon' AND paid_on >= '2026-10-01'`);
+        await inv('hyodon', '2026-10-05', 300000); const m2 = await inv('hyodon', '2026-11-03', -300000);
+        await db.query(`UPDATE tax_invoices SET orig_approval_no = '202601014100000099999999' WHERE id = $1`, [m2]);   // 원 번호가 가리키는 원본이 표에 없음
+        await pay('hyodon', '2026-11-20', 300000);
+        r = await call('GET', '/api/tax-invoices?from=2026-10-01&to=2026-11-30');
+        const hp3 = st('hyodon').pre_issued.map(x => x.issue_date + '>' + x.paid_on).join(' ');
+        ok(hp3 === '2026-10-05>2026-11-20', '#1401-S3 원 번호가 가리키는 원본이 없으면 상쇄 안 함(같은 금액 다른 계산서 무접촉 · 그 계산서는 입금이 갚음)', hp3);
         await db.query(`DELETE FROM tax_invoices WHERE mail_uid > 900 AND mail_uid <= $1`, [uid]);
         await db.query(`DELETE FROM tax_invoice_payments`); audits.splice(a0);
         await db.query(`UPDATE tax_invoices SET supplier = substr(supplier, 4) WHERE supplier LIKE 'zz\\_%'`);

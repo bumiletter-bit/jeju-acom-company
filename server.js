@@ -2940,6 +2940,8 @@ app.post('/api/expense-reports/bulk', authMiddleware, async (req, res) => {
         let inserted = 0, failed = 0, skipped = 0;
         for (const tx of transactions) {
             try {
+                // #1401-S 「결의서 없는 카드 사용」에서 고른 줄(card_tx_id 있음)만 새 갈래 = 카드 줄 잠금 → 결의서 → 잇기 · 그 밖 줄은 아래 종전 그대로
+                if (tx && tx.card_tx_id != null) { const r = await clobeIntake.cardTxToExpense(tx, req.user, managerId, ceoId); if (r === 'ok') inserted++; else if (r === 'skip') skipped++; else failed++; continue; }
                 const { useDate, category, detail, amount, note, purpose } = tx;
                 if (!category || !amount) { failed++; continue; }
                 const title = category;
@@ -21299,6 +21301,8 @@ require('./payslip.js')(app, { pool, authMiddleware, adminOnly, ownerOnly, write
 require('./rules.js')(app, { pool, authMiddleware, adminOnly, writeAudit, createNotification });
 // #1366 고충·제보 창구(내 정보 > 고충·제보 · 표 grievances · 접수 = 전 직원(익명 기본) · 처리 = 대표 계정만 · 익명 줄은 user_id NULL·IP 미저장·audit actor 없음 · 새 접수 = 텔레그램 한 줄)
 require('./grievance.js')(app, { pool, authMiddleware, ownerOnly, writeAudit, notifyTelegram, ExcelJS: require('exceljs') });
+// #1401-S 클로브AI 자료 받기(창구 문 POST /api/clobe/ingest · 설정 clobe_desk {enabled, token_sha256, cards?, tax_scope?} · 카드 승인 → card_transactions · 계산서 → tax_invoices 빈칸 채우기) + 「결의서 없는 카드 사용」 목록(GET /api/clobe/card-unbilled)
+const clobeIntake = require('./clobe-intake.js')(app, { pool, authMiddleware, adminOrAccountant, writeAudit, cardTable: process.env.CLOBE_CT_TABLE, expenseTable: process.env.CLOBE_ER_TABLE, invoiceTable: process.env.CLOBE_TI_TABLE });
 // #658 문의 대화 창(톡톡 · 상품문의 · 주문문의 — 문자 전용 창과 같은 꼴) — 등록은 위 naverPost* 함수 그대로 · 톡톡은 talk_outbox → 배달부 · 초안은 버튼을 눌렀을 때만
 // #775 감귤체험 예약 관리(표 experience_bookings · 스토어 주문 + 플레이스 예약 메일 · 손님 문자 = 설정 꺼짐 · 화면 = public/ao-exp.js) — 타이머 키 experience_store/place/sms
 const EXPERIENCE = require('./experience.js')(app, { pool, authMiddleware, adminOnly, writeAudit, naverCfgGet, naverCfgSet, naverFetchChanges, naverKstIso, naverCall: naverCallWithRetry,

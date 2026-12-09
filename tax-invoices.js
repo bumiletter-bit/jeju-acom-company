@@ -121,6 +121,23 @@ async function balanceStart(pool) {
         tolerance: typeof tol === 'number' && Number.isFinite(tol) && tol >= 0 ? tol : CJ_BOX_TOLERANCE_DEFAULT };
 }
 const round1 = (x) => Math.round(x * 10) / 10;
+// #1401-S3(대표 12/9 「수정계산서도 진행」) 결제 짝 맞추기 앞 — 음수 수정 줄이 같은 공급자의 원본을 상쇄(입금이 원본을 먹지 않게)
+//   짝 = orig_approval_no 가 있으면 그 승인번호 원본만(못 찾으면 상쇄 안 함 · 금액 짝으로 넘어가지 않음) → 번호가 없을 때만 같은 금액·그날 이전·아직 안 정리된 원본 중 가장 가까운 날 1개
+//   상쇄분만큼 원본 remain 을 깎고 0 이 되면 settled_on = 음수 줄 날짜(같은 달에 서로 지워짐) · 음수 줄은 종전처럼 짝 밖 · 금액(amount)·합계는 손대지 않음
+//   음수 줄이 없으면 아무것도 안 함 = 종전과 글자 그대로 같은 결과
+function offsetModified(list) {
+    const apOf = (x) => String(x || '').replace(/[^0-9A-Za-z]/g, '').toLowerCase();
+    for (const n of list) {
+        if (!(n.amount < 0)) continue;
+        let want = -n.amount;
+        const open = (v) => v !== n && v.amount > 0 && v.remain > 0 && !v.settled_on && v.day <= n.day;
+        let o = n.orig ? list.find(v => open(v) && v.ap && apOf(v.ap) === apOf(n.orig)) : null;
+        if (!o && !n.orig) { const c = list.filter(v => open(v) && v.remain === want); o = c.length ? c.reduce((a, v) => (v.day > a.day ? v : a)) : null; }
+        if (!o) continue;
+        const take = Math.min(want, o.remain); o.remain -= take; want -= take;
+        if (o.remain === 0) o.settled_on = n.day;
+    }
+}
 
 function mount(app, deps) {
     const { pool, authMiddleware, adminOnly, writeAudit } = deps;
@@ -180,9 +197,10 @@ function mount(app, deps) {
             //   끝까지 남은 계산서 = open(settled_on null) → 작성일 달에 남음 · 0원 이하 계산서(수정 계산서 등)는 짝 밖 · 작성일 달
             const mat = { sion: [], hyodon: [] }, payAll = { sion: [], hyodon: [] };
             {
-                const invs = (await pool.query(`SELECT supplier, to_char(${DAY}, 'YYYY-MM-DD') AS day, total_amount FROM tax_invoices
+                const invs = (await pool.query(`SELECT supplier, to_char(${DAY}, 'YYYY-MM-DD') AS day, total_amount, approval_no, orig_approval_no FROM tax_invoices
                     WHERE supplier IN ('sion', 'hyodon') AND status <> 'hold' AND total_amount IS NOT NULL AND ${DAY} >= $1::date ORDER BY ${DAY}, id`, [bs.date])).rows;
-                for (const r of invs) { const a = Number(r.total_amount) || 0; mat[r.supplier].push({ day: r.day, amount: a, remain: a > 0 ? a : 0, settled_on: null }); }
+                for (const r of invs) { const a = Number(r.total_amount) || 0; mat[r.supplier].push({ day: r.day, amount: a, remain: a > 0 ? a : 0, settled_on: null, ap: r.approval_no || null, orig: r.orig_approval_no || null }); }
+                for (const s of PAY_SUP) offsetModified(mat[s]);   // #1401-S3 수정 계산서(음수 줄)가 원본을 상쇄 → 원본은 입금 짝 큐에서 빠짐(음수 줄 없는 공급자는 무변화)
                 for (const r of (await pool.query(`SELECT supplier, to_char(paid_on, 'YYYY-MM-DD') AS d, amount FROM tax_invoice_payments
                     WHERE supplier IN ('sion', 'hyodon') AND deleted_at IS NULL AND paid_on >= $1::date ORDER BY paid_on, id`, [bs.date])).rows) payAll[r.supplier].push({ d: r.d, a: Number(r.amount) || 0 });
                 for (const s of PAY_SUP) {

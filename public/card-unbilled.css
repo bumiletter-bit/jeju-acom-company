@@ -1,0 +1,94 @@
+/* #1401-S3 「결의서 없는 카드 사용」 판(public/card-unbilled.js) — 디자인 가이드(인디고 · 강조 = 굵은 글·큰 숫자·옅은 바탕 · 채움은 주인공 단추 1곳 · 글자 8단)
+ * 색은 theme.css 이름만 · 기본 이름(--text-*·--border·--card-bg·--primary*·--bg)은 야간에 ao-dark.css 가 다시 정의 → 그대로 따라감
+ * 의미색(-bg·-ink)은 야간 정의가 없어서 맨 아래 야간 블록에서 --d-* 토큰으로 값을 줌(생성기 gen-dark 입력 아님 = 다시 만들 필요 없음)
+ * 다른 화면 무접촉 = 모든 규칙이 .cu-modal 아래 */
+.cu-modal { max-width: 960px; width: calc(100vw - 32px); max-height: 90vh; display: flex; flex-direction: column; border-radius: 16px; }
+.cu-modal { position: relative; }
+.cu-modal > .modal-close { position: absolute; top: 12px; right: 12px; margin: 0; }   /* 판이 flex 라 종전 float 가 안 먹음 → 오른쪽 위 고정 */
+.cu-modal .cu-title { margin: 0 0 4px; padding-right: 40px; font-size: 18px; font-weight: 700; color: var(--text-dark); }
+.cu-modal .cu-sub { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: var(--text-mid); word-break: keep-all; }
+
+/* 맨 위 요약 = 큰 숫자(가장 중요한 숫자 하나 = 고른 합계) */
+.cu-modal .cu-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.cu-modal .cu-sum-item { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-mid); }
+.cu-modal .cu-sum-num { font-size: 22px; font-weight: 800; color: var(--text-dark); font-variant-numeric: tabular-nums; }
+.cu-modal .cu-sum-main .cu-sum-num { font-size: 28px; color: var(--primary-ink); }
+.cu-modal .cu-sum-all { margin-left: auto; font-size: 13px; color: var(--text-mid); font-variant-numeric: tabular-nums; }
+
+/* 걸러 보기 = 알약 단추(고른 것 = 옅은 인디고 바탕 + 굵은 글 · 채움 아님) */
+.cu-modal .cu-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.cu-modal .cu-f { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text-dark);
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
+.cu-modal .cu-f::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
+.cu-modal .cu-f:hover { border-color: var(--primary-line); }
+.cu-modal .cu-f[aria-pressed="true"] { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); font-weight: 700; }
+.cu-modal .cu-f:focus-visible, .cu-modal .cu-chk:focus-visible, .cu-modal .cu-all:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* 표 = 전역 .data-table + 래퍼 · 숫자 오른쪽 · tabular */
+.cu-modal .cu-wrap { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+.cu-modal .cu-table { margin: 0; font-size: 14px; }
+.cu-modal .cu-table .cu-c-chk { text-align: center; }
+.cu-modal .cu-table .cu-c-day { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cu-modal .cu-table .cu-c-amt { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 641px) {   /* 칸 너비는 표 꼴일 때만(폰 줄 카드에 안 새게) */
+.cu-modal .cu-table .cu-c-chk { width: 48px; }
+.cu-modal .cu-table .cu-c-day { width: 104px; }
+.cu-modal .cu-table .cu-c-card { width: 112px; }
+.cu-modal .cu-table .cu-c-amt { width: 116px; }
+.cu-modal .cu-table .cu-c-note { width: 190px; }
+}
+.cu-modal .cu-merchant { overflow-wrap: anywhere; color: var(--text-dark); }
+.cu-modal .cu-chk-lab { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; cursor: pointer; }
+.cu-modal .cu-chk-lab::before { content: ''; position: absolute; inset: -6px; }   /* 누름 44 */
+.cu-modal .cu-chk, .cu-modal .cu-all { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.cu-modal tr.cu-off td { color: var(--text-mid); }
+
+/* 알약(가이드 = 999 · 12px · 굵은 글 · 옅은 바탕) */
+.cu-modal .cu-pill, .cu-modal .cu-tag { display: inline-block; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.cu-modal .cu-pill.k-credit { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); }
+.cu-modal .cu-pill.k-check { background: var(--success-bg); border-color: var(--success-line); color: var(--success-ink); }
+.cu-modal .cu-pill.k-none { background: var(--bg); border-color: var(--border); color: var(--text-dark); }
+.cu-modal .cu-tag.t-dup { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.cu-modal .cu-tag.t-cancel { background: var(--bg); border-color: var(--border); color: var(--text-dark); }
+.cu-modal .cu-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* 빈 상태 */
+.cu-modal .cu-empty { padding: 36px 16px; text-align: center; }
+.cu-modal .cu-empty-h { margin: 0 0 6px; font-size: 16px; font-weight: 700; color: var(--text-dark); }
+.cu-modal .cu-empty-p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-mid); word-break: keep-all; }
+
+/* 아래 단추 줄 */
+.cu-modal .cu-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.cu-modal .cu-foot button { min-height: 44px; }
+
+/* 좁은 폭(폰) = 표 대신 줄 카드(날짜·가맹점 / 금액 굵게 / 알약) · 가로 스크롤 없음 */
+@media (max-width: 640px) {
+    .cu-modal { width: calc(100vw - 16px); max-height: 92vh; padding: 18px 14px; }
+    .cu-modal .cu-sum-all { margin-left: 0; width: 100%; }
+    .cu-modal .cu-sum-main .cu-sum-num { font-size: 22px; }
+    .cu-modal .cu-table, .cu-modal .cu-table tbody { display: block; width: 100%; }
+    .cu-modal .cu-table thead, .cu-modal .cu-table thead tr { display: block; }
+    .cu-modal .cu-table thead th { display: none; }
+    .cu-modal .cu-table thead th.cu-c-chk { display: flex; align-items: center; gap: 8px; width: auto; padding: 8px 12px 8px 6px; text-align: left; font-size: 13px; }
+    .cu-modal .cu-table thead th.cu-c-chk::after { content: '보이는 줄 모두 고르기'; font-weight: 600; }
+    .cu-modal .cu-table tbody tr { display: grid; grid-template-columns: 44px 1fr auto; grid-template-areas: "chk main amt" "chk card note"; gap: 2px 8px; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    .cu-modal .cu-table tbody tr td { display: block; padding: 0; border: 0; width: auto; min-width: 0; }
+    .cu-modal .cu-table tbody td.cu-c-chk { grid-area: chk; }
+    .cu-modal .cu-table tbody td.cu-c-day { display: none; }
+    .cu-modal .cu-table tbody td.cu-c-merchant { grid-area: main; min-width: 0; }
+    .cu-modal .cu-table tbody td.cu-c-merchant::before { content: attr(data-day); display: block; font-size: 12px; color: var(--text-mid); font-variant-numeric: tabular-nums; }
+    .cu-modal .cu-table tbody td.cu-c-amt { grid-area: amt; font-size: 16px; }
+    .cu-modal .cu-table tbody td.cu-c-card { grid-area: card; }
+    .cu-modal .cu-table tbody td.cu-c-note { grid-area: note; }
+    .cu-modal .cu-table tbody td.cu-c-note .cu-tags { justify-content: flex-end; }
+    .cu-modal .cu-foot button { flex: 1; }
+}
+
+/* 야간 = 의미색 이름은 야간 정의가 없어 여기서(--d-* 토큰 · ao-dark.css 와 같은 값) */
+html[data-ao-theme="dark"] .cu-modal .cu-pill.k-credit, html[data-ao-theme="dark"] .cu-modal .cu-f[aria-pressed="true"] { background: var(--d-accent-soft); border-color: var(--d-line); color: var(--d-accent); }
+html[data-ao-theme="dark"] .cu-modal .cu-sum-main .cu-sum-num { color: var(--d-accent); }
+html[data-ao-theme="dark"] .cu-modal .cu-pill.k-check { background: transparent; border-color: var(--d-line); color: var(--d-ok); }
+html[data-ao-theme="dark"] .cu-modal .cu-tag.t-dup { background: transparent; border-color: var(--d-line); color: var(--d-warn); }
+html[data-ao-theme="dark"] .cu-modal .cu-f:hover { border-color: var(--d-accent); }
+
+@media (prefers-reduced-motion: reduce) { .cu-modal .cu-f { transition: none; } }

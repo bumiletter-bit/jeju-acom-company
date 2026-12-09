@@ -23,6 +23,7 @@ const { pool, ROOT, appendStep } = require('./_db');
 const { spawnSync } = require('child_process');
 const { claim } = require('./get');
 const fast = require('./fast');
+const clobe = require('./clobe');   // #1401-D 클로브AI — 설정 clobe_desk 가 꺼져 있으면(기본) 아무 일도 안 함
 const trust = require('./trust-desk');
 const scratchClean = require('./scratch-clean');   // #827-B
 
@@ -493,8 +494,12 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         const env = Object.assign({}, process.env);
         if (key) env.ANTHROPIC_API_KEY = key; else delete env.ANTHROPIC_API_KEY;
         // #829 지시 전문은 명령줄 인자가 아니라 stdin 으로 준다(-p 는 인자 문장이 없으면 stdin 전체를 문장으로 읽음) — 명령줄 길이 상한(ENAMETOOLONG)·프로세스 목록 노출 제거 · --add-dir 가 문장을 폴더로 삼키는 함정도 사라짐
-        const promptText = opt.prompt || promptFor(order);
+        const promptText = (opt.prompt || promptFor(order)) + (opt.clobe ? opt.clobe.note : '');   // #1401-D 클로브가 붙은 실행만 쪽지 한 덩이
         const args = ['-p', '--model', opt.model || MODEL, '--dangerously-skip-permissions', '--add-dir', ROOT];
+        // #1401-D 클로브AI = 이 실행 한 번에만 붙임(--mcp-config) + 문지기 훅(--settings) · 열린 도구 이름은 환경 변수로(clobe-gate.js 가 그 이름만 통과)
+        delete env.CLOBE_RAW_DIR;
+        if (opt.clobe && !opt.clobe.fail) { args.push(...opt.clobe.args.filter(a => !(opt.lean && a === '--strict-mcp-config'))); env.CLOBE_ALLOW = opt.clobe.allow; env.CLOBE_ORDER = String(order.id); if (opt.clobe.lane === 'sync') env.CLOBE_RAW_DIR = path.join(DESK_DIR, `.scratch${order.id}`, 'clobe-raw'); /* 손 받기도 응답 원문을 받아 둠(#1401-D4) */ }
+        else { delete env.CLOBE_ALLOW; delete env.CLOBE_ORDER; }
         if (opt.stream) args.push('--output-format', 'stream-json', '--verbose', '--include-partial-messages');
         // 가볍게: 대표 개인 설정(도구를 쓸 때마다 울리는 알림 훅·플러그인)과 외부 연결(MCP)을 창구 실행에서 뺀다.
         //   창구 규칙(★에이전트오피스의 CLAUDE.md·settings.json)은 그대로 읽는다 · 생각 깊이는 종전 값(high)을 그대로 준다.
@@ -824,6 +829,53 @@ async function dupDecide(o, deps) {   // → 'go'(그대로 처리) | 'wait'(앞
     return 'resolved';
 }
 
+// #1401-D 클로브AI(clobe MCP) — 이 지시에 클로브를 붙일지·어느 도구를 열지(clobe.js plan) · 꺼져 있으면 null = 종전과 글자 그대로
+//   설정 agent_office_config 'clobe_desk' {enabled, read_users:[대표·조가영 id], read, issue, sync, mcp_config} — 60초에 한 번만 읽음(지시마다 조회 0)
+//   붙일 때 필요한 것 = 나스 ~/.akkome/clobe-mcp.json(없으면 안 붙임 + 로그 한 줄) · 훅 설정 파일은 실행마다 새로 씀(창구가 고쳐 놓아도 다음 실행엔 원래대로)
+let clobeCfg = null, clobeCfgAt = 0;
+async function clobePlanFor(order, deps) {
+    const d = Object.assign({ pool, log, cfgGet, now: Date.now, exists: fs.existsSync, write: fs.writeFileSync, read: f => fs.readFileSync(f, 'utf8'), rm: f => fs.unlinkSync(f), gateTest: clobeGateTest }, deps || {});
+    if (!clobeCfgAt || d.now() - clobeCfgAt > 60000 || (deps && deps.fresh)) { clobeCfg = await d.cfgGet('clobe_desk'); clobeCfgAt = d.now(); }
+    if (!clobeCfg || clobeCfg.enabled !== true) return null;
+    let anc = [], parentAsked = false;
+    if (order.reply_to) {
+        const r = await d.pool.query(
+            `WITH RECURSIVE t AS (SELECT id, reply_to, content, status, result->>'type' AS rtype, 1 AS n FROM pending_orders WHERE id = $1 AND is_deleted = false
+                                  UNION ALL SELECT p.id, p.reply_to, p.content, p.status, p.result->>'type', t.n + 1 FROM pending_orders p JOIN t ON p.id = t.reply_to WHERE t.n < 12 AND p.is_deleted = false)
+             SELECT content, status, rtype, n FROM t ORDER BY n ASC`, [order.reply_to]);
+        anc = r.rows.map(x => x.content || '');
+        parentAsked = !!(r.rows[0] && ['질문', '질문종결'].includes(r.rows[0].status) && r.rows[0].rtype === 'clarify');
+    }
+    // 「발급」 확정 = 바로 앞 지시에서 문지기가 남긴 미리보기 표식이 10분 안일 때만(모델이 아니라 훅이 쓴 파일)
+    let parentPreview = false, markFile = null, markOld = false;
+    if (order.reply_to && parentAsked) { try { const mf = path.join(LOG_DIR, `clobe-preview-${Number(order.reply_to)}.json`); const at = Date.parse(JSON.parse(d.read(mf)).at); markFile = mf; parentPreview = Number.isFinite(at) && d.now() - at >= 0 && d.now() - at <= clobe.PREVIEW_MIN * 60000; markOld = !(d.now() - at <= clobe.PREVIEW_MIN * 60000); } catch (e) { parentPreview = false; } }
+    const p = clobe.plan(clobeCfg, order, { ancestors: anc, parentAsked, parentPreview });
+    // 표식은 한 번 쓰면(확정이 열림) 또는 10분이 지났으면 그 자리에서 지움(쌓임 방지 · 같은 표식으로 확정 두 번 X · 실패해도 무시)
+    if (markFile && (markOld || (p && p.tools.includes(clobe.ISSUE_GO)))) { try { d.rm(markFile); } catch (e) { /* 무시 */ } }
+    if (!p) return null;
+    if (p.deny) return { fail: true, lane: 'deny', tools: [], args: [], allow: '', note: clobe.denyNote() };   // 발행 권한 없는 계정 = 클로브 안 붙이고 안내 쪽지만
+    const mcpConfig = clobe.settings(clobeCfg).mcp_config || path.join(os.homedir(), '.akkome', 'clobe-mcp.json');
+    if (!d.exists(mcpConfig)) { d.log(`#${order.id} 클로브 설정 파일 없음(${mcpConfig}) — 클로브 없이 종전대로`); return null; }
+    // 설정 파일의 서버 열쇠가 정확히 clobe 하나일 때만(다른 서버가 섞였거나 이름이 다르면 안 붙임)
+    let keys = null; try { keys = Object.keys(JSON.parse(String(d.read(mcpConfig)).replace(/^\uFEFF/, '')).mcpServers || {}); } catch (e) { keys = null; }
+    if (!keys || keys.length !== 1 || keys[0] !== clobe.SERVER) { d.log(`#${order.id} 클로브 설정 파일 꼴이 다름(서버 열쇠 = ${keys ? keys.join(',') || '없음' : '못 읽음'}) — 클로브 없이`); return { fail: true, lane: p.lane, tools: [], args: [], allow: '', note: clobe.failNote('설정 파일 꼴') }; }
+    // 문지기가 실제로 막는지 붙이기 직전에 한 번(훅은 exit 2 만 막는다 — 문지기가 죽거나 파일이 없으면 도구가 그냥 돎 = 열림) → 금지 이름 exit 2 · 열린 이름 exit 0 이 아니면 안 붙임
+    const allow = clobe.allowEnv(p), gatePath = path.join(__dirname, 'clobe-gate.js');
+    let gt = null; try { gt = d.gateTest(gatePath, allow, p.tools.find(t => t !== 'get_tax_invoice_issuances') || p.tools[0]); /* 발급 현황은 인자 조건이 있어 시험 도구로 안 씀 */ } catch (e) { gt = { ok: false, why: e.message }; }
+    if (!gt || gt.ok !== true) { d.log(`#${order.id} 클로브 문지기 확인 실패(${gt && gt.why || '모름'}) — 클로브 없이`); return { fail: true, lane: p.lane, tools: [], args: [], allow: '', note: clobe.failNote('문지기') }; }
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    const isSync = p.lane === 'sync', settingsFile = path.join(LOG_DIR, isSync ? 'clobe-hook-sync.json' : 'clobe-hook.json');   // 받기 길은 원문 받는 훅이 더 붙은 따로 파일
+    d.write(settingsFile, JSON.stringify(clobe.hookSettings(gatePath, process.execPath, isSync ? path.join(__dirname, 'clobe-raw.js') : null)));
+    return { lane: p.lane, tools: p.tools, args: clobe.cliArgs(p, { mcpConfig, settingsFile }), allow, note: clobe.note(p) };
+}
+function clobeGateTest(gatePath, allow, openTool) {
+    const run = name => require('child_process').spawnSync(process.execPath, [gatePath], { input: JSON.stringify({ tool_name: name }), env: Object.assign({}, process.env, { CLOBE_ALLOW: allow, CLOBE_ORDER: 'selftest' }), encoding: 'utf8', timeout: 3000, windowsHide: true });   // 문지기가 멈추면 3번 × 3초 = 최대 9초 뒤 「안 붙임」
+    const no = run('mcp__clobe__zz_not_allowed_selftest'), no2 = run('mcp__other__anything'), yes = run(clobe.PREFIX + openTool);
+    if (no.status !== 2 || no2.status !== 2) return { ok: false, why: `금지 이름이 안 막힘(exit ${no.status}/${no2.status})` };
+    if (yes.status !== 0) return { ok: false, why: `열린 이름이 안 통과(exit ${yes.status})` };
+    return { ok: true };
+}
+
 const ORDER_COLS = `o.id, o.status, o.created_by, o.created_by_id, (o.image_data IS NOT NULL) AS has_image, o.content, o.reply_to, o.file_name,
                     (SELECT p.content FROM pending_orders p WHERE p.id = o.reply_to) AS parent_content`;
 async function nextOrder(onlyId) {
@@ -922,7 +974,11 @@ async function handle(order, key) {
         else if (rt.lane === 'memo_reuse') r = await runMemoReuse(order, got, memo);
         else if (rt.lane === 'plan') { if (got) r = await runPlan(order, got, plan); }
         else if (f.prefetch) {
-            const run = (f.warm || st.forceWarm) && f.stream ? runWarm : runDesk;
+            let run = (f.warm || st.forceWarm) && f.stream ? runWarm : runDesk;
+            // #1401-D 클로브가 붙는 지시 = 살려 둔 창구(인자가 프로세스에 고정) 대신 새로 켬 · 판정 실패·꺼짐 = null = 종전 그대로
+            let cb = null;
+            if (got && !got.final_order_memo && !fast.settleImage(order)) { try { cb = await clobePlanFor(order); } catch (e) { cb = null; log(`#${order.id} 클로브 판정 실패(클로브 없이 종전대로): ${e.message}`); } }
+            if (cb) { run = runDesk; if (!cb.fail) log(`#${order.id} 클로브 붙임(${cb.lane} · 도구 ${cb.tools.length}개)`); }   // fail = 안 붙이고 쪽지만(「문지기 확인 실패 — 대표에게」)
             // #580 B: 최종발주 메모 읽기·대화는 규칙 문서와 자료를 미리 읽어 지시문에 넣는다(끄기 = desk_fast {"inline":false} · 못 읽으면 종전대로 창구가 읽는다)
             let inl = null;
             if (got && f.inline) { try { inl = fast.inlineFinalOrder(got, p => { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } }); } catch (e) { inl = null; log(`#${order.id} 규칙 미리 넣기 실패(종전 방식으로): ${e.message}`); } }
@@ -930,6 +986,7 @@ async function handle(order, key) {
             if (got) {
                 const lt = thrOn && f.stream && f.livetext && !got.final_order_memo;   // 화면이 만든 메모 읽기는 글을 안 보인다
                 const ropt = { model: rt.model, prompt: promptPrefetched(order, got, inl, { livetext: lt }), stream: f.stream, lean: f.lean, effort: f.effort, runId: got.run_id, live: f.stream && order.status !== '승인됨', livetext: lt, noTimeout: f.no_timeout && !got.final_order_memo /* 화면에 카드가 없어 멈춰도 사람이 못 보고 못 끔 → 종전 25분 */, quietMin: f.quiet_min };
+                if (cb) ropt.clobe = cb;   // #1401-D
                 // #1334 같은 탭이면 앞 세션을 이어서 — 탭 기억이 대신하므로 다른 탭 글이 섞일 수 있는 recent_talk(그 사람의 최근 1시간)은 뺀다
                 let root = 0;
                 if (thrOn && f.thread && f.stream && !got.final_order_memo && !fast.settleImage(order)) {   /* 동시에 도는 정산 이미지(#580 C)는 세션을 안 이음 */
@@ -1043,6 +1100,57 @@ async function handle(order, key) {
     if (st.running.size) await heartbeat('busy', firstRunning()); else await heartbeat('idle');
     st.lastBeat = Date.now();
     try { await writeState(); } catch (e) { /* 다음 주기에 다시 적는다 */ }
+}
+
+// #1401-D3 클로브 자동 받기 — 매일 09:00(KST) 뒤 하루 1번(설정 clobe_desk {enabled:true, sync:{enabled:true}} 일 때만 · 기본 꺼짐 · scripts/desk/clobe-sync.js)
+//   9시 전·오늘 끝난 뒤에는 설정도 안 읽음 · 꺼져 있으면 30분에 한 번 설정 줄 1개만 읽음(60초 캐시 같이 씀) · clobe-mcp.json 이 없는 기기(노트북 창구)는 안 돎
+//   화면 지시 줄 없음 · 요금 = 대표 요금제(콘솔 키 없이) · 받기 도구만 열림(문지기 그대로) · 20분 넘으면 끔 · 평소 지시 처리 길과 무관(기다리지 않음)
+const clobeSync = require('./clobe-sync');
+const CS_STATE = path.join(os.homedir(), '.akkome', 'clobe-sync.json');
+const css = { nextAt: Date.now() + 2 * 60000, busy: false, child: null };
+process.on('exit', () => { if (css.child) { try { killTree(css.child); } catch (e) { /* 이미 끝남 */ } } });
+function clobeSyncSpawn(promptText, at) {
+    return new Promise(resolve => {
+        const exe = findClaude();
+        if (!exe) return resolve({ code: -1 });
+        fs.mkdirSync(LOG_DIR, { recursive: true });
+        const out = fs.openSync(path.join(LOG_DIR, `clobe-sync-${clobeSync.dayOf(Date.now())}.log`), 'a');
+        const env = Object.assign({}, process.env); delete env.ANTHROPIC_API_KEY;   // 대표 요금제
+        env.CLOBE_ALLOW = at.allow; env.CLOBE_ORDER = 'sync'; env.CLOBE_RAW_DIR = path.join(DESK_DIR, '.scratch-clobe-sync');
+        const args = ['-p', '--model', MODEL, '--dangerously-skip-permissions', '--no-session-persistence' /* 세션 파일을 안 남김(가맹점·금액이 쌓이지 않게) */, '--add-dir', ROOT, ...at.args, '--setting-sources', 'project,local'];
+        let ch, done = false;
+        try { ch = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', out, out], windowsHide: true }); } catch (e) { try { fs.closeSync(out); } catch (_) { /* 무시 */ } return resolve({ code: -1 }); }
+        css.child = ch;
+        const fin = code => { if (done) return; done = true; clearTimeout(tm); if (css.child === ch) css.child = null; try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve({ code }); };
+        const tm = setTimeout(() => { log('클로브 자동 받기: 20분 넘어 끔'); try { killTree(ch); } catch (e) { /* 이미 끝남 */ } fin(-2); }, 20 * 60000);
+        ch.stdin.on('error', () => { /* 바로 죽은 자식 */ });
+        try { ch.stdin.end(promptText); } catch (e) { /* exit 가 처리 */ }
+        ch.on('error', () => fin(-1)); ch.on('exit', code => fin(code));
+    });
+}
+function clobeSyncDeps() {
+    const mcpPath = () => clobe.settings(clobeCfg).mcp_config || path.join(os.homedir(), '.akkome', 'clobe-mcp.json');
+    return {
+        now: Date.now, log, cfgGet, cfgSet, fs, dir: path.join(DESK_DIR, '.scratch-clobe-sync'), send: clobeSync.send, subDown: subAuthDown, spawnRun: clobeSyncSpawn,
+        cfg: async () => { if (!clobeCfgAt || Date.now() - clobeCfgAt > 60000) { clobeCfg = await cfgGet('clobe_desk'); clobeCfgAt = Date.now(); } return clobeCfg; },
+        ready: () => fs.existsSync(mcpPath()),
+        planFor: () => { const uid = [...clobe.settings(clobeCfg).money_users][0]; return clobePlanFor({ id: 'sync', content: '[클로브 받기] 자동', created_by_id: uid }); },
+        state: { read: () => { try { return JSON.parse(fs.readFileSync(CS_STATE, 'utf8')); } catch (e) { return null; } }, write: v => { try { fs.writeFileSync(CS_STATE, JSON.stringify(v)); } catch (e) { /* 다음 확인 때 DB 로 */ } } },
+        claim: async (old, next) => {   // 비교 뒤 바꿔 끼움 — 창구가 둘이어도 한 곳만 집음
+            const r = old ? await pool.query(`UPDATE agent_office_config SET value = $2::jsonb, updated_at = NOW() WHERE key = $1 AND value = $3::jsonb RETURNING key`, [clobeSync.KEY_LAST, JSON.stringify(next), JSON.stringify(old)])
+                : await pool.query(`INSERT INTO agent_office_config (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO NOTHING RETURNING key`, [clobeSync.KEY_LAST, JSON.stringify(next)]);
+            return r.rows.length === 1;
+        },
+        record: async (kind, ch) => {   // ok = 기록만 · handover·fail = 총괄 인수인계 줄(건수만 · 금액·가맹점 0)
+            const ho = kind !== 'ok';
+            await pool.query(`INSERT INTO audit_logs (action, target_type, target_id, changes, source, actor_name) VALUES ($1, $1, NULL, $2::jsonb, $3, '클코(창구) · 자동')`, [ho ? 'desk_handover' : 'clobe_sync', JSON.stringify(ho ? Object.assign({ order: '자동' }, ch) : ch), ho ? 'desk_handover' : 'desk']   /* 목록에 「지시 자동」으로 보임 */);
+        },
+    };
+}
+function clobeSyncMaybe() {
+    if (css.busy || Date.now() < css.nextAt) return;
+    css.nextAt = Date.now() + 60000; css.busy = true;
+    clobeSync.maybe(clobeSyncDeps()).then(w => { if (w && w.waitMs) css.nextAt = Date.now() + w.waitMs; }).catch(e => log('클로브 자동 받기 확인 실패(무시): ' + e.message)).finally(() => { css.busy = false; });
 }
 
 // #827-B .scratch{지시번호} 정리 — 설정 agent_office_config 'desk_scratch_clean' {enabled:true, keep_days} 일 때만(기본 꺼짐).
@@ -1210,6 +1318,7 @@ async function slowTick() {
     scratchMaybe();   // #827-B 끝난 지시의 .scratch 폴더 정리(설정 켰을 때만 · 하루 한 번 · 기다리지 않음)
     shipMaybe();      // #916 리눅스(나스) 창구만 = 송장 올리기 KST 10:00 하루 한 번(Windows 는 작업 스케줄러 install-ship-upload.js 그대로 · 여기선 바로 돌아감)
     hfMaybe();        // #975 나스 창구 힉스필드 로그인 확인(하루 1회 · 기다리지 않음)
+    clobeSyncMaybe(); // #1401-D3 클로브 자동 받기(설정 켰을 때만 · 09시 뒤 하루 한 번 · 기다리지 않음)
     rankMaybe();      // #910 키워드 순위 자동 수집(설정 켰을 때만 · 09:30 지나면 하루 한 번 · 기다리지 않음)
     warmReap(!st.fast.warm && !st.forceWarm);   // 오래 쉰 창구는 끈다(켜 둔 창구를 안 쓰는 설정이면 전부)
 
@@ -1377,4 +1486,4 @@ async function main() {
     }
 }
 if (require.main === module) main().catch(async e => { log('종료: ' + e.message); try { await pool.end(); } catch (_) { /* 무시 */ } process.exit(e.message === '이미 실행 중입니다' ? 0 : 1); });
-module.exports = { recoverOrphans, _t1378: { noteSchedule, noteFire, noteCancel, noteJobs, noteRead, noteFile, noteDrop, threadPatch, threadSave, threadLoad, runNote, sessionPath, killAllKids, st }, _t1375: { subAuthDown, credFresh, CRED_FILE, SUB_RETRY_MS, st }, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)
+module.exports = { recoverOrphans, _t1401: { clobePlanFor, clobeGateTest, runDesk, clobeReset: () => { clobeCfg = null; clobeCfgAt = 0; } }, _t1378: { noteSchedule, noteFire, noteCancel, noteJobs, noteRead, noteFile, noteDrop, threadPatch, threadSave, threadLoad, runNote, sessionPath, killAllKids, st }, _t1375: { subAuthDown, credFresh, CRED_FILE, SUB_RETRY_MS, st }, _t1334: { mover, subReset: () => { subIds = null; }, threadKey, threadLoad, threadSave, sessionAlive, threadRoot, threadNote, promptPrefetched, runDesk, runWarm, warmReap, handle, st, THREADS_FILE }, _t1164: { loopFail, lateRecover, st, LOOP_FAIL_MAX }, _t975: { hfClassify, hfNote, HF_FLAG, HF_TODO_TEXT, HF_ORDER_RE }, _t829: { killAllKids, kidsSave, killOrphanKids, procInfo, heartbeat, portOwnerPid, KIDS_FILE, runDesk, findClaude }, _t799: { killTree, endWatcher, kids, nextOrder }, _t916: { procInfoProc, spawnG, shipMaybe, rankMaybe, shs, krs }, _t813: { loginExpiredNote, loginRecovered, dupDecide, dupParent, dupGo, st, LOGIN_FLAG, LOGIN_TODO_TEXT } };   // #701 시험용(직접 실행일 때만 main 이 돈다)

@@ -84,7 +84,7 @@ async function missing(db, days) {
     const au = await db.query(`WITH k AS (${ACKED}), au AS (SELECT a.id, a.action, a.target_type, a.target_id, a.actor_name, a.created_at, a.changes, COALESCE(CASE WHEN a.changes->>'order_id' ~ '^[0-9]{1,9}$' THEN (a.changes->>'order_id')::int END,
                 CASE WHEN a.target_type IN ('mall_sync', 'mall_guide', 'mall_link', 'mall_home', 'coupang_item_map') THEN a.target_id END) AS ord
             FROM audit_logs a WHERE a.created_at > NOW() - make_interval(days => $1::int)
-              AND ((a.source = 'desk' AND a.target_type NOT IN ('pending_order', 'owner_todo', 'keyword_rankings', 'desk_handover')) OR (a.source = 'coupang-item-write' AND a.action IN ('coupang_product_request_approval', 'coupang_product_delete_saved'))))
+              AND ((a.source = 'desk' AND a.target_type NOT IN ('pending_order', 'owner_todo', 'keyword_rankings', 'desk_handover', 'clobe_sync')) OR (a.source = 'coupang-item-write' AND a.action IN ('coupang_product_request_approval', 'coupang_product_delete_saved'))))
         SELECT 'a' || a.id AS ref, a.ord, ${KST('a.created_at')} AS at, ${EP('a.created_at')} AS t, COALESCE(o.created_by, a.actor_name, '') AS who, a.action, a.target_type, a.target_id,
                jsonb_build_array(a.changes->>'naver_no', a.changes->>'cno', a.changes->>'nno', a.changes->>'seller_product_id', a.changes->>'product_no', a.changes->>'name', a.changes->>'target', a.changes->>'key') AS ks, a.changes->'targets' AS targets
         FROM au a LEFT JOIN pending_orders o ON o.id = a.ord LEFT JOIN k ON k.ref = 'a' || a.id
