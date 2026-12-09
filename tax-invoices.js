@@ -12,6 +12,8 @@ const CJ_PARTNERS = ['대성(시온)', '효돈농협', '기타거래처'], CJ_BO
 const BALANCE_START_DEFAULT = '2026-03-29', CJ_BOX_TOLERANCE_DEFAULT = 30;
 const SHOWN = ['sion', 'hyodon', 'cj'];   // #816 대표 10/21 = 화면·검색은 이 셋만(순서 = 묶음 순서) · 'other' 줄은 표에 남고 안 보임
 const SHOWN_SQL = SHOWN.map(s => `'${s}'`).join(', ');   // 고정 글자(손님 값 아님)
+const DAY_SQL = `COALESCE(issue_date, (mail_at AT TIME ZONE 'Asia/Seoul')::date)`;   // 작성일 · 못 읽은 줄은 받은 날(KST) — GET 의 DAY 와 같은 글
+const PUR = `COALESCE(direction, 'purchase') = 'purchase'`;   // #1402 기존 계산(3공급자 · 입금 짝·미발행·월 잔액·CJ 박스)은 매입 줄만 — 매출 줄은 늘 supplier 'other' 라 원래도 안 섞이지만 조건을 글로 박아 둠
 const YM = /^\d{4}-(0[1-9]|1[0-2])$/, YMD = /^\d{4}-\d{2}-\d{2}$/, MAX_DAYS = 366;
 const isDay = (d) => YMD.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;   // 2026-02-30 같은 없는 날 거름
 const monthsOf = (from, to) => { const out = []; let [y, m] = from.slice(0, 7).split('-').map(Number); const end = to.slice(0, 7);
@@ -34,7 +36,15 @@ async function ensureTable(pool) {
     await pool.query(`CREATE TABLE IF NOT EXISTS tax_invoice_payments (id SERIAL PRIMARY KEY, supplier TEXT NOT NULL, paid_on DATE NOT NULL, amount BIGINT NOT NULL,
         memo TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', created_by INTEGER, created_name TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), deleted_at TIMESTAMPTZ)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS tax_invoice_payments_sup ON tax_invoice_payments (supplier, paid_on)`);
+    // #1402 매입·매출 전부(클로브 = 홈택스 모음) — direction NULL = 매입(메일 줄·옛 줄) · 'sales' 줄은 늘 supplier 'other' · party = 상대(매입 = 공급자 · 매출 = 공급받는자)
+    //   bank_n·bank_last = 클로브 통장 짝(matchedTransactions) 건수·마지막 날짜만(금액·적요는 안 담음)
+    for (const c of ['direction TEXT', 'taxation TEXT', 'party_name TEXT', 'party_bizno TEXT', 'item_summary TEXT', 'bank_n INTEGER', 'bank_last DATE'])
+        await pool.query(`ALTER TABLE tax_invoices ADD COLUMN IF NOT EXISTS ${c}`);
 }
+// #1402 전체 목록 — 상한 2,000줄 · 이름 비교 = 법인 꼬리·띄어쓰기·기호를 뺀 글(결의서 글에 거래처 이름이 들었나 볼 때만)
+const ALL_MAX = 2000;
+const normName = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\(주\)|㈜|주식회사|농업회사법인|영농조합법인|유한회사|\(유\)/g, '').replace(/[\s()·.,\-_/]/g, '').toLowerCase();
+const fmtBizno = (d) => `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
 const PAY_SUP = ['sion', 'hyodon'], PAY_MAX = 1000000000, PAY_LIST_MAX = 200, IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 // #824 미발행계산서 엑셀(대표 바탕화면) 입금 줄 읽기 — 규격 = 워커3 #824-A · 시트 이름 「대성」 → sion · 「효돈」 → hyodon · 나머지 시트 안 읽음
 //   열 고정 A = 결제날짜(날짜 칸) · B = 입금금액 · C~ = 메모(원문 ' / ' 로 이음 · 안의 날짜·금액은 안 읽음) · 머리줄 위치가 시트마다 달라 열 이름은 안 찾음
@@ -139,6 +149,26 @@ function offsetModified(list) {
     }
 }
 
+// #825 짝 맞추기(GET /api/tax-invoices 에서 떼어 냄 · #1402 전체 목록의 「출금 확인」도 같은 결과를 읽음 · 줄 = { id, day, amount, remain, settled_on, ap, orig })
+async function matchPayments(pool, bsDate) {
+    const DAY = DAY_SQL;
+    const mat = { sion: [], hyodon: [] }, payAll = { sion: [], hyodon: [] };
+    const invs = (await pool.query(`SELECT id, supplier, to_char(${DAY}, 'YYYY-MM-DD') AS day, total_amount, approval_no, orig_approval_no FROM tax_invoices
+        WHERE supplier IN ('sion', 'hyodon') AND ${PUR} AND status <> 'hold' AND total_amount IS NOT NULL AND ${DAY} >= $1::date ORDER BY ${DAY}, id`, [bsDate])).rows;
+    for (const r of invs) { const a = Number(r.total_amount) || 0; mat[r.supplier].push({ id: r.id, day: r.day, amount: a, remain: a > 0 ? a : 0, settled_on: null, ap: r.approval_no || null, orig: r.orig_approval_no || null }); }
+    for (const s of PAY_SUP) offsetModified(mat[s]);   // #1401-S3 수정 계산서(음수 줄)가 원본을 상쇄 → 원본은 입금 짝 큐에서 빠짐(음수 줄 없는 공급자는 무변화)
+    for (const r of (await pool.query(`SELECT supplier, to_char(paid_on, 'YYYY-MM-DD') AS d, amount FROM tax_invoice_payments
+        WHERE supplier IN ('sion', 'hyodon') AND deleted_at IS NULL AND paid_on >= $1::date ORDER BY paid_on, id`, [bsDate])).rows) payAll[r.supplier].push({ d: r.d, a: Number(r.amount) || 0 });
+    for (const s of PAY_SUP) {
+        const q = mat[s].filter(v => v.remain > 0); let k = 0;
+        for (const p of payAll[s]) {
+            let left = p.a;
+            while (left > 0 && k < q.length) { const v = q[k], take = Math.min(left, v.remain); v.remain -= take; left -= take; if (v.remain === 0) { v.settled_on = p.d; k++; } }
+        }
+    }
+    return { mat, payAll };
+}
+
 function mount(app, deps) {
     const { pool, authMiddleware, adminOnly, writeAudit } = deps;
     const helpers = { fetchSettlements: deps.fetchSettlements, matchItemToPricing: deps.matchItemToPricing };
@@ -167,7 +197,7 @@ function mount(app, deps) {
             // 날짜 = 작성일자 · 작성일을 못 읽은 줄(확인 필요·오류)은 받은 날(KST)로 — 기간에서 빠지지 않게 · day = 그 기준 날짜
             const DAY = `COALESCE(issue_date, (mail_at AT TIME ZONE 'Asia/Seoul')::date)`;
             const all = (await pool.query(`SELECT ${COLS}, to_char(${DAY}, 'YYYY-MM-DD') AS day FROM tax_invoices
-                WHERE supplier IN (${SHOWN_SQL}) AND ${DAY} >= $1::date AND ${DAY} <= $2::date ORDER BY ${DAY}, id`, [from, to])).rows.map(shape);
+                WHERE supplier IN (${SHOWN_SQL}) AND ${PUR} AND ${DAY} >= $1::date AND ${DAY} <= $2::date ORDER BY ${DAY}, id`, [from, to])).rows.map(shape);
             // 우리 정산 = 기간이 걸치는 달마다 월 합계를 더함(한 달 안이면 그 달 합계 그대로)
             const months = monthsOf(from, to), settle = { sion: 0, hyodon: 0, cj: 0 }, basis = { sion: [], hyodon: [], cj: [] };
             const ourBoxM = {};   // #823 달마다 CJ 우리 박스 = 박스 수 + 이월 금액 ÷ 3,100
@@ -190,27 +220,12 @@ function mount(app, deps) {
                 WHERE supplier IN ('sion', 'hyodon') AND deleted_at IS NULL AND paid_on >= $1::date AND paid_on <= $2::date GROUP BY 1, 2`, [mFrom, mTo])).rows) payM[r.supplier][r.m] = Number(r.t) || 0;
             // 기준일 앞 계산서(기준일이 든 달·그 앞 달 표시용) = 짝 맞추기 밖 · 작성일 달에 그대로
             for (const r of (await pool.query(`SELECT supplier, to_char(${DAY}, 'YYYY-MM') AS m, COALESCE(SUM(total_amount), 0)::bigint AS t FROM tax_invoices
-                WHERE supplier IN ('sion', 'hyodon') AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date AND ${DAY} < $3::date GROUP BY 1, 2`, [mFrom, mTo, bs.date])).rows) invM[r.supplier][r.m] = Number(r.t) || 0;
+                WHERE supplier IN ('sion', 'hyodon') AND ${PUR} AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date AND ${DAY} < $3::date GROUP BY 1, 2`, [mFrom, mTo, bs.date])).rows) invM[r.supplier][r.m] = Number(r.t) || 0;
             // #825 짝 맞추기 — 계산서는 「그 계산서를 다 갚은 입금의 달」에 붙인다(입금 날은 그대로) · supplier 마다 · 보류·지운 입금 뺌
             //   기간(from~to)과 무관하게 기준일 뒤 전부로 짝을 맞추고 표시만 기간으로 자름 · 계산서 = 작성일 오름차순 · 입금 = paid_on 오름차순
             //   입금을 차례로 돌며 가장 오래된 안 갚은 계산서부터 깎음 · 0 이 되는 순간 그 입금 날 = settled_on · 남은 입금(선입금)은 다음 계산서로 이어짐
             //   끝까지 남은 계산서 = open(settled_on null) → 작성일 달에 남음 · 0원 이하 계산서(수정 계산서 등)는 짝 밖 · 작성일 달
-            const mat = { sion: [], hyodon: [] }, payAll = { sion: [], hyodon: [] };
-            {
-                const invs = (await pool.query(`SELECT supplier, to_char(${DAY}, 'YYYY-MM-DD') AS day, total_amount, approval_no, orig_approval_no FROM tax_invoices
-                    WHERE supplier IN ('sion', 'hyodon') AND status <> 'hold' AND total_amount IS NOT NULL AND ${DAY} >= $1::date ORDER BY ${DAY}, id`, [bs.date])).rows;
-                for (const r of invs) { const a = Number(r.total_amount) || 0; mat[r.supplier].push({ day: r.day, amount: a, remain: a > 0 ? a : 0, settled_on: null, ap: r.approval_no || null, orig: r.orig_approval_no || null }); }
-                for (const s of PAY_SUP) offsetModified(mat[s]);   // #1401-S3 수정 계산서(음수 줄)가 원본을 상쇄 → 원본은 입금 짝 큐에서 빠짐(음수 줄 없는 공급자는 무변화)
-                for (const r of (await pool.query(`SELECT supplier, to_char(paid_on, 'YYYY-MM-DD') AS d, amount FROM tax_invoice_payments
-                    WHERE supplier IN ('sion', 'hyodon') AND deleted_at IS NULL AND paid_on >= $1::date ORDER BY paid_on, id`, [bs.date])).rows) payAll[r.supplier].push({ d: r.d, a: Number(r.amount) || 0 });
-                for (const s of PAY_SUP) {
-                    const q = mat[s].filter(v => v.remain > 0); let k = 0;
-                    for (const p of payAll[s]) {
-                        let left = p.a;
-                        while (left > 0 && k < q.length) { const v = q[k], take = Math.min(left, v.remain); v.remain -= take; left -= take; if (v.remain === 0) { v.settled_on = p.d; k++; } }
-                    }
-                }
-            }
+            const { mat, payAll } = await matchPayments(pool, bs.date);   // #825 짝 맞추기(떼어 낸 함수 · 글자 그대로)
             const effM = (v) => (v.settled_on || v.day).slice(0, 7);   // 계산서가 붙는 달
             const preM = { sion: {}, hyodon: {} };   // 작성일 달 → 다른 달로 옮겨진 계산서 {n, a}
             for (const s of PAY_SUP) for (const v of mat[s]) {
@@ -226,7 +241,7 @@ function mount(app, deps) {
             // #826 머리 한 줄 = 조회 기간 안 입금 · 「붙은」 계산서(settled_on 또는 작성일 ∈ from~to · 기준일 앞 계산서는 작성일) · 차
             const prePeriod = { sion: 0, hyodon: 0 };
             for (const r of (await pool.query(`SELECT supplier, COALESCE(SUM(total_amount), 0)::bigint AS t FROM tax_invoices
-                WHERE supplier IN ('sion', 'hyodon') AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date AND ${DAY} < $3::date GROUP BY 1`, [from, to, bs.date])).rows) prePeriod[r.supplier] = Number(r.t) || 0;
+                WHERE supplier IN ('sion', 'hyodon') AND ${PUR} AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date AND ${DAY} < $3::date GROUP BY 1`, [from, to, bs.date])).rows) prePeriod[r.supplier] = Number(r.t) || 0;
             const periodOf = (s) => {
                 const ps = payAll[s].filter(p => p.d >= from && p.d <= to), paid = ps.reduce((a, p) => a + p.a, 0);
                 const invoice = prePeriod[s] + mat[s].reduce((a, v) => { const d = v.settled_on || v.day; return a + (d >= from && d <= to ? v.amount : 0); }, 0);
@@ -241,7 +256,7 @@ function mount(app, deps) {
             // CJ 계산서 = 걸린 달마다 그 달 전체(작성일 기준 · 보류 뺌) — 달 중간 조회여도 달 대조가 맞게
             const cjInvM = {};
             for (const r of (await pool.query(`SELECT to_char(${DAY}, 'YYYY-MM') AS m, COALESCE(SUM(total_amount), 0)::bigint AS t FROM tax_invoices
-                WHERE supplier = 'cj' AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date GROUP BY 1`, [months[0] + '-01', monthEnd(months[months.length - 1])])).rows) cjInvM[r.m] = Number(r.t) || 0;
+                WHERE supplier = 'cj' AND ${PUR} AND status <> 'hold' AND ${DAY} >= $1::date AND ${DAY} <= $2::date GROUP BY 1`, [months[0] + '-01', monthEnd(months[months.length - 1])])).rows) cjInvM[r.m] = Number(r.t) || 0;
             const boxRow = (ob, ib) => { const d = round1(ib - ob); return { our_boxes: ob, invoice_boxes: ib, diff_boxes: d, ok: Math.abs(d) <= bs.tolerance }; };
             const statsOf = (s, live) => {
                 if (s === 'cj') {
@@ -269,6 +284,101 @@ function mount(app, deps) {
         } catch (e) { fail(res, e, '목록'); }
     });
 
+    // #1402 매입현황 / 매출현황 — 거래처별 전부(메일 줄 + 클로브 줄) · 읽기만 · 권한 = 발행현황과 같음(adminOnly)
+    //   ?dir=purchase(기본)|sales · 기간 = from~to(366일까지) 또는 month · 응답 { dir, from, to, parties:[{key,name,bizno,count,total,unconfirmed}], rows:[…, party_key, confirm], totals, more }
+    //   확인 표시(줄마다 하나 · 표시만 · 결의서·입금 기록은 안 바꿈) = 통장 짝(클로브) → 시온·효돈 우리 입금 기록 짝(#825 settled) → CJ 달 [대조 확인] → 결의서(최종 승인 status 'approved' 만 · 같은 달·같은 합계·거래처 이름(정규화 3자 이상)이 든 결의서가 서로 딱 하나일 때만)
+    //   수정 계산서 = 원본(승인번호)과 합쳐 0 이하면 원본은 「수정으로 상쇄」 · 음수 수정 줄은 「수정분」(확인 전으로 안 셈)
+    app.get('/api/tax-invoices/all', authMiddleware, adminOnly, async (req, res) => {
+        try {
+            await ready;
+            const dirQ = req.query.dir == null || req.query.dir === '' ? 'purchase' : String(req.query.dir);
+            if (dirQ !== 'purchase' && dirQ !== 'sales') return res.status(400).json({ error: 'dir 는 purchase · sales' });
+            const qFrom = req.query.from ? String(req.query.from) : '', qTo = req.query.to ? String(req.query.to) : '';
+            let from, to;
+            if (qFrom || qTo) {
+                if (!isDay(qFrom) || !isDay(qTo)) return res.status(400).json({ error: 'from·to 는 둘 다 YYYY-MM-DD' });
+                if (qFrom > qTo) return res.status(400).json({ error: '시작일이 종료일보다 늦어요' });
+                if ((Date.parse(qTo) - Date.parse(qFrom)) / 86400000 + 1 > MAX_DAYS) return res.status(400).json({ error: `기간은 ${MAX_DAYS}일까지` });
+                from = qFrom; to = qTo;
+            } else {
+                const ym = req.query.month ? String(req.query.month) : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
+                if (!YM.test(ym)) return res.status(400).json({ error: 'month 는 YYYY-MM' });
+                from = ym + '-01'; to = monthEnd(ym);
+            }
+            const DAY = DAY_SQL, sales = dirQ === 'sales';
+            const q = await pool.query(`SELECT id, supplier, direction, taxation, kind, party_name, party_bizno, supplier_name, supplier_bizno, approval_no, orig_approval_no,
+                    to_char(${DAY}, 'YYYY-MM-DD') AS day, supply_amount, vat_amount, total_amount, item_summary, bank_n, to_char(bank_last, 'YYYY-MM-DD') AS bank_last,
+                    status, read_status, memo, (pdf_data IS NOT NULL) AS has_pdf
+                FROM tax_invoices WHERE ${sales ? `direction = 'sales'` : PUR} AND ${DAY} >= $1::date AND ${DAY} <= $2::date ORDER BY ${DAY}, id LIMIT ${ALL_MAX + 1}`, [from, to]);
+            const more = q.rows.length > ALL_MAX;
+            const rows = q.rows.slice(0, ALL_MAX).map(r => {
+                const fixed = !sales && SHOWN.includes(r.supplier);
+                const name = fixed ? LABEL[r.supplier] : (r.party_name || (sales ? null : r.supplier_name) || '이름 없음');
+                const bizD = String((fixed ? r.supplier_bizno : r.party_bizno || (sales ? '' : r.supplier_bizno)) || '').replace(/\D/g, '');
+                return { id: r.id, supplier: r.supplier, direction: sales ? 'sales' : 'purchase', taxation: r.taxation || null, kind: r.kind || null,
+                    party_key: fixed ? r.supplier : bizD.length === 10 ? 'b:' + bizD : 'n:' + normName(name), party_name: name, party_bizno: bizD.length === 10 ? fmtBizno(bizD) : null,
+                    approval_no: r.approval_no, orig_approval_no: r.orig_approval_no, issue_date: r.day, supply_amount: num(r.supply_amount), vat_amount: num(r.vat_amount), total_amount: num(r.total_amount),
+                    item_summary: r.item_summary || null, status: r.status, read_status: r.read_status, memo: r.memo || null, has_pdf: !!r.has_pdf,
+                    _bank: Number(r.bank_n) > 0 ? (r.bank_last || true) : null, confirm: null };
+            });
+            // 수정 계산서 묶음(원 승인번호 = 같은 목록 안 원본)
+            const apOf = (x) => String(x || '').replace(/[^0-9A-Za-z]/g, '').toLowerCase();
+            const byAp = new Map(rows.filter(r => r.approval_no).map(r => [apOf(r.approval_no), r]));
+            const kids = new Map();
+            for (const r of rows) { const p = r.orig_approval_no && byAp.get(apOf(r.orig_approval_no)); if (p && p !== r) { r.parent_id = p.id; (kids.get(p.id) || kids.set(p.id, []).get(p.id)).push(r); } }
+            // 시온·효돈 = 우리 입금 기록 짝(GET 과 같은 계산 · 읽기만)
+            let settled = new Map(), cjChk = {};
+            if (!sales && rows.some(r => r.supplier === 'sion' || r.supplier === 'hyodon')) {
+                const bs = await balanceStart(pool), m = await matchPayments(pool, bs.date);
+                for (const s of PAY_SUP) for (const v of m.mat[s]) if (v.settled_on && v.amount > 0) settled.set(v.id, v.settled_on);
+            }
+            if (!sales && rows.some(r => r.supplier === 'cj')) {
+                for (const r of (await pool.query(`SELECT month, to_char((checked_at AT TIME ZONE 'Asia/Seoul')::date, 'YYYY-MM-DD') AS d FROM tax_invoice_checks WHERE supplier = 'cj' AND month >= $1 AND month <= $2`, [from.slice(0, 7), to.slice(0, 7)])).rows) cjChk[r.month] = r.d;
+            }
+            for (const r of rows) {
+                const ks = kids.get(r.id), net = ks ? ks.reduce((a, k) => a + (k.total_amount || 0), r.total_amount || 0) : null;
+                if (r.status === 'hold') r.confirm = { k: 'hold' };
+                else if (r.parent_id && (r.total_amount || 0) < 0) r.confirm = { k: 'mod' };
+                else if (ks && net != null && net <= 0) r.confirm = { k: 'offset' };
+                else if (r._bank) r.confirm = { k: sales ? 'in' : 'out', on: r._bank === true ? null : r._bank, by: 'bank' };
+                else if (settled.has(r.id)) r.confirm = { k: 'out', on: settled.get(r.id), by: 'pay' };
+                else if (r.supplier === 'cj' && !sales && cjChk[r.issue_date.slice(0, 7)]) r.confirm = { k: 'check', on: cjChk[r.issue_date.slice(0, 7)] };
+            }
+            // 결의서 확인(매입 · 아직 표시 없는 줄만 · 서로 딱 하나일 때만)
+            if (!sales) {
+                const open = rows.filter(r => !r.confirm && r.total_amount > 0 && normName(r.party_name).length >= 3);   // 이름이 2자 이하면 다른 글에 우연히 들어 있을 수 있어 안 붙임(점검 ②)
+                if (open.length) {
+                    let reps = [];
+                    try {
+                        reps = (await pool.query(`SELECT id, total_amount, to_char(COALESCE(use_date, created_at::date), 'YYYY-MM') AS m,
+                                concat_ws(' ', title, purpose, items::text) AS t FROM ${deps.expenseTable || 'expense_reports'}
+                            WHERE status = 'approved' AND COALESCE(use_date, created_at::date) >= $1::date AND COALESCE(use_date, created_at::date) <= $2::date`,
+                            [from.slice(0, 7) + '-01', monthEnd(to.slice(0, 7))])).rows.map(x => ({ id: x.id, a: Number(x.total_amount), m: x.m, t: normName(x.t) }));
+                    } catch (_) { reps = []; }   // 결의서 표가 없거나 못 읽으면 표시만 안 붙임
+                    const cand = new Map(), used = new Map();
+                    for (const r of open) {
+                        const nm = normName(r.party_name), c = reps.filter(x => x.m === r.issue_date.slice(0, 7) && x.a === r.total_amount && x.t.includes(nm));
+                        cand.set(r.id, c); for (const x of c) used.set(x.id, (used.get(x.id) || 0) + 1);
+                    }
+                    for (const r of open) { const c = cand.get(r.id); if (c.length === 1 && used.get(c[0].id) === 1) r.confirm = { k: 'report', id: c[0].id }; }
+                }
+            }
+            const counted = (r) => r.status !== 'hold';
+            const unconf = (r) => counted(r) && !r.confirm;
+            const pm = new Map();
+            if (!sales) for (const s of SHOWN) pm.set(s, { key: s, name: LABEL[s], bizno: null, fixed: true, count: 0, total: 0, unconfirmed: 0 });   // 시온·효돈·CJ = 늘 앞 자리(0건이어도)
+            for (const r of rows) {
+                const p = pm.get(r.party_key) || pm.set(r.party_key, { key: r.party_key, name: r.party_name, bizno: r.party_bizno, fixed: false, count: 0, total: 0, unconfirmed: 0 }).get(r.party_key);
+                p.count++; if (counted(r)) p.total += r.total_amount || 0; if (unconf(r)) p.unconfirmed++;
+                delete r._bank;
+            }
+            const parties = [...pm.values()].sort((a, b) => (b.fixed - a.fixed) || (a.fixed ? SHOWN.indexOf(a.key) - SHOWN.indexOf(b.key) : (b.total - a.total) || a.name.localeCompare(b.name, 'ko')));
+            const live = rows.filter(counted);
+            res.json({ dir: dirQ, from, to, parties, rows, more, totals: { count: rows.length, total: live.reduce((a, r) => a + (r.total_amount || 0), 0),
+                supply: live.reduce((a, r) => a + (r.supply_amount || 0), 0), vat: live.reduce((a, r) => a + (r.vat_amount || 0), 0), unconfirmed: rows.filter(unconf).length } });
+        } catch (e) { fail(res, e, '전체 목록'); }
+    });
+
     app.get('/api/tax-invoices/search', authMiddleware, adminOnly, async (req, res) => {
         try {
             await ready;
@@ -276,7 +386,7 @@ function mount(app, deps) {
             if (!q) return res.status(400).json({ error: '찾을 글자를 넣어 주세요' });
             const like = '%' + q.replace(/[\\%_]/g, m => '\\' + m) + '%', digits = q.replace(/[^0-9]/g, '');
             const r = await pool.query(`SELECT ${COLS} FROM tax_invoices
-                WHERE supplier IN (${SHOWN_SQL}) AND (supplier_name ILIKE $1 OR supplier_bizno ILIKE $1 OR approval_no ILIKE $1 OR memo ILIKE $1 OR mail_subject ILIKE $1
+                WHERE supplier IN (${SHOWN_SQL}) AND ${PUR} AND (supplier_name ILIKE $1 OR supplier_bizno ILIKE $1 OR approval_no ILIKE $1 OR memo ILIKE $1 OR mail_subject ILIKE $1
                    OR ($2 <> '' AND (approval_no LIKE '%' || $2 || '%' OR replace(COALESCE(supplier_bizno, ''), '-', '') LIKE '%' || $2 || '%' OR total_amount::text = $2 OR supply_amount::text = $2)))
                 ORDER BY issue_date DESC NULLS LAST, id DESC LIMIT 201`, [like, digits.length >= 3 ? digits : '']);
             res.json({ q, rows: r.rows.slice(0, 200).map(shape), more: r.rows.length > 200 });
@@ -419,4 +529,4 @@ function mount(app, deps) {
     });
     return { ready, settleTotals: (ym) => settleTotals(pool, helpers, ym) };
 }
-module.exports = { mount, ensureTable, upsertRow, dedupKeyOf, settleTotals, balanceStart, readPaymentsXlsx, SUPPLIERS, SHOWN, LABEL };
+module.exports = { mount, matchPayments, normName, ensureTable, upsertRow, dedupKeyOf, settleTotals, balanceStart, readPaymentsXlsx, SUPPLIERS, SHOWN, LABEL };

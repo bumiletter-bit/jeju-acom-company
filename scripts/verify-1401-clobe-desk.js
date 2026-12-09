@@ -310,6 +310,7 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
     calls.length = 0; r = await push.send(card(3), 9, {}, { fetch: fx(() => Object.assign(okResp(), { cancel_with_report: [11, 12] })), token: 'x', env: {} });
     ok(r.ok && eq(r.result[0].cancel_with_report, [11, 12]), 'cancel_with_report = id 만 결과에 실림');
 
+    const okFile6 = () => { const f6 = path.join(TMP, 'ok6.json'); fs.writeFileSync(f6, JSON.stringify({ kind: 'card_approvals', range: { from: '2026-12-01', to: '2026-12-02' }, items: [{ approvalId: 1 }] })); return f6; };
     console.log('⑨ 자동 받기(#1401-D3) — 매일 09시 뒤 하루 1번');
     {   // 이름 겹침 막이(이 구역만의 f1·S·X)
     const sync = require('./desk/clobe-sync');
@@ -525,6 +526,18 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
     ok(!/11|12/.test(S.recs[0].ch.left.replace('2건', '')) && !JSON.stringify(S.recs).includes('approvalId'), '기록에 줄 자료 없음');
     S = mkSync({ last: { day: '2026-12-09', status: 'running', tries: 2, at: '2026-12-09T00:00:00Z' }, now: T('2026-12-09T02:00:00Z') }); await sync.maybe(S.d);
     ok(S.runs === 0 && S.claims.length === 1 && S.claims[0].next.status === 'fail' && S.recs.length === 1 && S.recs[0].kind === 'fail' && S.state.final === true, '2번째가 돌다 끊긴 채 = 실패로 닫고 한 줄 · 안 돎');
+    {   // #1401-D6 세션 폴더 지우기 · 상한 env · 종료 코드
+        const hm = path.join(TMP, 'home6'), sid = '11111111-2222-3333-4444-555555555555', pj = path.join(hm, '.claude', 'projects', 'p1');
+        fs.mkdirSync(path.join(pj, sid, 'tool-results'), { recursive: true }); fs.writeFileSync(path.join(pj, sid, 'tool-results', 'mcp-clobe-x.txt'), 'x'); fs.writeFileSync(path.join(pj, sid + '.jsonl'), 'x'); fs.writeFileSync(path.join(pj, 'other.jsonl'), 'x'); fs.mkdirSync(path.join(pj, 'memory'));
+        ok(sync.wipeSession('../..', hm) === 0 && sync.wipeSession('', hm) === 0 && sync.wipeSession('sync', hm) === 0 && fs.existsSync(path.join(pj, sid)), '세션 지우기: 번호 꼴이 아니면 아무것도 안 지움');
+        ok(sync.wipeSession(sid, hm) === 2 && !fs.existsSync(path.join(pj, sid)) && !fs.existsSync(path.join(pj, sid + '.jsonl')) && fs.existsSync(path.join(pj, 'other.jsonl')) && fs.existsSync(path.join(pj, 'memory')), '세션 지우기: 그 세션 폴더·파일만(다른 세션·메모리 무접촉)');
+        ok(sync.wipeSession(sid, path.join(TMP, 'nohome')) === 0, '세션 지우기: 폴더가 없어도 조용히 0');
+        ok(src.split('env.MAX_MCP_OUTPUT_TOKENS = clobe.MCP_OUT').length === 3 && clobe.MCP_OUT === '60000' && /'--session-id', sid/.test(src) && src.includes('clobeSync.wipeSession(sid)'), 'launcher: 받기 실행 두 길에 출력 상한 env · 자동 받기는 세션 번호 지정 뒤 지움');
+        ok(/size 20/.test(pr), '실행 글: 계산서는 size 20');
+        const ps = fs.readFileSync(path.join(__dirname, 'desk', 'clobe-push.js'), 'utf8'); ok(!ps.includes('process.exit(') && ps.includes('process.exitCode = r.ok ? 0 : 1'), 'push: process.exit 대신 exitCode(윈도우 Assertion·exit 127 없앰)');
+        const e1 = cp.spawnSync(process.execPath, [path.join(__dirname, 'desk', 'clobe-push.js'), 'check', path.join(TMP, 'none.json')], { encoding: 'utf8' }), e0 = cp.spawnSync(process.execPath, [path.join(__dirname, 'desk', 'clobe-push.js'), 'check', okFile6()], { encoding: 'utf8' });
+        ok(e1.status === 1 && e0.status === 0 && JSON.parse(e0.stdout).ok === true, 'push: 종료 코드 뜻 그대로(성공 0 · 실패 1) · 결과 JSON 그대로');
+    }
     // push 덧칸 · launcher 연결
     calls.length = 0; r = await push.send(card(3), 9, {}, { fetch: fx(() => Object.assign(okResp(), { cancel_excel: [7] })), token: 'x', env: {} });
     ok(r.ok && eq(r.result[0].cancel_excel, [7]), 'push: cancel_excel 이 오면 id 만 실음');

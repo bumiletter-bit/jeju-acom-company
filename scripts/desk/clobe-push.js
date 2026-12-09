@@ -87,5 +87,6 @@ async function main(argv) {
     if (!/^\d+$/.test(String(pos[0] || ''))) return { ok: false, error: '지시 id 가 필요해요(send <파일> <지시 id>)' };
     return send(doc, Number(pos[0]), { dry: flags.has('--dry') });
 }
-if (require.main === module) main(process.argv.slice(2)).then(r => { console.log(JSON.stringify(r, null, 2)); process.exit(r.ok ? 0 : 1); }).catch(e => { console.log(JSON.stringify({ ok: false, error: String(e.message || e) })); process.exit(1); });
+// 끝낼 때 process.exit 를 부르지 않는다 — 윈도우에서 fetch 연결이 닫히는 중에 exit 하면 「Assertion failed … async.c」·exit 127(12/9 실측) · 종료 코드 뜻은 그대로(성공 0 · 실패 1)
+if (require.main === module) main(process.argv.slice(2)).then(r => { console.log(JSON.stringify(r, null, 2)); process.exitCode = r.ok ? 0 : 1; }).catch(e => { console.log(JSON.stringify({ ok: false, error: String(e.message || e) })); process.exitCode = 1; });
 module.exports = { check, send, main, KINDS, CHUNK, API_PATH };

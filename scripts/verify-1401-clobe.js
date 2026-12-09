@@ -5,7 +5,7 @@
 //   ① 받기(카드) = 토큰 문 · 넣기 · 겹침 ①②③ · 같은 날 같은 가게 같은 금액 2건 · 취소 갱신 · dry · 200줄 상한 · 카드 종류 알약 글
 //   ② 받기(계산서) = 있는 줄 빈칸만 채움 · 공급자 범위 · SALES 건너뜀 · 수정 계산서 당초 승인번호
 //   ③ 카드 → 결의서(cardTxToExpense) = 잇기 · 두 번째는 건너뜀 · 승인번호 결의서 겹침
-//   ④ 원본 대조 = 결의서 일괄 업로드·check-duplicates 는 새 갈래 2줄 말고 HEAD 와 같음
+//   ④ 원본 대조 = 결의서 일괄 업로드·check-duplicates 는 새 갈래 2줄 말고 #1401 직전 커밋(ff7bfdc · BASE1401 로 바꿈) 과 같음(898 배포 뒤 HEAD 엔 이미 들어 있어서)
 //   ⑤ 화면 = public/card-unbilled.js 를 가짜 전역으로 띄워 실클릭(Playwright · PW1401 = playwright-core 가 든 폴더 · CHROME1401 = chrome.exe)
 require('dotenv').config();
 const path = require('path'), fs = require('fs'), crypto = require('crypto'), { execFileSync } = require('child_process');
@@ -147,6 +147,55 @@ const TOKEN = 'T'.repeat(40), SHA = crypto.createHash('sha256').update(TOKEN).di
         var wash = (await ct()).find(x => x.merchant_name === '가짜세탁'), iron = (await ct()).find(x => x.merchant_name === '가짜철물');
         ok(r.j.updated === 2 && Number(wash.amount) === 8000 && wash.cancel_type === 'FULL_CANCEL' && Number(iron.amount) === 20000 && iron.cancel_type === 'PARTIAL_CANCEL', '엑셀 줄 전액·부분 취소 = 금액 그대로 · 표시만');
 
+        console.log('①-S5 옛 엑셀 짝 넓힘(③b 정규화 · ③c 날짜+금액 유일 · ③d 해외 · 양쪽 1:1 · 겹칠 수 있음)');
+        await pool.query(`INSERT INTO ${CT} (transaction_date, merchant_name, amount) VALUES
+            ('2026-12-11', '가짜_상회-제주', 7000), ('2026-12-12', 'PGX-가짜몰_결제', 8800), ('2026-12-13', '가짜엑스가게', 4400), ('2026-12-13', '가짜와이가게', 4400),
+            ('2026-12-14', '가짜넷플', 10250), ('2026-12-16', '가짜클라우드', 5150), ('2026-12-17', '가짜앱', 6000), ('2026-12-18', '가짜제트상점', 3000)`);
+        const exS5 = Object.fromEntries((await q(`SELECT id, merchant_name FROM ${CT} WHERE transaction_date >= '2026-12-11'`)).map(r => [r.merchant_name, r.id]));
+        const F = o => card(Object.assign({ homeForeignType: 'FOREIGN' }, o));
+        const s5 = [
+            card({ approvalId: 10000501, approvalNo: '50100001', usedAt: '2026-12-11T10:00:00', memberStoreName: '(주)가짜상회', usedAmountKrw: 7000, remainingUsedAmountKrw: 7000 }),          // ③b
+            card({ approvalId: 10000502, approvalNo: '50200002', usedAt: '2026-12-12T10:00:00', memberStoreName: '전혀다른이름', usedAmountKrw: 8800, remainingUsedAmountKrw: 8800 }),          // ③c
+            card({ approvalId: 10000503, approvalNo: '50300003', usedAt: '2026-12-13T10:00:00', memberStoreName: '또다른이름', usedAmountKrw: 4400, remainingUsedAmountKrw: 4400 }),            // ③c 후보 2 = 안 붙임 · 겹칠 수 있음
+            F({ approvalId: 10000504, approvalNo: '50400004', usedAt: '2026-12-14T10:00:00', memberStoreName: '가짜넷플 서비스', usedAmountKrw: 10000, remainingUsedAmountKrw: 10000 }),     // ③d +2.5%
+            F({ approvalId: 10000505, approvalNo: '50500005', usedAt: '2026-12-15T10:00:00', memberStoreName: '가짜클라우드', usedAmountKrw: 5000, remainingUsedAmountKrw: 5000 }),           // ③d 하루 뒤 +3%
+            F({ approvalId: 10000506, approvalNo: '50600006', usedAt: '2026-12-17T10:00:00', memberStoreName: '가짜앱', usedAmountKrw: 5000, remainingUsedAmountKrw: 5000 }),                 // ③d +20% = 안 붙임 · 겹칠 수 있음
+            card({ approvalId: 10000507, approvalNo: '50700007', usedAt: '2026-12-18T10:00:00', memberStoreName: '갑가게', usedAmountKrw: 3000, remainingUsedAmountKrw: 3000 }),              // 같은 엑셀 줄을 둘이 노림 = 둘 다 안 붙임
+            card({ approvalId: 10000508, approvalNo: '50800008', usedAt: '2026-12-18T11:00:00', memberStoreName: '을가게', usedAmountKrw: 3000, remainingUsedAmountKrw: 3000 })];
+        r = await post({ kind: 'card_approvals', dry: true, items: s5 });
+        const dryS5 = JSON.stringify([r.j.updated, r.j.inserted, r.j.maybe_dup, r.j.matched_by]);
+        ok((await q(`SELECT count(*)::int n FROM ${CT} WHERE clobe_approval_id::text LIKE '100005%'`))[0].n === 0, 'dry = 쓰기 0');
+        r = await post({ kind: 'card_approvals', items: s5 });
+        ok(r.j.updated === 4 && r.j.inserted === 4 && r.j.maybe_dup === 4 && JSON.stringify(r.j.matched_by) === JSON.stringify({ excel_b: 1, excel_c: 1, excel_d: 2 }) && dryS5 === JSON.stringify([r.j.updated, r.j.inserted, r.j.maybe_dup, r.j.matched_by]),
+            '붙임 4(③b 1 · ③c 1 · ③d 2) · 새로 4 · 겹칠 수 있음 4 · dry 수치 = 실제 수치', JSON.stringify(r.j) + ' dry ' + dryS5);
+        const s5rows = Object.fromEntries((await q(`SELECT * FROM ${CT} WHERE transaction_date >= '2026-12-11'`)).map(x => [x.clobe_approval_id || 'ex' + x.id, x]));
+        const at = (cid) => s5rows[cid];
+        ok(at('10000501').id === exS5['가짜_상회-제주'] && at('10000501').match_how === 'excel_b' && at('10000502').id === exS5['PGX-가짜몰_결제'] && at('10000502').match_how === 'excel_c',
+            '③b·③c = 그 엑셀 줄에 붙고 붙인 단계(match_how) 남음');
+        ok(at('10000504').id === exS5['가짜넷플'] && Number(at('10000504').amount) === 10250 && Number(at('10000504').orig_amount) === 10000 && at('10000504').match_how === 'excel_d'
+            && at('10000505').id === exS5['가짜클라우드'] && Number(at('10000505').amount) === 5150 && at('10000505').source === 'excel',
+            '③d 해외 = 엑셀 금액 그대로(10,250 · 5,150) · 클로브 원화는 orig_amount · 하루 뒤 엑셀 날짜도 붙음');
+        ok(at('10000503').source === 'clobe' && at('10000503').match_how === 'clobe_new_dup' && s5rows['ex' + exS5['가짜엑스가게']] && s5rows['ex' + exS5['가짜와이가게']]
+            && at('10000506').match_how === 'clobe_new_dup' && Number(s5rows['ex' + exS5['가짜앱']].amount) === 6000
+            && at('10000507').match_how === 'clobe_new_dup' && at('10000508').match_how === 'clobe_new_dup' && s5rows['ex' + exS5['가짜제트상점']],
+            '애매(후보 2 · 같은 엑셀 줄을 둘이 노림 · 해외 금액 범위 밖) = 안 붙임 · 새 줄은 「엑셀과 겹칠 수 있음」(clobe_new_dup) · 엑셀 줄 그대로');
+        r = await post({ kind: 'card_approvals', items: s5 });
+        ok(r.j.inserted === 0 && r.j.updated === 0 && r.j.skipped === 8, '같은 묶음 다시 = 건너뜀 8(새 줄·붙임 0)', JSON.stringify(r.j));
+        r = await get('/api/clobe/card-unbilled');
+        const mhs = Object.fromEntries((r.j.items || []).map(x => [x.id, x.match_how]));
+        ok(mhs[at('10000503').id] === 'clobe_new_dup', '목록에 match_how 실림(화면 「엑셀과 겹칠 수 있음」 알약용)');
+        await pool.query(`DELETE FROM ${CT} WHERE transaction_date >= '2026-12-11'`);
+        // 점검 S5 ② = ③d 는 정규화 가맹점 글 3자 이상만 · ① = 같은 엑셀 줄을 두 받기가 동시에 노려도 클로브 id 안 덮임
+        await pool.query(`INSERT INTO ${CT} (transaction_date, merchant_name, amount) VALUES ('2026-12-20', 'AB', 5100), ('2026-12-21', '가짜동시상점', 9000)`);
+        r = await post({ kind: 'card_approvals', items: [F({ approvalId: 10000601, approvalNo: '60100001', usedAt: '2026-12-20T10:00:00', memberStoreName: 'AB', usedAmountKrw: 5000, remainingUsedAmountKrw: 5000 })] });
+        ok(r.j.inserted === 1 && r.j.maybe_dup === 1 && !(r.j.matched_by || {}).excel_d, '③d 가맹점 정규화 글 2자 = 안 붙임 · 새 줄 「엑셀과 겹칠 수 있음」', JSON.stringify(r.j));
+        const race = (cid, ap) => post({ kind: 'card_approvals', items: [card({ approvalId: cid, approvalNo: ap, usedAt: '2026-12-21T10:00:00', memberStoreName: '가짜동시상점', usedAmountKrw: 9000, remainingUsedAmountKrw: 9000 })] });
+        const [ra, rb] = await Promise.all([race(10000602, '60200002'), race(10000603, '60300003')]);
+        const rRace = await q(`SELECT clobe_approval_id::text c, source, match_how FROM ${CT} WHERE transaction_date = '2026-12-21' ORDER BY id`);
+        ok(rRace.length === 2 && rRace[0].source === 'excel' && ['10000602', '10000603'].includes(rRace[0].c) && rRace[1].source === 'clobe' && rRace[1].c !== rRace[0].c && ra.j.updated + rb.j.updated === 1 && ra.j.inserted + rb.j.inserted === 1,
+            '동시 받기 = 엑셀 줄엔 한쪽 id 만 · 다른 쪽은 새 줄(id 덮임 없음)', JSON.stringify([rRace, ra.j.matched_by, rb.j.matched_by, ra.j.maybe_dup, rb.j.maybe_dup]));
+        await pool.query(`DELETE FROM ${CT} WHERE transaction_date >= '2026-12-11'`);
+
         console.log('② 계산서 받기');
         const inv = o => Object.assign({ id: '20261101-41000000-abcd0001', type: 'PURCHASE', reportingDate: '2026-11-01', issueDate: '2026-11-02', supplierCompanyName: '가짜농협', supplierRegNumber: '1112233333', supplierName: '홍가짜', supplyValue: 1000000, taxAmount: 0, totalAmount: 1000000, taxationType: 'TAX_FREE', invoiceKind: '일반', note: null }, o);
         // 우리 표 꼴 = 하이픈 없는 24자·소문자(메일 길) · 클로브 꼴 = 8-8-8 하이픈(점검 B · 여기선 대문자도 섞어 봄)
@@ -204,7 +253,7 @@ const TOKEN = 'T'.repeat(40), SHA = crypto.createHash('sha256').update(TOKEN).di
         console.log('④ 원본 대조(결의서 일괄 업로드·중복 확인)');
         const SV = 'ser' + 'ver.js';
         const LF = s => s.replace(/\r\n/g, '\n');
-        const now = LF(fs.readFileSync(path.join(ROOT, SV), 'utf8')), head = LF(execFileSync('git', ['show', 'HEAD:' + SV], { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
+        const now = LF(fs.readFileSync(path.join(ROOT, SV), 'utf8')), head = LF(execFileSync('git', ['show', (process.env.BASE1401 || 'ff7bfdc') + ':' + SV], { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
         const seg = (s, a, b) => { const i = s.indexOf(a); const j = s.indexOf(b, i); return i < 0 || j < 0 ? null : s.slice(i, j); };
         const A1 = "app.post('/api/expense-reports/check-duplicates'", A2 = "app.post('/api/expense-reports/bulk'", B2 = '// 결재자에게 일괄 알림';
         ok(seg(now, A1, A2) && seg(now, A1, A2) === seg(head, A1, A2), 'check-duplicates = HEAD 와 같음');
@@ -307,6 +356,13 @@ const TOKEN = 'T'.repeat(40), SHA = crypto.createHash('sha256').update(TOKEN).di
             await E.pg.tap('#expense-card-unbilled-btn'); await E.pg.waitForSelector('.cu-empty');
             ok((await E.pg.$eval('.cu-empty-h', e => e.textContent)) === '가져온 카드 사용이 없어요' && !(await E.pg.$('.cu-go')) && (await E.pg.evaluate(() => __alerts.length)) === 0 && E.errs.length === 0, '빈 상태 = 「가져온 카드 사용이 없어요」 + 한 줄 안내 · 올리기 단추 없음');
             await E.pg.tap('.cu-cancel'); ok(!(await E.pg.$('.modal-overlay')), '빈 상태 닫기');
+            const M = await page(390, { ok: true, items: [{ id: 21, transaction_date: '2026-11-09', merchant_name: '가짜서점', amount: 7000, card_kind: 'credit', card_label: '신용 5384', match_how: 'clobe_new_dup' },
+                { id: 22, transaction_date: '2026-11-10', merchant_name: '가짜빵집', amount: 2000, card_kind: 'credit', card_label: '신용 5384', match_how: 'clobe_new' }] });
+            await M.pg.evaluate(() => { currentUser = { role: 'admin' }; }); await M.pg.waitForTimeout(2300);
+            await M.pg.tap('#expense-card-unbilled-btn'); await M.pg.waitForSelector('.cu-body tr');
+            const mp = await M.pg.evaluate(() => ({ pills: [...document.querySelectorAll('.cu-maybe-pill')].map(x => [x.textContent, x.closest('tr').textContent.includes('서점'), getComputedStyle(x).fontWeight]), chk: [...document.querySelectorAll('.cu-chk')].map(c => c.checked) }));
+            ok(mp.pills.length === 1 && mp.pills[0][0] === '엑셀과 겹칠 수 있음' && mp.pills[0][1] && Number(mp.pills[0][2]) >= 700 && mp.chk[0] === false && M.errs.length === 0,
+                '「엑셀과 겹칠 수 있음」 알약 = 그 줄에만 · 체크 빠짐', JSON.stringify(mp));
         }
         code = 0;
     } catch (e) { ok(false, '예외', e.stack); }

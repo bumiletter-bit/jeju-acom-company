@@ -129,4 +129,4 @@ function note(p) {
         + 'userQuery 인자에는 손님·거래처 이름·번호를 넣지 않습니다(「계좌 조회」처럼 일의 종류만).\n</클로브>\n';
 }
 
-module.exports = { SERVER, URL, PREFIX, READ, DOC, denyNote, isDocAsk, ISSUE_PREP, ISSUE_GO, SYNC, SYNC_HEAD, settings, plan, isIssueAsk, isReadAsk, isConfirm, allowEnv, hookSettings, failNote, PREVIEW_MIN: 10, cliArgs, mcpConfigJson, note };
+module.exports = { SERVER, URL, PREFIX, READ, DOC, denyNote, isDocAsk, ISSUE_PREP, ISSUE_GO, SYNC, SYNC_HEAD, settings, plan, isIssueAsk, isReadAsk, isConfirm, allowEnv, hookSettings, failNote, PREVIEW_MIN: 10, MCP_OUT: '60000', cliArgs, mcpConfigJson, note };

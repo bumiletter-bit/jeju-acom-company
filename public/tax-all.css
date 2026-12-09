@@ -1,0 +1,125 @@
+/* #1402 계산서 발행현황 = 매입현황 / 매출현황 · 거래처별 전부(public/tax-all.js) — 디자인 가이드(인디고 · 강조 = 굵은 글·큰 숫자·옅은 바탕 · 채움은 탭 고른 것 1곳 · 글자 8단)
+ * 색은 theme.css 이름만 · 기본 이름은 야간에 ao-dark.css 가 다시 정의 → 그대로 따라감 · 의미색(-bg·-ink)만 맨 아래 야간 블록에서 --d-* 로
+ * 다른 화면 무접촉 = 모든 규칙이 #settlement-invoice 아래 · 기존 화면(si-*)은 ta-new 일 때 몸통만 가림(글자·숫자 무변경) */
+#settlement-invoice[data-ta] #si-groups { display: none; }   /* 거래처 고르기는 위 알약 줄 하나로(기존 3곳 단추는 tax-all.js 가 대신 눌러 줌) */
+#settlement-invoice.ta-new #si-sum, #settlement-invoice.ta-new .si-search-row, #settlement-invoice.ta-new #si-body { display: none; }
+#settlement-invoice:not(.ta-new) #ta-body { display: none; }
+
+#settlement-invoice .ta-bar { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; padding-bottom: 14px; }
+#settlement-invoice .ta-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
+#settlement-invoice .ta-tab { min-height: 44px; min-width: 112px; padding: 0 18px; border: 0; border-radius: 9px; background: transparent; color: var(--text-mid); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, color .15s ease-out; }
+#settlement-invoice .ta-tab:hover { color: var(--text-dark); }
+#settlement-invoice .ta-tab.on { background: var(--primary); color: #fff; font-weight: 700; }   /* 채움 1곳 */
+#settlement-invoice .ta-tab:focus-visible, #settlement-invoice .ta-chip:focus-visible, #settlement-invoice .ta-more:focus-visible, #settlement-invoice .ta-open:focus-visible, #settlement-invoice .ta-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+#settlement-invoice .ta-prow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#settlement-invoice .ta-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 480px; min-width: 0; }
+#settlement-invoice .ta-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
+#settlement-invoice .ta-chip::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
+#settlement-invoice .ta-chip:hover { border-color: var(--primary-line); }
+#settlement-invoice .ta-chip .ta-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+#settlement-invoice .ta-chip .ta-cc { font-size: 12px; font-weight: 700; color: var(--text-mid); font-variant-numeric: tabular-nums; }
+#settlement-invoice .ta-chip.on { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); font-weight: 700; }
+#settlement-invoice .ta-chip.on .ta-cc { color: var(--primary-ink); }
+#settlement-invoice .ta-chip.ta-fixed { border-left-width: 3px; }
+#settlement-invoice .ta-chip.ta-c-sion { border-left-color: #E8590C; }
+#settlement-invoice .ta-chip.ta-c-hyodon { border-left-color: #2F9E44; }
+#settlement-invoice .ta-chip.ta-c-cj { border-left-color: var(--primary); }
+#settlement-invoice .ta-more { position: relative; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--text-mid); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#settlement-invoice .ta-more::before { content: ''; position: absolute; inset: -4px 0; }
+#settlement-invoice .ta-more b { color: var(--text-dark); }
+#settlement-invoice .ta-none { align-self: center; font-size: 13px; color: var(--text-mid); }
+#settlement-invoice .ta-pqw { flex: 0 1 220px; min-width: 160px; }
+#settlement-invoice .ta-pq { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: 14px; }
+#settlement-invoice .ta-pq:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+#settlement-invoice .ta-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 요약 = 큰 숫자 하나(합계) */
+#settlement-invoice .ta-sum { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+#settlement-invoice .ta-sh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+#settlement-invoice .ta-st { margin: 0; font-size: 18px; font-weight: 700; color: var(--text-dark); }
+#settlement-invoice .ta-biz { font-size: 13px; color: var(--text-mid); font-variant-numeric: tabular-nums; }
+#settlement-invoice .ta-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 28px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+#settlement-invoice .ta-n { display: flex; flex-direction: column; gap: 2px; }
+#settlement-invoice .ta-nl { font-size: 12px; color: var(--text-mid); }
+#settlement-invoice .ta-nv { font-size: 28px; font-weight: 800; color: var(--primary-ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+#settlement-invoice .ta-nv2 { font-size: 22px; font-weight: 800; color: var(--text-dark); font-variant-numeric: tabular-nums; line-height: 1.2; }
+#settlement-invoice .ta-nv3 { font-size: 15px; font-weight: 700; color: var(--text-dark); font-variant-numeric: tabular-nums; line-height: 1.6; }
+#settlement-invoice .ta-n small { margin-left: 2px; font-size: 13px; font-weight: 600; color: var(--text-mid); }
+#settlement-invoice .ta-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#settlement-invoice .ta-open { min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#settlement-invoice .ta-open b { margin-left: 2px; color: var(--warn-ink); }
+#settlement-invoice .ta-open.on { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); font-weight: 700; }
+#settlement-invoice .ta-btn { min-height: 44px; }
+#settlement-invoice .ta-note { margin: 0; font-size: 13px; color: var(--warn-ink); }
+#settlement-invoice .ta-empty { margin: 8px 0 4px; padding: 28px 12px; text-align: center; font-size: 14px; line-height: 1.6; color: var(--text-mid); word-break: keep-all; }
+
+/* 목록 = 전역 .data-table · 달 머리 = 소계 · 숫자 오른쪽 */
+#settlement-invoice .ta-table { margin: 0; font-size: 14px; }
+#settlement-invoice .ta-table td, #settlement-invoice .ta-table th { padding-left: 10px; padding-right: 10px; }
+#settlement-invoice .ta-table .ta-c-day { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#settlement-invoice .ta-table .ta-c-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#settlement-invoice .ta-table .ta-c-tot { font-weight: 700; color: var(--text-dark); }
+#settlement-invoice .ta-table .ta-c-party { min-width: 120px; font-weight: 600; color: var(--text-dark); overflow-wrap: anywhere; }
+#settlement-invoice .ta-table .ta-c-item { min-width: 100px; color: var(--text-mid); overflow-wrap: anywhere; }
+#settlement-invoice .ta-table .ta-c-kind { white-space: nowrap; }
+#settlement-invoice .ta-table .ta-c-conf { white-space: nowrap; }
+#settlement-invoice .ta-table tr.ta-mh th { padding-top: 14px; padding-bottom: 8px; background: var(--card-bg); border-bottom: 1px solid var(--border); text-align: left; }
+#settlement-invoice .ta-mm { margin-right: 10px; font-size: 15px; font-weight: 700; color: var(--text-dark); }
+#settlement-invoice .ta-ms { font-size: 13px; font-weight: 500; color: var(--text-mid); font-variant-numeric: tabular-nums; }
+#settlement-invoice .ta-ms b { color: var(--text-dark); font-weight: 700; }
+#settlement-invoice .ta-kind { font-weight: 600; color: var(--text-dark); }
+#settlement-invoice .ta-tx { margin-left: 6px; font-size: 12px; color: var(--text-mid); }
+#settlement-invoice tr.ta-kid td { background: var(--bg); }
+#settlement-invoice tr.ta-kid .ta-c-day { padding-left: 22px; }
+#settlement-invoice tr.ta-hold td { color: var(--text-mid); }
+#settlement-invoice tr.ta-hold .ta-c-tot { text-decoration: line-through; font-weight: 500; color: var(--text-mid); }
+#settlement-invoice .ta-fold { position: relative; margin-left: 8px; min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--primary-ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#settlement-invoice .ta-fold::before { content: ''; position: absolute; inset: -8px 0; }   /* 누름 44 */
+
+/* 알약(가이드 = 999 · 12px · 굵은 글 · 옅은 바탕) */
+#settlement-invoice .ta-tag, #settlement-invoice .ta-cf { display: inline-block; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+#settlement-invoice .ta-tag { margin-left: 6px; }
+#settlement-invoice .ta-tag.t-mod { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+#settlement-invoice .ta-cf.cf-ok { background: var(--success-bg); border-color: var(--success-line); color: var(--success-ink); }
+#settlement-invoice .ta-cf.cf-pri { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); }
+#settlement-invoice .ta-cf.cf-mute { background: var(--bg); border-color: var(--border); color: var(--text-dark); }
+#settlement-invoice .ta-cf.cf-none { background: transparent; border-color: var(--border); color: var(--text-mid); font-weight: 600; }
+
+/* 좁은 폭(폰) = 표 대신 줄 카드 · 가로 스크롤 없음 */
+@media (max-width: 640px) {
+    #settlement-invoice .ta-tabs { align-self: stretch; }
+    #settlement-invoice .ta-tab { flex: 1; min-width: 0; }
+    #settlement-invoice .ta-pqw { flex: 1 1 100%; }
+    #settlement-invoice .ta-chip .ta-cn { max-width: 180px; }
+    #settlement-invoice .ta-nv { font-size: 22px; }
+    #settlement-invoice .ta-tools > * { flex: 1; }
+    #settlement-invoice .ta-table, #settlement-invoice .ta-table tbody { display: block; width: 100%; }
+    #settlement-invoice .ta-table thead { display: none; }
+    #settlement-invoice .ta-table tr.ta-mh { display: block; }
+    #settlement-invoice .ta-table tr.ta-mh th { display: block; padding: 14px 4px 8px; }
+    #settlement-invoice .ta-table tbody tr:not(.ta-mh) { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px 6px; border-bottom: 1px solid var(--border); }
+    #settlement-invoice .ta-table tbody tr:not(.ta-mh) td { display: block; padding: 0; border: 0; min-width: 0; text-align: left; }
+    #settlement-invoice .ta-table td.ta-c-day { grid-column: 1; font-size: 12px; color: var(--text-mid); }
+    #settlement-invoice .ta-table td.ta-c-conf { grid-column: 2; grid-row: 1; text-align: right; }
+    #settlement-invoice .ta-table td.ta-c-party { grid-column: 1 / -1; font-size: 15px; }
+    #settlement-invoice .ta-table td.ta-c-kind { grid-column: 1 / -1; white-space: normal; }
+    #settlement-invoice .ta-table td.ta-c-item { grid-column: 1 / -1; font-size: 13px; }
+    #settlement-invoice .ta-table td.ta-c-item:empty { display: none; }
+    #settlement-invoice .ta-table td.ta-c-num { grid-column: 1; font-size: 13px; color: var(--text-mid); text-align: left; }
+    #settlement-invoice .ta-table td.ta-c-num::before { content: attr(data-label) ' '; }
+    #settlement-invoice .ta-table td.ta-c-num:nth-last-child(3), #settlement-invoice .ta-table td.ta-c-num:nth-last-child(4) { display: none; }   /* 폰 = 공급가·세액은 줄이고 합계만(요약에 공급가·세액 합 있음) */
+    #settlement-invoice .ta-table td.ta-c-tot { grid-column: 2; grid-row: 2; align-self: center; font-size: 16px; color: var(--text-dark); text-align: right; }
+    #settlement-invoice .ta-table td.ta-c-tot::before { content: none; }
+    #settlement-invoice tr.ta-kid .ta-c-day { padding-left: 14px; }
+}
+
+/* 야간 = 의미색 이름은 야간 정의가 없어 여기서(--d-* 토큰) */
+html[data-ao-theme="dark"] #settlement-invoice .ta-tab.on { background: var(--d-accent-fill); }
+html[data-ao-theme="dark"] #settlement-invoice .ta-chip.on, html[data-ao-theme="dark"] #settlement-invoice .ta-cf.cf-pri { background: var(--d-accent-soft); border-color: var(--d-line); color: var(--d-accent); }
+html[data-ao-theme="dark"] #settlement-invoice .ta-chip.on .ta-cc, html[data-ao-theme="dark"] #settlement-invoice .ta-nv, html[data-ao-theme="dark"] #settlement-invoice .ta-fold { color: var(--d-accent); }
+html[data-ao-theme="dark"] #settlement-invoice .ta-cf.cf-ok { background: transparent; border-color: var(--d-line); color: var(--d-ok); }
+html[data-ao-theme="dark"] #settlement-invoice .ta-tag.t-mod, html[data-ao-theme="dark"] #settlement-invoice .ta-open.on { background: transparent; border-color: var(--d-line); color: var(--d-warn); }
+html[data-ao-theme="dark"] #settlement-invoice .ta-open b, html[data-ao-theme="dark"] #settlement-invoice .ta-note { color: var(--d-warn); }
+
+@media (prefers-reduced-motion: reduce) { #settlement-invoice .ta-tab, #settlement-invoice .ta-chip { transition: none; } }

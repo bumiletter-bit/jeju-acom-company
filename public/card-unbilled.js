@@ -37,7 +37,7 @@
                 dupFlags = (chk.results || []).map(r => !!r.isDuplicate);
             } catch (_) { /* 표시만 빠짐 */ }
         }
-        items.forEach((t, i) => { t._dup = !!dupFlags[i]; t._on = !t._dup; t._cat = classifyExpenseAuto('', t.merchant_name); });
+        items.forEach((t, i) => { t._dup = !!dupFlags[i]; t._maybe = t.match_how === 'clobe_new_dup'; t._on = !t._dup && !t._maybe; t._cat = classifyExpenseAuto('', t.merchant_name); });
         const labels = [...new Set(items.map(t => t.card_label || '').filter(Boolean))];
         let filter = '';
 
@@ -67,7 +67,7 @@
             <div class="modal cu-modal" role="dialog" aria-modal="true" aria-labelledby="cu-title">
                 <button class="modal-close" type="button" aria-label="닫기">×</button>
                 <h3 class="cu-title" id="cu-title">결의서 없는 카드 사용</h3>
-                <p class="cu-sub">골라서 「결의서로 올리기」를 누르면 엑셀 일괄 업로드와 같은 미리보기로 넘어가요. 「비슷한 결의서 있음」 줄은 체크를 빼 두었어요.</p>
+                <p class="cu-sub">골라서 「결의서로 올리기」를 누르면 엑셀 일괄 업로드와 같은 미리보기로 넘어가요. 「비슷한 결의서 있음」·「엑셀과 겹칠 수 있음」 줄은 체크를 빼 두었어요.</p>
                 ${body}
                 <div class="cu-foot">
                     <button class="btn-outline cu-cancel" type="button">닫기</button>
@@ -88,7 +88,7 @@
             if (!items.length) return;
             const rows = shown();
             $('.cu-body', ov).innerHTML = rows.map(t => {
-                const tags = (t._dup ? '<span class="cu-tag t-dup">비슷한 결의서 있음</span>' : '') + (t.cancel_type && t.cancel_type !== 'NONE' ? '<span class="cu-tag t-cancel cu-cancel-pill">부분 취소</span>' : '');
+                const tags = (t._dup ? '<span class="cu-tag t-dup">비슷한 결의서 있음</span>' : '') + (t._maybe ? '<span class="cu-tag t-dup cu-maybe-pill">엑셀과 겹칠 수 있음</span>' : '') + (t.cancel_type && t.cancel_type !== 'NONE' ? '<span class="cu-tag t-cancel cu-cancel-pill">부분 취소</span>' : '');
                 return `<tr class="${t._on ? '' : 'cu-off'}">
                 <td class="cu-c-chk"><label class="cu-chk-lab"><input type="checkbox" class="cu-chk" data-id="${t.id}" ${t._on ? 'checked' : ''} aria-label="${esc(t.transaction_date + ' ' + t.merchant_name)} 고르기"></label></td>
                 <td class="cu-c-day">${esc(t.transaction_date)}</td>

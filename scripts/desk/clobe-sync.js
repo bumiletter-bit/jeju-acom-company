@@ -55,7 +55,7 @@ function prompt(dir, r) {
         '[클로브 받기 · 자동] 사람이 넣은 지시가 아니라 대기 프로그램의 정해진 일입니다. get.js·respond.js·handover.js·clobe-push.js 를 부르지 않고, 되묻지 않고, 아래만 합니다.',
         `1. get_my_context(회사 id) → get_scraping_status. 인증·로그인이 필요하다는 오류면 ${st} 에 {"ok":false,"login":true} 만 쓰고 끝냅니다.`,
         `2. get_card_approvals 를 ${r.card.from} ~ ${r.card.to} 로 page 0 부터 hasNext 가 false 일 때까지 한 쪽도 빼지 않고 차례로 부릅니다(size 100 · 쪽마다 기간·size 를 똑같이 · 인자는 companyId·startDate·endDate·page·size 만 — searchParam·paymentType·excludeCanceled 같은 거름 칸은 넣지 않습니다).`,
-        `3. get_tax_invoices 를 ${r.tax.from} ~ ${r.tax.to} 로 같은 방법으로 끝 쪽까지 부릅니다(type·searchParam·taxClientId 를 넣지 않습니다 — 매출·매입 가르기는 서버가 합니다).`,
+        `3. get_tax_invoices 를 ${r.tax.from} ~ ${r.tax.to} 로 같은 방법으로 끝 쪽까지 부릅니다(🔴 계산서는 한 줄이 커서 size 20 — 100 으로 부르면 응답이 잘려 버려집니다 · type·searchParam·taxClientId 를 넣지 않습니다 — 매출·매입 가르기는 서버가 합니다).`,
         '4. 받은 줄을 파일로 옮겨 적지 않습니다(응답은 프로그램이 따로 받아 둡니다). 도구가 오류를 내면 그 쪽을 한 번만 다시 부르고, 그래도 안 되면 ' + st + ' 에 {"ok":false,"why":"<어느 단계 · 20자 안>"} 만 쓰고 끝냅니다.',
         '계좌·통장·잔액은 읽지 않습니다. 답 글에는 읽은 쪽 수만 적고 가맹점·금액·거래처 이름을 적지 않습니다. 다른 파일·DB·설정은 건드리지 않습니다.', '',
     ].join('\n');
@@ -138,4 +138,13 @@ async function maybe(d) {
     return { waitMs: RETRY_MS };
 }
 
-module.exports = { auto, ranges, decide, prompt, run, maybe, KEY_LAST, RETRY_MS, STALE_MS, OFF_WAIT_MS, dayOf, send: doc => push.send(doc, 0, {}, {}) };
+// 받기 실행 한 번의 세션 폴더 지우기 — ~/.claude/projects/<작업 폴더>/<세션 번호>(/tool-results = 상한을 넘은 응답 사본) 와 <세션 번호>.jsonl 만 · 번호 꼴이 아니면 아무것도 안 함
+function wipeSession(sid, home, F) {
+    F = F || fs; if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(sid || ''))) return 0;
+    const base = path.join(home || require('os').homedir(), '.claude', 'projects'); let n = 0, ps = [];
+    try { ps = F.readdirSync(base); } catch (e) { return 0; }
+    for (const p of ps) for (const t of [sid, sid + '.jsonl']) { const x = path.join(base, p, t); try { if (F.existsSync(x)) { F.rmSync(x, { recursive: true, force: true }); n++; } } catch (e) { /* 둠 */ } }
+    return n;
+}
+
+module.exports = { wipeSession, auto, ranges, decide, prompt, run, maybe, KEY_LAST, RETRY_MS, STALE_MS, OFF_WAIT_MS, dayOf, send: doc => push.send(doc, 0, {}, {}) };

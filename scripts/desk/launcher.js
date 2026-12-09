@@ -498,7 +498,7 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         const args = ['-p', '--model', opt.model || MODEL, '--dangerously-skip-permissions', '--add-dir', ROOT];
         // #1401-D 클로브AI = 이 실행 한 번에만 붙임(--mcp-config) + 문지기 훅(--settings) · 열린 도구 이름은 환경 변수로(clobe-gate.js 가 그 이름만 통과)
         delete env.CLOBE_RAW_DIR;
-        if (opt.clobe && !opt.clobe.fail) { args.push(...opt.clobe.args.filter(a => !(opt.lean && a === '--strict-mcp-config'))); env.CLOBE_ALLOW = opt.clobe.allow; env.CLOBE_ORDER = String(order.id); if (opt.clobe.lane === 'sync') env.CLOBE_RAW_DIR = path.join(DESK_DIR, `.scratch${order.id}`, 'clobe-raw'); /* 손 받기도 응답 원문을 받아 둠(#1401-D4) */ }
+        if (opt.clobe && !opt.clobe.fail) { args.push(...opt.clobe.args.filter(a => !(opt.lean && a === '--strict-mcp-config'))); env.CLOBE_ALLOW = opt.clobe.allow; env.CLOBE_ORDER = String(order.id); if (opt.clobe.lane === 'sync') { env.CLOBE_RAW_DIR = path.join(DESK_DIR, `.scratch${order.id}`, 'clobe-raw'); env.MAX_MCP_OUTPUT_TOKENS = clobe.MCP_OUT; } /* 손 받기도 응답 원문을 받아 둠(#1401-D4) */ }
         else { delete env.CLOBE_ALLOW; delete env.CLOBE_ORDER; }
         if (opt.stream) args.push('--output-format', 'stream-json', '--verbose', '--include-partial-messages');
         // 가볍게: 대표 개인 설정(도구를 쓸 때마다 울리는 알림 훅·플러그인)과 외부 연결(MCP)을 창구 실행에서 뺀다.
@@ -1117,11 +1117,13 @@ function clobeSyncSpawn(promptText, at) {
         const out = fs.openSync(path.join(LOG_DIR, `clobe-sync-${clobeSync.dayOf(Date.now())}.log`), 'a');
         const env = Object.assign({}, process.env); delete env.ANTHROPIC_API_KEY;   // 대표 요금제
         env.CLOBE_ALLOW = at.allow; env.CLOBE_ORDER = 'sync'; env.CLOBE_RAW_DIR = path.join(DESK_DIR, '.scratch-clobe-sync');
-        const args = ['-p', '--model', MODEL, '--dangerously-skip-permissions', '--no-session-persistence' /* 세션 파일을 안 남김(가맹점·금액이 쌓이지 않게) */, '--add-dir', ROOT, ...at.args, '--setting-sources', 'project,local'];
+        env.MAX_MCP_OUTPUT_TOKENS = clobe.MCP_OUT;   // 계산서 한 쪽이 기본 상한을 넘으면 응답이 오류 글로 바뀌어 버려짐(12/9 실측 · size 100 = 84,843자)
+        const sid = require('crypto').randomUUID();   // 이 실행의 세션 번호를 정해 줌 → 끝나면 그 세션 폴더(상한 넘은 응답 사본 tool-results)만 지움
+        const args = ['-p', '--model', MODEL, '--dangerously-skip-permissions', '--no-session-persistence' /* 세션 파일을 안 남김(가맹점·금액이 쌓이지 않게) */, '--session-id', sid, '--add-dir', ROOT, ...at.args, '--setting-sources', 'project,local'];
         let ch, done = false;
         try { ch = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', out, out], windowsHide: true }); } catch (e) { try { fs.closeSync(out); } catch (_) { /* 무시 */ } return resolve({ code: -1 }); }
         css.child = ch;
-        const fin = code => { if (done) return; done = true; clearTimeout(tm); if (css.child === ch) css.child = null; try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve({ code }); };
+        const fin = code => { if (done) return; done = true; clearTimeout(tm); if (css.child === ch) css.child = null; try { clobeSync.wipeSession(sid); } catch (_) { /* 못 지우면 둠 */ } try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve({ code }); };
         const tm = setTimeout(() => { log('클로브 자동 받기: 20분 넘어 끔'); try { killTree(ch); } catch (e) { /* 이미 끝남 */ } fin(-2); }, 20 * 60000);
         ch.stdin.on('error', () => { /* 바로 죽은 자식 */ });
         try { ch.stdin.end(promptText); } catch (e) { /* exit 가 처리 */ }
