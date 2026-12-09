@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 57 · 외래 키 36
+-- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 59 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -235,6 +235,14 @@ CREATE TABLE "card_transactions" (
     "created_by" integer,
     "created_at" timestamp without time zone DEFAULT now(),
     "is_processed" boolean DEFAULT false,
+    "approval_no" text,
+    "card_last4" text,
+    "used_at" timestamp without time zone,
+    "cancel_type" text,
+    "orig_amount" numeric,
+    "source" text,
+    "clobe_approval_id" bigint,
+    "card_kind" text,
     CONSTRAINT "card_transactions_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "cc_instructions" (
@@ -1782,6 +1790,8 @@ ALTER SEQUENCE "users_id_seq" OWNED BY "users"."id";
 ALTER SEQUENCE "work_logs_id_seq" OWNED BY "work_logs"."id";
 
 -- ── 인덱스
+CREATE INDEX card_transactions_apno ON public.card_transactions USING btree (approval_no) WHERE (approval_no IS NOT NULL);
+CREATE UNIQUE INDEX card_transactions_clobe_uq ON public.card_transactions USING btree (clobe_approval_id) WHERE (clobe_approval_id IS NOT NULL);
 CREATE INDEX company_rules_live ON public.company_rules USING btree (title, uploaded_at DESC) WHERE (deleted_at IS NULL);
 CREATE INDEX coupang_item_backups_vid_idx ON public.coupang_item_backups USING btree (vendor_item_id, id DESC);
 CREATE INDEX experience_bookings_visit ON public.experience_bookings USING btree (visit_date);
