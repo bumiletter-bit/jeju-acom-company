@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 113 · 시퀀스 92 · 인덱스(제약 밖) 59 · 외래 키 36
+-- 표 115 · 시퀀스 94 · 인덱스(제약 밖) 62 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -10,6 +10,7 @@ CREATE SEQUENCE "agent_runs_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVA
 CREATE SEQUENCE "agent_tools_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "agents_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "audit_logs_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "bank_transactions_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "bot_products_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "box_inventory_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "box_movements_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -91,6 +92,7 @@ CREATE SEQUENCE "sms_preorders_id_seq" AS bigint START WITH 1 INCREMENT BY 1 MIN
 CREATE SEQUENCE "sms_selfcheck_hits_id_seq" AS bigint START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1;
 CREATE SEQUENCE "sms_threads_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "talk_outbox_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
+CREATE SEQUENCE "tax_invoice_bank_links_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "tax_invoice_payments_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "tax_invoices_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
 CREATE SEQUENCE "unmatched_messages_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -183,6 +185,24 @@ CREATE TABLE "audit_logs" (
     "actor_name" character varying(100),
     "created_at" timestamp without time zone DEFAULT now(),
     CONSTRAINT "audit_logs_pkey" PRIMARY KEY (id)
+);
+CREATE TABLE "bank_transactions" (
+    "id" integer DEFAULT nextval('bank_transactions_id_seq'::regclass) NOT NULL,
+    "clobe_tx_id" bigint NOT NULL,
+    "account_last4" text,
+    "bank_name" text,
+    "tx_at" timestamp without time zone,
+    "tx_day" date NOT NULL,
+    "direction" text NOT NULL,
+    "amount" bigint NOT NULL,
+    "tx_type" text,
+    "description" text,
+    "counterparty" text,
+    "category" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "bank_transactions_clobe_tx_id_key" UNIQUE (clobe_tx_id),
+    CONSTRAINT "bank_transactions_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "bot_products" (
     "id" integer DEFAULT nextval('bot_products_id_seq'::regclass) NOT NULL,
@@ -1597,6 +1617,19 @@ CREATE TABLE "talk_outbox" (
     "sent_at" timestamp without time zone,
     CONSTRAINT "talk_outbox_pkey" PRIMARY KEY (id)
 );
+CREATE TABLE "tax_invoice_bank_links" (
+    "id" integer DEFAULT nextval('tax_invoice_bank_links_id_seq'::regclass) NOT NULL,
+    "invoice_id" integer NOT NULL,
+    "bank_tx_id" integer,
+    "reason" text,
+    "memo" text,
+    "created_by" integer,
+    "created_name" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    "deleted_by" integer,
+    CONSTRAINT "tax_invoice_bank_links_pkey" PRIMARY KEY (id)
+);
 CREATE TABLE "tax_invoice_checks" (
     "supplier" text NOT NULL,
     "month" text NOT NULL,
@@ -1710,6 +1743,7 @@ ALTER SEQUENCE "agent_runs_id_seq" OWNED BY "agent_runs"."id";
 ALTER SEQUENCE "agent_tools_id_seq" OWNED BY "agent_tools"."id";
 ALTER SEQUENCE "agents_id_seq" OWNED BY "agents"."id";
 ALTER SEQUENCE "audit_logs_id_seq" OWNED BY "audit_logs"."id";
+ALTER SEQUENCE "bank_transactions_id_seq" OWNED BY "bank_transactions"."id";
 ALTER SEQUENCE "bot_products_id_seq" OWNED BY "bot_products"."id";
 ALTER SEQUENCE "box_inventory_id_seq" OWNED BY "box_inventory"."id";
 ALTER SEQUENCE "box_movements_id_seq" OWNED BY "box_movements"."id";
@@ -1791,6 +1825,7 @@ ALTER SEQUENCE "sms_preorders_id_seq" OWNED BY "sms_preorders"."id";
 ALTER SEQUENCE "sms_selfcheck_hits_id_seq" OWNED BY "sms_selfcheck_hits"."id";
 ALTER SEQUENCE "sms_threads_id_seq" OWNED BY "sms_threads"."id";
 ALTER SEQUENCE "talk_outbox_id_seq" OWNED BY "talk_outbox"."id";
+ALTER SEQUENCE "tax_invoice_bank_links_id_seq" OWNED BY "tax_invoice_bank_links"."id";
 ALTER SEQUENCE "tax_invoice_payments_id_seq" OWNED BY "tax_invoice_payments"."id";
 ALTER SEQUENCE "tax_invoices_id_seq" OWNED BY "tax_invoices"."id";
 ALTER SEQUENCE "unmatched_messages_id_seq" OWNED BY "unmatched_messages"."id";
@@ -1798,6 +1833,7 @@ ALTER SEQUENCE "users_id_seq" OWNED BY "users"."id";
 ALTER SEQUENCE "work_logs_id_seq" OWNED BY "work_logs"."id";
 
 -- ── 인덱스
+CREATE INDEX bank_transactions_day ON public.bank_transactions USING btree (tx_day, direction);
 CREATE INDEX card_transactions_apno ON public.card_transactions USING btree (approval_no) WHERE (approval_no IS NOT NULL);
 CREATE UNIQUE INDEX card_transactions_clobe_uq ON public.card_transactions USING btree (clobe_approval_id) WHERE (clobe_approval_id IS NOT NULL);
 CREATE INDEX company_rules_live ON public.company_rules USING btree (title, uploaded_at DESC) WHERE (deleted_at IS NULL);
@@ -1854,6 +1890,8 @@ CREATE INDEX payslip_queue_wait ON public.payslip_queue USING btree (status, id)
 CREATE INDEX payslips_user ON public.payslips USING btree (user_id, pay_month DESC);
 CREATE UNIQUE INDEX payslips_user_month_live ON public.payslips USING btree (user_id, pay_month) WHERE (deleted_at IS NULL);
 CREATE INDEX response_preview_log_created_idx ON public.response_preview_log USING btree (created_at DESC);
+CREATE INDEX tax_invoice_bank_links_inv ON public.tax_invoice_bank_links USING btree (invoice_id) WHERE (deleted_at IS NULL);
+CREATE INDEX tax_invoice_bank_links_tx ON public.tax_invoice_bank_links USING btree (bank_tx_id) WHERE ((deleted_at IS NULL) AND (bank_tx_id IS NOT NULL));
 CREATE INDEX tax_invoice_payments_sup ON public.tax_invoice_payments USING btree (supplier, paid_on);
 CREATE UNIQUE INDEX tax_invoices_approval ON public.tax_invoices USING btree (approval_no) WHERE (approval_no IS NOT NULL);
 CREATE INDEX tax_invoices_issue ON public.tax_invoices USING btree (issue_date, supplier);
