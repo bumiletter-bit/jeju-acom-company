@@ -356,6 +356,7 @@ function mount(app, deps) {
                 const mm = man.get(r.id);
                 if (mm) r.confirm = mm.reason ? { k: 'man', by: 'manual', on: null, reason: mm.reason, memo: mm.memo } : { k: sales ? 'in' : 'out', by: 'manual', on: mm.last, reason: null, tx_n: mm.n };
                 else if (r.status === 'hold') r.confirm = { k: 'hold' };
+                else if (r.kind === 'cash' && (r.total_amount || 0) < 0) r.confirm = { k: 'cancel' };   // #1404 현금영수증 취소거래(음수 · 합계에서 빠짐) = 확인 전으로 안 셈
                 else if (r.parent_id && (r.total_amount || 0) < 0) r.confirm = { k: 'mod' };
                 else if (ks && net != null && net <= 0) r.confirm = { k: 'offset' };
                 else if (r._bank) r.confirm = { k: sales ? 'in' : 'out', on: r._bank === true ? null : r._bank, by: 'bank' };
@@ -410,8 +411,9 @@ function mount(app, deps) {
         return m;
     }
     const idOf = (req) => { const id = Number(req.params.id); return Number.isInteger(id) && id > 0 && id < 2147483647 ? id : null; };
-    const invOf = async (id) => (await pool.query(`SELECT id, supplier, direction, party_name, supplier_name, to_char(${DAY_SQL}, 'YYYY-MM-DD') AS day, total_amount FROM tax_invoices WHERE id = $1`, [id])).rows[0];
+    const invOf = async (id) => (await pool.query(`SELECT id, supplier, direction, party_name, party_bizno, supplier_name, supplier_bizno, to_char(${DAY_SQL}, 'YYYY-MM-DD') AS day, total_amount FROM tax_invoices WHERE id = $1`, [id])).rows[0];
     const invName = (v) => v.party_name || (v.direction === 'sales' ? null : (SHOWN.includes(v.supplier) ? LABEL[v.supplier] : v.supplier_name)) || '';
+    const invBiz = (v) => String((v.direction === 'sales' ? v.party_bizno : (v.party_bizno || v.supplier_bizno)) || '').replace(/\D/g, '');
     async function matchOf(id) {
         const ls = (await pool.query(`SELECT l.bank_tx_id, l.reason, l.memo, l.created_name, l.created_at, to_char(b.tx_day, 'YYYY-MM-DD') AS d, b.description, b.counterparty, b.amount
                 FROM tax_invoice_bank_links l LEFT JOIN bank_transactions b ON b.id = l.bank_tx_id WHERE l.deleted_at IS NULL AND l.invoice_id = $1 ORDER BY l.id`, [id])).rows;
@@ -422,30 +424,60 @@ function mount(app, deps) {
         return { tx_ids: txs.map(t => t.tx_id), txs, reason: rs ? rs.reason : null, memo: mm ? (mm.memo || null) : null, by_name: ls[0].created_name || null, at: ls[0].created_at ? new Date(ls[0].created_at).toISOString() : null };
     }
     const CAND_MAX = 50;
+    const shDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    // #1403-2 묶음 힌트 = 같은 거래처(사업자번호)·같은 방향·확인 전(손 짝·통장 짝 없음·보류 아님·합계 > 0)·작성일 ±35일 계산서 중
+    //   「그 계산서가 든 달 전부 합」 · 「±35일 전부 합」 두 가지만(조합은 안 셈) · 2건 이상일 때만
+    async function groupsOf(v) {
+        const biz = invBiz(v); if (biz.length !== 10) return [];
+        const sales = v.direction === 'sales';
+        const rs = (await pool.query(`SELECT t.id, to_char(${DAY_SQL.replace(/issue_date|mail_at/g, m => 't.' + m)}, 'YYYY-MM-DD') AS day, t.total_amount FROM tax_invoices t
+            WHERE ${sales ? `t.direction = 'sales'` : `COALESCE(t.direction, 'purchase') = 'purchase'`} AND t.status <> 'hold' AND t.total_amount > 0 AND COALESCE(t.bank_n, 0) = 0
+              AND regexp_replace(COALESCE(${sales ? 't.party_bizno' : 'COALESCE(t.party_bizno, t.supplier_bizno)'}, ''), '[^0-9]', '', 'g') = $1
+              AND ${DAY_SQL.replace(/issue_date|mail_at/g, m => 't.' + m)} BETWEEN $2::date AND $3::date
+              AND NOT EXISTS (SELECT 1 FROM tax_invoice_bank_links l WHERE l.deleted_at IS NULL AND l.invoice_id = t.id AND l.invoice_id <> $4)
+            ORDER BY 2, t.id LIMIT 200`, [biz, shDay(v.day, -35), shDay(v.day, 35), v.id])).rows.map(r => ({ id: r.id, issue_date: r.day, total_amount: num(r.total_amount) }));
+        if (!rs.some(r => r.id === v.id)) rs.push({ id: v.id, issue_date: v.day, total_amount: num(v.total_amount) });
+        const mk = (kind, list) => list.length >= 2 ? { kind, invoice_ids: list.map(r => r.id), sum: list.reduce((a, r) => a + (r.total_amount || 0), 0), invoices: list } : null;
+        const gm = mk('month', rs.filter(r => r.issue_date.slice(0, 7) === v.day.slice(0, 7))), ga = mk('all', rs);
+        return [gm, ga && (!gm || ga.invoice_ids.length !== gm.invoice_ids.length) ? ga : null].filter(Boolean);
+    }
+    // ?q = 적요·상대 이름 포함(글) 또는 금액 일치·포함(숫자) · ?wide=1 = 작성일 −31~+120일(기본 −10~+70)
     app.get('/api/tax-invoices/:id/bank-candidates', authMiddleware, adminOnly, async (req, res) => {
         try {
             await ready;
             const id = idOf(req); if (!id) return res.status(400).json({ error: 'id 가 이상해요' });
+            const qRaw = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 50), wide = req.query.wide === '1' || req.query.wide === 'true';
             const v = await invOf(id); if (!v) return res.status(404).json({ error: '그 계산서가 없어요' });
             const sales = v.direction === 'sales', total = num(v.total_amount), day = v.day;
-            const sh = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-            const from = sh(day, -10), to = sh(day, 70);
+            const from = shDay(day, wide ? -31 : -10), to = shDay(day, wide ? 120 : 70);
             const txs = (await pool.query(`SELECT b.id, to_char(b.tx_day, 'YYYY-MM-DD') AS d, to_char(b.tx_at, 'HH24:MI') AS t, b.description, b.counterparty, b.account_last4, b.amount,
                     (SELECT COALESCE(SUM(i.total_amount), 0)::bigint FROM tax_invoice_bank_links l JOIN tax_invoices i ON i.id = l.invoice_id WHERE l.deleted_at IS NULL AND l.bank_tx_id = b.id AND l.invoice_id <> $4) AS used_amt,
                     (SELECT COUNT(*)::int FROM tax_invoice_bank_links l WHERE l.deleted_at IS NULL AND l.bank_tx_id = b.id AND l.invoice_id <> $4) AS used_n
                 FROM bank_transactions b WHERE b.direction = $1 AND b.tx_day >= $2::date AND b.tx_day <= $3::date`, [sales ? 'in' : 'out', from, to, id])).rows;
             const nm = normName(invName(v));
+            const groups = await groupsOf(v);
             const dd = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 86400000);
-            const list = txs.map(b => {
+            const qDig = qRaw.replace(/[,원\s]/g, ''), qNum = /^\d{2,}$/.test(qDig) ? qDig : null, qTxt = qNum ? null : normName(qRaw);
+            let list = txs.map(b => {
                 const amount = num(b.amount), text = normName(`${b.description || ''} ${b.counterparty || ''}`);
+                const diff = total != null ? amount - total : null;
+                const g = groups.find(x => x.sum === amount) || null;
                 return { tx_id: b.id, date: b.d, time: b.t || null, memo: b.description || b.counterparty || '', counterparty: b.counterparty || null, account_last4: b.account_last4 || null, amount,
-                    same: total != null && amount === total, name_hit: nm.length >= 2 && (text.includes(nm) || (text.length >= 2 && nm.includes(text))), day_diff: dd(b.d),
-                    used: b.used_n > 0, used_up: b.used_n > 0 && Number(b.used_amt) >= amount };
-            }).sort((a, b) => (b.same - a.same) || (b.name_hit - a.name_hit) || (Math.abs(a.day_diff) - Math.abs(b.day_diff)) || (a.tx_id - b.tx_id));
+                    same: total != null && amount === total, diff, diff_pct: diff != null && total > 0 ? Math.round(diff / total * 1000) / 10 : null,
+                    group: g ? Object.assign({ tx_id: b.id }, g) : null,
+                    name_hit: nm.length >= 3 && text.length > 0 && (text.includes(nm) || (text.length >= 3 && nm.includes(text))), day_diff: dd(b.d),
+                    used: b.used_n > 0, used_up: b.used_n > 0 && Number(b.used_amt) >= amount, _t: text };
+            });
+            if (qNum) list = list.filter(c => String(c.amount) === qNum || String(c.amount).includes(qNum));
+            else if (qTxt) list = list.filter(c => c._t.includes(qTxt));
+            list.sort((a, b) => (b.same - a.same) || (!!b.group - !!a.group) || (b.name_hit - a.name_hit)
+                || ((a.diff == null ? Infinity : Math.abs(a.diff)) - (b.diff == null ? Infinity : Math.abs(b.diff))) || (Math.abs(a.day_diff) - Math.abs(b.day_diff)) || (a.tx_id - b.tx_id));
+            for (const c of list) delete c._t;
             res.json({ invoice: { id: v.id, direction: sales ? 'sales' : 'purchase', party_name: invName(v) || '이름 없음', issue_date: day, total_amount: total },
-                window: { from, to }, candidates: list.slice(0, CAND_MAX), more: list.length > CAND_MAX, match: await matchOf(id) });
+                window: { from, to, wide }, q: qRaw || null, groups, candidates: list.slice(0, CAND_MAX), more: list.length > CAND_MAX, match: await matchOf(id) });
         } catch (e) { fail(res, e, '통장 후보'); }
     });
+    // body = { tx_ids[] | reason, memo?, invoice_ids?[] } · invoice_ids = 같은 통장 거래로 같이 확인할 다른 계산서(같은 방향만 · 30건까지 · 각 계산서에 묶음 1벌 · 한 트랜잭션)
     app.post('/api/tax-invoices/:id/match', authMiddleware, adminOnly, async (req, res) => {
         try {
             await ready;
@@ -455,6 +487,10 @@ function mount(app, deps) {
             if (!Array.isArray(raw) || raw.length > 50) return res.status(400).json({ error: 'tx_ids 는 50개까지 목록' });
             const txIds = [...new Set(raw.map(Number))];
             if (txIds.some(x => !Number.isInteger(x) || x <= 0 || x >= 2147483647)) return res.status(400).json({ error: 'tx_ids 값이 이상해요' });
+            const rawInv = b.invoice_ids == null ? [] : b.invoice_ids;
+            if (!Array.isArray(rawInv) || rawInv.length > 30) return res.status(400).json({ error: 'invoice_ids 는 30개까지 목록' });
+            const invIds = [...new Set([id, ...rawInv.map(Number)])];
+            if (invIds.some(x => !Number.isInteger(x) || x <= 0 || x >= 2147483647)) return res.status(400).json({ error: 'invoice_ids 값이 이상해요' });
             const reason = b.reason == null || b.reason === '' ? null : String(b.reason);
             const memo = b.memo == null ? '' : String(b.memo).trim();
             if (memo.length > 500) return res.status(400).json({ error: '메모는 500자까지' });
@@ -464,6 +500,11 @@ function mount(app, deps) {
             if (reason === 'etc' && !memo) return res.status(400).json({ error: '「확인」 사유는 메모를 적어 주세요' });
             const v = await invOf(id); if (!v) return res.status(404).json({ error: '그 계산서가 없어요' });
             const sales = v.direction === 'sales';
+            if (invIds.length > 1) {
+                const others = (await pool.query(`SELECT id, direction FROM tax_invoices WHERE id = ANY(string_to_array($1, ',')::int[])`, [invIds.join(',')])).rows;
+                if (others.length !== invIds.length) return res.status(404).json({ error: '없는 계산서가 들어 있어요' });
+                if (others.some(o => (o.direction === 'sales') !== sales)) return res.status(409).json({ error: '매입·매출 계산서는 한 번에 같이 확인할 수 없어요' });
+            }
             let txs = [];
             if (txIds.length) {
                 txs = (await pool.query(`SELECT id, direction, to_char(tx_day, 'YYYY-MM-DD') AS d, amount FROM bank_transactions WHERE id = ANY(string_to_array($1, ',')::int[])`, [txIds.join(',')])).rows;
@@ -471,19 +512,24 @@ function mount(app, deps) {
                 if (txs.some(t => t.direction !== (sales ? 'in' : 'out'))) return res.status(409).json({ error: sales ? '매출 계산서는 입금 거래만 짝지을 수 있어요' : '매입 계산서는 출금 거래만 짝지을 수 있어요' });
             }
             const who = actorOf(req), whoName = String(who.name || '').slice(0, 60) || null;
-            const before = await matchOf(id);
+            const before = {}; for (const iv of invIds) before[iv] = await matchOf(iv);
+            const lockIds = [...invIds].sort((x, y) => x - y);
             const cl = pool.connect ? await pool.connect() : null, q = cl || pool;
             try {
-                if (cl) { await q.query('BEGIN'); await q.query(`SELECT id FROM tax_invoices WHERE id = $1 FOR UPDATE`, [id]); }   // 같은 계산서 동시 저장 = 차례로(살아 있는 묶음 1벌)
-                await q.query(`UPDATE tax_invoice_bank_links SET deleted_at = NOW(), deleted_by = $2 WHERE invoice_id = $1 AND deleted_at IS NULL`, [id, who.id || null]);
-                if (reason) await q.query(`INSERT INTO tax_invoice_bank_links (invoice_id, reason, memo, created_by, created_name) VALUES ($1, $2, $3, $4, $5)`, [id, reason, memo || null, who.id || null, whoName]);
-                else for (const t of txIds) await q.query(`INSERT INTO tax_invoice_bank_links (invoice_id, bank_tx_id, memo, created_by, created_name) VALUES ($1, $2, $3, $4, $5)`, [id, t, memo || null, who.id || null, whoName]);
+                if (cl) { await q.query('BEGIN'); await q.query(`SELECT id FROM tax_invoices WHERE id = ANY(string_to_array($1, ',')::int[]) ORDER BY id FOR UPDATE`, [lockIds.join(',')]); }   // 같은 계산서 동시 저장 = 차례로(살아 있는 묶음 1벌)
+                for (const iv of lockIds) {
+                    await q.query(`UPDATE tax_invoice_bank_links SET deleted_at = NOW(), deleted_by = $2 WHERE invoice_id = $1 AND deleted_at IS NULL`, [iv, who.id || null]);
+                    if (reason) await q.query(`INSERT INTO tax_invoice_bank_links (invoice_id, reason, memo, created_by, created_name) VALUES ($1, $2, $3, $4, $5)`, [iv, reason, memo || null, who.id || null, whoName]);
+                    else for (const t of txIds) await q.query(`INSERT INTO tax_invoice_bank_links (invoice_id, bank_tx_id, memo, created_by, created_name) VALUES ($1, $2, $3, $4, $5)`, [iv, t, memo || null, who.id || null, whoName]);
+                }
                 if (cl) await q.query('COMMIT');
             } catch (e) { if (cl) await q.query('ROLLBACK').catch(() => { }); throw e; }
             finally { if (cl) cl.release(); }
-            try { await writeAudit({ action: 'tax_invoice_bank_match', targetType: 'tax_invoice', targetId: id, changes: { before, after: reason ? { reason, memo: memo || null } : { tx_ids: txIds } }, source: 'tax_invoice', actor: who }); } catch (_) { }
+            for (const iv of invIds) { try { await writeAudit({ action: 'tax_invoice_bank_match', targetType: 'tax_invoice', targetId: iv, changes: { before: before[iv], after: reason ? { reason, memo: memo || null } : { tx_ids: txIds }, ...(invIds.length > 1 ? { together: invIds } : {}) }, source: 'tax_invoice', actor: who }); } catch (_) { } }
             const last = txs.map(t => t.d).sort().pop() || null;
-            res.json({ ok: true, confirm: reason ? { k: 'man', by: 'manual', on: null, reason } : { k: sales ? 'in' : 'out', by: 'manual', on: last, reason: null } });
+            const confirm = reason ? { k: 'man', by: 'manual', on: null, reason } : { k: sales ? 'in' : 'out', by: 'manual', on: last, reason: null };
+            const confirms = {}; for (const iv of invIds) confirms[iv] = confirm;
+            res.json({ ok: true, confirm, invoice_ids: invIds, confirms });
         } catch (e) { fail(res, e, '통장 짝 저장'); }
     });
     app.delete('/api/tax-invoices/:id/match', authMiddleware, adminOnly, async (req, res) => {

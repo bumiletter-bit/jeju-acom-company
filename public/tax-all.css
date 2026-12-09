@@ -181,6 +181,32 @@ html[data-ao-theme="dark"] #settlement-invoice .ta-open b, html[data-ao-theme="d
 .ta-mo .ta-mfoot > button { min-height: 44px; }
 .ta-mo .ta-mgo { min-width: 140px; font-weight: 800; }
 .ta-mo .ta-mgo[disabled] { opacity: .45; cursor: not-allowed; }
+/* #1403-2 판 안 찾기 · 기간 넓히기 · 묶음 힌트 · 금액 차이 · 더 보기 */
+.ta-mo .ta-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ta-mo .ta-mqrow { display: flex; gap: 8px; margin-bottom: 6px; }
+.ta-mo .ta-mqw { flex: 1; min-width: 0; }
+.ta-mo .ta-mq { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: 16px; }
+.ta-mo .ta-mq:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ta-mo .ta-mwide { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ta-mo .ta-mwide.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary-ink); }
+.ta-mo .ta-mwide:focus-visible, .ta-mo .ta-mmore:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ta-mo .ta-mwin { margin: 0 0 6px; font-size: 12px; color: var(--text-mid); }
+.ta-mo .ta-mbusy { color: var(--primary-ink); font-weight: 700; }
+.ta-mo .ta-mdf { display: block; font-size: 12px; font-weight: 500; color: var(--text-mid); }
+.ta-mo .ta-mtag.t-grp, .ta-mo .ta-mtag.t-name { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); }
+.ta-mo .ta-mmore { display: block; width: 100%; min-height: 44px; margin-top: 8px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--text-dark); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ta-mo .ta-mgrp { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--primary-line); border-radius: 12px; background: var(--card-bg); }
+.ta-mo .ta-mgrp.on { background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.ta-mo .ta-mglab { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text-dark); cursor: pointer; }
+.ta-mo .ta-mglab input { width: 20px; height: 20px; margin: 0; flex: 0 0 auto; accent-color: var(--primary); }
+.ta-mo .ta-mglab:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+.ta-mo .ta-mginv { list-style: none; margin: 4px 0 0 30px; padding: 0; font-size: 13px; color: var(--text-mid); }
+.ta-mo .ta-mginv li { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.ta-mo .ta-mginv li.me { color: var(--text-dark); font-weight: 700; }
+html[data-ao-theme="dark"] .ta-mo .ta-mwide.on, html[data-ao-theme="dark"] .ta-mo .ta-mgrp.on, html[data-ao-theme="dark"] .ta-mo .ta-mtag.t-grp, html[data-ao-theme="dark"] .ta-mo .ta-mtag.t-name { background: var(--d-accent-soft); border-color: var(--d-line); color: var(--d-accent); }
+html[data-ao-theme="dark"] .ta-mo .ta-mgrp { border-color: var(--d-line); background: transparent; }
+html[data-ao-theme="dark"] .ta-mo .ta-mgrp.on .ta-mglab { color: var(--d-ink); }
+html[data-ao-theme="dark"] .ta-mo .ta-mbusy { color: var(--d-accent); }
 @media (max-width: 640px) {
     .ta-mo { align-items: flex-end; }
     .ta-mo .ta-mm { width: 100%; max-width: none; max-height: 88vh; border-radius: 18px 18px 0 0; padding: 18px 16px 0; animation: taUp .2s ease-out; }

@@ -14,10 +14,10 @@
     const md = d => d ? `${+String(d).slice(5, 7)}/${+String(d).slice(8, 10)}` : '';
     const CONF = {
         out: ['출금 확인', 'ok'], in: ['입금 확인', 'ok'], check: ['대조 확인', 'ok'], report: ['결의서 확인', 'pri'],
-        offset: ['수정으로 상쇄', 'mute'], mod: ['수정분', 'mute'], hold: ['보류', 'mute'], man: ['사유 확인', 'ok'],
+        offset: ['수정으로 상쇄', 'mute'], mod: ['수정분', 'mute'], hold: ['보류', 'mute'], man: ['사유 확인', 'ok'], cancel: ['취소', 'mute'],   /* #1404 현금영수증 취소거래(음수) = 확인 전으로 안 셈 · 누름 아님 */
     };
     /* #1403 손 짝 맞추기 — 서버(워커3 · tax-invoices.js) 경로·이름은 여기 한 곳 */
-    const MATCH_API = { cand: id => `/api/tax-invoices/${id}/bank-candidates`, save: id => `/api/tax-invoices/${id}/match`, undo: id => `/api/tax-invoices/${id}/match` };
+    const MATCH_API = { cand: (id, q, wide) => `/api/tax-invoices/${id}/bank-candidates` + ((q || wide) ? '?' + [q ? 'q=' + encodeURIComponent(q) : '', wide ? 'wide=1' : ''].filter(Boolean).join('&') : ''), save: id => `/api/tax-invoices/${id}/match`, undo: id => `/api/tax-invoices/${id}/match` };
     const REASONS = [['settle_fee', '정산에서 빼고 받음'], ['card', '카드·자동결제'], ['etc', '그 밖']];
     const reasonText = k => (REASONS.find(x => x[0] === k) || [k, k ? '사유 확인' : ''])[1];
     const MAN_LABEL = { settle_fee: '상계 확인', card: '카드 확인', etc: '확인' };   /* 사유 확인 알약 글(총괄 지시) */
@@ -25,6 +25,7 @@
     const canMatch = r => r.status !== 'hold' && !r.parent_id && (!confOf(r) || r.confirm.by === 'manual');
     const confOf = r => r.confirm && CONF[r.confirm.k] ? r.confirm : null;
     const kindText = r => {
+        if (r.kind === 'cash') return ['현금영수증', ''];   /* #1404 매입 현금영수증(taxation 없음) */
         const tx = r.taxation === 'TAX_FREE' || (!r.taxation && r.kind === 'free') ? ['계산서', '면세'] : r.taxation === 'TAX_ZERO' ? ['세금계산서', '영세'] : r.taxation === 'NORMAL' || r.kind === 'tax' ? ['세금계산서', '과세'] : ['계산서', ''];
         return tx;
     };
@@ -212,38 +213,65 @@
     const M = { ov: null, row: null, data: null, err: '', loading: false, pick: new Set(), mode: 'tx', reason: '', memo: '', busy: false, seq: 0, ret: null, edit: false, drawn: false };
     function mOpen(r, btn) {
         if (M.ov) mClose();
-        M.row = r; M.data = null; M.err = ''; M.pick = new Set(); M.mode = 'tx'; M.reason = ''; M.memo = ''; M.busy = false; M.ret = btn || null;
+        M.row = r; M.data = null; M.err = ''; M.pick = new Set(); M.mode = 'tx'; M.reason = ''; M.memo = ''; M.busy = false; M.ret = btn || null; M.q = ''; M.wide = false; M.all = false; M.grpOn = false; clearTimeout(M.qt);
         const ov = document.createElement('div');
         ov.className = 'modal-overlay ta-mo';
         ov.innerHTML = `<div class="modal ta-mm" role="dialog" aria-modal="true" aria-labelledby="ta-mt"><button class="modal-close ta-mx" type="button" aria-label="닫기">×</button><div class="ta-mbody"></div></div>`;
         ov.addEventListener('click', mClick); ov.addEventListener('change', mChange); ov.addEventListener('input', mInput);
         document.body.appendChild(ov); M.ov = ov;
-        document.addEventListener('keydown', mKey, true);
+        window.addEventListener('keydown', mKey, true);   /* window 가 먼저 = app.js 공통 Esc(document) 보다 앞에서 찾기 칸 Esc 를 가로챔 */
         mLoad();
     }
     function mClose() {
         if (!M.ov) return;
-        M.ov.remove(); M.ov = null; M.seq++;
-        document.removeEventListener('keydown', mKey, true);
+        M.ov.remove(); M.ov = null; M.seq++; clearTimeout(M.qt);
+        window.removeEventListener('keydown', mKey, true);
         const back = M.ret && document.body.contains(M.ret) ? M.ret : (M.row ? document.querySelector(`#ta-body [data-ta="match"][data-v="${CSS.escape(String(M.row.id))}"]`) : null);
         if (back) back.focus({ preventScroll: true });
     }
     function mKey(e) {
         if (e.key !== 'Escape' || !M.ov) return;
+        if (e.target && e.target.classList && e.target.classList.contains('ta-mq') && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; M.q = ''; clearTimeout(M.qt); mLoad(true); return; }   /* 찾기 칸에 글이 있으면 Esc = 글만 지움 */
         const cal = document.querySelector('.akm-cal'); if (cal && cal.style.display !== 'none') return;
         e.preventDefault(); e.stopPropagation(); mClose();
     }
-    async function mLoad() {
-        const my = ++M.seq; M.loading = true; M.err = ''; mDraw();
+    async function mLoad(again) {   /* again = 판 안 찾기·기간 넓히기로 다시 부름(고른 것·모드 유지 · 목록은 그대로 두고 「찾는 중」만) */
+        const my = ++M.seq; M.loading = true; M.err = '';
+        const keep = mFocusKeep(); mDraw(keep);
         try {
-            const d = await api(MATCH_API.cand(M.row.id));
+            const d = await api(MATCH_API.cand(M.row.id, M.q.trim(), M.wide));
             if (my !== M.seq) return;
-            M.data = { inv: d.invoice || {}, cands: Array.isArray(d.candidates) ? d.candidates : [], more: !!d.more, match: d.match || null };
-            for (const c of M.data.cands) if (M.data.match && (M.data.match.tx_ids || []).includes(c.tx_id)) M.pick.add(c.tx_id);
-            if (M.data.match && M.data.match.reason) { M.mode = 'reason'; M.reason = M.data.match.reason; M.memo = M.data.match.memo || ''; }
+            const prev = M.data ? M.data.cands : [];
+            const cands = Array.isArray(d.candidates) ? d.candidates : [];
+            for (const c of prev) if (M.pick.has(c.tx_id) && !cands.some(x => x.tx_id === c.tx_id)) cands.push(Object.assign({}, c, { _kept: true }));   /* 고른 거래는 찾기로 좁혀도 남김 */
+            M.data = { inv: d.invoice || {}, cands, more: !!d.more, match: d.match || null, window: d.window || null };
+            if (!again) {
+                for (const c of M.data.cands) if (M.data.match && (M.data.match.tx_ids || []).includes(c.tx_id)) M.pick.add(c.tx_id);
+                if (M.data.match && M.data.match.reason) { M.mode = 'reason'; M.reason = M.data.match.reason; M.memo = M.data.match.memo || ''; }
+            }
         } catch (e) { if (my !== M.seq) return; M.err = e && e.message ? e.message : '불러오지 못했어요'; }
-        M.loading = false; mDraw();
+        M.loading = false; mDraw(mFocusKeep());
     }
+    function mFocusKeep() {   /* 다시 그릴 때 포커스·글자 자리 이어 가기(판 안 찾기 칸) */
+        const a = document.activeElement;
+        if (!M.ov || !a || !M.ov.contains(a)) return null;
+        if (a.classList.contains('ta-mq')) return { sel: '.ta-mq', pos: a.selectionStart };
+        if (a.dataset && a.dataset.tm) return { sel: `[data-tm="${a.dataset.tm}"]` };
+        return null;
+    }
+    /* 묶음 힌트 = 후보 줄의 group(이 거래 금액 = 같은 거래처 확인 전 계산서 묶음 합 · 워커3 서버) · 서버 순서상 맨 앞 묶음 하나만 */
+    function mGroup() {
+        const d = M.data; if (!d) return null;
+        const g = (d.cands.find(c => c.group) || {}).group || null;
+        if (!g || !Array.isArray(g.invoice_ids) || g.invoice_ids.length < 2) return null;
+        const tx = g.tx_id != null ? g.tx_id : (d.cands.find(c => c.group === g) || {}).tx_id;
+        const all = T.data ? T.data.rows : [];
+        const invs = (Array.isArray(g.invoices) && g.invoices.length ? g.invoices : g.invoice_ids.map(id => { const r = all.find(x => x.id === id); return r ? { id, issue_date: r.issue_date, total_amount: r.total_amount } : { id, issue_date: '', total_amount: null }; }));
+        return { tx, ids: g.invoice_ids.map(Number), sum: g.sum, invs };
+    }
+    const amtDiff = (c, total) => { const df = c.diff != null ? Number(c.diff) : Number(c.amount || 0) - Number(total || 0); const pct = c.diff_pct != null ? Number(c.diff_pct) : (total ? Math.round(df / Number(total) * 1000) / 10 : null); return { df, pct }; };
+    const sgn = n => (n > 0 ? '+' : n < 0 ? '−' : '');
+    const STRONG_MAX = 10;
     const isSales = () => (M.data && M.data.inv.direction === 'sales') || (M.row && M.row.direction === 'sales');
     function mDraw(focusSel) {
         if (!M.ov) return;
@@ -270,29 +298,53 @@
             if (focusSel) { const f = box.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
             return;
         }
-        const cands = d.cands.slice().sort((a, b) => (b.same - a.same) || (b.name_hit - a.name_hit) || (Math.abs(a.day_diff || 0) - Math.abs(b.day_diff || 0)));
+        const grp = mGroup();
+        const isStrong = c => c.same || c.name_hit || (grp && grp.tx === c.tx_id) || !!c.group;
+        const cands = d.cands.filter(isStrong).concat(d.cands.filter(c => !isStrong(c)));   /* 줄 순서 = 서버 순서(금액 같음 → 묶음 → 이름 → 금액 차이) · 강한 줄을 앞으로만 · 고르는 사이 순서는 안 바뀜 */
         const picked = cands.filter(c => M.pick.has(c.tx_id)), sumP = picked.reduce((a, c) => a + Number(c.amount || 0), 0);
         let mid;
         if (M.mode === 'reason') {
             mid = `<div class="ta-mrs" role="radiogroup" aria-label="확인 사유">${REASONS.map(([k, t]) => `<button type="button" class="ta-mr${M.reason === k ? ' on' : ''}" role="radio" aria-checked="${M.reason === k}" data-tm="reason" data-v="${k}">${esc(t)}</button>`).join('')}</div>
                 <label class="ta-mml"><span class="ta-mmlt">메모${M.reason === 'etc' ? ' (꼭 적어 주세요)' : ' (선택)'}</span><input type="text" class="ta-mmemo-in" maxlength="500" value="${esc(M.memo)}" placeholder="${M.reason === 'settle_fee' ? '예: 네이버 정산에서 빼고 받음' : M.reason === 'card' ? '예: 카드 자동결제' : '무엇으로 확인했는지 한 줄'}" autocomplete="off"></label>`;
         } else if (!cands.length) {
-            mid = `<div class="ta-mempty"><p class="ta-mempty-h">가져온 통장 거래가 없어요</p><p class="ta-mempty-p">클로브에서 받은 통장 ${esc(flow)} 가운데 이 계산서 무렵 것이 아직 없어요. 통장 거래 없이 확인하려면 아래 「통장 거래 없이 확인」을 눌러 사유를 남겨 주세요.</p></div>`;
+            mid = mSearchBar(d) + (M.q.trim() || M.wide ? `<div class="ta-mempty"><p class="ta-mempty-h">「${esc(M.q.trim() || '넓힌 기간')}」에 맞는 통장 거래가 없어요</p><p class="ta-mempty-p">글을 바꾸거나 지워 보세요.${M.loading ? ' 찾는 중…' : ''}</p></div>` : '') + (M.q.trim() || M.wide ? '' : `<div class="ta-mempty"><p class="ta-mempty-h">가져온 통장 거래가 없어요</p><p class="ta-mempty-p">클로브에서 받은 통장 ${esc(flow)} 가운데 이 계산서 무렵 것이 아직 없어요. 통장 거래 없이 확인하려면 아래 「통장 거래 없이 확인」을 눌러 사유를 남겨 주세요.</p></div>`);
         } else {
-            mid = `<p class="ta-msub">통장 ${esc(flow)} 후보 ${cands.length}건${d.more ? '(앞 50건)' : ''} · 여러 개 고를 수 있어요</p>
-                <ul class="ta-mlist">${cands.map(c => { const on = M.pick.has(c.tx_id), dim = c.used_up && !on;
-                    const tags = (c.same ? '<span class="ta-mtag t-same">금액 같음</span>' : '') + (c.used ? `<span class="ta-mtag t-used">${c.used_up ? '다른 계산서와 짝' : '다른 계산서와 일부 짝'}</span>` : '');
+            const nStrong = cands.filter(isStrong).length, cut = !M.all && !M.q.trim() && cands.length > nStrong + STRONG_MAX;
+            const shown = cut ? cands.filter((c, i) => i < nStrong + STRONG_MAX || M.pick.has(c.tx_id)) : cands;   /* 접혀도 고른 줄은 보임 */
+            const gsel = grp && grp.ids.filter(id => id !== M.row.id);
+            const ghtml = grp ? `<div class="ta-mgrp${M.grpOn ? ' on' : ''}"><label class="ta-mglab"><input type="checkbox" class="ta-mgchk"${M.grpOn ? ' checked' : ''}><span>같은 거래처 계산서 <b>${grp.ids.length}건</b> 합계${grp.sum != null ? ` <b>${won(grp.sum)}</b>원` : ''} = 이 거래와 같아요 · <b>함께 확인</b></span></label>
+                    <ul class="ta-mginv">${grp.invs.map(v => `<li${v.id === M.row.id ? ' class="me"' : ''}><span>${esc(md(v.issue_date))}${v.id === M.row.id ? ' (이 계산서)' : ''}</span><span>${won(v.total_amount)}원</span></li>`).join('')}</ul></div>` : '';
+            mid = mSearchBar(d) + `<p class="ta-msub">통장 ${esc(flow)} 후보 ${cands.length}건${d.more ? ' · 더 있어요(찾기로 좁혀 보세요)' : ''} · 여러 개 고를 수 있어요${M.loading ? ' · <span class="ta-mbusy">찾는 중…</span>' : ''}</p>
+                ${ghtml}
+                <ul class="ta-mlist">${shown.map(c => { const on = M.pick.has(c.tx_id), dim = c.used_up && !on;
+                    const ad = amtDiff(c, total);
+                    const dtx = ad.df ? `<small class="ta-mdf">${sgn(ad.df)}${won(Math.abs(ad.df))}${ad.pct != null && isFinite(ad.pct) ? ` · ${sgn(ad.pct)}${Math.abs(ad.pct)}%` : ''}</small>` : '';
+                    const tags = (c.same ? '<span class="ta-mtag t-same">금액 같음</span>' : '') + ((grp && grp.tx === c.tx_id) || c.group ? '<span class="ta-mtag t-grp">묶음 같음</span>' : '') + (c.name_hit && !c.same ? '<span class="ta-mtag t-name">이름 맞음</span>' : '') + (c.used ? `<span class="ta-mtag t-used">${c.used_up ? '다른 계산서와 짝' : '다른 계산서와 일부 짝'}</span>` : '');
                     return `<li class="ta-mli${on ? ' on' : ''}${dim ? ' dim' : ''}"><label class="ta-mlab"><input type="checkbox" class="ta-mchk" data-v="${esc(c.tx_id)}"${on ? ' checked' : ''} aria-label="${esc(md(c.date) + ' ' + (c.memo || '') + ' ' + won(c.amount) + '원')}">
-                        <span class="ta-mday">${esc(md(c.date))}${c.time ? `<small>${esc(c.time)}</small>` : ''}</span><span class="ta-mmemo">${esc(c.memo || c.counterparty || '')}${tags}</span><span class="ta-mamt">${won(c.amount)}</span></label></li>`; }).join('')}</ul>
+                        <span class="ta-mday">${esc(md(c.date))}${c.time ? `<small>${esc(c.time)}</small>` : ''}</span><span class="ta-mmemo">${esc(c.memo || c.counterparty || '')}${tags}</span><span class="ta-mamt">${won(c.amount)}${dtx}</span></label></li>`; }).join('')}</ul>
+                ${cut ? `<button type="button" class="ta-mmore" data-tm="morec">더 보기 <b>${cands.length - shown.length}</b></button>` : ''}
                 <p class="ta-mdiff" aria-live="polite">${picked.length ? `고른 ${picked.length}건 합계 <b>${won(sumP)}</b>원 · ${mDiffText(sumP, total, flow)}` : '짝이 되는 통장 거래를 골라 주세요.'}</p>`;
         }
         const canSave = !M.busy && (M.mode === 'reason' ? (M.reason && (M.reason !== 'etc' || M.memo.trim())) : picked.length > 0);
         box.innerHTML = head + mid + (M.err ? `<p class="ta-merr" role="alert">${esc(M.err)}</p>` : '') + `<div class="ta-mfoot">
                 <button type="button" class="btn-outline ta-btn" data-tm="${M.mode === 'reason' ? 'tx' : 'noTx'}">${M.mode === 'reason' ? '통장 거래 고르기' : '통장 거래 없이 확인'}</button>
                 <button type="button" class="btn-primary ta-mgo" data-tm="save"${canSave ? '' : ' disabled'}>${M.busy ? '저장 중…' : '확인으로 표시'}</button></div>`;
-        if (focusSel) { const f = box.querySelector(focusSel); if (f) { f.focus({ preventScroll: true }); if (f.tagName === 'INPUT' && f.type === 'text') { const n = f.value.length; try { f.setSelectionRange(n, n); } catch (_) { /* */ } } } }
+        if (focusSel && typeof focusSel === 'object') { const f = box.querySelector(focusSel.sel); if (f) { f.focus({ preventScroll: true }); if (focusSel.pos != null) { try { f.setSelectionRange(focusSel.pos, focusSel.pos); } catch (_) { /* */ } } } }
+        else if (focusSel) { const f = box.querySelector(focusSel); if (f) { f.focus({ preventScroll: true }); if (f.tagName === 'INPUT' && f.type === 'text') { const n = f.value.length; try { f.setSelectionRange(n, n); } catch (_) { /* */ } } } }
         else if (!M.drawn) { const f = box.querySelector('.ta-mchk, .ta-mr, .ta-mgo:not([disabled]), [data-tm="noTx"]'); if (f) f.focus({ preventScroll: true }); }
         M.drawn = true;
+    }
+    /* 판 기간 글 = 해를 넘으면 두 끝 다 연도(2026/11/20 ~ 2027/2/8) · 같은 해면 종전 꼴 */
+    function winText(f, t) {
+        const fy = String(f).slice(0, 4), ty = String(t).slice(0, 4);
+        if (fy === ty) return `${md(f)} ~ ${md(t)}`;
+        const ymd = x => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x)); return m ? `${m[1]}/${+m[2]}/${+m[3]}` : String(x); };
+        return `${ymd(f)} ~ ${ymd(t)}`;
+    }
+    function mSearchBar(d) {
+        const w = d && d.window;
+        return `<div class="ta-mqrow"><label class="ta-mqw"><span class="ta-sr">통장 거래 찾기</span><input type="search" class="ta-mq" value="${esc(M.q)}" placeholder="금액·적요 찾기" autocomplete="off" inputmode="search"></label>
+            <button type="button" class="ta-mwide${M.wide ? ' on' : ''}" data-tm="wide" aria-pressed="${M.wide}">${M.wide ? '기간 넓힘' : '기간 넓혀 보기'}</button></div>${w && w.from && w.to ? `<p class="ta-mwin">${esc(winText(w.from, w.to))} 거래</p>` : ''}`;
     }
     function mDiffText(sumP, total, flow) {
         const df = Number(sumP) - Number(total || 0);
@@ -301,12 +353,14 @@
     }
     async function mSave() {
         if (M.busy) return;
-        const body = M.mode === 'reason' ? { tx_ids: [], reason: M.reason, memo: M.memo.trim() || undefined } : { tx_ids: [...M.pick] };
+        const grp = M.mode === 'tx' && M.grpOn ? mGroup() : null, others = grp ? grp.ids.filter(id => id !== M.row.id) : [];
+        const body = M.mode === 'reason' ? { tx_ids: [], reason: M.reason, memo: M.memo.trim() || undefined } : Object.assign({ tx_ids: [...M.pick] }, others.length ? { invoice_ids: others } : {});
         M.busy = true; M.err = ''; mDraw();
         try {
             const res = await api(MATCH_API.save(M.row.id), 'POST', body);
             const r = M.row;
             r.confirm = res && res.confirm ? res.confirm : (M.mode === 'reason' ? { k: 'man', by: 'manual', on: null, reason: M.reason, memo: M.memo } : { k: isSales() ? 'in' : 'out', by: 'manual', on: null, reason: null });
+            for (const id of others) { const o = T.data && T.data.rows.find(x => x.id === id); if (o) o.confirm = (res && res.confirms && res.confirms[id]) || Object.assign({}, r.confirm); }   /* 묶음으로 같이 확인된 계산서 */
             M.busy = false; mClose(); draw();
             try { showToast('확인으로 표시했어요', 'success'); } catch (_) { /* */ }
             const b = document.querySelector(`#ta-body [data-ta="match"][data-v="${CSS.escape(String(r.id))}"]`) || document.querySelector('#ta-body [data-ta="only"]'); if (b) b.focus({ preventScroll: true });
@@ -335,8 +389,15 @@
         else if (k === 'save') mSave();
         else if (k === 'undo') mUndo();
         else if (k === 'edit') { M.edit = true; M.err = ''; mDraw(); }
+        else if (k === 'morec') { M.all = true; mDraw('.ta-mli .ta-mchk'); }
+        else if (k === 'wide') { M.wide = !M.wide; mLoad(true); }
     }
     function mChange(e) {
+        if (e.target.classList.contains('ta-mgchk')) {
+            const g = mGroup(); M.grpOn = e.target.checked;
+            if (g && g.tx != null) { if (M.grpOn) M.pick.add(g.tx); }   /* 묶음 켜면 그 거래도 고름(끌 때는 사람이 고른 것 그대로) */
+            mDraw('.ta-mgchk'); return;
+        }
         if (!e.target.classList.contains('ta-mchk')) return;
         const v = e.target.dataset.v, c = M.data && M.data.cands.find(x => String(x.tx_id) === v);
         if (!c) return;
@@ -344,6 +405,7 @@
         mDraw(`.ta-mchk[data-v="${CSS.escape(v)}"]`);
     }
     function mInput(e) {
+        if (e.target.classList.contains('ta-mq')) { M.q = e.target.value; clearTimeout(M.qt); M.qt = setTimeout(() => { if (M.ov) mLoad(true); }, 300); return; }   /* 치고 0.3초 뒤 서버 찾기 · 치는 중 다시 그리지 않음 */
         if (!e.target.classList.contains('ta-mmemo-in')) return;
         M.memo = e.target.value;   /* 치는 중 칸을 다시 그리지 않음 — 단추 막힘만 바꿈 */
         const go = M.ov.querySelector('.ta-mgo'); if (go) go.disabled = !(M.reason && (M.reason !== 'etc' || M.memo.trim()));

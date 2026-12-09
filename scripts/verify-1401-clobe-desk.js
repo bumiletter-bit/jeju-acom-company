@@ -316,12 +316,12 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
     const sync = require('./desk/clobe-sync');
     const T = iso => Date.parse(iso);   // 모든 시각은 UTC 글자로 줌 → TZ 와 무관(KST = +9)
     const AON = { enabled: true, sync: { enabled: true } };
-    ok(eq(sync.auto(AON), { on: true, hour: 9, card_days: 14, bank_days: 14 }), '기본 = 9시 · 카드 14일 · 통장 14일(#1403)');
-    const AON0 = { enabled: true, sync: { enabled: true, bank_days: 0 } };   /* 통장 안 받는 설정(종전 구도 단언용) */
+    ok(eq(sync.auto(AON), { on: true, hour: 9, card_days: 14, bank_days: 14, cash: true }), '기본 = 9시 · 카드 14일 · 통장 14일(#1403) · 매입 현금영수증 켬(#1404)');
+    const AON0 = { enabled: true, sync: { enabled: true, bank_days: 0, cash: false } };   /* 통장 안 받는 설정(종전 구도 단언용) */
     ok(sync.auto(AON0).bank_days === 0 && sync.auto({ enabled: true, sync: { enabled: true, bank_days: 400 } }).bank_days === 14 && sync.auto({ enabled: true, sync: { enabled: true, bank_days: 7 } }).bank_days === 7, '통장 기간 = 0(끔)~31 · 범위 밖은 14');
     ok(!sync.auto(null).on && !sync.auto({ enabled: true }).on && !sync.auto({ enabled: true, sync: true }).on && !sync.auto({ enabled: true, sync: { enabled: 'true' } }).on && !sync.auto({ enabled: false, sync: { enabled: true } }).on, '줄 없음·sync 없음·sync true(옛 꼴)·글자 "true"·clobe_desk 꺼짐 = 전부 꺼짐');
     ok(sync.auto({ enabled: true, sync: { enabled: true, hour: 8 } }).hour === 9 && sync.auto({ enabled: true, sync: { enabled: true, hour: 11, card_days: 7 } }).hour === 11 && sync.auto({ enabled: true, sync: { enabled: true, card_days: 400 } }).card_days === 14, 'hour 는 9 아래로 못 당김 · 이상한 값은 기본값');
-    ok(clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.length === 5 && clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.includes('get_labeled_transactions') && !clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.some(t => /get_bank_accounts|balance|summarize/.test(t)) && clobe.settings(AON).sync === true, 'sync 가 객체여도 받기 길은 그대로 열림');
+    ok(clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.length === 6 && clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.includes('get_cash_receipts') && clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.includes('get_labeled_transactions') && !clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.some(t => /get_bank_accounts|balance|summarize/.test(t)) && clobe.settings(AON).sync === true, 'sync 가 객체여도 받기 길은 그대로 열림');
     ok(eq(sync.ranges(T('2026-12-09T00:05:00Z'), 14), { card: { from: '2026-11-26', to: '2026-12-09' }, tax: { from: '2026-11-01', to: '2026-12-09' } }), '기간 = 카드 14일(오늘 포함) · 계산서 지난달 1일~오늘');
     ok(eq(sync.ranges(T('2026-12-31T15:30:00Z'), 14).tax, { from: '2026-12-01', to: '2027-01-01' }) && sync.ranges(T('2026-12-31T15:30:00Z'), 14).card.from === '2026-12-19', '기간: UTC 12/31 15:30 = KST 1/1 → 지난달 = 12월(해 넘김)');
     ok(sync.ranges(T('2026-03-30T16:00:00Z'), 14).tax.from === '2026-02-01', '기간: KST 3/31 → 지난달 1일 = 2/1(말일 넘침 없음)');
@@ -574,10 +574,54 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
         ok(eq(rb.bank, { from: '2026-11-26', to: '2026-12-09' }) && rb7.bank.from === '2026-12-03' && !('bank' in sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0)), '자동 받기 기간: 통장 = bank_days(오늘 포함) · 0 이면 없음');
         const pb = sync.prompt('/x/.scratch-clobe-sync', rb), p0 = sync.prompt('/x/.scratch-clobe-sync', sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0));
         ok(/get_labeled_transactions/.test(pb) && /nextCursor/.test(pb) && /계좌 목록·잔액은 읽지 않습니다/.test(pb) && !/get_labeled_transactions/.test(p0) && /계좌·통장·잔액은 읽지 않습니다/.test(p0), '자동 받기 지시문: 통장 켜면 거래 조회(커서)만 · 끄면 종전 글');
-        let SB = mkSync({ cfg: AON, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1'), ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null) }) }); await sync.maybe(SB.d);
+        const AONB = { enabled: true, sync: { enabled: true, cash: false } };   /* 통장만 켠 설정 */
+        let SB = mkSync({ cfg: AONB, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1'), ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null) }) }); await sync.maybe(SB.d);
         ok(SB.sends.length === 3 && SB.sends[2].kind === 'bank_transactions' && SB.sends[2].items.length === 3 && SB.sends[2].items[0].accountLast4 === '6789' && !/110-123|afterBalance/.test(JSON.stringify(SB.sends)) && SB.sets[0].status === 'ok' && SB.sets[0].counts.bank && /통장/.test(SB.logs.join(' ')), '자동 받기: 통장 켜면 서버로 3번(카드·계산서·통장) · 줄인 줄 · 상태 ok(' + SB.sends.length + ' · ' + (SB.sets[0] && SB.sets[0].status) + ')');
-        SB = mkSync({ cfg: AON, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1') }) }); await sync.maybe(SB.d);
+        SB = mkSync({ cfg: AONB, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1') }) }); await sync.maybe(SB.d);
         ok(SB.sends.length === 0 && SB.sets[0].status === 'fail', '자동 받기: 통장 대조가 틀리면 카드·계산서도 안 넣음(서버 호출 0)');
+    }
+    {   // #1404-D 매입 현금영수증 받기 — 쪽 번호 대조 · type PURCHASE 만 · 자동 받기 4번째 종류
+        const raw = require('./desk/clobe-raw.js'), push = require('./desk/clobe-push.js');
+        const RC = { from: '2026-11-01', to: '2026-12-09' }, TC = 'get_cash_receipts';
+        const cf = (page, items, tot, next, extra) => JSON.stringify({ tool_name: 'mcp__clobe__' + TC, tool_input: { input: Object.assign({ companyId: 'c', startDate: RC.from, endDate: RC.to, page, size: 100 }, extra || {}) }, tool_response: JSON.stringify({ content: items, totalElements: tot, page, size: 100, hasNext: !!next, totalAmountSum: 1, supplyAmountSum: 1, vatAmountSum: 0 }) });
+        const FS = files => ({ readdirSync: () => Object.keys(files), readFileSync: (p) => files[path.basename(p)] });
+        const cr = (i, t) => ({ id: 'A' + i + '@1', type: t || 'PURCHASE', usedDateTime: '2026-11-0' + (i % 9 + 1) + 'T10:00:00', counterpartName: '상호', counterpartRegNo: '1234567890', totalAmount: 1100, supplyAmount: 1000, vatAmount: 100, tipAmount: 0, transactionType: '승인거래', memo: 'm', businessType: '업태', businessItem: null });
+        let c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1), cr(2)], 3, true, { type: 'PURCHASE' }), ['raw-' + TC + '-2-1.json']: cf(1, [cr(3)], 3, false, { type: 'PURCHASE' }) }));
+        ok(c.ok && c.items.length === 3 && c.pages === 2, '현금영수증: 쪽 번호 대조 통과(type PURCHASE)');
+        c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1)], 1, false) }));
+        ok(c.ok, '현금영수증: type 인자 없음(기본 PURCHASE) = 통과');
+        c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1, 'SALES')], 1, false, { type: 'SALES' }) }));
+        ok(!c.ok && /type/.test(c.why), '현금영수증: type SALES 조회 = 실패(매출은 안 받음)');
+        c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1), cr(2, 'SALES')], 2, false) }));
+        ok(!c.ok && /다른 종류 줄/.test(c.why), '현금영수증: 응답 줄에 매출이 섞임 = 실패');
+        for (const [ex, nm] of [[{ searchParam: 'x' }, '낱말'], [{ taxClientId: 3 }, '수임처'], [{ cursor: 'z' }, '모르는 칸']]) {
+            c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1)], 1, false, ex) }));
+            ok(!c.ok && /거름 칸|모르는 칸/.test(c.why), '현금영수증: 거름 인자(' + nm + ') = 실패');
+        }
+        c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1), cr(2)], 3, true) }));
+        ok(!c.ok && /쪽 빈틈/.test(c.why), '현금영수증: 다음 쪽 안 읽음 = 실패');
+        c = raw.collect('/d', 'cash_receipts', RC, FS({ ['raw-' + TC + '-1-1.json']: cf(0, [cr(1), cr(1)], 2, false) }));
+        ok(!c.ok && /겹침/.test(c.why), '현금영수증: 같은 id 겹침 = 실패');
+        const sl = raw.slim('cash_receipts', [cr(1)]);
+        ok(Object.keys(sl[0]).length === 11 && !('memo' in sl[0]) && !('businessItem' in sl[0]) && sl[0].id === 'A1@1' && sl[0].counterpartRegNo === '1234567890', '현금영수증 줄 줄이기: 11칸만(memo·businessItem 뺌)');
+        ok(raw.MATCHER.includes('get_cash_receipts'), '원문 훅이 현금영수증 조회도 잡음');
+        {   const hd = path.join(TMP, 'rawcash'); fs.mkdirSync(hd, { recursive: true }); fs.writeFileSync(path.join(hd, 'raw-' + TC + '-1-1.json'), cf(0, [cr(1), cr(2)], 2, false, { type: 'PURCHASE' }));
+            const sent = []; const of0 = global.fetch; global.fetch = async (u, o4) => { sent.push(JSON.parse(o4.body)); return { ok: true, status: 200, json: async () => ({ ok: true, received: 2, inserted: 2, updated: 0, skipped: 0, errors: [] }) }; };
+            const e0 = process.env.CLOBE_DESK_TOKEN; process.env.CLOBE_DESK_TOKEN = 'tok';
+            const pr = await push.main(['raw', hd, '9', 'cash_receipts', RC.from, RC.to, '--dry']); global.fetch = of0; if (e0 === undefined) delete process.env.CLOBE_DESK_TOKEN; else process.env.CLOBE_DESK_TOKEN = e0;
+            ok(pr.ok && sent.length === 1 && sent[0].kind === 'cash_receipts' && sent[0].items.length === 2 && sent[0].dry === true && !('memo' in sent[0].items[0]), 'push raw cash_receipts: 서버로 줄인 줄 2개');
+        }
+        const rc = sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0, true);
+        ok(eq(rc.cash, { from: '2026-11-01', to: '2026-12-09' }) && eq(rc.cash, rc.tax) && !('cash' in sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0, false)) && sync.auto({ enabled: true, sync: { enabled: true, cash: false } }).cash === false, '자동 받기 기간: 현금영수증 = 계산서와 같음(지난달 1일~오늘) · cash false 면 없음');
+        const pc = sync.prompt('/x/.scratch-clobe-sync', rc), p0 = sync.prompt('/x/.scratch-clobe-sync', sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0, false));
+        ok(/get_cash_receipts/.test(pc) && /type PURCHASE/.test(pc) && /SALES 는 부르지 않습니다/.test(pc) && !/get_cash_receipts/.test(p0), '자동 받기 지시문: 현금영수증은 매입만');
+        const AONC = { enabled: true, sync: { enabled: true, bank_days: 0 } };
+        let SC = mkSync({ cfg: AONC, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TC + '-1-1.json']: cf(0, [cr(1), cr(2)], 2, false, { type: 'PURCHASE' }) }) }); await sync.maybe(SC.d);
+        ok(SC.sends.length === 3 && SC.sends[2].kind === 'cash_receipts' && SC.sends[2].items.length === 2 && SC.sets[0].status === 'ok' && SC.sets[0].counts.cash && /현금영수증/.test(SC.logs.join(' ')), '자동 받기: 현금영수증 켜면 3번째로 넣음(' + SC.sends.length + ' · ' + (SC.sets[0] && SC.sets[0].status) + ')');
+        SC = mkSync({ cfg: AONC, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TC + '-1-1.json']: cf(0, [cr(1, 'SALES')], 1, false, { type: 'SALES' }) }) }); await sync.maybe(SC.d);
+        ok(SC.sends.length === 0 && SC.sets[0].status === 'fail', '자동 받기: 현금영수증 조회가 매출이면 그날 아무것도 안 넣음');
+        SC = mkSync({ cfg: AONC, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TC + '-1-1.json']: cf(0, [], 0, false, { type: 'PURCHASE' }) }) }); await sync.maybe(SC.d);
+        ok(SC.sends.length === 2 && SC.sets[0].status === 'ok' && SC.sets[0].counts.cash.received === 0, '자동 받기: 현금영수증 0건 = 서버 호출 없이 0 · 나머지는 넣음');
     }
     {   // #1401-D6 세션 폴더 지우기 · 상한 env · 종료 코드
         const hm = path.join(TMP, 'home6'), sid = '11111111-2222-3333-4444-555555555555', pj = path.join(hm, '.claude', 'projects', 'p1');

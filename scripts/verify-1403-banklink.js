@@ -155,6 +155,73 @@ function mkPool(db) {
         const a2 = await call('GET', '/api/tax-invoices/all?dir=purchase&from=2026-12-01&to=2026-12-31');
         await db.query(`ALTER TABLE tibl_x1403 RENAME TO tax_invoice_bank_links`);
         ok(a2.s === 200 && Array.isArray(a2.j.rows) && (a2.j.rows.find(x => x.id === S1) || {}).confirm.by === 'pay', '손 짝 표를 못 읽어도 /all 200 · 짝 표시만 빠짐', a2.s);
+
+        console.log('⑦ #1403-2 묶음 힌트 · 찾기(q) · 넓히기(wide) · 여러 계산서 한 번에');
+        const invB = async (ap, day, total, biz, dir) => (await db.query(`INSERT INTO tax_invoices (supplier, approval_no, issue_date, total_amount, supply_amount, vat_amount, dedup_key, direction, party_name, party_bizno, read_status)
+            VALUES ('other', $1, $2::date, $3, $3, 0, $4, $5, '가짜묶음상사', $6, 'read') RETURNING id`, [ap, day, total, 'v1403:' + ap, dir || 'purchase', biz])).rows[0].id;
+        const G1 = await invB('1403000000000000000000c1', '2027-01-05', 10000, '999-88-77777');
+        const G2 = await invB('1403000000000000000000c2', '2027-01-20', 20000, '9998877777');
+        const G3 = await invB('1403000000000000000000c3', '2026-12-28', 5000, '999-88-77777');
+        const G4 = await invB('1403000000000000000000c4', '2027-01-07', 7000, '111-22-33333');   // 다른 거래처 = 묶음 밖
+        await ingest([
+            tx({ transactionId: 900101, transactionAt: '2027-01-25T10:00:00', transactionDescription: '아무개', outAmount: 30000 }),    // 그 달 합(G1+G2)
+            tx({ transactionId: 900102, transactionAt: '2027-01-26T10:00:00', transactionDescription: '아무개', outAmount: 35000 }),    // ±35일 전부 합(G1+G2+G3)
+            tx({ transactionId: 900103, transactionAt: '2027-01-06T10:00:00', transactionDescription: '아무개', outAmount: 10100 }),    // 금액 차이 1%
+            tx({ transactionId: 900104, transactionAt: '2027-01-06T11:00:00', transactionDescription: '가짜묶음상사 결제', outAmount: 99000 }),   // 이름만
+            tx({ transactionId: 900105, transactionAt: '2027-04-20T10:00:00', transactionDescription: '먼거래', outAmount: 10000 }),     // +105일 = wide 때만
+        ]);
+        const TB = Object.fromEntries((await db.query(`SELECT id, clobe_tx_id FROM bank_transactions WHERE clobe_tx_id > 900100`)).rows.map(x => [String(x.clobe_tx_id), x.id]));
+        r = await call('GET', `/api/tax-invoices/${G1}/bank-candidates`);
+        const ord = r.j.candidates.map(c => c.tx_id);
+        ok(ord.slice(0, 4).join() === [TB['900101'], TB['900102'], TB['900104'], TB['900103']].join(), '순서 = 묶음 힌트(그 달 → 전부) → 이름 → 금액 차이 작은 순', [ord, r.j.candidates.slice(0, 4)]);
+        const gm = r.j.candidates[0].group, ga = r.j.candidates[1].group;
+        ok(gm && gm.kind === 'month' && gm.sum === 30000 && gm.invoice_ids.slice().sort().join() === [G1, G2].sort().join() && gm.tx_id === TB['900101'] && gm.invoices.length === 2
+            && ga && ga.kind === 'all' && ga.sum === 35000 && ga.invoice_ids.length === 3 && !ga.invoice_ids.includes(G4) && r.j.groups.length === 2, '묶음 = 같은 사업자번호(하이픈 무관)·확인 전·그 달 합 / ±35일 합 · 다른 거래처 빠짐', [gm, ga]);
+        const c103 = r.j.candidates.find(c => c.tx_id === TB['900103']);
+        ok(c103.diff === 100 && c103.diff_pct === 1 && r.j.candidates[0].diff === 20000 && !ord.includes(TB['900105']) && r.j.window.wide === false, 'diff(원 · 부호)·diff_pct · 기본 기간엔 +105일 거래 없음', c103);
+        r = await call('GET', `/api/tax-invoices/${G1}/bank-candidates?wide=1`);
+        ok(r.j.window.from === '2026-12-05' && r.j.window.to === '2027-05-05' && r.j.candidates.some(c => c.tx_id === TB['900105']), 'wide=1 = −31~+120일', r.j.window);
+        r = await call('GET', `/api/tax-invoices/${G1}/bank-candidates?q=${encodeURIComponent('35,000')}`);
+        const r2 = await call('GET', `/api/tax-invoices/${G1}/bank-candidates?q=${encodeURIComponent('묶음상사')}`);
+        ok(r.j.candidates.map(c => c.tx_id).join() === String(TB['900102']) && r2.j.candidates.map(c => c.tx_id).join() === String(TB['900104']) && r.j.q === '35,000', 'q = 숫자면 금액 · 글이면 적요·상대 이름', [r.j.candidates, r2.j.candidates]);
+        r = await call('POST', `/api/tax-invoices/${G1}/match`, { tx_ids: [TB['900101']], invoice_ids: [G2] });
+        const aJ = await call('GET', '/api/tax-invoices/all?dir=purchase&from=2027-01-01&to=2027-01-31');
+        const cf = (id) => (aJ.j.rows.find(x => x.id === id) || {}).confirm;
+        ok(r.s === 200 && r.j.invoice_ids.slice().sort().join() === [G1, G2].sort().join() && r.j.confirms[G2].k === 'out' && cf(G1).by === 'manual' && cf(G2).by === 'manual' && cf(G4) === null, '여러 계산서 한 번에 = 둘 다 출금 확인 · confirms', [r.j, cf(G1), cf(G2)]);
+        r = await call('GET', `/api/tax-invoices/${G3}/bank-candidates`);
+        ok(!(r.j.groups || []).some(g => g.invoice_ids.includes(G1)), '확인된 계산서는 다른 계산서의 묶음 힌트에서 빠짐', r.j.groups);
+        const S2 = await invB('1403000000000000000000c5', '2027-01-08', 4000, '999-88-77777', 'sales');
+        ok((await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: [S2] })).s === 409 && (await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: [987654] })).s === 404
+            && (await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: 'x' })).s === 400 && (await call('GET', `/api/tax-invoices/${G3}/bank-candidates`)).j.match === null, '여러 건 잘못 = 409(매입·매출 섞임)·404·400 · 아무것도 안 남김');
+
+        console.log('⑧ #1404 현금영수증(매입만)');
+        const cr = (o) => Object.assign({ id: 'abc123def@20270110', type: 'PURCHASE', usedDateTime: '2027-02-10T12:30:00', counterpartName: '가짜식당', counterpartRegNo: '5556667777', totalAmount: 22000, supplyAmount: 20000, vatAmount: 2000, tipAmount: 0, transactionType: '승인거래', businessType: '음식점업' }, o);
+        const crs = [cr({}), cr({ id: 'abc123def@20270111', usedDateTime: '2027-02-11T09:00:00', totalAmount: 5500, supplyAmount: 5000, vatAmount: 500, transactionType: '취소거래' }),
+            cr({ id: 'zz9', type: 'SALES' }), cr({ id: '' })];
+        const cashIn = (items, dry) => call('POST', '/api/clobe/ingest', { kind: 'cash_receipts', dry: !!dry, items }, TOKEN);
+        const tiN = async () => Number((await db.query(`SELECT count(*)::int n FROM tax_invoices`)).rows[0].n);
+        const n0 = await tiN();
+        r = await cashIn(crs, true);
+        ok(r.j.inserted === 2 && r.j.skipped === 1 && r.j.errors.length === 1 && await tiN() === n0, 'dry = 넣을 2 · 매출 건너뜀 1 · id 없음 오류 1 · 쓰기 0', r.j);
+        r = await cashIn(crs);
+        const cRows = (await db.query(`SELECT * FROM tax_invoices WHERE kind = 'cash' ORDER BY id`)).rows;
+        ok(r.j.inserted === 2 && cRows.length === 2 && cRows[0].supplier === 'other' && cRows[0].direction === 'purchase' && cRows[0].approval_no === 'cr:abc123def@20270110' && cRows[0].dedup_key === cRows[0].approval_no
+            && cRows[0].party_bizno === '555-66-67777' && cRows[0].item_summary === '음식점업' && Number(cRows[1].total_amount) === -5500 && Number(cRows[1].supply_amount) === -5000, '넣기 = kind cash · other · purchase · cr: 번호 · 취소거래는 음수', cRows);
+        r = await cashIn(crs);
+        ok(r.j.inserted === 0 && r.j.updated === 0 && r.j.skipped === 3, '같은 묶음 다시 = 건너뜀', r.j);
+        await db.query(`UPDATE tax_invoices SET status = 'confirmed', memo = '사람 메모' WHERE approval_no = 'cr:abc123def@20270110'`);
+        r = await cashIn([cr({ totalAmount: 23000, supplyAmount: 21000 })]);
+        const c0 = (await db.query(`SELECT status, memo, total_amount FROM tax_invoices WHERE approval_no = 'cr:abc123def@20270110'`)).rows[0];
+        ok(r.j.updated === 1 && Number(c0.total_amount) === 23000 && c0.status === 'confirmed' && c0.memo === '사람 메모', '같은 id 금액 바뀜 = 고침 · 사람 status·memo 그대로', c0);
+        const aC = (await call('GET', '/api/tax-invoices/all?dir=purchase&from=2027-02-01&to=2027-02-28')).j;
+        const k0 = aC.rows.find(x => x.approval_no === 'cr:abc123def@20270110'), k1 = aC.rows.find(x => x.approval_no === 'cr:abc123def@20270111');
+        ok(k0 && k0.kind === 'cash' && k0.confirm === null && k0.party_name === '가짜식당' && k1 && k1.confirm && k1.confirm.k === 'cancel' && aC.totals.unconfirmed === 1 && aC.totals.total === 23000 - 5500, '/all = 현금영수증 줄 · 취소거래 = cancel(확인 전에 안 셈) · 합계는 빼서', aC.totals);
+        r = await call('POST', `/api/tax-invoices/${k0.id}/match`, { reason: 'etc', memo: '현금 결제' });
+        ok(r.s === 200 && (await call('GET', '/api/tax-invoices/all?dir=purchase&from=2027-02-01&to=2027-02-28')).j.rows.find(x => x.id === k0.id).confirm.k === 'man', '현금영수증도 손 짝(사유) 됨');
+        const L3 = (await call('GET', '/api/tax-invoices?from=2027-02-01&to=2027-02-28')).j;
+        ok(L3 && Array.isArray(L3.rows) && !L3.rows.some(x => x.kind === 'cash') && !(await call('GET', '/api/tax-invoices/search?q=' + encodeURIComponent('가짜식당'))).j.rows.length, '3공급자 발행현황·검색엔 안 섞임');
+        r = await call('POST', '/api/clobe/ingest', { kind: 'tax_invoices', items: [{ id: '20270210-41000000-cr000001', type: 'PURCHASE', reportingDate: '2027-02-10', supplierRegNumber: '5556667777', supplierCompanyName: '가짜식당', totalAmount: 22000 }] }, TOKEN);
+        ok(r.s === 200 && (await db.query(`SELECT count(*)::int n FROM tax_invoices WHERE kind = 'cash'`)).rows[0].n === 2, '계산서 받기가 현금영수증 줄을 안 건드림');
     } finally {
         srv.close(); await db.close();
     }

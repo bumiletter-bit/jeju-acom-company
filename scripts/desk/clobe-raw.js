@@ -10,13 +10,17 @@ const fs = require('fs'), path = require('path');
 const TOOLS = {
     card_approvals: { tool: 'get_card_approvals', key: 'approvalId', ok: ['companyId', 'startDate', 'endDate', 'page', 'size', 'sort', 'userQuery'], no: ['homeForeignType', 'paymentType', 'searchParam'], falseOnly: ['excludeCanceled'] },
     tax_invoices: { tool: 'get_tax_invoices', key: 'id', ok: ['companyId', 'startDate', 'endDate', 'page', 'size', 'userQuery'], no: ['searchParam', 'taxClientId'], type: ['PURCHASE'] },
+    // #1404 매입 현금영수증만(type 은 없거나 PURCHASE · SALES = 실패 — 매출은 한 해 2만 건이 넘는 손님 건별 발행이라 줄로 안 받음) · 쪽 번호 넘김 · 실물 스키마 12/9 읽음
+    cash_receipts: { tool: 'get_cash_receipts', key: 'id', ok: ['companyId', 'startDate', 'endDate', 'page', 'size', 'userQuery'], no: ['searchParam', 'taxClientId'], type: ['PURCHASE'], rowType: 'PURCHASE' },
     // #1403 통장 거래 = 쪽 번호가 아니라 커서로 넘김(첫 호출은 cursor 없음 → 다음부터 직전 응답의 nextCursor 를 그대로) · 실물 스키마 12/9 읽음
     bank_transactions: { tool: 'get_labeled_transactions', key: 'transactionId', cursor: true, ok: ['companyId', 'startDate', 'endDate', 'cursor', 'size', 'userQuery'], no: ['accountId', 'businessEntityIds', 'categoryId', 'direction', 'searchParam'], falseOnly: ['onlyUnclassified'] },
 };
 const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
 // 서버로 보내기 전에 줄을 줄임(#1403 ②) — 통장 줄은 아래 칸만 + 계좌번호는 끝 4자리(accountLast4)만 · 전체 계좌번호·별칭·잔액·메모·거래처 묶음 칸은 안 보냄 · 다른 종류는 그대로
 const BANK_KEEP = ['transactionId', 'transactionAt', 'inAmount', 'outAmount', 'transactionType', 'transactionDescription', 'transactionName', 'category', 'bankName', 'accountId'];
+const CASH_KEEP = ['id', 'type', 'usedDateTime', 'counterpartName', 'counterpartRegNo', 'totalAmount', 'supplyAmount', 'vatAmount', 'tipAmount', 'transactionType', 'businessType'];
 function slim(kind, items) {
+    if (kind === 'cash_receipts') return items.map(it => { const o = {}; for (const k of CASH_KEEP) if (it && it[k] !== undefined) o[k] = it[k]; return o; });
     if (kind !== 'bank_transactions') return items;
     return items.map(it => { const o = {}; for (const k of BANK_KEEP) if (it && it[k] !== undefined) o[k] = it[k]; const d = String(it && it.accountNumber != null ? it.accountNumber : '').replace(/[^0-9]/g, ''); if (d.length >= 4) o.accountLast4 = d.slice(-4); return o; });
 }
@@ -36,7 +40,7 @@ function argBad(ti, T, range) {
     return null;
 }
 const PREFIX = 'mcp__clobe__';
-const MATCHER = PREFIX + '(get_card_approvals|get_tax_invoices|get_labeled_transactions)$';
+const MATCHER = PREFIX + '(get_card_approvals|get_tax_invoices|get_labeled_transactions|get_cash_receipts)$';
 
 // 응답 원문 → 본문 객체(못 읽으면 null) — 글 덩이 하나에 JSON 글자 / 이미 객체 / JSON 글자
 function body(resp) {
@@ -89,6 +93,7 @@ function one(g, T) {
     if (items.length !== total) return { ok: false, why: `건수 어긋남(전체 ${total} · 모은 줄 ${items.length})` };
     const seen = new Set();
     for (const it of items) { const id = it && typeof it === 'object' ? it[T.key] : null; if (id == null || id === '') return { ok: false, why: `${T.key} 없는 줄이 있음` }; if (seen.has(String(id))) return { ok: false, why: '같은 id 가 겹침' }; seen.add(String(id)); }
+    if (T.rowType && items.some(it => it.type !== T.rowType)) return { ok: false, why: '다른 종류 줄이 섞임(type)' };   // 응답 줄에도 매출이 섞이면 안 받음
     return { ok: true, items, total, pages: nums.length, as_of: asOf };
 }
 // 커서 넘김 — 첫 쪽(cursor 없음)에서 시작해 응답의 nextCursor 로 다음 쪽을 찾아 끝(hasNext false)까지 · 사슬이 끊기거나 남는 쪽이 있으면 실패
@@ -133,7 +138,7 @@ function hook() {
     process.stdin.on('end', () => {
         try {
             const dir = process.env.CLOBE_RAW_DIR; if (!dir) return process.exit(0);
-            const j = JSON.parse(buf.replace(/^﻿/, '')), m = /^mcp__clobe__(get_card_approvals|get_tax_invoices|get_labeled_transactions)$/.exec(String(j.tool_name || ''));
+            const j = JSON.parse(buf.replace(/^﻿/, '')), m = /^mcp__clobe__(get_card_approvals|get_tax_invoices|get_labeled_transactions|get_cash_receipts)$/.exec(String(j.tool_name || ''));
             if (!m) return process.exit(0);
             fs.mkdirSync(dir, { recursive: true });
             fs.writeFileSync(path.join(dir, `raw-${m[1]}-${String(Date.now()).padStart(15, '0')}-${process.pid}.json`), JSON.stringify({ tool_name: j.tool_name, tool_input: j.tool_input, tool_response: j.tool_response }));
@@ -142,4 +147,4 @@ function hook() {
     });
 }
 if (require.main === module) hook();
-module.exports = { collect, body, wipe, slim, TOOLS, MATCHER, BANK_KEEP };
+module.exports = { collect, body, wipe, slim, TOOLS, MATCHER, BANK_KEEP, CASH_KEEP };

@@ -29,7 +29,7 @@ const DOC_RE = /계산서|현금\s*영수증/;
 const ISSUE_PREP = ['preview_issue_tax_invoice', 'search_business_entities', 'get_tax_invoice_issuances'];
 const ISSUE_GO = 'issue_tax_invoice';   // 「발급」 답이 온 지시에서만
 // 받기(하루 1~2번 서버로 넣기): 수집 상태 + 카드 승인 + 계산서
-const SYNC = ['get_my_context', 'get_scraping_status', 'get_card_approvals', 'get_tax_invoices', 'get_labeled_transactions'];   // #1403 통장 거래(계산서 「확인 전」 손 매칭용 · 잔액·계좌 목록 도구는 안 엶)   // get_my_context = 회사 id(다른 도구의 필수 인자)
+const SYNC = ['get_my_context', 'get_scraping_status', 'get_card_approvals', 'get_tax_invoices', 'get_labeled_transactions', 'get_cash_receipts'];   // #1403 통장 거래(계산서 「확인 전」 손 매칭용 · 잔액·계좌 목록 도구는 안 엶)   // get_my_context = 회사 id(다른 도구의 필수 인자)
 const SYNC_HEAD = /^\s*\[클로브 받기\]/;
 
 const squash = s => String(s == null ? '' : s).replace(/\s+/g, '');

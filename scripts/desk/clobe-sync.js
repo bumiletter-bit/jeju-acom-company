@@ -20,15 +20,16 @@ const intIn = (v, lo, hi, def) => { const n = typeof v === 'number' ? v : NaN; r
 // 설정 → { on, hour, card_days } (clobe_desk.enabled 와 sync.enabled 가 둘 다 참 값 true 일 때만 on)
 function auto(cfg) {
     const c = cfg && typeof cfg === 'object' ? cfg : {}, s = c.sync && typeof c.sync === 'object' ? c.sync : {};
-    return { on: c.enabled === true && s.enabled === true, hour: intIn(s.hour, 9, 23, 9), card_days: intIn(s.card_days, 1, 31, 14), bank_days: intIn(s.bank_days, 0, 31, 14) };   // bank_days 0 = 통장은 안 받음   // 9시 전으로는 못 당김(8~9시 = 직원 발주)
+    return { on: c.enabled === true && s.enabled === true, hour: intIn(s.hour, 9, 23, 9), card_days: intIn(s.card_days, 1, 31, 14), bank_days: intIn(s.bank_days, 0, 31, 14), cash: s.cash !== false };   // cash false = 매입 현금영수증은 안 받음(#1404)   // bank_days 0 = 통장은 안 받음   // 9시 전으로는 못 당김(8~9시 = 직원 발주)
 }
 // 받을 기간(KST 날짜) — 카드 = 오늘 포함 n일 · 계산서 = 지난달 1일 ~ 오늘
-function ranges(now, cardDays, bankDays) {
+function ranges(now, cardDays, bankDays, cash) {
     const k = kst(now), to = k.toISOString().slice(0, 10);
     const from = new Date(k.getTime() - (cardDays - 1) * 86400e3).toISOString().slice(0, 10);
     const pm = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
     const out = { card: { from, to }, tax: { from: pm, to } };
     if (bankDays > 0) out.bank = { from: new Date(k.getTime() - (bankDays - 1) * 86400e3).toISOString().slice(0, 10), to };
+    if (cash) out.cash = { from: pm, to };   // 계산서와 같은 기간(지난달 1일~오늘)
     return out;
 }
 // 지금 돌릴까 — last = clobe_sync_last 값(없으면 null) → { go, tries } | { final, close? } | { wait: ms }
@@ -59,6 +60,7 @@ function prompt(dir, r) {
         `2. get_card_approvals 를 ${r.card.from} ~ ${r.card.to} 로 page 0 부터 hasNext 가 false 일 때까지 한 쪽도 빼지 않고 차례로 부릅니다(size 100 · 쪽마다 기간·size 를 똑같이 · 인자는 companyId·startDate·endDate·page·size 만 — searchParam·paymentType·excludeCanceled 같은 거름 칸은 넣지 않습니다).`,
         `3. get_tax_invoices 를 ${r.tax.from} ~ ${r.tax.to} 로 같은 방법으로 끝 쪽까지 부릅니다(🔴 계산서는 한 줄이 커서 size 20 — 100 으로 부르면 응답이 잘려 버려집니다 · type·searchParam·taxClientId 를 넣지 않습니다 — 매출·매입 가르기는 서버가 합니다).`,
         ...(r.bank ? [`3-2. get_labeled_transactions(통장 거래)를 startDate ${r.bank.from} · endDate ${r.bank.to} · size 100 으로 부릅니다. 첫 호출은 cursor 없이, 다음부터는 직전 응답의 nextCursor 를 cursor 에 그대로 넣어 hasNext 가 false 일 때까지(인자는 companyId·startDate·endDate·size·cursor 만 — accountId·direction·searchParam·categoryId 같은 거름 칸 금지). 계좌 목록·잔액 도구는 부르지 않습니다.`] : []),
+        ...(r.cash ? [`3-3. get_cash_receipts(매입 현금영수증)를 type PURCHASE · startDate ${r.cash.from} · endDate ${r.cash.to} · size 100 으로 page 0 부터 hasNext 가 false 일 때까지 부릅니다(인자는 companyId·type·startDate·endDate·page·size 만 · type SALES 는 부르지 않습니다).`] : []),
         '4. 받은 줄을 파일로 옮겨 적지 않습니다(응답은 프로그램이 따로 받아 둡니다). 도구가 오류를 내면 그 쪽을 한 번만 다시 부르고, 그래도 안 되면 ' + st + ' 에 {"ok":false,"why":"<어느 단계 · 20자 안>"} 만 쓰고 끝냅니다.',
         (r.bank ? '통장은 위 거래 조회만 하고 계좌 목록·잔액은 읽지 않습니다.' : '계좌·통장·잔액은 읽지 않습니다.') + ' 답 글에는 읽은 쪽 수만 적고 가맹점·금액·거래처 이름을 적지 않습니다. 다른 파일·DB·설정은 건드리지 않습니다.', '',
     ].join('\n');
@@ -71,7 +73,7 @@ const line = c => `받음 ${c.received} · 새로 ${c.inserted} · 고침 ${c.up
 // 한 번 돌리기 → { ok, why?, login?, counts? } · d = { planFor, subDown, spawnRun, dir, send, fs, now, log }
 //   줄 = 훅이 받아 둔 응답 원문에서만 모은다(raw.collect — 전체 건수·쪽 빈틈·같은 id·기간 대조 · 어긋나면 아무것도 안 넣음)
 async function run(d, a) {
-    const F = d.fs || fs, r = ranges(d.now(), a.card_days, a.bank_days), stf = path.join(d.dir, 'status.json');
+    const F = d.fs || fs, r = ranges(d.now(), a.card_days, a.bank_days, a.cash), stf = path.join(d.dir, 'status.json');
     const wipe = () => { raw.wipe(d.dir, F); try { F.unlinkSync(stf); } catch (e) { /* 없음 */ } };
     try {
         if (d.subDown && d.subDown()) return { ok: false, why: '대표 요금제 로그인 만료 — 대표에게' };
@@ -84,7 +86,7 @@ async function run(d, a) {
         if (stt && stt.login === true) return { ok: false, login: true, why: '클로브 로그인 다시 필요 — 대표에게' };
         const said = stt && stt.ok === false && typeof stt.why === 'string' ? `(${stt.why.replace(/[\r\n]+/g, ' ').slice(0, 20)})` : '';
         const packs = [];
-        for (const [name, kind, rg] of [['card', 'card_approvals', r.card], ['tax', 'tax_invoices', r.tax], ...(r.bank ? [['bank', 'bank_transactions', r.bank]] : [])]) {   // 전부 대조가 맞은 뒤에만 넣기 시작
+        for (const [name, kind, rg] of [['card', 'card_approvals', r.card], ['tax', 'tax_invoices', r.tax], ...(r.bank ? [['bank', 'bank_transactions', r.bank]] : []), ...(r.cash ? [['cash', 'cash_receipts', r.cash]] : [])]) {   // 전부 대조가 맞은 뒤에만 넣기 시작
             const c = raw.collect(d.dir, kind, rg, F);
             if (!c.ok) return { ok: false, why: c.none ? (said ? '클로브 읽기 실패' + said : `받기 실행이 ${name} 응답을 안 남김(exit ${sp && sp.code})`) : `${name} ${c.why}` + said };
             packs.push({ name, kind, rg, items: c.items, as_of: c.as_of });
@@ -128,7 +130,7 @@ async function maybe(d) {
     await d.cfgSet(KEY_LAST, done);
     if (res.ok) {
         const c = res.counts, cwr = c.card.cancel_with_report, cex = c.card.cancel_excel;
-        const bankLine = c.bank ? ` / 통장 ${line(c.bank)}` : '';
+        const bankLine = (c.bank ? ` / 통장 ${line(c.bank)}` : '') + (c.cash ? ` / 현금영수증 ${line(c.cash)}` : '');
         d.log(`클로브 자동 받기 끝 — 카드 ${line(c.card)} / 계산서 ${line(c.tax)}${bankLine}`);
         await d.record(cwr ? 'handover' : 'ok', { what: '클로브 자동 받기(09시)', where: 'card_transactions · tax_invoices(서버 받기 길)', after: `카드 ${line(c.card)} / 계산서 ${line(c.tax)}${bankLine}` + (cex ? ` / 엑셀 줄 취소 ${cex}건` : ''),
             left: cwr ? `결의서 붙은 카드 줄이 취소됨 ${cwr}건 — 지출결의서에서 확인` : '', by: '창구 자동' });

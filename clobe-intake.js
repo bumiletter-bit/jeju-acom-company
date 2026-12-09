@@ -46,6 +46,25 @@ function normBank(it) {
         bank: txt(it.bankName, 40) || null, type: txt(it.transactionType, 40) || null, desc: txt(it.transactionDescription, 200) || null, cp: txt(it.transactionName, 200) || null, cat: txt(it.category, 40) || null };
 }
 
+// ── #1404 클로브 현금영수증(get_cash_receipts) 줄 → 우리 꼴 · 매입(PURCHASE)만 · 매출은 건너뜀(손님 주문별 자동 발행 = 줄로 안 받음) ──
+//   열쇠 = id 글 · 취소거래 = 금액을 음수로(합계에서 빠짐) · tipAmount 는 합계에 그대로(클로브 totalAmount 값)
+function normCash(it) {
+    if (!it || typeof it !== 'object') return { why: '줄 꼴 아님' };
+    const type = txt(it.type, 20).toUpperCase();
+    if (type !== 'PURCHASE') return { why: type === 'SALES' ? 'sales' : 'type 모름', skip: true };
+    const id = txt(it.id, 40);
+    if (!id || !/^[0-9A-Za-z@_\-]+$/.test(id)) return { why: 'id 없음' };
+    const at = String(it.usedDateTime || '');
+    if (!isDay(at)) return { why: 'usedDateTime 날짜 아님' };
+    const total = intOf(it.totalAmount);
+    if (total == null) return { why: 'totalAmount 숫자 아님' };
+    const cancel = /취소/.test(String(it.transactionType || ''));
+    const neg = v => v == null ? null : (cancel ? -Math.abs(v) : v);
+    const reg = digits(it.counterpartRegNo);
+    return { id, day: at.slice(0, 10), cancel, total: neg(total), supply: neg(intOf(it.supplyAmount)), vat: neg(intOf(it.vatAmount)), tip: intOf(it.tipAmount) || 0,
+        name: txt(it.counterpartName, 200) || null, biz: reg.length === 10 ? fmtBiz(reg) : null, btype: txt(it.businessType, 200) || null };
+}
+
 // 클로브 카드 승인 줄 → 우리 꼴 · 잘못이면 { why }
 function normCard(it) {
     if (!it || typeof it !== 'object') return { why: '줄 꼴 아님' };
@@ -282,6 +301,33 @@ module.exports = function mountClobe(app, deps) {
         return { r: ins.rows.length ? 'inserted' : 'skipped' };
     }
 
+    // ── #1404 현금영수증 넣기 ── tax_invoices 에 kind 'cash' · supplier 'other'(3공급자 계산·메일 길과 안 섞임) · direction purchase · approval_no·dedup_key = 'cr:'+id(계산서 24자 번호와 안 부딪힘)
+    //   같은 id 다시 = 클로브 값 칸(날짜·금액·상대·업태)만 바뀐 것 고침 · 사람이 누른 status·memo 무접촉
+    async function cashOne(n, dry) {
+        await tiReady();
+        const key = 'cr:' + n.id;
+        const want = { issue_date: n.day, total_amount: n.total, supply_amount: n.supply, vat_amount: n.vat, supplier_name: n.name, supplier_bizno: n.biz, party_name: n.name, party_bizno: n.biz,
+            item_summary: n.btype, read_note: (n.cancel ? '클로브 현금영수증 · 취소거래' : '클로브 현금영수증') + (n.tip ? ` · 봉사료 ${n.tip}` : '') };
+        const have = (await pool.query(`SELECT id, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, total_amount, supply_amount, vat_amount, supplier_name, supplier_bizno, party_name, party_bizno, item_summary, read_note
+            FROM ${TI} WHERE dedup_key = $1`, [key])).rows[0];
+        if (have) {
+            const sets = [], vals = [have.id];
+            for (const [k, v] of Object.entries(want)) {
+                const a = have[k] == null ? null : String(have[k]), b = v == null ? null : String(v);
+                if (a !== b) { vals.push(v); sets.push(`${k} = $${vals.length}${k === 'issue_date' ? '::date' : ''}`); }
+            }
+            if (!sets.length) return { r: 'skipped' };
+            if (!dry) await pool.query(`UPDATE ${TI} SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, vals);
+            return { r: 'updated' };
+        }
+        if (dry) return { r: 'inserted' };
+        const ins = await pool.query(`INSERT INTO ${TI} (supplier, supplier_name, supplier_bizno, approval_no, kind, issue_date, supply_amount, vat_amount, total_amount,
+                read_status, read_note, dedup_key, direction, party_name, party_bizno, item_summary)
+            VALUES ('other', $1, $2, $3, 'cash', $4::date, $5, $6, $7, 'read', $8, $3, 'purchase', $1, $2, $9) ON CONFLICT DO NOTHING RETURNING id`,
+            [n.name, n.biz, key, n.day, n.supply, n.vat, n.total, want.read_note, n.btype]);
+        return { r: ins.rows.length ? 'inserted' : 'skipped' };
+    }
+
     async function invoiceOne(n, scope, supMap, dry) {
         await tiReady();
         if (n.dir === 'sales' && scope !== 'all') return { r: 'skipped', why: 'sales' };   // 종전 = 매출 건너뜀(설정 tax_scope 'all' 일 때만 넣음)
@@ -317,7 +363,7 @@ module.exports = function mountClobe(app, deps) {
             if (!(await deskOk(req))) return res.status(401).json({ ok: false, error: 'DESK_TOKEN', message: '클로브 창구 문이 꺼져 있거나 토큰이 틀렸어요(설정 clobe_desk)' });
             await ready;
             const b = req.body || {}, kind = String(b.kind || ''), dry = b.dry === true, items = b.items;
-            if (kind !== 'card_approvals' && kind !== 'tax_invoices' && kind !== 'bank_transactions') return res.status(400).json({ ok: false, error: 'KIND', message: "kind 는 card_approvals · tax_invoices · bank_transactions" });
+            if (kind !== 'card_approvals' && kind !== 'tax_invoices' && kind !== 'bank_transactions' && kind !== 'cash_receipts') return res.status(400).json({ ok: false, error: 'KIND', message: "kind 는 card_approvals · tax_invoices · bank_transactions · cash_receipts" });
             if (!Array.isArray(items)) return res.status(400).json({ ok: false, error: 'ITEMS', message: 'items 배열이 필요해요' });
             if (items.length > MAX_ITEMS) return res.status(400).json({ ok: false, error: 'TOO_MANY', message: `한 번에 ${MAX_ITEMS}줄까지` });
             const cfg = (await cfgGet(KEY)) || {};
@@ -331,10 +377,10 @@ module.exports = function mountClobe(app, deps) {
             else if (kind === 'tax_invoices') { scope = cfg.tax_scope === 'all' ? 'all' : cfg.tax_scope === 'purchase' ? 'purchase' : 'shown'; /* #1402 'all' = 매입·매출 전부 */ supMap =(((await cfgGet('tax_invoice')) || {}).suppliers) || {}; out.scope = scope; }
             for (let i = 0; i < items.length; i++) {
                 try {
-                    const n = kind === 'card_approvals' ? normCard(items[i]) : kind === 'bank_transactions' ? normBank(items[i]) : normInvoice(items[i]);
+                    const n = kind === 'card_approvals' ? normCard(items[i]) : kind === 'bank_transactions' ? normBank(items[i]) : kind === 'cash_receipts' ? normCash(items[i]) : normInvoice(items[i]);
                     if (n.why) { if (n.skip) out.skipped++; else out.errors.push({ i, why: n.why }); continue; }
                     const pl = cardPlan ? (cardPlan.plan.get(i) || (cardPlan.dupIdx.has(i) ? { dup: true } : null)) : null;
-                    const r = kind === 'card_approvals' ? await cardOne(n, cfg, dry, pl) : kind === 'bank_transactions' ? await bankOne(n, dry) : await invoiceOne(n, scope, supMap, dry);
+                    const r = kind === 'card_approvals' ? await cardOne(n, cfg, dry, pl) : kind === 'bank_transactions' ? await bankOne(n, dry) : kind === 'cash_receipts' ? await cashOne(n, dry) : await invoiceOne(n, scope, supMap, dry);
                     out[r.r]++;
                     if (cardPlan && r.r === 'updated' && pl && pl.how) out.matched_by[pl.how] = (out.matched_by[pl.how] || 0) + 1;
                     if (r.dup) out.maybe_dup++;
@@ -343,7 +389,7 @@ module.exports = function mountClobe(app, deps) {
                 } catch (e) { out.errors.push({ i, why: '저장 오류' }); console.error('[클로브] 줄 저장 오류:', e.message); }
             }
             if (!dry && (out.inserted || out.updated)) {
-                try { await writeAudit({ action: kind === 'card_approvals' ? 'clobe_card_ingest' : kind === 'bank_transactions' ? 'clobe_bank_ingest' : 'clobe_invoice_ingest', targetType: kind === 'card_approvals' ? CT : kind === 'bank_transactions' ? BT : TI, targetId: null,
+                try { await writeAudit({ action: kind === 'card_approvals' ? 'clobe_card_ingest' : kind === 'bank_transactions' ? 'clobe_bank_ingest' : kind === 'cash_receipts' ? 'clobe_cash_ingest' : 'clobe_invoice_ingest', targetType: kind === 'card_approvals' ? CT : kind === 'bank_transactions' ? BT : TI, targetId: null,
                     changes: { received: out.received, inserted: out.inserted, updated: out.updated, skipped: out.skipped, errors: out.errors.length, range: b.range || null }, source: 'clobe',
                     actor: { id: null, name: '클코(창구)' + (byOf(req) ? ' · ' + byOf(req) : '') } }); } catch (_) { }
             }
@@ -398,5 +444,5 @@ module.exports = function mountClobe(app, deps) {
         finally { c.release(); }
     }
 
-    return { ready, cardTxToExpense, _normCard: normCard, _normInvoice: normInvoice, _normBank: normBank, _key: KEY };
+    return { ready, cardTxToExpense, _normCard: normCard, _normInvoice: normInvoice, _normBank: normBank, _normCash: normCash, _key: KEY };
 };
