@@ -243,6 +243,7 @@ CREATE TABLE "card_transactions" (
     "source" text,
     "clobe_approval_id" bigint,
     "card_kind" text,
+    "match_how" text,
     CONSTRAINT "card_transactions_pkey" PRIMARY KEY (id)
 );
 CREATE TABLE "cc_instructions" (
@@ -1652,6 +1653,13 @@ CREATE TABLE "tax_invoices" (
     "dedup_key" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "direction" text,
+    "taxation" text,
+    "party_name" text,
+    "party_bizno" text,
+    "item_summary" text,
+    "bank_n" integer,
+    "bank_last" date,
     CONSTRAINT "tax_invoices_dedup_key_key" UNIQUE (dedup_key),
     CONSTRAINT "tax_invoices_pkey" PRIMARY KEY (id)
 );

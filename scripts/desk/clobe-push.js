@@ -60,6 +60,9 @@ async function send(doc, orderId, opt, deps) {
             if (!r.ok || !j || j.ok !== true) return { ok: false, status: r.status, stopped: (j && j.error) || `서버가 거절했어요(${r.status})`, done: res, partial: tot };   // 🔴 불확실하면 멈춤(같은 묶음을 다시 보내도 서버가 겹침을 거름)
             for (const k of ['received', 'inserted', 'updated', 'skipped']) tot[k] += Number(j[k]) || 0;
             tot.errors += Array.isArray(j.errors) ? j.errors.length : 0;
+            if (j.matched_by && typeof j.matched_by === 'object') { tot.matched_by = tot.matched_by || {}; for (const [k, v] of Object.entries(j.matched_by)) if (/^[a-z_]{1,20}$/.test(k) && Number.isFinite(Number(v))) tot.matched_by[k] = (tot.matched_by[k] || 0) + Number(v); }   // 옛 엑셀 줄 붙임 단계별 건수(#1401-D8 · 서버가 줄 때만)
+            if (Number.isFinite(Number(j.maybe_dup)) && j.maybe_dup != null) tot.maybe_dup = (tot.maybe_dup || 0) + Number(j.maybe_dup);
+            if (typeof j.scope === 'string') tot.scope = j.scope.slice(0, 20);
             if (Array.isArray(j.cancel_excel) && j.cancel_excel.length) tot.cancel_excel = (tot.cancel_excel || []).concat(j.cancel_excel.map(Number).filter(Number.isFinite));   // 서버가 주면 id 만 실음(#1401-D3 · 없으면 무변화)
             if (Array.isArray(j.cancel_with_report) && j.cancel_with_report.length) tot.cancel_with_report = (tot.cancel_with_report || []).concat(j.cancel_with_report.map(Number).filter(Number.isFinite));   // 전액 취소됐는데 결의서가 붙은 줄(card_transactions id 만 · 사람이 볼 것)
         }
