@@ -30,6 +30,7 @@
         return tx;
     };
     const st = () => window._siState || {};
+    const inParty = r => T.party === 'all' || r.party_key === T.party || (r.sub_key != null && r.sub_key === T.party);   /* #1405 묶음 안 다른 사업자 알약 = sub_key */
     const oldMode = () => T.dir === 'purchase' && SHOWN.includes(T.party);
     const qNorm = () => T.q.trim().replace(/\s/g, '').toLowerCase();
     const rowHit = (r, q) => {
@@ -41,7 +42,7 @@
     const visibleRows = () => {
         const d = T.data; if (!d) return [];
         const q = qNorm();
-        return d.rows.filter(r => (T.party === 'all' || r.party_key === T.party) && (!T.onlyOpen || (!confOf(r) && r.status !== 'hold')) && rowHit(r, q));
+        return d.rows.filter(r => inParty(r) && (!T.onlyOpen || (!confOf(r) && r.status !== 'hold')) && rowHit(r, q));
     };
 
     function mount() {
@@ -105,7 +106,7 @@
         const ps = T.data ? T.data.parties : (T.dir === 'purchase' ? SHOWN.map(k => ({ key: k, name: { sion: '시온(조천감귤농협)', hyodon: '효돈농협유통', cj: 'CJ대한통운(택배비)' }[k], count: 0, fixed: true })) : []);
         const total = T.data ? T.data.rows.length : 0;
         const q = T.q.trim().replace(/\s/g, '').toLowerCase();
-        const rowKeys = q && T.data ? new Set(T.data.rows.filter(r => rowHit(r, q)).map(r => r.party_key)) : null;
+        const rowKeys = q && T.data ? new Set(T.data.rows.filter(r => rowHit(r, q)).flatMap(r => r.sub_key ? [r.party_key, r.sub_key] : [r.party_key])) : null;
         const hit = p => !q || p.key === T.party || String(p.name).replace(/\s/g, '').toLowerCase().includes(q) || String(p.bizno || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000') || (rowKeys && rowKeys.has(p.key));
         let list = ps.filter(hit);
         const cut = !q && !T.more && list.length > CHIP_MAX;
@@ -134,7 +135,7 @@
         if (T.loading && !T.data) { body.innerHTML = `<div class="card ta-card"><div class="skel-line"></div><div class="skel-line"></div><div class="skel-line"></div></div>`; return; }
         if (T.err) { body.innerHTML = `<div class="card ta-card"><p class="ta-empty">계산서를 불러오지 못했어요 — ${esc(T.err)} <button type="button" class="btn-outline ta-btn" data-ta="reload">다시 불러오기</button></p></div>`; return; }
         if (!T.data) { body.innerHTML = ''; return; }
-        const all = T.data.rows.filter(r => T.party === 'all' || r.party_key === T.party);
+        const all = T.data.rows.filter(inParty);
         const rows = visibleRows();
         const live = all.filter(r => r.status !== 'hold');
         const sum = live.reduce((a, r) => a + (r.total_amount || 0), 0), sup = live.reduce((a, r) => a + (r.supply_amount || 0), 0), vat = live.reduce((a, r) => a + (r.vat_amount || 0), 0);

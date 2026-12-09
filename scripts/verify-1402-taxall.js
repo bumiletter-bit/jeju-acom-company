@@ -52,14 +52,14 @@ const apN = (n) => ap(n).replace(/-/g, '');
 
     // 메일 길 줄(3공급자 · 종전 그대로)
     const up = (o) => TI.upsertRow(pool, { mail_folder: 'INBOX', mail_uidvalidity: 7, read_status: 'read', ...o });
-    const A1 = (await up({ supplier: 'sion', supplier_name: '시험공급처S', mail_uid: 1, approval_no: apN(1), issue_date: '2026-12-03', supply_amount: 1000000, vat_amount: 0, total_amount: 1000000, kind: 'free' })).id;
+    const A1 = (await up({ supplier: 'sion', supplier_name: '시험공급처S', supplier_bizno: '616-82-99999', mail_uid: 1, approval_no: apN(1), issue_date: '2026-12-03', supply_amount: 1000000, vat_amount: 0, total_amount: 1000000, kind: 'free' })).id;
     const A2 = (await up({ supplier: 'sion', mail_uid: 2, approval_no: apN(2), issue_date: '2026-12-10', total_amount: 500000 })).id;
     const A3 = (await up({ supplier: 'hyodon', supplier_name: '시험공급처H', mail_uid: 3, approval_no: apN(3), issue_date: '2026-12-05', supply_amount: 300000, vat_amount: 0, total_amount: 300000 })).id;
     const A4 = (await up({ supplier: 'cj', supplier_name: '시험택배사', mail_uid: 4, approval_no: apN(4), issue_date: '2026-12-31', supply_amount: 2000000, vat_amount: 200000, total_amount: 2200000, kind: 'tax' })).id;
-    const A5 = (await up({ supplier: 'sion', supplier_name: '시험공급처S', mail_uid: 5, approval_no: apN(5), issue_date: '2026-11-20', total_amount: 400000 })).id;
+    const A5 = (await up({ supplier: 'sion', supplier_name: '시험공급처S', supplier_bizno: '616-82-99999', mail_uid: 5, approval_no: apN(5), issue_date: '2026-11-20', total_amount: 400000 })).id;
     await db.query(`INSERT INTO tax_invoice_payments (supplier, paid_on, amount, memo) VALUES ('sion', '2026-11-25', 400000, ''), ('sion', '2026-12-06', 1000000, '')`);
     await db.query(`INSERT INTO tax_invoice_checks (supplier, month, checked_name) VALUES ('cj', '2026-12', '대표')`);
-    await db.query(`INSERT INTO agent_office_config (key, value) VALUES ('tax_invoice', $1), ('clobe_desk', $2)`, [JSON.stringify({ suppliers: { sion: ['616-82-12345'], hyodon: ['123-45-67890'], cj: ['110-81-05034'] } }), JSON.stringify({ enabled: true, token_sha256: crypto.createHash('sha256').update(TOKEN).digest('hex') })]);
+    await db.query(`INSERT INTO agent_office_config (key, value) VALUES ('tax_invoice', $1), ('clobe_desk', $2)`, [JSON.stringify({ suppliers: { sion: ['616-82-12345'], hyodon: ['123-45-67890'], cj: ['110-81-00000'] } }), JSON.stringify({ enabled: true, token_sha256: crypto.createHash('sha256').update(TOKEN).digest('hex') })]);
 
     // 가짜 서버 = 지금 판 TI + clobe 받기 + 화면 파일 · 인증 건너뜀(관리자)
     const app = express(); app.use(express.json({ limit: '15mb' }));
@@ -145,8 +145,8 @@ const apN = (n) => ap(n).replace(/-/g, '');
     await db.query(`UPDATE tax_invoices SET status = 'hold', memo = '시험 보류' WHERE id = $1`, [A3]);
     r = await call('GET', '/api/tax-invoices/all?dir=purchase&month=2026-12');
     const P = r.j, byAp = (n) => P.rows.find(x => String(x.approval_no).replace(/-/g, '') === apN(n));
-    ok(r.s === 200 && P.dir === 'purchase' && P.from === '2026-12-01' && P.to === '2026-12-31' && P.parties.slice(0, 3).map(p => p.key).join() === 'sion,hyodon,cj', '거래처 = 시온·효돈·CJ 늘 앞자리', P.parties && P.parties.map(p => p.key));
-    ok(P.parties.slice(3).map(p => p.name).join() === '시험전력B,시험광고C,(주)시험통신A' && P.parties.find(p => p.name === '(주)시험통신A').count === 2 && P.parties.find(p => p.name === '(주)시험통신A').total === 0, '그 밖 = 금액 큰 순 · 원본+수정 = 2건 · 합계 0', P.parties);
+    ok(r.s === 200 && P.dir === 'purchase' && P.from === '2026-12-01' && P.to === '2026-12-31' && P.parties.filter(p => p.fixed).map(p => p.key).join() === 'sion,hyodon,cj' && P.parties.slice(0, 4).map(p => p.key).join() === 'sion,b:6168212345,hyodon,cj', '거래처 = 시온·효돈·CJ 늘 앞자리 · #1405 시온 안 다른 사업자 알약은 시온 바로 뒤', P.parties && P.parties.map(p => p.key));
+    ok(P.parties.filter(p => !p.fixed && !p.sub_of).map(p => p.name).join() === '시험전력B,시험광고C,(주)시험통신A' && P.parties.find(p => p.name === '(주)시험통신A').count === 2 && P.parties.find(p => p.name === '(주)시험통신A').total === 0, '그 밖 = 금액 큰 순 · 원본+수정 = 2건 · 합계 0', P.parties);
     const cf = (n) => (byAp(n) || {}).confirm;
     ok(cf(1) && cf(1).k === 'out' && cf(1).by === 'pay' && cf(1).on === '2026-12-06', '시온 = 우리 입금 기록 짝 → 출금 확인(입금일)', cf(1));
     ok(cf(2) && cf(2).k === 'out' && cf(2).by === 'bank' && cf(2).on === '2026-12-11', '통장 짝(클로브) → 출금 확인(통장 날짜)', cf(2));
@@ -156,7 +156,9 @@ const apN = (n) => ap(n).replace(/-/g, '');
     ok(cf(15) === null, '결의서 후보 둘 = 애매 → 표시 안 함(확인 전)', cf(15));
     ok(cf(12) && cf(12).k === 'offset' && cf(16) && cf(16).k === 'mod' && byAp(16).parent_id === byAp(12).id, '수정 계산서 = 원본과 합쳐 0 → 원본 「수정으로 상쇄」 · 수정 줄 「수정분」 · 원본 밑으로', { a: cf(12), b: cf(16) });
     ok(P.totals.count === 8 && P.totals.unconfirmed === 1 && P.totals.total === 1000000 + 500000 + 2200000 + 110000 - 110000 + 33000 + 22000 && !P.rows.some(x => x.direction === 'sales') && !P.rows.some(x => x.issue_date < '2026-12-01'), '요약 = 8건 · 확인 전 1 · 합계(보류 뺌) · 매출·11월 줄 없음', P.totals);
-    ok(P.rows.every(x => !('pdf_data' in x) && !('_bank' in x)) && byAp(14).party_bizno === '888-88-88888' && byAp(1).party_name === '시온(조천감귤농협)', '줄 = PDF 바이트·속칸 없음 · 사업자번호 꼴 · 3곳 이름 = 기존 라벨', byAp(1));
+    ok(P.rows.every(x => !('pdf_data' in x) && !('_bank' in x)) && byAp(14).party_bizno === '888-88-88888' && byAp(1).party_name === '시험공급처S' && byAp(1).party_key === 'sion' && !byAp(1).sub_key && P.rows.every(x => !('_mname' in x)), '줄 = PDF 바이트·속칸 없음 · 사업자번호 꼴 · #1405 3곳 줄 거래처 글 = 계산서 실제 상호(묶음 키 그대로)', byAp(1));
+    { const sp = P.parties.find(p => p.key === 'b:6168212345'), sn = P.parties.find(p => p.key === 'sion'), r2 = P.rows.find(x => x.sub_key === 'b:6168212345');
+      ok(sp && sp.sub_of === 'sion' && sp.name === '시험공급처S 지점' && sp.bizno === '616-82-12345' && sp.count === 1 && sn.count === 2 && sn.name === '시온(조천감귤농협)' && r2 && r2.party_key === 'sion' && r2.party_name === '시험공급처S 지점', '#1405 묶음 안 다른 사업자 = 따로 알약(사업자번호 · 1건) · 묶음 알약 이름·건수 그대로(2)', { sp, sn: sn && sn.count }); }
     r = await call('GET', '/api/tax-invoices/all?dir=sales&month=2026-12');
     ok(r.s === 200 && r.j.rows.length === 3 && r.j.parties.map(p => p.name).join() === '시험상점D,시험공급처H' && r.j.parties[0].count === 2 && r.j.rows.find(x => x.party_name === '시험상점D' && x.issue_date === '2026-12-07').confirm.k === 'in' && r.j.totals.unconfirmed === 2,
         '매출 = 3줄 · 거래처 금액 순(고정 자리 없음) · 통장 짝 = 입금 확인 · 확인 전 2', r.j.parties);
@@ -212,14 +214,19 @@ const apN = (n) => ap(n).replace(/-/g, '');
             await pg.waitForFunction(() => window._taState && !window._taState.loading && window._taState.data && window._taState.from === '2026-12-01', null, { timeout: 8000 }).catch(() => { });
             const tap = async (sel) => { const el = await pg.$(sel); if (!el) return false; await el.scrollIntoViewIfNeeded(); const b = await el.boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await pg.waitForTimeout(350); return true; };
             const S0 = await pg.evaluate(() => ({ newMode: document.getElementById('settlement-invoice').classList.contains('ta-new'), siBody: getComputedStyle(document.getElementById('si-body')).display, rows: document.querySelectorAll('#ta-body tbody tr:not(.ta-mh)').length, mh: document.querySelectorAll('#ta-body tr.ta-mh').length, tab: document.querySelector('#ta-bar .ta-tab.on') && document.querySelector('#ta-bar .ta-tab.on').textContent, chips: [...document.querySelectorAll('#ta-chips .ta-chip')].map(c => c.querySelector('.ta-cn').textContent), oldChips: getComputedStyle(document.getElementById('si-groups')).display, over: document.documentElement.scrollWidth - innerWidth }));
-            ok(S0.newMode && S0.siBody === 'none' && S0.rows === 7 && S0.mh === 1 && S0.tab === '매입현황' && S0.chips.slice(0, 4).join() === '전체,시온(조천감귤농협),효돈농협유통,CJ대한통운(택배비)' && S0.oldChips === 'none' && S0.over <= 1,
+            ok(S0.newMode && S0.siBody === 'none' && S0.rows === 7 && S0.mh === 1 && S0.tab === '매입현황' && S0.chips.slice(0, 5).join() === '전체,시온(조천감귤농협),시험공급처S 지점,효돈농협유통,CJ대한통운(택배비)' && S0.oldChips === 'none' && S0.over <= 1,
                 `${tag} 첫 화면 = 매입현황 · 전체 7줄(수정분 접힘) · 달 머리 1 · 알약 앞 3곳 · 기존 몸통 가림 · 가로 넘침 0`, S0);
             const hit = await pg.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return 0; const b = e.getBoundingClientRect(); return Math.round(b.height); }; return { tab: r('#ta-bar .ta-tab'), chip: r('#ta-chips .ta-chip'), only: r('#ta-body [data-ta="only"]'), xl: r('#ta-body [data-ta="xlsx"]') }; });
             ok(hit.tab >= 44 && hit.chip >= 36 && hit.only >= 44 && hit.xl >= 44, `${tag} 누름 = 탭·확인 전만·엑셀 44 · 알약 36(+위아래 4 = 44)`, hit);
             await tap('#ta-chips [data-v="sion"]');
             const S1 = await pg.evaluate(() => ({ newMode: document.getElementById('settlement-invoice').classList.contains('ta-new'), siBody: getComputedStyle(document.getElementById('si-body')).display, taBody: getComputedStyle(document.getElementById('ta-body')).display, group: window._siState.group, secs: [...document.querySelectorAll('#si-body section.si-group')].map(s => s.className) }));
             ok(!S1.newMode && S1.siBody !== 'none' && S1.taBody === 'none' && S1.group === 'sion' && S1.secs.length === 1 && /si-g-sion/.test(S1.secs[0]), `${tag} 시온 알약 = 기존 화면 그대로(기존 시온 묶음만 · 입금 짝·월 잔액 칸)`, S1);
+            await tap('#ta-chips [data-v="b:6168212345"]');
+            const S1b = await pg.evaluate(() => ({ newMode: document.getElementById('settlement-invoice').classList.contains('ta-new'), siBody: getComputedStyle(document.getElementById('si-body')).display, title: (document.querySelector('#ta-body .ta-st') || {}).textContent, biz: (document.querySelector('#ta-body .ta-biz') || {}).textContent, rows: document.querySelectorAll('#ta-body tbody tr:not(.ta-mh)').length }));
+            ok(S1b.newMode && S1b.siBody === 'none' && S1b.title === '시험공급처S 지점' && S1b.biz === '616-82-12345' && S1b.rows === 1, `${tag} #1405 다른 사업자 알약 = 새 목록 꼴 · 그 사업자 1줄 · 사업자번호`, S1b);
             await tap('#ta-chips [data-v="all"]');
+            const S1c = await pg.evaluate(() => [...document.querySelectorAll('#ta-body td.ta-c-party')].map(t => t.textContent));
+            ok(S1c.includes('시험공급처S') && S1c.includes('시험공급처S 지점') && S1c.includes('시험택배사') && !S1c.some(t => /CJ대한통운\(택배비\)|시온\(조천감귤농협\)/.test(t)), `${tag} #1405 전체 목록 거래처 칸 = 실제 상호(묶음 이름 안 씀)`, S1c);
             await tap('#ta-body [data-ta="only"]');
             const S2 = await pg.evaluate(() => [...document.querySelectorAll('#ta-body tbody tr:not(.ta-mh)')].map(t => t.querySelector('.ta-cf').textContent));
             ok(S2.length === 1 && S2[0] === '확인 전', `${tag} 확인 전만 = 1줄(시험광고C)`, S2);

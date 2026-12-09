@@ -10,7 +10,7 @@ const CJ_PARTNERS = ['대성(시온)', '효돈농협', '기타거래처'], CJ_BO
 // #823 CJ 계산서 박스 = 합계(부가세 포함 total_amount) ÷ 3,100(워커3 7달 대조 · 공급가 기준은 매달 수백 박스 모자람)
 // 시온·효돈 누적 잔액 기준일 기본 = 법인 첫 계산서(settlements 는 3/3 부터) · 기준일 이월(carry)·허용 박스 차이는 설정 tax_invoice
 const BALANCE_START_DEFAULT = '2026-03-29', CJ_BOX_TOLERANCE_DEFAULT = 30;
-const SHOWN = ['sion', 'hyodon', 'cj'];   // #816 대표 10/21 = 화면·검색은 이 셋만(순서 = 묶음 순서) · 'other' 줄은 표에 남고 안 보임
+const SHOWN = ['sion', 'hyodon', 'cj'];
 const SHOWN_SQL = SHOWN.map(s => `'${s}'`).join(', ');   // 고정 글자(손님 값 아님)
 const DAY_SQL = `COALESCE(issue_date, (mail_at AT TIME ZONE 'Asia/Seoul')::date)`;   // 작성일 · 못 읽은 줄은 받은 날(KST) — GET 의 DAY 와 같은 글
 const PUR = `COALESCE(direction, 'purchase') = 'purchase'`;   // #1402 기존 계산(3공급자 · 입금 짝·미발행·월 잔액·CJ 박스)은 매입 줄만 — 매출 줄은 늘 supplier 'other' 라 원래도 안 섞이지만 조건을 글로 박아 둠
@@ -325,12 +325,24 @@ function mount(app, deps) {
                     status, read_status, memo, (pdf_data IS NOT NULL) AS has_pdf
                 FROM tax_invoices WHERE ${sales ? `direction = 'sales'` : PUR} AND ${DAY} >= $1::date AND ${DAY} <= $2::date ORDER BY ${DAY}, id LIMIT ${ALL_MAX + 1}`, [from, to]);
             const more = q.rows.length > ALL_MAX;
+            // #1405 묶음 본 사업자번호 = 그 묶음 줄이 가장 많은 번호(동률 = 가장 이른 작성일 · 표 전체 기준) · 그 밖 번호 = 새 목록에서 따로 알약(기존 화면·숫자 무접촉)
+            const mainBiz = {};
+            if (!sales) {
+                for (const b of (await pool.query(`SELECT supplier, regexp_replace(COALESCE(supplier_bizno, ''), '[^0-9]', '', 'g') AS b, count(*)::int AS n, to_char(min(${DAY}), 'YYYY-MM-DD') AS d0, min(id) AS i0
+                        FROM tax_invoices WHERE supplier IN (${SHOWN_SQL}) AND ${PUR} GROUP BY 1, 2`)).rows) {
+                    if (String(b.b).length !== 10) continue;
+                    const c = mainBiz[b.supplier];
+                    if (!c || b.n > c.n || (b.n === c.n && (b.d0 < c.d0 || (b.d0 === c.d0 && b.i0 < c.i0)))) mainBiz[b.supplier] = b;
+                }
+            }
             const rows = q.rows.slice(0, ALL_MAX).map(r => {
                 const fixed = !sales && SHOWN.includes(r.supplier);
-                const name = fixed ? LABEL[r.supplier] : (r.party_name || (sales ? null : r.supplier_name) || '이름 없음');
+                const name = fixed ? (r.party_name || r.supplier_name || LABEL[r.supplier]) : (r.party_name || (sales ? null : r.supplier_name) || '이름 없음');   // #1405 3공급자 줄도 계산서 실제 상호
                 const bizD = String((fixed ? r.supplier_bizno : r.party_bizno || (sales ? '' : r.supplier_bizno)) || '').replace(/\D/g, '');
+                const sub = fixed && bizD.length === 10 && mainBiz[r.supplier] && bizD !== mainBiz[r.supplier].b ? 'b:' + bizD : null;   // 묶음 안 다른 사업자 = 따로 알약(party_key 는 묶음 그대로 = 기존 화면·숫자 무변경)
                 return { id: r.id, supplier: r.supplier, direction: sales ? 'sales' : 'purchase', taxation: r.taxation || null, kind: r.kind || null,
-                    party_key: fixed ? r.supplier : bizD.length === 10 ? 'b:' + bizD : 'n:' + normName(name), party_name: name, party_bizno: bizD.length === 10 ? fmtBizno(bizD) : null,
+                    party_key: fixed ? r.supplier : bizD.length === 10 ? 'b:' + bizD : 'n:' + normName(name), sub_key: sub, party_name: name, party_bizno: bizD.length === 10 ? fmtBizno(bizD) : null,
+                    _mname: fixed ? LABEL[r.supplier] : name,
                     approval_no: r.approval_no, orig_approval_no: r.orig_approval_no, issue_date: r.day, supply_amount: num(r.supply_amount), vat_amount: num(r.vat_amount), total_amount: num(r.total_amount),
                     item_summary: r.item_summary || null, status: r.status, read_status: r.read_status, memo: r.memo || null, has_pdf: !!r.has_pdf,
                     _bank: Number(r.bank_n) > 0 ? (r.bank_last || true) : null, confirm: null };
@@ -365,7 +377,7 @@ function mount(app, deps) {
             }
             // 결의서 확인(매입 · 아직 표시 없는 줄만 · 서로 딱 하나일 때만)
             if (!sales) {
-                const open = rows.filter(r => !r.confirm && r.total_amount > 0 && normName(r.party_name).length >= 3);   // 이름이 2자 이하면 다른 글에 우연히 들어 있을 수 있어 안 붙임(점검 ②)
+                const open = rows.filter(r => !r.confirm && r.total_amount > 0 && normName(r._mname).length >= 3);   // 이름이 2자 이하면 다른 글에 우연히 들어 있을 수 있어 안 붙임(점검 ②)
                 if (open.length) {
                     let reps = [];
                     try {
@@ -376,7 +388,7 @@ function mount(app, deps) {
                     } catch (_) { reps = []; }   // 결의서 표가 없거나 못 읽으면 표시만 안 붙임
                     const cand = new Map(), used = new Map();
                     for (const r of open) {
-                        const nm = normName(r.party_name), c = reps.filter(x => x.m === r.issue_date.slice(0, 7) && x.a === r.total_amount && x.t.includes(nm));
+                        const nm = normName(r._mname), c = reps.filter(x => x.m === r.issue_date.slice(0, 7) && x.a === r.total_amount && x.t.includes(nm));
                         cand.set(r.id, c); for (const x of c) used.set(x.id, (used.get(x.id) || 0) + 1);
                     }
                     for (const r of open) { const c = cand.get(r.id); if (c.length === 1 && used.get(c[0].id) === 1) r.confirm = { k: 'report', id: c[0].id }; }
@@ -389,9 +401,12 @@ function mount(app, deps) {
             for (const r of rows) {
                 const p = pm.get(r.party_key) || pm.set(r.party_key, { key: r.party_key, name: r.party_name, bizno: r.party_bizno, fixed: false, count: 0, total: 0, unconfirmed: 0 }).get(r.party_key);
                 p.count++; if (counted(r)) p.total += r.total_amount || 0; if (unconf(r)) p.unconfirmed++;
-                delete r._bank;
+                if (r.sub_key) { const q2 = pm.get(r.sub_key) || pm.set(r.sub_key, { key: r.sub_key, name: r.party_name, bizno: r.party_bizno, fixed: false, sub_of: r.supplier, count: 0, total: 0, unconfirmed: 0 }).get(r.sub_key);
+                    q2.count++; if (counted(r)) q2.total += r.total_amount || 0; if (unconf(r)) q2.unconfirmed++; }
+                delete r._bank; delete r._mname;
             }
-            const parties = [...pm.values()].sort((a, b) => (b.fixed - a.fixed) || (a.fixed ? SHOWN.indexOf(a.key) - SHOWN.indexOf(b.key) : (b.total - a.total) || a.name.localeCompare(b.name, 'ko')));
+            const rk = (p) => p.fixed ? SHOWN.indexOf(p.key) * 2 : p.sub_of ? SHOWN.indexOf(p.sub_of) * 2 + 1 : 99;   // 묶음 알약 바로 뒤에 그 안 다른 사업자 알약
+            const parties = [...pm.values()].sort((a, b) => (rk(a) - rk(b)) || (b.total - a.total) || a.name.localeCompare(b.name, 'ko'));
             const live = rows.filter(counted);
             res.json({ dir: dirQ, from, to, parties, rows, more, totals: { count: rows.length, total: live.reduce((a, r) => a + (r.total_amount || 0), 0),
                 supply: live.reduce((a, r) => a + (r.supply_amount || 0), 0), vat: live.reduce((a, r) => a + (r.vat_amount || 0), 0), unconfirmed: rows.filter(unconf).length } });
