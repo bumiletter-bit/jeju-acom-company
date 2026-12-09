@@ -293,9 +293,10 @@ const apN = (n) => ap(n).replace(/-/g, '');
     console.log('⑧ 파일 · 장착');
     const css = fs.readFileSync(path.join(ROOT, 'public', 'tax-all.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const sels = css.split('}').map(b => b.split('{')[0].trim()).filter(Boolean).filter(s => !/^@media|^@supports/.test(s)).flatMap(s => s.replace(/^@media[^{]*/, '').split(','));
-    ok(sels.every(s => /#settlement-invoice/.test(s)), 'tax-all.css 모든 규칙이 #settlement-invoice 아래(전역 선택자 0)', sels.filter(s => !/#settlement-invoice/.test(s)).slice(0, 5));
+    const scoped = s => /#settlement-invoice|\.ta-mo\b/.test(s) || /^(from|to|@keyframes taUp)$/.test(s.trim());   // #1403 짝 맞추기 판은 body 에 붙음 = .ta-mo 아래
+    ok(sels.every(scoped), 'tax-all.css 모든 규칙이 #settlement-invoice 또는 .ta-mo(짝 맞추기 판) 아래(전역 선택자 0)', sels.filter(s => !scoped(s)).slice(0, 5));
     const js = fs.readFileSync(path.join(ROOT, 'public', 'tax-all.js'), 'utf8');
-    { const FIELD = /party_name|item_summary|bizno|\bname\b|T\.err|T\.q|\bttl\b|\bkn\b|\btx\b|approval_no|memo/;   // 서버·사람이 준 글이 들어가는 ${…} 는 모두 esc( 를 품어야 함(개수 셈 아님)
+    { const FIELD = /party_name|item_summary|bizno|\bname\b|T\.err|T\.q|\bttl\b|\bkn\b|(?<!['"])\btx\b(?!['"])|approval_no|memo|M\.err/;   // 'tx' 같은 글자 상수는 제외 · #1403 판 오류 글(M.err) 포함   // 서버·사람이 준 글이 들어가는 ${…} 는 모두 esc( 를 품어야 함(개수 셈 아님)
       const raw = [...js.matchAll(/\$\{([^}]*)\}/g)].map(m => m[1]).filter(x => FIELD.test(x) && !/esc\(/.test(x));
       ok(!raw.length, 'tax-all.js 화면 글 = 이름·품목·사업자번호·오류 글이 든 자리는 전부 esc()(실제 꾸민 이름 시험은 ⑦-b)', raw.slice(0, 5)); }
     const idx = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');

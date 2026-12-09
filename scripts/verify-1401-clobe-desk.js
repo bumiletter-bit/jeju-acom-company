@@ -316,10 +316,12 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
     const sync = require('./desk/clobe-sync');
     const T = iso => Date.parse(iso);   // 모든 시각은 UTC 글자로 줌 → TZ 와 무관(KST = +9)
     const AON = { enabled: true, sync: { enabled: true } };
-    ok(eq(sync.auto(AON), { on: true, hour: 9, card_days: 14 }), '기본 = 9시 · 카드 14일');
+    ok(eq(sync.auto(AON), { on: true, hour: 9, card_days: 14, bank_days: 14 }), '기본 = 9시 · 카드 14일 · 통장 14일(#1403)');
+    const AON0 = { enabled: true, sync: { enabled: true, bank_days: 0 } };   /* 통장 안 받는 설정(종전 구도 단언용) */
+    ok(sync.auto(AON0).bank_days === 0 && sync.auto({ enabled: true, sync: { enabled: true, bank_days: 400 } }).bank_days === 14 && sync.auto({ enabled: true, sync: { enabled: true, bank_days: 7 } }).bank_days === 7, '통장 기간 = 0(끔)~31 · 범위 밖은 14');
     ok(!sync.auto(null).on && !sync.auto({ enabled: true }).on && !sync.auto({ enabled: true, sync: true }).on && !sync.auto({ enabled: true, sync: { enabled: 'true' } }).on && !sync.auto({ enabled: false, sync: { enabled: true } }).on, '줄 없음·sync 없음·sync true(옛 꼴)·글자 "true"·clobe_desk 꺼짐 = 전부 꺼짐');
     ok(sync.auto({ enabled: true, sync: { enabled: true, hour: 8 } }).hour === 9 && sync.auto({ enabled: true, sync: { enabled: true, hour: 11, card_days: 7 } }).hour === 11 && sync.auto({ enabled: true, sync: { enabled: true, card_days: 400 } }).card_days === 14, 'hour 는 9 아래로 못 당김 · 이상한 값은 기본값');
-    ok(clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.length === 4 && clobe.settings(AON).sync === true, 'sync 가 객체여도 받기 길은 그대로 열림');
+    ok(clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.length === 5 && clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.includes('get_labeled_transactions') && !clobe.plan(AON, o('[클로브 받기] 자동', 1), {}).tools.some(t => /get_bank_accounts|balance|summarize/.test(t)) && clobe.settings(AON).sync === true, 'sync 가 객체여도 받기 길은 그대로 열림');
     ok(eq(sync.ranges(T('2026-12-09T00:05:00Z'), 14), { card: { from: '2026-11-26', to: '2026-12-09' }, tax: { from: '2026-11-01', to: '2026-12-09' } }), '기간 = 카드 14일(오늘 포함) · 계산서 지난달 1일~오늘');
     ok(eq(sync.ranges(T('2026-12-31T15:30:00Z'), 14).tax, { from: '2026-12-01', to: '2027-01-01' }) && sync.ranges(T('2026-12-31T15:30:00Z'), 14).card.from === '2026-12-19', '기간: UTC 12/31 15:30 = KST 1/1 → 지난달 = 12월(해 넘김)');
     ok(sync.ranges(T('2026-03-30T16:00:00Z'), 14).tax.from === '2026-02-01', '기간: KST 3/31 → 지난달 1일 = 2/1(말일 넘침 없음)');
@@ -446,7 +448,7 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
 
     // maybe — 가짜 설정·가짜 실행·가짜 서버
     const mkSync = (o2) => {
-        const S = Object.assign({ now: T('2026-12-09T00:05:00Z'), cfg: AON, last: null, state: null, cfgN: 0, lastN: 0, claims: [], sets: [], recs: [], logs: [], runs: 0, sends: [], ready: true, sub: false, plan: { args: ['--mcp-config', 'x'], allow: 'a' },
+        const S = Object.assign({ now: T('2026-12-09T00:05:00Z'), cfg: AON0, last: null, state: null, cfgN: 0, lastN: 0, claims: [], sets: [], recs: [], logs: [], runs: 0, sends: [], ready: true, sub: false, plan: { args: ['--mcp-config', 'x'], allow: 'a' },
             files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }, { approvalId: 2 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]])),
             sendRes: doc => ({ ok: true, result: [{ kind: doc.kind, received: doc.items.length, inserted: doc.items.length, updated: 0, skipped: 0, errors: 0 }] }), claimOk: true }, o2 || {});
         const disk = {};
@@ -526,6 +528,57 @@ const READ = clobe.READ.slice().sort(), PREP = clobe.ISSUE_PREP.slice().sort();
     ok(!/11|12/.test(S.recs[0].ch.left.replace('2건', '')) && !JSON.stringify(S.recs).includes('approvalId'), '기록에 줄 자료 없음');
     S = mkSync({ last: { day: '2026-12-09', status: 'running', tries: 2, at: '2026-12-09T00:00:00Z' }, now: T('2026-12-09T02:00:00Z') }); await sync.maybe(S.d);
     ok(S.runs === 0 && S.claims.length === 1 && S.claims[0].next.status === 'fail' && S.recs.length === 1 && S.recs[0].kind === 'fail' && S.state.final === true, '2번째가 돌다 끊긴 채 = 실패로 닫고 한 줄 · 안 돎');
+    {   // #1403-D 통장 거래 받기 — 커서 사슬 대조 · 줄 줄이기(계좌 끝 4자리) · 자동 받기 3번째 종류
+        const raw = require('./desk/clobe-raw.js'), push = require('./desk/clobe-push.js');
+        const RB = { from: '2026-11-26', to: '2026-12-09' }, TB = 'get_labeled_transactions';
+        const bf = (cur, items, tot, next, extra) => JSON.stringify({ tool_name: 'mcp__clobe__' + TB, tool_input: { input: Object.assign({ companyId: 'c', startDate: RB.from, endDate: RB.to, size: 100 }, cur ? { cursor: cur } : {}, extra || {}) }, tool_response: JSON.stringify({ content: items, totalElements: tot, hasNext: !!next, nextCursor: next || null, dataAsOf: '2026-12-09T08:00:00' }) });
+        const FS = files => ({ readdirSync: () => Object.keys(files), readFileSync: (p) => files[path.basename(p)] });
+        const row = i => ({ transactionId: i, transactionAt: '2026-12-01T10:00:00', inAmount: i % 2 ? 1000 : 0, outAmount: i % 2 ? 0 : 500, afterBalance: 99999, accountNumber: '110-123-456789', accountName: '별칭', bankName: '은행', memo: 'm', businessEntityName: 'x', labelAmount: 1, category: 'c', transactionDescription: 'd', accountId: 7 });
+        let c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null), ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1') }));
+        ok(c.ok && c.items.length === 3 && c.pages === 2 && c.total === 3, '통장: 커서 사슬(첫 쪽 → nextCursor → 끝) · 전체 건수 = 모은 줄');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1') }));
+        ok(!c.ok && /쪽 빈틈/.test(c.why), '통장: 다음 쪽을 안 읽음 = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null) }));
+        ok(!c.ok && /첫 쪽/.test(c.why), '통장: 첫 쪽 없음 = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1'), ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null), ['raw-' + TB + '-3-1.json']: bf('zz', [row(9)], 3, null) }));
+        ok(!c.ok && /사슬 밖/.test(c.why), '통장: 커서가 안 이어지는 쪽이 섞임 = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1'), ['raw-' + TB + '-2-1.json']: bf('c1', [row(2)], 3, null) }));
+        ok(!c.ok && /건수 어긋남/.test(c.why), '통장: 같은 거래가 다른 쪽에 또 옴(합치면 전체 건수보다 적음) = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1), Object.assign(row(1), { category: '다른 분류', labelAmount: 9 }), row(2)], 2, null) }));
+        ok(c.ok && c.items.length === 2 && c.merged === 1, '통장: 한 거래가 분류 둘로 나뉘어 두 줄(거래 칸 같음) = 한 줄로 합침 · 전체 건수 = 거래 수(실물 12/9)');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1), Object.assign(row(1), { outAmount: 7 }), row(2)], 2, null) }));
+        ok(!c.ok && /거래 내용이 다름/.test(c.why), '통장: 같은 id 인데 금액이 다름 = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1)], 2, null) }));
+        ok(!c.ok && /건수 어긋남/.test(c.why), '통장: 전체 건수 ≠ 모은 줄 = 실패');
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1)], 1, 'c1') }));
+        ok(!c.ok, '통장: hasNext 인데 끝까지 안 읽음 = 실패');
+        for (const [ex, nm] of [[{ direction: 'IN' }, '방향'], [{ accountId: 7 }, '계좌 지정'], [{ searchParam: 'x' }, '낱말'], [{ onlyUnclassified: true }, '미분류만'], [{ categoryId: 3 }, '분류'], [{ businessEntityIds: [1] }, '거래처'], [{ page: 0 }, '모르는 칸']]) {
+            c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1)], 1, null, ex) }));
+            ok(!c.ok && /거름 칸|모르는 칸/.test(c.why), '통장: 거름 인자(' + nm + ') = 실패');
+        }
+        c = raw.collect('/d', 'bank_transactions', RB, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1)], 1, null, { direction: null, businessEntityIds: [], onlyUnclassified: false, userQuery: 'q' }) }));
+        ok(c.ok, '통장: 거름 칸이 빈 값(null·빈 배열·false)이면 통과');
+        c = raw.collect('/d', 'bank_transactions', { from: '2026-11-25', to: RB.to }, FS({ ['raw-' + TB + '-1-1.json']: bf(null, [row(1)], 1, null) }));
+        ok(!c.ok, '통장: 기간이 시킨 것과 다르면 실패');
+        const sl = raw.slim('bank_transactions', [row(1), Object.assign(row(2), { accountNumber: '12' })]), js = JSON.stringify(sl);
+        ok(sl[0].accountLast4 === '6789' && !('accountNumber' in sl[0]) && !/110-123|별칭|99999|afterBalance|memo|businessEntity|labelAmount/.test(js) && sl[0].transactionId === 1 && sl[0].inAmount === 1000 && sl[0].bankName === '은행' && sl[0].accountId === 7, '통장 줄 줄이기: 계좌는 끝 4자리(accountLast4)만 · 전체 번호·별칭·잔액·메모·거래처 칸 안 보냄');
+        ok(!('accountLast4' in sl[1]) && raw.slim('card_approvals', [{ a: 1 }])[0].a === 1, '  └ 번호가 4자리 미만이면 칸 없음 · 다른 종류는 그대로');
+        ok(raw.MATCHER.includes('get_labeled_transactions') && !raw.MATCHER.includes('get_bank_accounts'), '원문 훅 = 통장 거래 조회만 더 잡음');
+        {   const hd = path.join(TMP, 'rawbank'); fs.mkdirSync(hd, { recursive: true }); fs.writeFileSync(path.join(hd, 'raw-' + TB + '-1-1.json'), bf(null, [row(1), row(2)], 2, null));
+            const sent = []; const of0 = global.fetch; global.fetch = async (u, o4) => { sent.push(JSON.parse(o4.body)); return { ok: true, status: 200, json: async () => ({ ok: true, received: 2, inserted: 2, updated: 0, skipped: 0, errors: [] }) }; };
+            const e0 = process.env.CLOBE_DESK_TOKEN; process.env.CLOBE_DESK_TOKEN = 'tok';
+            const pr = await push.main(['raw', hd, '9', 'bank_transactions', RB.from, RB.to, '--dry']); global.fetch = of0; if (e0 === undefined) delete process.env.CLOBE_DESK_TOKEN; else process.env.CLOBE_DESK_TOKEN = e0;
+            ok(pr.ok && sent.length === 1 && sent[0].kind === 'bank_transactions' && sent[0].items.length === 2 && sent[0].items[0].accountLast4 === '6789' && !/110-123|afterBalance|별칭/.test(JSON.stringify(sent)), 'push raw bank_transactions: 서버로 가는 글에 전체 계좌번호·잔액 없음(' + sent.length + ')');
+        }
+        const rb = sync.ranges(T('2026-12-09T00:05:00Z'), 14, 14), rb7 = sync.ranges(T('2026-12-09T00:05:00Z'), 14, 7);
+        ok(eq(rb.bank, { from: '2026-11-26', to: '2026-12-09' }) && rb7.bank.from === '2026-12-03' && !('bank' in sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0)), '자동 받기 기간: 통장 = bank_days(오늘 포함) · 0 이면 없음');
+        const pb = sync.prompt('/x/.scratch-clobe-sync', rb), p0 = sync.prompt('/x/.scratch-clobe-sync', sync.ranges(T('2026-12-09T00:05:00Z'), 14, 0));
+        ok(/get_labeled_transactions/.test(pb) && /nextCursor/.test(pb) && /계좌 목록·잔액은 읽지 않습니다/.test(pb) && !/get_labeled_transactions/.test(p0) && /계좌·통장·잔액은 읽지 않습니다/.test(p0), '자동 받기 지시문: 통장 켜면 거래 조회(커서)만 · 끄면 종전 글');
+        let SB = mkSync({ cfg: AON, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1'), ['raw-' + TB + '-2-1.json']: bf('c1', [row(3)], 3, null) }) }); await sync.maybe(SB.d);
+        ok(SB.sends.length === 3 && SB.sends[2].kind === 'bank_transactions' && SB.sends[2].items.length === 3 && SB.sends[2].items[0].accountLast4 === '6789' && !/110-123|afterBalance/.test(JSON.stringify(SB.sends)) && SB.sets[0].status === 'ok' && SB.sets[0].counts.bank && /통장/.test(SB.logs.join(' ')), '자동 받기: 통장 켜면 서버로 3번(카드·계산서·통장) · 줄인 줄 · 상태 ok(' + SB.sends.length + ' · ' + (SB.sets[0] && SB.sets[0].status) + ')');
+        SB = mkSync({ cfg: AON, files: now => Object.assign({}, rawSet('get_card_approvals', sync.ranges(now, 14).card, [[{ approvalId: 1 }]]), rawSet('get_tax_invoices', sync.ranges(now, 14).tax, [[{ id: 'A'.repeat(24) }]]), { ['raw-' + TB + '-1-1.json']: bf(null, [row(1), row(2)], 3, 'c1') }) }); await sync.maybe(SB.d);
+        ok(SB.sends.length === 0 && SB.sets[0].status === 'fail', '자동 받기: 통장 대조가 틀리면 카드·계산서도 안 넣음(서버 호출 0)');
+    }
     {   // #1401-D6 세션 폴더 지우기 · 상한 env · 종료 코드
         const hm = path.join(TMP, 'home6'), sid = '11111111-2222-3333-4444-555555555555', pj = path.join(hm, '.claude', 'projects', 'p1');
         fs.mkdirSync(path.join(pj, sid, 'tool-results'), { recursive: true }); fs.writeFileSync(path.join(pj, sid, 'tool-results', 'mcp-clobe-x.txt'), 'x'); fs.writeFileSync(path.join(pj, sid + '.jsonl'), 'x'); fs.writeFileSync(path.join(pj, 'other.jsonl'), 'x'); fs.mkdirSync(path.join(pj, 'memory'));

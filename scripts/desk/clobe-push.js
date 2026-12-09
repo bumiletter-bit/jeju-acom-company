@@ -10,7 +10,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 
-const KINDS = { card_approvals: { key: 'approvalId' }, tax_invoices: { key: 'id' } };
+const KINDS = { card_approvals: { key: 'approvalId' }, tax_invoices: { key: 'id' }, bank_transactions: { key: 'transactionId' } };
 const CHUNK = 200, API_PATH = '/api/clobe/ingest';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -76,11 +76,11 @@ async function main(argv) {
     const flags = new Set(rest.filter(a => a.startsWith('--'))), pos = rest.filter(a => !a.startsWith('--'));
     if (cmd === 'raw') {   // 훅이 받아 둔 응답 원문에서 줄을 모아 보냄(AI 가 옮겨 적지 않음 · 건수·쪽·겹침 대조가 어긋나면 안 보냄)
         const [id, kind, from, to] = pos, raw = require('./clobe-raw');
-        if (!file || !/^\d+$/.test(String(id || '')) || !raw.TOOLS[kind] || !DAY.test(String(from || '')) || !DAY.test(String(to || ''))) return { ok: false, error: '쓰는 법: clobe-push.js raw <원문 폴더> <지시 id> <card_approvals|tax_invoices> <from> <to> [--dry]' };
+        if (!file || !/^\d+$/.test(String(id || '')) || !raw.TOOLS[kind] || !DAY.test(String(from || '')) || !DAY.test(String(to || ''))) return { ok: false, error: '쓰는 법: clobe-push.js raw <원문 폴더> <지시 id> <card_approvals|tax_invoices|bank_transactions> <from> <to> [--dry]' };
         const dry = flags.has('--dry'), c = raw.collect(file, kind, { from, to });
         const clean = () => { if (dry) return; raw.wipe(file, null, raw.TOOLS[kind].tool); try { fs.rmdirSync(file); } catch (e) { /* 다른 종류 원문이 남아 있음 */ } };   // 진짜 보내기는 성공·실패 모두 그 종류 원문을 지움(--dry 는 남김)
         if (!c.ok) { clean(); return { ok: false, stopped: '원문 대조 실패 — 보내지 않았어요: ' + c.why + (dry ? '' : ' (원문은 지웠어요 · 다시 읽어야 해요)') }; }
-        const r = c.items.length ? await send({ kind, range: { from, to }, items: c.items }, Number(id), { dry: flags.has('--dry') }) : { ok: true, dry: flags.has('--dry'), order: Number(id), result: [{ kind, received: 0, inserted: 0, updated: 0, skipped: 0, errors: 0 }] };
+        const r = c.items.length ? await send({ kind, range: { from, to }, items: raw.slim(kind, c.items) }, Number(id), { dry: flags.has('--dry') }) : { ok: true, dry: flags.has('--dry'), order: Number(id), result: [{ kind, received: 0, inserted: 0, updated: 0, skipped: 0, errors: 0 }] };
         clean();
         return Object.assign(r, { collected: { total: c.total, pages: c.pages, as_of: c.as_of } });
     }
