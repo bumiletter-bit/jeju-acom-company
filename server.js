@@ -1072,6 +1072,13 @@ async function initDB() {
     // #1387-2 발송안내 [배송조회] 한진 갈래 — 한진 송장일 때만 적음(CJ 는 안 적음 = 종전 줄 그대로) · /track 이 송장번호로 찾음
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS track_no VARCHAR(30), ADD COLUMN IF NOT EXISTS carrier VARCHAR(20)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS lms_guide_log_track_idx ON lms_guide_log (track_no) WHERE track_no IS NOT NULL`);
+    // #1412(#1394 12/8 실DB 에 손으로 만든 색인을 기동에도 · 이름·식 = scripts/db-schema.sql 과 같음 · 이미 있으면 통과) — 에이전트 오피스 「주요 업무 현황」 오늘 집계 · [배송조회] 택배사 찾기
+    //   실패해도 기동은 계속(새 DB 에서 표가 크면 statement timeout 소지 → 경고만 · 다음 기동에 다시)
+    for (const sql of [
+        `CREATE INDEX IF NOT EXISTS idx_kakao_notify_log_kstday_1394 ON kakao_notify_log (((COALESCE(order_at, created_at) + interval '9 hours')::date))`,
+        `CREATE INDEX IF NOT EXISTS idx_lms_guide_log_kstday_1394 ON lms_guide_log (((COALESCE(order_at, created_at) + interval '9 hours')::date))`,
+        `CREATE INDEX IF NOT EXISTS idx_lms_guide_log_track_carrier_1394 ON lms_guide_log (track_no, id DESC) WHERE carrier IS NOT NULL`,
+    ]) { try { await pool.query(sql); } catch (e) { console.error('[#1412] 색인 만들기 실패(기동은 계속):', e.message); } }
     // ── 지시 #107: 일일 상품 스냅샷 (자사몰 실서비스 동기화 1단계 — 읽기 전용·기본 OFF·새벽 04:30 앵커)
     await pool.query(`INSERT INTO naver_auto_collect (key, enabled, interval_min) VALUES ('product_snapshot', false, 1440)
         ON CONFLICT (key) DO NOTHING`);
@@ -16544,11 +16551,43 @@ app.post('/api/agent-office/orders/:id/reject', authMiddleware, ownerOnly, async
 });
 
 // 창구 화면 현황판 — 전부 DB 실값 (외부 API 호출 없음 · 실패한 칸은 null)
-app.get('/api/agent-office/desk/board', authMiddleware, async (req, res) => {
+// #1412(대표 「고」 12/10 · #1410 사후 점검 권고) desk/board 의 사람 무관 부분(채널별 주문·발송 박스·매출·주요 업무 현황) = 서버 메모리 캐시
+//   같은 sec(기본 30초) 안 요청은 조회 없이 같은 값 · 동시 요청은 진행 중 Promise 하나를 나눠 씀(12/8 #1394 「조회가 겹쳐 쌓임」 막이)
+//   한 칸이라도 조회 실패(null)면 캐시에 안 넣음 · 그 칸은 2분 안 직전 성공 값으로 채움(없으면 종전처럼 null)
+//   사람별 부분(챙길 일 = 대표 할 일·봇 실패 즉시 반영 #676 · 내 지시 LIVE · 오늘 일정)은 캐시 안 함 = 종전 그대로
+//   끄기·초 = agent_office_config 'desk_board_cache' {enabled:false} / {sec:5~120} · 설정은 60초마다 한 번 읽음(배포 없이 바뀜)
+/* #1412 BOARD-CACHE START */
+const DESK_BOARD_CACHE = { at: 0, data: null, inflight: null, good: {}, cfg: null, cfgAt: 0 };
+async function deskBoardCacheCfg() {
+    const C = DESK_BOARD_CACHE, now = Date.now();
+    if (C.cfg && now - C.cfgAt < 60000) return C.cfg;
+    let v = null; try { v = await naverCfgGet('desk_board_cache'); } catch (e) { v = C.cfg ? C.cfg.raw : null; }
+    const n = Number(v && v.sec);
+    C.cfg = { on: !(v && v.enabled === false), sec: Number.isFinite(n) && n >= 5 && n <= 120 ? Math.round(n) : 30, raw: v }; C.cfgAt = now;
+    return C.cfg;
+}
+async function deskBoardShared(load) {
+    const C = DESK_BOARD_CACHE, cfg = await deskBoardCacheCfg();
+    if (!cfg.on) return load();
+    if (C.data && Date.now() - C.at < cfg.sec * 1000) return C.data;
+    if (C.inflight) return C.inflight;
+    C.inflight = (async () => {
+        try {
+            const d = await load(), t = Date.now(), out = {}; let ok = true;
+            for (const k of Object.keys(d)) {
+                if (d[k] === null) { ok = false; const g = C.good[k]; out[k] = g && t - g.at < 120000 ? g.v : null; }
+                else { out[k] = d[k]; C.good[k] = { v: d[k], at: t }; }
+            }
+            if (ok) { C.data = out; C.at = t; }
+            return out;
+        } finally { C.inflight = null; }
+    })();
+    return C.inflight;
+}
+/* #1412 BOARD-CACHE END */
+async function deskBoardLoadShared() {
     const safe = async (fn) => { try { return await fn(); } catch (e) { console.error('desk/board:', e.message); return null; } };
-    try {
-        const isAdmin = req.user.role === 'admin';
-        const [channels, ship, todo, sales, live, today, progress] = await Promise.all([
+    const [channels, ship, sales, progress] = await Promise.all([
             // 채널별 주문: 주문안내 이력의 실주문 시각 기준(KST 오늘·어제)
             safe(async () => (await pool.query(`
                 SELECT CASE WHEN order_key LIKE 'c24:%' THEN 'mall' WHEN order_key LIKE 'cp:%' THEN 'coupang' ELSE 'naver' END AS ch,
@@ -16564,6 +16603,39 @@ app.get('/api/agent-office/desk/board', authMiddleware, async (req, res) => {
                 SELECT to_char(s.date, 'YYYY-MM-DD') AS d, s.partner,
                        COALESCE((SELECT SUM((i->>'qty')::numeric) FROM jsonb_array_elements(s.items) i), 0)::int AS boxes
                 FROM settlements s WHERE s.date >= (NOW() + interval '9 hours')::date - 6 ORDER BY s.date`)).rows),
+            // 매출(네이버 정산 회차 결제금액)은 관리자에게만
+            safe(async () => (await pool.query(`
+                SELECT to_char(expect_date, 'YYYY-MM-DD') AS d, pay_amount::bigint AS pay, in_period_count AS orders
+                FROM naver_settle_recon ORDER BY expect_date DESC LIMIT 7`)).rows),
+            // #472 주요 업무 현황 — 오늘 기준(대표 확정 9/29: 총괄 제안 그대로)
+            safe(async () => {
+                const kst = `(NOW() + interval '9 hours')::date`;
+                const one = async (sql) => (await pool.query(sql)).rows[0];
+                const a = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE status='sent')::int AS d
+                    FROM kakao_notify_log WHERE deleted_at IS NULL AND status NOT IN ('experience','canceled-excluded') AND (COALESCE(order_at, created_at) + interval '9 hours')::date = ${kst}`);   /* #800 체험·취소 제외 = 분모에서도 */
+                const b = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE status='sent')::int AS d
+                    FROM lms_guide_log WHERE status NOT IN ('experience','canceled-excluded') AND (COALESCE(order_at, created_at) + interval '9 hours')::date = ${kst}`);   /* #800 */
+                const c = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE answered)::int AS d
+                    FROM naver_inquiries WHERE (collected_at + interval '9 hours')::date = ${kst}`);
+                const e = await one(`SELECT (SELECT COUNT(DISTINCT partner)::int FROM pricing
+                        WHERE (start_date IS NULL OR start_date <= ${kst}) AND (end_date IS NULL OR end_date >= ${kst})) AS t,
+                    (SELECT COUNT(DISTINCT partner)::int FROM settlements WHERE date = ${kst}) AS d`);
+                return [
+                    { key: 'order', label: '주문 확인', done: a.d, total: a.t, note: '오늘 주문 중 주문안내가 나간 건' },
+                    { key: 'ship', label: '발송 처리', done: b.d, total: b.t, note: '오늘 발송안내가 나간 건' },
+                    { key: 'qna', label: '고객 문의', done: c.d, total: c.t, note: '답변한 문의 / 들어온 문의' },
+                    { key: 'settle', label: '정산 등록', done: e.d, total: e.t, note: '오늘 정산을 넣은 거래처 / 이번 주 거래처' },
+                ];
+            }),
+    ]);
+    return { channels, ship, sales, progress };
+}
+app.get('/api/agent-office/desk/board', authMiddleware, async (req, res) => {
+    const safe = async (fn) => { try { return await fn(); } catch (e) { console.error('desk/board:', e.message); return null; } };
+    try {
+        const isAdmin = req.user.role === 'admin';
+        const [shared, todo, live, today] = await Promise.all([ /* #1412 사람 무관 부분 = 캐시(deskBoardShared) */
+            deskBoardShared(deskBoardLoadShared),
             safe(async () => {
                 const q = async (sql) => (await pool.query(sql)).rows[0].c;
                 const out = [];
@@ -16614,10 +16686,6 @@ app.get('/api/agent-office/desk/board', authMiddleware, async (req, res) => {
                 }
                 return out;
             }),
-            // 매출(네이버 정산 회차 결제금액)은 관리자에게만
-            isAdmin ? safe(async () => (await pool.query(`
-                SELECT to_char(expect_date, 'YYYY-MM-DD') AS d, pay_amount::bigint AS pay, in_period_count AS orders
-                FROM naver_settle_recon ORDER BY expect_date DESC LIMIT 7`)).rows) : Promise.resolve(undefined),
             // #472 LIVE 로그 — 보는 사람 본인이 보낸 지시의 처리 기록만(대표 확정 9/29)
             safe(async () => (await pool.query(`
                 SELECT id, status, processed_at,
@@ -16633,27 +16701,8 @@ app.get('/api/agent-office/desk/board', authMiddleware, async (req, res) => {
                 FROM schedules s LEFT JOIN users u ON s.user_id = u.id
                 WHERE s.is_deleted = false AND s.date <= $1 AND COALESCE(s.end_date, s.date) >= $1
                 ORDER BY (s.start_time IS NULL), s.start_time, s.id LIMIT 6`, [kstTodayStr()])).rows),
-            // #472 주요 업무 현황 — 오늘 기준(대표 확정 9/29: 총괄 제안 그대로)
-            safe(async () => {
-                const kst = `(NOW() + interval '9 hours')::date`;
-                const one = async (sql) => (await pool.query(sql)).rows[0];
-                const a = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE status='sent')::int AS d
-                    FROM kakao_notify_log WHERE deleted_at IS NULL AND status NOT IN ('experience','canceled-excluded') AND (COALESCE(order_at, created_at) + interval '9 hours')::date = ${kst}`);   /* #800 체험·취소 제외 = 분모에서도 */
-                const b = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE status='sent')::int AS d
-                    FROM lms_guide_log WHERE status NOT IN ('experience','canceled-excluded') AND (COALESCE(order_at, created_at) + interval '9 hours')::date = ${kst}`);   /* #800 */
-                const c = await one(`SELECT COUNT(*)::int AS t, COUNT(*) FILTER (WHERE answered)::int AS d
-                    FROM naver_inquiries WHERE (collected_at + interval '9 hours')::date = ${kst}`);
-                const e = await one(`SELECT (SELECT COUNT(DISTINCT partner)::int FROM pricing
-                        WHERE (start_date IS NULL OR start_date <= ${kst}) AND (end_date IS NULL OR end_date >= ${kst})) AS t,
-                    (SELECT COUNT(DISTINCT partner)::int FROM settlements WHERE date = ${kst}) AS d`);
-                return [
-                    { key: 'order', label: '주문 확인', done: a.d, total: a.t, note: '오늘 주문 중 주문안내가 나간 건' },
-                    { key: 'ship', label: '발송 처리', done: b.d, total: b.t, note: '오늘 발송안내가 나간 건' },
-                    { key: 'qna', label: '고객 문의', done: c.d, total: c.t, note: '답변한 문의 / 들어온 문의' },
-                    { key: 'settle', label: '정산 등록', done: e.d, total: e.t, note: '오늘 정산을 넣은 거래처 / 이번 주 거래처' },
-                ];
-            }),
         ]);
+        const { channels, ship, progress } = shared, sales = isAdmin ? shared.sales : undefined;   // 매출은 관리자에게만(종전 그대로)
         res.json({ channels, ship, todo, sales, live, today, progress, is_admin: isAdmin, me: req.user.name || '', at: new Date().toISOString() });
     } catch (err) { handleAdminErr(res, err); }
 });
