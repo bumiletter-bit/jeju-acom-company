@@ -11980,7 +11980,6 @@ const deskInvoicePrevYm = (ym) => { const [y, m] = ym.split('-').map(Number); re
 async function deskInvoiceCreate(months) {
     const owner = await deskOwnerAccount();   // 대표 계정(#1071)
     if (!owner) return { ok: false, why: 'owner_missing' };
-    if ((await aoEngine()) !== 'desk') return { ok: false, why: 'engine_api' };
     // 같은 머리말 지시가 대기·처리중이면 안 넣음 — 한 문장으로(렌더 교체 중 두 인스턴스가 같은 틱에 넣는 틈 막기)
     const row = (await pool.query(
         `INSERT INTO pending_orders (content, status, created_by, created_by_id, mine_hidden) SELECT $1, '대기', $2, $3, false
@@ -14056,20 +14055,6 @@ function maruNormalizeDecision(d) {
 
 // 날짜 파싱은 date-utils.js로 이동 (v5.0 1단계 — 월 단위 파싱 추가, 로컬 테스트 공용)
 
-// 🔴 7/27 실측(audit #2073, stop_reason=tool_use): 도구 JSON 생성 중 태그 오염("</antml_parameter>")으로
-//   긴 자유 텍스트 필드(answer_text)가 소실되는 고질 — 답변만은 도구 없이 평문 재질의로 복구한다 (오염 원천 불가 경로).
-async function maruPlainAnswer(question) {
-    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const sys = await maruBuildSystemPrompt();
-    const msg = await anthropic.messages.create({
-        model: MARU_MODEL, max_tokens: 1500,
-        system: sys + '\n\n※ 지금은 배정 도구를 쓰지 않는다. 아래 대표 질문에 대한 답변 본문만 평문으로 출력하라 (태그·마크업·JSON 금지). 문의 현황 스냅샷 범위면 그 수치를 그대로 사용하고, 모르는 수치는 지어내지 말고 정직하게 모른다고 한다.',
-        messages: [{ role: 'user', content: `대표 질문: ${question}` }],
-    });
-    const text = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-    return maruCleanText(text);
-}
-
 // 접수 지시 상태 갱신 헬퍼
 async function maruFinishOrder(orderId, status, result, runId = null) {
     await pool.query(
@@ -15560,38 +15545,6 @@ async function settleOcrRead(mime, b64) {
     return { att, readItems, path };
 }
 
-async function maruSettlementOcr(order, actor) {
-    const step = agentStep('order', '마루', '📷 정산관리 이미지 판독 — 발송목록에서 거래처·품목·수량 읽는 중...');
-    const maru = (await pool.query(`SELECT * FROM agents WHERE role='chief' AND is_deleted=false LIMIT 1`)).rows[0];
-    const run = (await pool.query(
-        `INSERT INTO agent_runs (agent_id, steps, is_test) VALUES ($1, $2, FALSE) RETURNING *`,
-        [maru ? maru.id : null, JSON.stringify([step])])).rows[0];
-    try {
-        if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY 미설정');
-        const m = String(order.image_data).match(/^data:([^;]+);base64,(.+)$/s);
-        if (!m) throw new Error('이미지 형식을 인식할 수 없습니다 (base64 data URL 필요)');
-        const mime = order.image_mime || m[1] || 'image/png';
-        const b64 = m[2];
-        // #396: 실측 원인 = 도구 JSON 태그 오염(#9716 계열)이 items를 통째로 삼켜 "품목 0건"으로 위장 (8/11~8/23 다발).
-        // 도구 경로 → 이상(잘림·0건·오염) 시 평문 JSON 폴백 (settleOcrRead — 진단 러너와 공용).
-        const read = await settleOcrRead(mime, b64);
-        const att = read.att, readItems = read.readItems;
-        // 🔴 잘린 판독은 채택 금지 — 정산(돈) 표가 불완전할 수 있다. 부분 품목으로 진행하지 않는다.
-        if (att.stop === 'max_tokens') throw new Error(`이미지 판독이 길이 제한에 잘렸습니다 (out_tokens=${att.usage.output_tokens ?? '?'} — 한 번 더 시도해주세요)`);
-        if (!readItems.length) throw new Error('이미지에서 품목을 하나도 읽지 못했습니다 (발송목록 이미지가 맞는지 확인해주세요)');
-        const raw = att.raw;
-        // 거래처: 지시문 우선(예: "21일 효돈…") → 이미지 헤더 → 없으면 품목 구성으로 자동 인식(settlementOcrBuildConfirm 내부)
-        const partnerHint = normalizePartnerName(order.content) || normalizePartnerName(raw.partner);
-        const settleDate = parseSettlementDate(order.content, kstTodayStr()); // 대표 지시 날짜 ("21일" 등) 또는 오늘
-        await settlementOcrBuildConfirm(order, partnerHint, readItems, run.id, settleDate);
-    } catch (err) {
-        const em = err?.status ? `Anthropic API 오류 (${err.status}): ${err.message}` : (err?.message || String(err));
-        console.error('정산관리 OCR 오류:', em);
-        await maruFinishOrder(order.id, '오류', { type: 'error', error: em }, run.id);
-        await pool.query(`UPDATE agent_runs SET status='error', finished_at=NOW() WHERE id=$1`, [run.id]).catch(() => {});
-    }
-}
-
 // 거래처 미확정 질문에 대한 대표 답변("효돈이야") → 보관 품목 + 거래처로 확인표 진행 (AI 재호출 없음)
 async function maruTrySettlementPartnerReply(order, actor) {
     const content = String(order.content || '').trim();
@@ -15687,7 +15640,7 @@ async function settlementOcrBuildConfirm(order, partnerHint, readItems, runId, s
         summary: `${partner} 정산관리 입력 확인 (${boxTotal}박스)`,
     }, runId);
     if (runId) {
-        await agentRunAppendStep(runId, agentStep('work', aoEngineCache === 'desk' ? '클코' : '마루', `📋 ${partner}${partnerHint ? '' : ' (품목 자동 인식)'} — ${readItems.length}품목 ${boxTotal}박스, ${sel.total.toLocaleString()}원 (확인 대기)`));
+        await agentRunAppendStep(runId, agentStep('work', '클코', `📋 ${partner}${partnerHint ? '' : ' (품목 자동 인식)'} — ${readItems.length}품목 ${boxTotal}박스, ${sel.total.toLocaleString()}원 (확인 대기)`));
         await pool.query(`UPDATE agent_runs SET status='done', finished_at=NOW(), result=$2 WHERE id=$1`,
             [runId, JSON.stringify({ summary: `정산관리 판독 — ${partner} ${boxTotal}박스`, report: { type: 'settlement_ocr', partner, rows: sel.rows, total: sel.total, unmatched: sel.unmatched } })]);
     }
@@ -15736,461 +15689,8 @@ async function maruTrySettlementOcrConfirm(order, actor) {
     return true;
 }
 
-// 마루 처리 엔진: 지시 1건 분석 → 배정 → (연결된 요원이면) 실제 실행
-async function processOrderWithMaru(order, actor, opts = {}) {
-    try {
-        await pool.query(`UPDATE pending_orders SET status='처리중' WHERE id=$1`, [order.id]);
-        // 거래처 미확정 질문에 "효돈이야" 답변 → 보관 품목으로 확인표 (AI 호출 없음)
-        if (await maruTrySettlementPartnerReply(order, actor)) return;
-        // 정산관리 이미지 저장 확인 대기 중이면 "응" 답변을 여기서 처리 (AI 호출 없음 — settlements 저장)
-        if (await maruTrySettlementOcrConfirm(order, actor)) return;
-        // 일정 등록 확인 대기 중이면 "응/등록해" 답변을 여기서 처리 (AI 호출 없음)
-        if (await maruTryScheduleConfirm(order, actor)) return;
-        // 정산관리 이미지 첨부 → 정산 OCR 확인표 (저장 안 함, 대표 승인 후 저장).
-        // 🔴 대표 7/22: 정산·등록·올려 등 '정산 등록 의도'가 있을 때만 OCR로 간다 (매일 쓰는 핵심 경로 보존).
-        //    그 외 이미지("이 이미지 무슨 뜻이야?" 등)는 아래 maruDecide에 이미지를 넘겨 마루가 직접 보고 답/배정한다.
-        if (order.image_data && /정산|등록|올려|발송\s*목록|입력/.test(order.content || '')) {
-            await maruSettlementOcr(order, actor); return;
-        }
-        // 지시 #6-1: 미응답 clarify 질문이 있으면 새 입력을 답변으로 보고 [원 지시+질문+답변] 결합 재라우팅
-        // — 답변이 독립 지시로 취급되며 맥락이 소실되던 순환 사고(#45~#56) 수정
-        let effContent = order.content;
-        let combinedFrom = null;
-        let followUpFrom = null;
-        let openThreads = []; // 확인 안 된(열린) 요원 답변들 — 멀티면 여러 개
-        const pqRow = (await pool.query(
-            `SELECT id, content, result FROM pending_orders
-             WHERE status='질문' AND is_deleted=false AND id != $1
-               AND created_at > NOW() - interval '1 hour' AND result->>'type' = 'clarify'${deskSameSideSql('', order.created_by_id)}
-             ORDER BY id DESC LIMIT 1`, [order.id])).rows[0];
-        if (pqRow) {
-            combinedFrom = pqRow;
-            // 🔴 대표 7/22: 연속 되묻기(되묻기→"네"→또 되묻기)에서 뿌리 원지시가 소실되던 버그 수정.
-            //   pqRow.content가 직전 답변("네")이면 원래 요청이 사라져 마루가 "맥락 불명확"으로 되묻던 것.
-            //   되묻기 result에 실어둔 root_content(뿌리 원지시)를 우선 사용한다 (없으면 기존대로 content).
-            const rootContent = (pqRow.result && pqRow.result.root_content) || pqRow.content;
-            effContent = buildCombinedOrderText(rootContent, (pqRow.result && pqRow.result.question) || '', order.content);
-        } else if (!opts.noMulti) {
-            // 맥락 이어가기 (대표 지적 7/21): 직전에 요원이 답을 냈고 대표가 아직 '확인'(보고 보관 = run archive) 안 한
-            //   '열린' 상태면, 새 메시지를 그 답변의 후속으로 보고 이어서 배정한다.
-            //   확인(archive)된 상태면 이 블록을 건너뛰어 마루가 새로 판단 (대표 정의: 확인=처음부터 / 미확인=이어가기).
-            //   멀티(글샘 문구·미소 이미지 등 동시 배정)면 열린 스레드가 여러 개 → 마루가 후속 내용을 보고 맞는 요원을 고른다.
-            //   서브태스크(noMulti) 실행에는 적용하지 않는다 (내부 순차 처리 오염 방지).
-            const openRows = (await pool.query(
-                `SELECT o.id, o.content, o.result, r.result AS run_result
-                 FROM pending_orders o JOIN agent_runs r ON o.run_id = r.id
-                 WHERE o.is_deleted=false AND o.status='완료' AND o.id != $1${deskSameSideSql('o', order.created_by_id)}
-                   AND o.created_at > NOW() - interval '1 hour'
-                   AND r.is_deleted = false AND r.status='done'
-                   AND o.result->>'type' = 'route'
-                 ORDER BY o.id DESC LIMIT 8`, [order.id])).rows;
-            const seenAgent = new Set();
-            for (const row of openRows) {
-                const nm = row.result && row.result.assignee;
-                if (!nm || seenAgent.has(nm)) continue; // 같은 요원은 최신 1건만
-                seenAgent.add(nm);
-                const rr = row.run_result || {};
-                const prevAns = (rr.report && (rr.report.conclusion || rr.summary)) || rr.summary
-                    || (row.result && row.result.summary) || '(이전 답변)';
-                openThreads.push({ order_id: row.id, content: row.content, assignee: nm, prevAns: String(prevAns).slice(0, 300) });
-            }
-            if (openThreads.length === 1) {
-                followUpFrom = openThreads[0];
-                effContent = buildFollowUpText(openThreads[0].content, openThreads[0].assignee, openThreads[0].prevAns, order.content);
-            } else if (openThreads.length > 1) {
-                effContent = buildMultiFollowUpText(openThreads, order.content); // 마루가 맞는 요원 선택 (아래에서 그 요원 스레드로 좁힘)
-            }
-        }
-        // 결합 대상을 제외한 나머지 미응답 질문만 '대체됨' 자동 종결 (지시 #4 동작 유지)
-        const superseded = await pool.query(
-            pqRow
-                ? `UPDATE pending_orders SET status='대체됨', processed_at=NOW()
-                   WHERE status='질문' AND is_deleted=false AND id != $1 AND id != $2${deskSameSideSql('', order.created_by_id)} RETURNING id`
-                : `UPDATE pending_orders SET status='대체됨', processed_at=NOW()
-                   WHERE status='질문' AND is_deleted=false AND id != $1${deskSameSideSql('', order.created_by_id)} RETURNING id`,
-            pqRow ? [order.id, pqRow.id] : [order.id]);
-        for (const row of superseded.rows) {
-            await writeAudit({
-                action: 'update', targetType: 'pending_order', targetId: row.id,
-                changes: { after: { status: '대체됨', superseded_by_order: order.id } },
-                source: 'agent_office', actor,
-            });
-        }
-        // 판단 호출 (오염 감지·정화·조건부 재시도 포함) — 결합 텍스트 기준 (지시 #6-1)
-        // 🔴 대표 7/22 버그수정: 프론트가 보낸 image_data는 'data:image/png;base64,...' 전체 data URL.
-        //    Anthropic 비전 API는 순수 base64만 받으므로 접두사를 벗겨서 넘긴다 (정산 OCR 경로와 동일 처리).
-        //    이 처리가 없어 이미지+질문 지시가 'invalid base64'로 오류나던 것.
-        let maruImage = null;
-        if (order.image_data) {
-            const mm = String(order.image_data).match(/^data:([^;]+);base64,(.+)$/s);
-            maruImage = mm
-                ? { data: mm[2], mime: order.image_mime || mm[1] }
-                : { data: order.image_data, mime: order.image_mime }; // 접두사 없이 순수 base64로 온 경우 그대로
-        }
-        let { d, polluted, pollution, stop } = await maruDecide(effContent, maruImage); // 대표 7/22: 정산 아닌 이미지는 마루가 직접 봄
-        if (polluted) console.warn(`마루 응답 오염 감지 (지시 #${order.id}):`, JSON.stringify(pollution));
-        // 지시 #6-2: 기간+재무 항목이 모두 명시된 지시에 빈 되묻기 금지 — 서버가 세미 배정 강제
-        const forced = maruForceFinanceRoute(d, effContent, kstTodayStr());
-        if (forced) {
-            console.log(`재무 즉답 보정 (지시 #${order.id}): clarify → route/세미 period=${forced.period || forced.target_date}`);
-            d = forced;
-        }
-        // 멀티 이어가기 (대표 7/21): 마루가 고른 요원이 열린 스레드 중 하나면, 그 요원 '자기 스레드'로 맥락을 좁혀
-        //   해당 요원의 이전 답변을 참조로 넘긴다 (route든 feedback이든 아래 경로에서 그 요원이 자기 결과물 기준으로 이어 작업).
-        if (openThreads.length > 1 && d.assignee) {
-            const matched = openThreads.find(t => t.assignee === d.assignee);
-            if (matched) {
-                followUpFrom = matched;
-                effContent = buildFollowUpText(matched.content, matched.assignee, matched.prevAns, order.content);
-                console.log(`멀티 이어가기 매칭 (지시 #${order.id}): 후속 → ${matched.assignee} (열린 ${openThreads.length}건 중)`);
-            }
-        }
-        // 결합 재라우팅에 사용된 원 질문은 '응답됨'으로 종결 (soft-close, 전체 보기 조회 가능)
-        if (combinedFrom) {
-            await pool.query(`UPDATE pending_orders SET status='응답됨', processed_at=NOW() WHERE id=$1 AND status='질문'`, [combinedFrom.id]);
-            await writeAudit({
-                action: 'update', targetType: 'pending_order', targetId: combinedFrom.id,
-                changes: { after: { status: '응답됨', combined_into_order: order.id } },
-                source: 'agent_office', actor,
-            });
-        }
-        await writeAudit({
-            action: 'maru_route', targetType: 'pending_order', targetId: order.id,
-            changes: { after: { decision: d, model: MARU_MODEL, stop_reason: stop, polluted_retry: polluted, pollution_sample: pollution, combined_from: combinedFrom ? combinedFrom.id : null, follow_up_from: followUpFrom ? followUpFrom.id : null, forced_finance_route: !!forced } },
-            source: 'agent_office', actor,
-        });
-
-        // ⓪-복원: 모델이 multi 선언 후 subtasks를 비워 내는 습성 대응 (order #73 실측 — 기안 deliverables와 동일 패턴)
-        //    직전 clarify 질문의 ①②③ 항목 목록에서 서버가 subtasks를 복원한다 (0원 코드 — 원지시 전문을 조건으로 첨부)
-        if (d.action === 'multi' && !opts.noMulti && (d.subtasks || []).length < 2 && combinedFrom) {
-            const q = String((combinedFrom.result && combinedFrom.result.question) || '');
-            const chunks = q.split(/(?=[①②③④⑤])/).filter(c => /^[①②③④⑤]/.test(c));
-            const items = chunks.map((c, ci) => {
-                let t = c.replace(/^[①②③④⑤]\s*/, '');
-                if (ci === chunks.length - 1) {
-                    const cut = t.search(/(모두\s*진행|전부\s*진행|맞나요|진행할까요|답해주세요|괜찮을까요)/);
-                    if (cut > 0) t = t.slice(0, cut);
-                    t = t.replace(/[—\-\s]*[두세네]?\s*(다섯)?\s*건?\s*$/, ''); // "— 세 건" 꼬리 제거
-                }
-                return t.replace(/[\s—>-]+$/g, '').trim();
-            }).filter(Boolean);
-            if (items.length >= 2) {
-                d.subtasks = items.map(t => `${t} [상세 조건은 원지시 참조: ${combinedFrom.content}]`).slice(0, 5);
-                console.log(`멀티 subtasks 서버 복원 (지시 #${order.id}): 질문 항목 ${items.length}건`);
-            }
-        }
-        // 멀티 서브태스크(noMulti)가 또 multi로 재판단되는 문제 (대표 7/20): subtask content에 [상세 조건: 원지시]가
-        // 붙어 마루가 원지시의 여러 작업을 보고 재분해 시도 → subtasks 비면 clarify로 빠져 그 작업 유실(톡톡문구 실종).
-        // 서브태스크는 이미 요원이 정해져 있으므로, multi로 나와도 assignee route로 강제 (재분해·재질문 차단).
-        if (d.action === 'multi' && opts.noMulti) {
-            if (String(d.assignee || '').trim()) { d.action = 'route'; }
-        }
-        // ⓪ 멀티 지시 분산 실행 (대표 실사용 지적): 확인받은 N건을 각각 독립 지시로 등록해 순차 실행
-        //    대표 7/20: 같은 요원(글샘 톡톡+문자)에 동시 배정하면 "이미 실행 중"으로 하나가 유실됨 → 순차로 처리
-        //    (각 서브태스크의 요원 실행 완료까지 기다린 후 다음 — multiSeq→awaitExec). 각자 끝나는 순서대로 보고
-        if (d.action === 'multi' && !opts.noMulti && (d.subtasks || []).length >= 2) {
-            await maruFinishOrder(order.id, '완료', {
-                type: 'multi_dispatch', summary: `멀티 지시 분산 — ${d.subtasks.length}건 순차 배정`,
-                reason: d.reason, subtasks: d.subtasks,
-            });
-            // 서브태스크를 백그라운드에서 순차 실행 (원 order 응답은 즉시 반환)
-            (async () => {
-                for (const [idx, sub] of d.subtasks.entries()) {
-                    try {
-                        const subRow = (await pool.query(
-                            `INSERT INTO pending_orders (content, status) VALUES ($1, '대기') RETURNING *`,
-                            [`${sub} [멀티 ${idx + 1}/${d.subtasks.length} — 원지시 #${order.id}]`])).rows[0];
-                        await writeAudit({
-                            action: 'multi_dispatch', targetType: 'pending_order', targetId: subRow.id,
-                            changes: { after: { parent_order: order.id, seq: idx + 1, of: d.subtasks.length } },
-                            source: 'agent_office', actor,
-                        });
-                        await processOrderWithMaru(subRow, actor, { noMulti: true, multiSeq: true }); // 요원 완료까지 대기
-                    } catch (e) { console.error(`멀티 서브태스크 ${idx + 1} 실패:`, e?.message); }
-                }
-            })();
-            return;
-        }
-        // multi가 부적합하게 나온 경우 (1건뿐·재귀) — 첫 subtask를 본문 삼아 단일 재판단 없이 정직 질문으로 전환
-        if (d.action === 'multi') {
-            await maruFinishOrder(order.id, '질문', {
-                type: 'clarify', question: `멀티 분산 판정이 부적합했습니다 (건수 ${(d.subtasks || []).length}). 원하시는 작업을 한 건씩 나눠 지시해주세요`, summary: d.task_summary, reason: d.reason,
-            });
-            return;
-        }
-
-        // 대표 7/22: 마루 직접 답변 (개념·용어 설명·이미지 뜻 등 일반 질문) — 배정 없이 즉답
-        if (d.action === 'answer') {
-            let answerText = String(d.answer_text || '').trim();
-            if (!answerText) {
-                // 도구 JSON 오염으로 answer_text 소실 시 평문 폴백 (7/27 — #300~#316 연쇄 실사고의 최종 방어)
-                try { answerText = await maruPlainAnswer(effContent); }
-                catch (e) { console.error('[마루] 평문 답변 폴백 실패:', e.message); }
-            }
-            await maruFinishOrder(order.id, '완료', {
-                type: 'answer',
-                text: answerText || '답변을 생성하지 못했습니다',
-                summary: d.task_summary || '마루 직접 답변', reason: d.reason,
-            });
-            return;
-        }
-        // ① 애매한 지시 → 되묻기 (추측 실행 금지)
-        if (d.action === 'clarify') {
-            // 대표 7/22: 선택지가 2개 이상이면 버튼으로 고르게 (네/아니오 안내 생략). 자유 입력도 가능.
-            const choices = (Array.isArray(d.clarify_choices) ? d.clarify_choices : [])
-                .map(c => String(c || '').trim()).filter(Boolean).slice(0, 6);
-            const q = String(d.clarify_question || '');
-            const hasGuide = /네|아니오|답해/.test(q.slice(-30));
-            await maruFinishOrder(order.id, '질문', {
-                type: 'clarify',
-                question: choices.length ? q : (hasGuide ? q : `${q}\n(네/아니오로 답해주세요 — "네"라고 하시면 위 작업을 전부 진행합니다)`),
-                choices,
-                summary: d.task_summary, reason: d.reason,
-                // 🔴 대표 7/22: 되묻기 체인의 '뿌리 원지시'를 실어둔다 — 다음 답변("네") 결합 시 원래 요청 유지.
-                //   이 되묻기가 이전 되묻기의 답변이면 그 뿌리를 그대로 승계, 아니면 이번 지시가 뿌리.
-                root_content: combinedFrom
-                    ? ((combinedFrom.result && combinedFrom.result.root_content) || combinedFrom.content)
-                    : order.content,
-            });
-            return;
-        }
-
-        // ①-2 기존 결과물에 대한 피드백 → 해당 요원 최근 실행에 연결 저장 + 교훈 추출
-        if (d.action === 'feedback') {
-            const targetQ = await pool.query(
-                `SELECT * FROM agents WHERE name = $1 AND is_deleted = false LIMIT 1`, [d.assignee]);
-            const target = targetQ.rows[0];
-            if (!target) {
-                await maruFinishOrder(order.id, '질문', {
-                    type: 'clarify', question: '어느 요원의 결과물에 대한 피드백인가요? (글샘/미소/세미 등 요원 이름을 함께 말씀해주세요)',
-                    summary: d.task_summary, reason: d.reason,
-                });
-                return;
-            }
-            const lastRun = await pool.query(
-                `SELECT id, result FROM agent_runs WHERE agent_id = $1 AND status = 'done' AND is_deleted = false AND is_test = false${deskRunSameSideSql('', order.created_by_id)}
-                 ORDER BY started_at DESC LIMIT 1`, [target.id]);   // #638
-            const kindMap = { '칭찬': 'good', '수정': 'edited', '지적': 'bad', '코멘트': 'comment' };
-            const fbType = kindMap[d.feedback_kind] || 'comment';
-            const original = lastRun.rows[0]?.result ? JSON.stringify(lastRun.rows[0].result) : null;
-            const fbRow = (await pool.query(
-                `INSERT INTO agent_feedback (agent_id, run_id, feedback_type, original_output, comment)
-                 VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-                [target.id, lastRun.rows[0]?.id || null, fbType, original, order.content])).rows[0];
-            await writeAudit({
-                action: 'create', targetType: 'agent_feedback', targetId: fbRow.id,
-                changes: { after: { via: 'maru', target: target.name, feedback_type: fbType } },
-                source: 'agent_office', actor,
-            });
-            if (fbType !== 'good') extractLessonFromFeedback(fbRow, actor); // 비동기 — 교훈 후보 추출
-            // 대표가 수정·지적 피드백을 주면 live 요원이 그 피드백을 반영해 재작업/재자문 (문서화된 '수정 시 재작업' 경로).
-            // 창작 요원(글샘·미소, 대표 7/21): "다시 써줘/다시 만들어줘/수정해서/다른 안" 같은 명시적 재작업 요청이면 새 안 1라운드 재생성
-            //   (문구·이미지 안 3개 → 피드백 반영해 한 번 더 생성. 단순 칭찬은 재작업 안 함 — 무한 자동 재작성이 아니라 대표 요청 시마다 1회).
-            // 자문·조회 요원(지율·세미·한수·미래)은 지적·코멘트에도 재답변(정확성 우선).
-            const fbRunner = loadAgentRunner(target.name);
-            const creativeAgent = ['글샘', '미소'].includes(target.name);
-            const isRework = /다시|재작성|새로|다른\s*안|한\s*번\s*더|바꿔|고쳐|수정|보완|만들|그려|제작|생성|작성/.test(order.content);
-            const redoTrigger = creativeAgent ? (fbType === 'edited' || isRework) : (fbType !== 'good');
-            if (redoTrigger && fbRunner.live && target.is_active) {
-                const prevConcl = lastRun.rows[0]?.result?.report?.conclusion
-                    || lastRun.rows[0]?.result?.summary || '';
-                const redoVerb = creativeAgent ? '대표 피드백을 반영해 새 안을 한 번 더(1라운드) 만들어라' : '대표 지적을 반영해 처음부터 다시 정확히 계산·작성하라';
-                const redoContent = `${effContent}\n\n[재작업 요청 — 대표 피드백 반영] 직전 결과: "${String(prevConcl).slice(0, 200)}". ${redoVerb}. (창작이면 결론 수치가 아니라 새 안 자체를 만들고, 자문이면 결론 수치는 계산값과 일치시킬 것)`;
-                const redoRoute = {
-                    team: target.team, assignee: target.name,
-                    task_summary: `${target.name} 재작업 (대표 피드백 반영)`, reason: '대표 수정·지적·재작업 요청 반영',
-                };
-                await dispatchLiveAgent(order, redoRoute, {}, actor, null, redoContent);
-                return;
-            }
-            await maruFinishOrder(order.id, '피드백', {
-                type: 'feedback', target: target.name, kind: d.feedback_kind || '코멘트',
-                feedback_id: fbRow.id, summary: d.task_summary, reason: d.reason,
-            });
-            return;
-        }
-
-        // ①-3 일정 분야 → 마루 직접 처리 (조회 즉답 / 등록 확인 1회 / 삭제 불가) — 결합 텍스트 전달 (지시 #6)
-        if (d.action === 'schedule') {
-            // 멀티 서브태스크(대표가 "네"로 전체 승인)면 일정 재확인 없이 바로 등록
-            await maruHandleSchedule(order, d, actor, effContent, { autoRegister: !!opts.multiSeq });
-            return;
-        }
-
-        // ①-4 정산현황 입력 → 마루 직접 처리 (파싱 → 확인 1회 → 부분 저장)
-        if (d.action === 'settlement_input') {
-            // 서버 가드 (7/20 실사고 — 효돈 수량 19를 "19원"으로 저장): 정산관리(품목·수량) 지시는 차단.
-            // 근거: '정산관리' 단어, 또는 금액 단위(원/만/억) 없이 규격·수량 나열이면 자금 집계 입력이 아니다
-            const srcAll = effContent;
-            const looksLikeItemQty = /정산\s*관리/.test(srcAll)
-                || (!/[0-9][0-9,.]*\s*(원|만|억)/.test(srcAll) && /(kg|로얄과|소과|중대과|로얄|가정용|선물용)/.test(srcAll));
-            if (looksLikeItemQty) {
-                await maruFinishOrder(order.id, '안내', {
-                    type: 'route', notice: '정산관리 품목·수량 입력은 아직 마루가 저장할 수 없습니다 — 정산관리 화면에서 직접 입력해주세요. (정산현황 자금 집계 입력이 필요하시면 "정산현황 입력, 효돈 49만원"처럼 금액으로 말씀해주세요)',
-                    reason: '정산관리(품목·수량) ≠ 정산현황(자금 금액) — 오저장 방지 서버 가드 (7/20 사고 박제)',
-                    summary: d.task_summary,
-                });
-                return;
-            }
-            await maruHandleSettlementInput(order, d, actor);
-            return;
-        }
-
-        // ② 배정 — 조건 확정 (지시 원문 서버 파싱이 모델 추출값에 우선 — 1단계 1-1)
-        const today = kstTodayStr();
-        const conditions = {
-            item_keyword: String(d.item_keyword || '').trim(),
-            period: String(d.period || '').trim(),
-            target_date: String(d.target_date || '').trim(),
-        };
-        if (d.assignee === '세미') {
-            // 특정일: 하루 어긋남 방지 (기존 핫픽스 유지) — 결합 텍스트 기준 (지시 #6)
-            if (conditions.target_date || hasExplicitDay(effContent)) {
-                const explicit = parseExplicitDate(effContent, today);
-                if (explicit && explicit !== conditions.target_date) {
-                    console.log(`날짜 보정: 마루 '${conditions.target_date || '(없음)'}' → 원문 파싱 '${explicit}'`);
-                    conditions.target_date = explicit;
-                }
-            }
-            // 월 단위: 'N월/N월달/지난달/이번달/YYYY년 N월' — 2025-04 오해석 사고 재발 방지
-            const em = parseExplicitMonth(effContent, today);
-            if (em) {
-                if (conditions.target_date && !hasExplicitDay(effContent)) {
-                    console.log(`날짜 보정: 특정일 '${conditions.target_date}' 무효화 — 원문은 월 단위 (${em})`);
-                    conditions.target_date = '';
-                }
-                if (em !== conditions.period) {
-                    console.log(`기간 보정: 마루 '${conditions.period || '(없음)'}' → 원문 파싱 '${em}'`);
-                    conditions.period = em;
-                }
-            }
-            // 지시 #7: '이번주/금주' 원문 확정 — 지시 기간 = 산출 기간 (문구·파일 기준 통일)
-            const wk = maruWeekPeriodOverride(conditions.period, effContent);
-            if (wk !== conditions.period) {
-                console.log(`기간 보정: 마루 '${conditions.period || '(없음)'}' → 'this_week' (원문 이번주)`);
-                conditions.period = wk;
-                if (conditions.target_date && !hasExplicitDay(effContent)) conditions.target_date = '';
-            }
-            // 4.5단계 ⑤: 비교 의도 — 비교 키워드 + 기간 2개를 서버가 확정 (모델 재량 없음)
-            // 🔴 대표 7/21: 조회 '종류'(비교·순위)는 이번 새 질문(order.content)에서만 판단한다.
-            //    맥락 이어가기(effContent)로 옛 질문의 '기여/순위' 단어가 새 질문에 붙어 세미가 같은 순위표를 반복하던 버그 수정.
-            //    (비-이어가기 단일 질문은 effContent===order.content라 동작 동일 — 회귀 없음)
-            const typeSrc = order.content || effContent;
-            if (/비교|대비|vs|차이/i.test(typeSrc)) {
-                const cp = parseComparePeriods(typeSrc, today);
-                if (cp) {
-                    conditions.compare = cp;
-                    console.log(`비교 조회 확정: ${cp.a} vs ${cp.b}`);
-                }
-            }
-            // 4.5단계 ⑥: 품목 순위 의도 — 순위/기여/잘 팔린/TOP N (비교와 중복 시 비교 우선). 새 질문 기준(typeSrc)
-            if (!conditions.compare && /순위|기여|잘\s*팔(린|리)|많이\s*(팔(린|려|리)|판매|나(간|가))|가장\s*많이|베스트|best|1위|일위|톱\s*\d*|top\s*\d*/i.test(typeSrc) && /품목|상품|뭐가|무엇|무엇|어떤|뭘|게\s*뭐|것\s*뭐/.test(typeSrc)) {
-                const nm = typeSrc.match(/(?:톱|top)\s*(\d+)/i) || typeSrc.match(/(\d+)\s*위까지/);
-                conditions.rank = { all: /전부|전체\s*품목|모든\s*품목/.test(typeSrc), topN: nm ? Number(nm[1]) : null };
-                console.log(`품목 순위 확정: ${conditions.rank.all ? '전체' : 'TOP ' + (conditions.rank.topN || 10)}`);
-            }
-            // 🔴 대표 7/22: 품목별 '결제가(단가) 이력' 조회 — 매출액이 아니라 그 시기 단가(품목별 금액 화면 데이터).
-            //   결제가는 주마다 변동 → 거래처별·주별 단가 그리드로 조회 (내년에 작년 동기 단가 비교용).
-            //   판단: '결제가/단가' 명시 OR (품목 + 주마다/주차별) 이고, '매출/판매액/팔린'이 아닐 때. 새 질문(typeSrc) 기준.
-            if (!conditions.compare && !conditions.rank) {
-                const priceWord = /결제가|단가/.test(typeSrc);
-                const weeklyItem = /품목/.test(typeSrc) && /주\s*마다|주차\s*별|주\s*별|매주|주간\s*별/.test(typeSrc);
-                const salesWord = /매출|판매액|팔(린|려|았)|얼마\s*(나\s*)?팔|매상/.test(typeSrc);
-                if ((priceWord || weeklyItem) && !salesWord) {
-                    conditions.price_history = true;
-                    console.log(`품목 결제가(단가) 이력 확정: 주간 단가 그리드 (매출 아님)`);
-                }
-            }
-            // 지시 #15: 주차×거래처 지정형 — 주차·거래처 모두 서버가 확정 (모델 재량 없음).
-            // 거래처 무지정 주간 조회("이번주 정산 얼마야")는 기존 동작 유지 — 둘 다 있을 때만 발동
-            // (결제가 이력이면 이 주차×거래처 매출 경로로 새지 않게 제외)
-            if (!conditions.compare && !conditions.price_history) {
-                const pwSpec = parseWeekSpec(effContent, today);
-                const pwPartner = pwSpec ? parsePartnerKeyword(effContent) : null;
-                if (pwSpec && pwPartner) {
-                    conditions.partner_week = { partner: pwPartner, from: pwSpec.from, to: pwSpec.to, label: pwSpec.label };
-                    conditions.period = '';      // 주차 범위가 우선 — 월/이번주 보정과의 혼선 방지
-                    conditions.target_date = '';
-                    console.log(`주차×거래처 확정: ${pwSpec.label} × ${pwPartner}`);
-                }
-            }
-            // 🔴 대표 7/22: 거래처만 지정한 월/기간 매출("효돈 4월 매출")도 그 거래처만 필터.
-            //   주차 없이 거래처만 있을 때 발동 (주차×거래처는 위에서 처리). 필터는 새 질문(order.content) 기준 — 이어가기 결합의 옛 거래처 오염 방지(v5.9.24 교훈).
-            if (!conditions.compare && !conditions.partner_week) {
-                const p = parsePartnerKeyword(order.content || effContent);
-                // CJ(택배)는 거래처 매출 필터 대상 아님 — "택배비 얼마야"가 CJ 0건으로 빠지는 것 방지. 정산 거래처(효돈·대성·기타)만 필터.
-                if (p && p !== 'CJ대한통운') { conditions.partner = p; console.log(`거래처 필터 확정: ${p} · ${conditions.period || conditions.target_date || '이번달'}`); }
-            }
-            // 존재하지 않는 날짜 가드 (예: 4월 31일) — 억지 조회·DB 오류 대신 정직 안내
-            if (conditions.target_date && /^\d{4}-\d{2}-\d{2}$/.test(conditions.target_date) && !isValidDateStr(conditions.target_date)) {
-                const gm = Number(conditions.target_date.slice(5, 7));
-                const gy = Number(conditions.target_date.slice(0, 4));
-                const lastDay = new Date(Date.UTC(gy, gm, 0)).getUTCDate();
-                await maruFinishOrder(order.id, '안내', {
-                    type: 'invalid_date',
-                    notice: `${gm}월은 ${lastDay}일까지입니다 — 『${conditions.target_date}』는 존재하지 않는 날짜예요. 날짜를 확인해서 다시 지시해주세요`,
-                });
-                return;
-            }
-            // 1-2: 오래된 기간(3개월 이상 과거 또는 작년 이전) 조회는 복창 확인 후 실행 (비교 조회도 동일 적용)
-            // 🔴 대표 7/22: 단, 대표가 월/날짜를 명확히 말했으면("4월", "4월 14일") 확인 없이 바로 조회 —
-            //   확인 복창은 '기간 미명시·기본값'으로 빠진 오래된 조회의 오해석 방지용이지, 명시한 월엔 오해석이 없어 마찰만 됨.
-            const explicitPeriodStated = !!(parseExplicitMonth(order.content || effContent, today) || hasExplicitDay(order.content || effContent));
-            let confirmNeeded = false, confirmLabel = '';
-            if (conditions.partner_week) {
-                confirmNeeded = needsQueryConfirm({ from: conditions.partner_week.from }, today);
-                confirmLabel = `『${conditions.partner_week.label} ${conditions.partner_week.partner}』 조회`;
-            } else if (conditions.compare) {
-                const ra = periodRangeOf({ period: conditions.compare.a }, today);
-                const rb = periodRangeOf({ period: conditions.compare.b }, today);
-                confirmNeeded = needsQueryConfirm(ra, today) || needsQueryConfirm(rb, today);
-                confirmLabel = `『${ra ? ra.label : conditions.compare.a} vs ${rb ? rb.label : conditions.compare.b} 비교』`;
-            } else {
-                const range = periodRangeOf(conditions, today);
-                confirmNeeded = needsQueryConfirm(range, today);
-                if (range) confirmLabel = `『${range.label}(${range.from}~${range.to})』 조회`;
-            }
-            if (explicitPeriodStated) confirmNeeded = false; // 명시한 월/날짜는 확인 없이 바로 조회 (대표 7/22)
-            if (confirmNeeded) {
-                await maruFinishOrder(order.id, '질문', {
-                    type: 'query_confirm',
-                    route: { team: d.team, assignee: d.assignee, task_summary: d.task_summary, reason: d.reason },
-                    conditions,
-                    question: `${confirmLabel}로 진행할까요? ("응"으로 답해주세요)`,
-                });
-                return;
-            }
-        }
-        await dispatchLiveAgent(order,
-            { team: d.team, assignee: d.assignee, task_summary: d.task_summary, reason: d.reason },
-            conditions, actor, null, effContent, { awaitExec: !!opts.multiSeq }); // 멀티 서브면 실행 완료까지 대기
-    } catch (err) {
-        // 정직한 오류 표시 — 허위 응답 금지. Anthropic API 오류는 상태코드와 함께 그대로 기록.
-        const errMsg = err?.status
-            ? `Anthropic API 오류 (${err.status}): ${err.message}`
-            : (err?.message || String(err));
-        console.error('마루 라우팅 오류:', errMsg);
-        await pool.query(
-            `UPDATE pending_orders SET status='오류', result=$2, processed_at=NOW() WHERE id=$1`,
-            [order.id, JSON.stringify({ type: 'error', error: errMsg })]).catch(() => {});
-    }
-}
-
 // ───────── #469 클코 창구 (대표 GO 2026-09-29) ─────────
 // 에이전트 오피스 지시는 서버가 AI를 부르지 않고 '대기'로 쌓는다 → 대표 PC의 창구 터미널(scripts/desk/*)이 집어 처리.
-// 엔진 스위치: agent_office_config 'ao_engine' = 'desk'(기본) | 'api'(되돌리기용 — 기존 마루 경로)
-let aoEngineCache = 'desk', aoEngineAt = 0;
-async function aoEngine() {
-    if (Date.now() - aoEngineAt < 30000) return aoEngineCache;
-    try {
-        const r = await pool.query(`SELECT value FROM agent_office_config WHERE key = 'ao_engine'`);
-        const v = r.rows[0] ? r.rows[0].value : null;
-        const m = typeof v === 'string' ? v : (v && v.mode);
-        aoEngineCache = m === 'api' ? 'api' : 'desk';
-    } catch (e) { /* 읽기 실패 = 직전 값 유지 */ }
-    aoEngineAt = Date.now();
-    return aoEngineCache;
-}
 function deskOnline(hb, nowMs) {
     if (!hb || !hb.at) return false;
     const t = Date.parse(hb.at);
@@ -16247,11 +15747,10 @@ setInterval(deskOcrTick, 5000);
 app.get('/api/agent-office/desk-status', authMiddleware, async (req, res) => {
     try {
         const me = req.user.id;
-        const [hbq, cq, eng, lcq, wq, oq] = await Promise.all([
+        const [hbq, cq, lcq, wq, oq] = await Promise.all([
             pool.query(`SELECT value FROM agent_office_config WHERE key='desk_heartbeat'`),
             pool.query(`SELECT status, COUNT(*)::int AS c FROM pending_orders
                         WHERE is_deleted=false AND created_by_id = $1 AND status IN ('대기','처리중','판독완료','확인표작성','승인대기','승인됨') GROUP BY status`, [me]),
-            aoEngine(),
             pool.query(`SELECT value, EXTRACT(EPOCH FROM (NOW() - updated_at))::int AS ago FROM agent_office_config WHERE key='desk_launcher'`),
             // #506(대표 10/3): 처리 중인 지시의 「무슨 요청 · 이어서 보낸 글」 — 화면 문구용(이미지·결과는 안 내림 · 요청 글은 80자까지) · #596 본인 것만 · 이름 없음
             pool.query(`SELECT o.id, LEFT(o.content, 80) AS content, o.reply_to,
@@ -16269,7 +15768,7 @@ app.get('/api/agent-office/desk-status', authMiddleware, async (req, res) => {
         const working = (cnt['처리중'] || 0) + (cnt['판독완료'] || 0) + (cnt['확인표작성'] || 0);
         const myIds = new Set(wq.rows.map(r => r.id));
         res.json({
-            engine: eng, online, state: online ? (working > 0 ? 'busy' : 'idle') : 'offline', last_seen: hb ? hb.at : null,
+            engine: 'desk', online, state: online ? (working > 0 ? 'busy' : 'idle') : 'offline', last_seen: hb ? hb.at : null,
             order_id: online && hb && hb.order_id && myIds.has(hb.order_id) ? hb.order_id : null,
             launcher: lc ? { alive: lcAlive, on: !!lc.on, busy: !!lc.busy, note: lc.note || '', host: lc.host || '' } : null,
             can_wake: lcAlive,
@@ -16316,12 +15815,11 @@ app.post('/api/agent-office/terminal/toggle', authMiddleware, ownerOnly, async (
         const st = await terminalState();
         const want = st.nas.on ? 'off' : 'on';
         const content = want === 'off' ? '나스 터미널 꺼줘' : '나스 터미널 켜줘';
-        const engine = await aoEngine();
         const row = (await pool.query(
             `INSERT INTO pending_orders (content, created_by, created_by_id, status) VALUES ($1, $2, $3, $4) RETURNING *`,
-            [content, `${req.user.name}${req.user.position ? ' ' + req.user.position : ''}`, req.user.id || null, engine === 'desk' ? '처리중' : '대기'])).rows[0];
+            [content, `${req.user.name}${req.user.position ? ' ' + req.user.position : ''}`, req.user.id || null, '처리중'])).rows[0];
         await writeAudit({ action: 'create', targetType: 'pending_order', targetId: row.id, changes: { after: { content, status: row.status, via: 'terminal_toggle' } }, source: 'agent_office', actor: adminActor(req) });
-        if (engine === 'desk') await deskIntake(row, adminActor(req));   // AI 호출 없음 — 종전 지시와 같은 길
+        await deskIntake(row, adminActor(req));   // AI 호출 없음 — 종전 지시와 같은 길
         res.json({ ok: true, order_id: row.id, want, content });
     } catch (err) { handleAdminErr(res, err); }
 });
@@ -16366,7 +15864,7 @@ app.post('/api/agent-office/orders/:id/reply', authMiddleware, async (req, res) 
         await pool.query(`UPDATE pending_orders SET status = '질문종결', processed_at = NOW() WHERE id = $1 AND status = '질문'`, [q.id]);
         await writeAudit({ action: 'create', targetType: 'pending_order', targetId: r.rows[0].id,
             changes: { after: { reply_to: q.id, has_image: !!imageData } }, source: 'agent_office', actor: adminActor(req) });
-        if (aoEngineCache !== 'api') await deskIntake({ id: r.rows[0].id, content: text, run_id: null }, req.user.name);
+        await deskIntake({ id: r.rows[0].id, content: text, run_id: null }, req.user.name);
         res.json({ message: q.status === '질문' ? '답을 보냈어요' : '이어서 지시를 보냈어요', order: r.rows[0] });
     } catch (err) { handleAdminErr(res, err); }
 });
@@ -16730,8 +16228,7 @@ app.post('/api/agent-office/orders', authMiddleware, /* 직원 가능 (대표 7/
         const imageMime = multi ? String(multi[0].mime || '').slice(0, 40) : att ? att.mime : String(req.body?.image_mime || '').slice(0, 40);
         const imageMore = multi ? multi.slice(1).map(im => ({ data: im.data, mime: String(im.mime || '').slice(0, 40) })) : null;
         if (!content && !imageData) throw { status: 400, message: '지시 내용을 입력해주세요' };
-        const engine = await aoEngine();
-        const maxLen = engine === 'desk' ? 2000 : 500;
+        const maxLen = 2000;
         if (content.length > maxLen) throw { status: 400, message: `지시는 ${maxLen}자 이내로 입력해주세요` };
         if (imageData && imageData.length > 14_000_000) throw { status: 400, message: '이미지가 너무 큽니다 (10MB 이내로 올려주세요)' };
         const effText = content || (imageData ? (att && att.fileName ? '[파일 첨부] 확인해줘' : '[이미지 첨부] 오늘 정산관리에 올려줘') : '');
@@ -16740,19 +16237,15 @@ app.post('/api/agent-office/orders', authMiddleware, /* 직원 가능 (대표 7/
             : `INSERT INTO pending_orders (content, image_data, image_mime, file_name, created_by, created_by_id, status) VALUES ($1, $2, $3, $7, $4, $5, $6) RETURNING *`,
             [effText, imageData || null, imageData ? imageMime : null,
              `${req.user.name}${req.user.position ? ' ' + req.user.position : ''}`, req.user.id || null,
-             engine === 'desk' ? '처리중' : '대기', (att && att.fileName) || null].concat(imageMore ? [JSON.stringify(imageMore)] : []))).rows[0];
+             '처리중', (att && att.fileName) || null].concat(imageMore ? [JSON.stringify(imageMore)] : []))).rows[0];
         await writeAudit({
             action: 'create', targetType: 'pending_order', targetId: row.id,
             changes: { after: { content: effText, status: row.status, has_image: !!imageData, ...(imageMore ? { images: imageMore.length + 1 } : {}) } }, // 이미지 원문은 audit 미기록 (용량) · #1104 여러 장이면 장수만
             source: 'agent_office', actor: adminActor(req),
         });
-        if (engine === 'desk') {
-            await deskIntake(row, adminActor(req)); // AI 호출 없음 — 즉답 대상이 아니면 '대기'
-            const cur = (await pool.query(`SELECT id, content, status, result, run_id, created_at, processed_at, created_by FROM pending_orders WHERE id=$1`, [row.id])).rows[0];
-            return res.json({ message: '지시가 접수되었습니다 — 클코가 확인합니다', order: cur, engine });
-        }
-        processOrderWithMaru(row, adminActor(req)); // 비동기 — 응답은 즉시, 결과는 폴링
-        res.json({ message: '지시가 접수되었습니다 — 마루가 분석 중입니다', order: row, engine });
+        await deskIntake(row, adminActor(req)); // AI 호출 없음 — 즉답 대상이 아니면 '대기'
+        const cur = (await pool.query(`SELECT id, content, status, result, run_id, created_at, processed_at, created_by FROM pending_orders WHERE id=$1`, [row.id])).rows[0];
+        res.json({ message: '지시가 접수되었습니다 — 클코가 확인합니다', order: cur, engine: 'desk' });
     } catch (err) { handleAdminErr(res, err); }
 });
 
@@ -16916,12 +16409,8 @@ app.post('/api/agent-office/orders/:id/process', authMiddleware, adminOnly, asyn
         if (!['대기', '오류'].includes(order.status)) {
             throw { status: 400, message: `'${order.status}' 상태의 지시는 재처리할 수 없습니다 (대기/오류만 가능)` };
         }
-        if (await aoEngine() === 'desk') {
-            await pool.query(`UPDATE pending_orders SET status='대기', result=NULL WHERE id=$1`, [order.id]);
-            return res.json({ message: '다시 대기열에 올렸습니다 — 클코가 확인합니다', order: { ...order, status: '대기' } });
-        }
-        processOrderWithMaru(order, adminActor(req)); // 비동기
-        res.json({ message: '마루가 처리를 시작했습니다', order: { ...order, status: '처리중' } });
+        await pool.query(`UPDATE pending_orders SET status='대기', result=NULL WHERE id=$1`, [order.id]);
+        res.json({ message: '다시 대기열에 올렸습니다 — 클코가 확인합니다', order: { ...order, status: '대기' } });
     } catch (err) { handleAdminErr(res, err); }
 });
 

@@ -3,6 +3,7 @@
 //   ④ 창구 invoice-month.js 의 본 메일 표(tax_invoice_seen) = 이 PC 메모리 안 Postgres(pglite) + 가짜 메일 러너
 //   ⑤ 창구 문서 줄
 //   실행: PGLITE_DIR=<@electric-sql/pglite 가 깔린 폴더> node scripts/verify-821-invoice-auto.js
+//   #1416 옛 엔진 삭제로 단언 1개 뺌(「엔진 api = 0건」 · 서버에 engine_api 갈래가 없어짐)
 'use strict';
 const path = require('path'), fs = require('fs');
 const ROOT = path.join(__dirname, '..');
@@ -163,9 +164,6 @@ function world(opt = {}) {
         const base = () => ({ desk_invoice_last: { date: '2026-10-21', mail_at: iso(KST(21, 0, 0)), month1: '2026-10' } });
         const W = world({ store: { ...base(), desk_invoice: { enabled: false } }, mails: [{ at: iso(KST(22, 1, 0)) }] });
         ok((await W.tick(KST(22, 9, 0))) === null && W.orders.length === 0, 'enabled:false = 0건');
-        const W2 = world({ store: base(), mails: [{ at: iso(KST(22, 1, 0)) }], engine: 'api' });
-        const r2 = await W2.tick(KST(22, 11, 0));
-        ok(r2 && r2.why === 'engine_api' && W2.orders.length === 0 && W2.store.desk_invoice_last.mail_at === iso(KST(21, 0, 0)), '엔진 api = 0건 · 기준 그대로(desk 로 돌아오면 그때)');
         const W3 = world({ store: base(), mails: [{ at: iso(KST(22, 1, 0)) }], owner: null });
         const r3 = await W3.tick(KST(22, 11, 0));
         ok(r3 && r3.why === 'owner_missing' && W3.orders.length === 0, '대표 계정 없음 = 0건');
