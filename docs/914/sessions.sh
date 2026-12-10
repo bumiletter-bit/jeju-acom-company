@@ -50,6 +50,19 @@ log() { echo "$(date -u +%Y-%m-%dT%H:%M:%S.000Z) [나스 터미널] $*" >> "$LOG
 # #919 모델 틀 — 표 = $CFG {"models":{창:낱말}} · 낱말 fable|opus|sonnet 만(그 밖·빈칸 = 기본 틀) · 실제 ID 는 model_id
 MODEL_DEFAULT='{"chief":"fable","worker1":"opus","worker2":"opus","worker3":"fable"}'
 model_id() { case "$1" in fable) echo claude-fable-5-2 ;; opus) echo claude-opus-5-5 ;; sonnet) echo claude-sonnet-5-5 ;; *) echo "" ;; esac; }
+# #1411 문맥 창 100만 못 박기 — Fable·Opus 모델 이름 끝에 「[1m]」(창구 #1408 과 같은 까닭 = CLI 가 서버 쪽 기능 설정을 못 받고 뜨면 창이 20만으로 잡혀 자동 요약이 거듭 돎 · 노트북 총괄 설정도 claude-fable-5-2[1m])
+#   나스 터미널은 대표 요금제 전용이라 조건 없이 붙임 · sonnet 은 그대로 · 끄기 = ~/.akkome/sessions.json {"ctx1m":false} 또는 env AKM_SESSIONS_CTX1M=0 → 다음 on·model 부터 꼬리 없음
+#   🔴 대괄호는 셸에서 글롭 → 이 값을 명령 글에 넣을 때는 반드시 따옴표 안에(win_cmd) · tmux send-keys 는 -l(글자 그대로)로만
+ctx1m_on() {
+    case "${AKM_SESSIONS_CTX1M:-}" in 0|false|off) return 1 ;; esac
+    [ -f "$CFG" ] && node -e 'try{const j=require(process.argv[1]);process.exit(j&&j.ctx1m===false?0:1)}catch(e){process.exit(1)}' "$CFG" 2>/dev/null && return 1
+    return 0
+}
+model_arg() {   # 낱말 → claude 에 넘길 모델 이름(꼬리 포함) · 모르는 낱말 = 빈칸
+    local id; id="$(model_id "$1")"
+    case "$1" in fable|opus) ctx1m_on && id="${id}[1m]" ;; esac
+    echo "$id"
+}
 models_json() {   # 기본 틀 위에 표 파일 값을 얹어 {"chief":"fable",…} 한 줄
     node -e 'const d=JSON.parse(process.argv[2]);let j={};try{j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch(e){}const m=(j&&j.models)||{};for(const k of Object.keys(d)){if(["fable","opus","sonnet"].includes(m[k]))d[k]=m[k]}console.log(JSON.stringify(d))' "$CFG" "$MODEL_DEFAULT" 2>/dev/null || echo "$MODEL_DEFAULT"
 }
@@ -90,8 +103,8 @@ perm_init() {   # PERM_W(워커 창 덧붙일 글) · PERM_C(chief 창) · PERM_
     PERM_NOTE="워커 $([ -n "$PERM_W" ] && echo 건너뛰기 || echo 승인창) · 총괄 $([ -n "$PERM_C" ] && echo 건너뛰기 || echo 승인창)"
 }
 win_cmd() {   # --spawn 없으면 「Choose [1/2]」 물음에서 멈춤(10/29 실측) · 모델 = 워커 --model · chief 는 ANTHROPIC_MODEL(remote-control 에 --model 없음) · 권한 = perm_init(#1396)
-    local id; id="$(model_id "$(model_of "$1")")"
-    case "$1" in chief) echo "ANTHROPIC_MODEL=$id claude remote-control --name \"총괄 나스\" --spawn=same-dir${PERM_C:+ $PERM_C}" ;; *) echo "claude --model $id${PERM_W:+ $PERM_W}" ;; esac
+    local id; id="$(model_arg "$(model_of "$1")")"   # #1411 꼬리 [1m] 포함 → 따옴표 안에(글롭 막기)
+    case "$1" in chief) echo "ANTHROPIC_MODEL=\"$id\" claude remote-control --name \"총괄 나스\" --spawn=same-dir${PERM_C:+ $PERM_C}" ;; *) echo "claude --model \"$id\"${PERM_W:+ $PERM_W}" ;; esac
 }
 # 노트북이 켜져 있나 = 실DB agent_office_config 'notebook_alive' {at, host}(노트북 창구가 2분마다 씀 · 워커2) → 지난 분(음수 = 노트북 시계 빠름 = 켜짐) · 없음 = NONE · DB 못 읽음 = ERR(읽기만 · _db.js pool)
 #   #1340(대표 12/2 「노트북 터미널은 다 꺼져 있었는데 안 켜짐」) 출력 = 「지난분 창수 host」 · 창수 = notebook_alive.claude_n(노트북 Claude Code 창 수 · 옛 신호·못 셈 = -)
@@ -298,7 +311,7 @@ fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$CFG" "$tgt" "$val" "$MODEL_
         for w in $WINS; do
             [ "$tgt" = all ] || [ "$w" = "$tgt" ] || continue
             wins_now | tr ' ' '\n' | grep -qx "$w" || continue
-            wid="$(model_id "$(model_of "$w")")"
+            wid="$(model_arg "$(model_of "$w")")"   # #1411 chief 비교(environ 값)·/model 보내기 둘 다 꼬리 포함 이름으로
             if [ "$w" = chief ]; then   # remote-control 서버 창 = /model 받을 곳이 없음 → 모델이 다를 때만 새 환경으로 다시 띄움(④ · 폰 목록의 「총괄 나스」가 새 세션으로 바뀜 · 대화 중이면 끊김)
                 if [ "$(chief_model_now)" = "$wid" ]; then chief_state=unchanged
                 else
@@ -331,5 +344,6 @@ case "${1:-status}" in
     watch) do_watch ;;
     model) do_model "$@" ;;
     _restore) do_restore_bg ;;
+    _wincmd) PERM_W="${AKM_T_PERM_W:-}"; PERM_C="${AKM_T_PERM_C:-}"; for w in ${2:-$WINS}; do printf '%s\t%s\n' "$w" "$(win_cmd "$w")"; done ;;   # #1411 시험용 = 창을 띄울 명령 글만 찍음(아무것도 안 켬 · scripts/verify-1411-sessions.js)
     *) echo '{"error":"사용: sessions.sh on|off|status|model"}'; exit 2 ;;
 esac
