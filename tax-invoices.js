@@ -456,7 +456,7 @@ function mount(app, deps) {
         const gm = mk('month', rs.filter(r => r.issue_date.slice(0, 7) === v.day.slice(0, 7))), ga = mk('all', rs);
         return [gm, ga && (!gm || ga.invoice_ids.length !== gm.invoice_ids.length) ? ga : null].filter(Boolean);
     }
-    // ?q = 적요·상대 이름 포함(글) 또는 금액 일치·포함(숫자) · ?wide=1 = 작성일 −31~+120일(기본 −10~+70)
+    // ?q = 적요·상대 이름 포함(글) 또는 금액 일치·포함(숫자) · ?wide=1 = 작성일 −31~+120일(기본 −10~+70) · #1407 q 가 있으면 그 해 1/1(또는 −120일 중 이른 날)~+120일
     app.get('/api/tax-invoices/:id/bank-candidates', authMiddleware, adminOnly, async (req, res) => {
         try {
             await ready;
@@ -464,7 +464,18 @@ function mount(app, deps) {
             const qRaw = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 50), wide = req.query.wide === '1' || req.query.wide === 'true';
             const v = await invOf(id); if (!v) return res.status(404).json({ error: '그 계산서가 없어요' });
             const sales = v.direction === 'sales', total = num(v.total_amount), day = v.day;
-            const from = shDay(day, wide ? -31 : -10), to = shDay(day, wide ? 120 : 70);
+            /* #1407 찾기 칸에 글·금액이 있으면 기간 = min(작성일이 든 해 1/1, 작성일 −120일) ~ 작성일 +120일(선금·계약금처럼 계산서보다 먼저 나간 돈) · 찾기 없으면 종전 그대로 */
+            const y0 = day.slice(0, 4) + '-01-01', lo = shDay(day, -120);
+            const qDig = qRaw.replace(/[,원\s]/g, ''), qNum = /^\d{2,}$/.test(qDig) ? qDig : null, qTxt = qNum ? null : normName(qRaw);
+            const search = !!(qNum || qTxt);   /* 「,」「-」처럼 정리하면 빈 글이 되는 찾기 = 찾기 없음 */
+            let from = search ? (lo < y0 ? lo : y0) : shDay(day, wide ? -31 : -10), to = shDay(day, search || wide ? 120 : 70);
+            /* #1407-2 ?pf·?pt = 화면에서 고른 조회 기간 · 위 기간과 합침(하한은 더 이른 날 · 상한은 더 늦은 날 = 줄어들지 않음) · 날짜 꼴 아님·거꾸로·400일 넘음 = 무시 */
+            const pDay = (s) => { s = String(s == null ? '' : s); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const t = Date.parse(s + 'T00:00:00Z'); return isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? s : null; };
+            const pf = pDay(req.query.pf), pt = pDay(req.query.pt);
+            const page = !!(pf && pt && pf <= pt && (Date.parse(pt + 'T00:00:00Z') - Date.parse(pf + 'T00:00:00Z')) / 86400000 <= 400);
+            if (page) { if (pf < from) from = pf; if (pt > to) to = pt; }
+            /* can_wide = 「기간 넓혀 보기」를 누르면 기간이 실제로 달라지는지(찾기 중·화면 기간이 넓힌 기간을 이미 덮으면 false → 화면이 단추를 눌 수 없는 꼴로) */
+            const can_wide = !search && (!page || shDay(day, -31) < pf || shDay(day, 120) > pt);
             const txs = (await pool.query(`SELECT b.id, to_char(b.tx_day, 'YYYY-MM-DD') AS d, to_char(b.tx_at, 'HH24:MI') AS t, b.description, b.counterparty, b.account_last4, b.amount,
                     (SELECT COALESCE(SUM(i.total_amount), 0)::bigint FROM tax_invoice_bank_links l JOIN tax_invoices i ON i.id = l.invoice_id WHERE l.deleted_at IS NULL AND l.bank_tx_id = b.id AND l.invoice_id <> $4) AS used_amt,
                     (SELECT COUNT(*)::int FROM tax_invoice_bank_links l WHERE l.deleted_at IS NULL AND l.bank_tx_id = b.id AND l.invoice_id <> $4) AS used_n
@@ -472,7 +483,6 @@ function mount(app, deps) {
             const nm = normName(invName(v));
             const groups = await groupsOf(v);
             const dd = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 86400000);
-            const qDig = qRaw.replace(/[,원\s]/g, ''), qNum = /^\d{2,}$/.test(qDig) ? qDig : null, qTxt = qNum ? null : normName(qRaw);
             let list = txs.map(b => {
                 const amount = num(b.amount), text = normName(`${b.description || ''} ${b.counterparty || ''}`);
                 const diff = total != null ? amount - total : null;
@@ -487,9 +497,35 @@ function mount(app, deps) {
             else if (qTxt) list = list.filter(c => c._t.includes(qTxt));
             list.sort((a, b) => (b.same - a.same) || (!!b.group - !!a.group) || (b.name_hit - a.name_hit)
                 || ((a.diff == null ? Infinity : Math.abs(a.diff)) - (b.diff == null ? Infinity : Math.abs(b.diff))) || (Math.abs(a.day_diff) - Math.abs(b.day_diff)) || (a.tx_id - b.tx_id));
+            /* #1407-3 「나눠 냄 후보」 = 금액이 합계의 정확히 1/2·1/3·1/4 인 줄(다른 계산서에 다 쓰인 줄 제외) → part = 2|3|4 · 표시·순서만(자동 체크·자동 짝 없음)
+               조(split) = 같은 상대 이름(_t 같음)의 후보 2~4줄 합 = 합계 · 줄 수 적은 조 → 작성일에 가까운 조 하나만 · 조 줄은 「금액 같음」 줄 바로 뒤(날짜순)
+               50줄 상한 = 후보를 먼저 채우고 나머지를 종전 순서로 · 후보가 하나도 없으면 candidates·split 은 종전과 같음(part·split 칸을 안 붙임 · window 에는 page·search·can_wide 가 늘 붙음) */
+            let split = null, cut = list.slice(0, CAND_MAX);
+            const parts = total > 0 ? list.filter(c => !c.same && !c.used_up && c.amount > 0 && [2, 3, 4].some(k => c.amount * k === total)) : [];
+            if (parts.length) {
+                for (const c of parts) c.part = total / c.amount;
+                const byName = new Map(); for (const c of parts) if (c._t) { const a = byName.get(c._t) || []; a.push(c); byName.set(c._t, a); }
+                let best = null;
+                for (const arr of byName.values()) {
+                    const a = arr.slice().sort((x, y) => (Math.abs(x.day_diff) - Math.abs(y.day_diff)) || (x.tx_id - y.tx_id)).slice(0, 12);
+                    const walk = (i, pick, sum) => {
+                        if (sum === total && pick.length >= 2) { const far = pick.reduce((s, c) => s + Math.abs(c.day_diff), 0); if (!best || pick.length < best.pick.length || (pick.length === best.pick.length && far < best.far)) best = { pick: pick.slice(), far }; return; }
+                        if (sum >= total || pick.length >= 4) return;
+                        for (let j = i; j < a.length; j++) { pick.push(a[j]); walk(j + 1, pick, sum + a[j].amount); pick.pop(); }
+                    };
+                    walk(0, [], 0);
+                }
+                const setIds = new Set(best ? best.pick.map(c => c.tx_id) : []);
+                if (best) split = { tx_ids: best.pick.slice().sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.tx_id - y.tx_id)).map(c => c.tx_id), n: best.pick.length, sum: total };
+                const keepParts = parts.filter(c => setIds.has(c.tx_id)).concat(parts.filter(c => !setIds.has(c.tx_id))).slice(0, CAND_MAX), keep = new Set(keepParts.map(c => c.tx_id));
+                let room = CAND_MAX - keepParts.length;
+                const body = list.filter(c => { if (keep.has(c.tx_id)) return true; if (c.part) return false; if (room > 0) { room--; return true; } return false; });
+                const setRows = split ? split.tx_ids.map(i => body.find(c => c.tx_id === i)) : [];
+                cut = body.filter(c => c.same).concat(setRows, body.filter(c => !c.same && !setIds.has(c.tx_id)));
+            }
             for (const c of list) delete c._t;
-            res.json({ invoice: { id: v.id, direction: sales ? 'sales' : 'purchase', party_name: invName(v) || '이름 없음', issue_date: day, total_amount: total },
-                window: { from, to, wide }, q: qRaw || null, groups, candidates: list.slice(0, CAND_MAX), more: list.length > CAND_MAX, match: await matchOf(id) });
+            res.json(Object.assign({ invoice: { id: v.id, direction: sales ? 'sales' : 'purchase', party_name: invName(v) || '이름 없음', issue_date: day, total_amount: total },
+                window: { from, to, wide, page, search, can_wide }, q: qRaw || null, groups, candidates: cut, more: list.length > CAND_MAX, match: await matchOf(id) }, split ? { split } : {}));
         } catch (e) { fail(res, e, '통장 후보'); }
     });
     // body = { tx_ids[] | reason, memo?, invoice_ids?[] } · invoice_ids = 같은 통장 거래로 같이 확인할 다른 계산서(같은 방향만 · 30건까지 · 각 계산서에 묶음 1벌 · 한 트랜잭션)

@@ -8,10 +8,19 @@
 //   #1334(대표 12/1 「총괄 창과 대화하는 느낌」): thread = 같은 탭은 한 대화로 이어 감 · livetext = 본문 글도 쓰는 대로 보이기 · owner_opus = 대표 지시는 Opus 고정
 //     🔴 이 셋은 thread_users 에 든 계정만(예 {"thread_users":[1]} · "all" = 전 계정 · 없음 = 꺼짐) · no_timeout = 총 시간 제한 없음 + 움직임 표시(전 계정) · quiet_min = 이 분 동안 움직임이 없으면 화면에 표시만(기본 20 · 저절로 끄지 않음)
 //     model_pick = 대표 요금제 계정이 화면에서 고른 모델(설정 desk_model {계정 id: 'opus'|'fable'})을 씀 · 안 골랐으면 Opus(조회도)
-const DEFAULTS = { off: false, poll: true, stream: true, prefetch: true, route: true, direct: true, lean: true, warm: true, inline: true, settlepar: true, memo_reuse: true, plan: true, thread: true, livetext: true, no_timeout: true, owner_opus: true, model_pick: true };
-const KEYS = ['poll', 'stream', 'prefetch', 'route', 'direct', 'lean', 'warm', 'inline', 'settlepar', 'memo_reuse', 'plan', 'thread', 'livetext', 'no_timeout', 'owner_opus', 'model_pick'];
+const DEFAULTS = { off: false, poll: true, stream: true, prefetch: true, route: true, direct: true, lean: true, warm: true, inline: true, settlepar: true, memo_reuse: true, plan: true, thread: true, livetext: true, ctx1m: true, no_timeout: true, owner_opus: true, model_pick: true };
+const KEYS = ['ctx1m', 'poll', 'stream', 'prefetch', 'route', 'direct', 'lean', 'warm', 'inline', 'settlepar', 'memo_reuse', 'plan', 'thread', 'livetext', 'no_timeout', 'owner_opus', 'model_pick'];
 const QUIET_MIN = 20;   // 도구 하나(자사몰 반영 등)가 10분 넘게 조용할 수 있어 20분
 const FABLE = 'claude-fable-5-2';
+// #1408 문맥 창 100만 못 박기 — CLI 가 서버 쪽 기능 설정을 못 받은 채 뜨면 Fable 창이 20만으로 잡혀 자동 요약이 연달아 돈다(나스 실측 12/10 · 2.1.312)
+//   공식 길 = 모델 이름 꼬리 [1m] · 대표 요금제 실행(keyed 아님)의 Fable·Opus 만 · 콘솔 키·다른 모델은 그대로 · 끄기 = desk_fast {"ctx1m":false}
+//   비교·기록·탭 표에 쓰는 모델 이름(rt.model·FABLE)은 그대로 두고, claude 에 넘기는 인자에만 붙인다
+const CTX_1M = 1000000;
+const cliModel = (model, on, keyed) => { if (!on || keyed || typeof model !== 'string' || model.endsWith('[1m]')) return model; if (model === FABLE) return FABLE + '[1m]'; if (model === 'opus') return 'opus[1m]'; return model; };   /* 콘솔 키(keyed)로는 꼬리가 절대 안 나감 */
+// 결과 줄(result.modelUsage)에서 가장 작은 문맥 창 — 여러 모델이 섞이면 작은 쪽
+const usageWindow = mu => { if (!mu || typeof mu !== 'object') return null; let m = null; for (const v of Object.values(mu)) { const n = v && Number(v.contextWindow); if (n > 0 && (m == null || n < m)) m = n; } return m; };
+// 로그 한 줄(없으면 null) — 요약이 돌았거나, 100만을 못 박았는데도 창이 100만 미만일 때만
+const ctxNote = (info, want1m) => { const w = info && Number(info.ctx_window) || 0, k = info && Number(info.compacts) || 0; return k > 0 || (want1m && w > 0 && w < CTX_1M) ? `문맥 창 ${w || '모름'} · 요약 ${k}번` : null; };
 // 고른 값 → 쓸 모델(안 골랐으면 Opus = 화면에 보이는 글과 같게) · 다시 시도는 Opus 로
 const pickModel = (cfg, uid, retry) => { const v = cfg && typeof cfg === 'object' ? cfg[String(uid)] : null; return v === 'fable' && !retry ? FABLE : 'opus'; };
 // Fable 을 못 쓰는 오류(모델 거절·한도·과부하)인가 — 도구를 한 번도 안 쓴 실행만(이미 한 일을 두 번 하지 않게)
@@ -20,7 +29,7 @@ const modelFail = i => !!(i && i.is_error && !i.tools && !i.no_session && ([400,
 const threadOn = (f, uid) => !!f && (f.thread_users === 'all' || (Array.isArray(f.thread_users) && uid != null && f.thread_users.includes(Number(uid))));
 function settings(cfg) {
     const c = cfg && typeof cfg === 'object' ? cfg : {};
-    if (c.off === true) return { off: true, poll: false, stream: false, prefetch: false, route: false, direct: false, lean: false, warm: false, inline: false, settlepar: false, memo_reuse: false, plan: false, thread: false, livetext: false, no_timeout: false, owner_opus: false, model_pick: false };
+    if (c.off === true) return { off: true, ctx1m: false, poll: false, stream: false, prefetch: false, route: false, direct: false, lean: false, warm: false, inline: false, settlepar: false, memo_reuse: false, plan: false, thread: false, livetext: false, no_timeout: false, owner_opus: false, model_pick: false };
     const o = Object.assign({}, DEFAULTS);
     for (const k of KEYS) if (c[k] === false) o[k] = false;
     o.quiet_min = Number.isFinite(c.quiet_min) && c.quiet_min >= 1 && c.quiet_min <= 600 ? c.quiet_min : QUIET_MIN;
@@ -316,7 +325,7 @@ function stepText(name, input) {
     return null;
 }
 function streamWatcher(cb) {
-    let say = '', preview = false, tools = 0;   // #1334 본문 글(cb.text 일 때만) — 답 미리 보기가 한 번 뜨면 그 뒤 본문 글은 덮지 않는다
+    let say = '', preview = false, tools = 0, compacts = 0;   // #1408 compacts = 자동 요약(compact_boundary) 횟수   // #1334 본문 글(cb.text 일 때만) — 답 미리 보기가 한 번 뜨면 그 뒤 본문 글은 덮지 않는다
     const blocks = new Map();     // 쓰는 중인 도구 입력 조각(index → {name, json})
     let lastStep = '', lastLive = '', lastLiveAt = 0, pendingLive = null, liveTimer = null;
     const pushStep = t => { if (!t || t === lastStep) return; lastStep = t; try { cb.onStep && cb.onStep(t); } catch (e) { /* 무시 */ } };
@@ -350,6 +359,7 @@ function streamWatcher(cb) {
                 else if (e.type === 'message_start') blocks.clear();
                 return;
             }
+            if (j.type === 'system' && j.subtype === 'compact_boundary') { compacts++; return; }   // #1408
             if (j.type === 'system' && j.subtype === 'init' && j.session_id) { try { cb.onSession && cb.onSession(j.session_id); } catch (e) { /* 무시 */ } return; }   // #1334
             if (j.type === 'assistant' && j.message && Array.isArray(j.message.content)) {
                 for (const c of j.message.content) if (c.type === 'tool_use') { tools++; pushStep(stepText(c.name, c.input)); }
@@ -357,7 +367,7 @@ function streamWatcher(cb) {
             }
             if (j.type === 'result') {
                 // #798: error 열쇠(예 authentication_failed = 대표 요금제 로그인 만료)와 결과 글 앞부분도 넘긴다 — launcher 가 콘솔 키로 다시 돌릴지 판단
-                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, tools, api_status: j.api_error_status || null, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '', no_session: !!(j.is_error && Array.isArray(j.errors) && j.errors.some(x => /No conversation found/i.test(String(x)))), ctx: usageCtx(j.usage) }); } catch (e) { /* 무시 */ }   // #1378 ctx = 지금 문맥 크기   // #1334 no_session = 이어 갈 세션이 사라짐
+                try { cb.onResult && cb.onResult({ cost_usd: j.total_cost_usd, turns: j.num_turns, api_ms: j.duration_api_ms, is_error: !!j.is_error, tools, api_status: j.api_error_status || null, error: j.error || null, result_text: typeof j.result === 'string' ? j.result.slice(0, 300) : '', no_session: !!(j.is_error && Array.isArray(j.errors) && j.errors.some(x => /No conversation found/i.test(String(x)))), ctx: usageCtx(j.usage), ctx_window: usageWindow(j.modelUsage), compacts }); compacts = 0; } catch (e) { /* 무시 */ }   // #1378 ctx = 지금 문맥 크기   // #1334 no_session = 이어 갈 세션이 사라짐
             }
         },
     };
@@ -379,4 +389,4 @@ function qtyAnswer(stdout) {
     return { title: '중간발주 집계 (' + String(meta.at || '').slice(5) + ')', answer: body + tail, attachments: files };
 }
 
-module.exports = { SLIM, NOTE_HEADS, slimNoteDue, slimNoteNow, noteCheck, slimPlan, usageCtx, notePrompt, slimIntro, DEFAULTS, settings, threadOn, FABLE, pickModel, modelFail, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };
+module.exports = { CTX_1M, cliModel, usageWindow, ctxNote, SLIM, NOTE_HEADS, slimNoteDue, slimNoteNow, noteCheck, slimPlan, usageCtx, notePrompt, slimIntro, DEFAULTS, settings, threadOn, FABLE, pickModel, modelFail, route, settleImage, inlineFinalOrder, memoKey, memoPlan, memoSummary, memoMerge, memoCachePut, MEMO_REUSE_DAYS, PLAN_GO, planGo, planCheck, planClean, planAnswer, streamWatcher, livePreview, lenientString, stepText, qtyAnswer };

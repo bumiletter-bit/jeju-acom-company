@@ -495,7 +495,8 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         if (key) env.ANTHROPIC_API_KEY = key; else delete env.ANTHROPIC_API_KEY;
         // #829 지시 전문은 명령줄 인자가 아니라 stdin 으로 준다(-p 는 인자 문장이 없으면 stdin 전체를 문장으로 읽음) — 명령줄 길이 상한(ENAMETOOLONG)·프로세스 목록 노출 제거 · --add-dir 가 문장을 폴더로 삼키는 함정도 사라짐
         const promptText = (opt.prompt || promptFor(order)) + (opt.clobe ? opt.clobe.note : '');   // #1401-D 클로브가 붙은 실행만 쪽지 한 덩이
-        const args = ['-p', '--model', opt.model || MODEL, '--dangerously-skip-permissions', '--add-dir', ROOT];
+        const m0 = opt.model || MODEL, m1 = fast.cliModel(m0, opt.ctx1m, !!key);   // #1408 문맥 창 100만 못 박기(이름 꼬리 [1m])
+        const args = ['-p', '--model', m1, '--dangerously-skip-permissions', '--add-dir', ROOT];
         // #1401-D 클로브AI = 이 실행 한 번에만 붙임(--mcp-config) + 문지기 훅(--settings) · 열린 도구 이름은 환경 변수로(clobe-gate.js 가 그 이름만 통과)
         delete env.CLOBE_RAW_DIR;
         if (opt.clobe && !opt.clobe.fail) { args.push(...opt.clobe.args.filter(a => !(opt.lean && a === '--strict-mcp-config'))); env.CLOBE_ALLOW = opt.clobe.allow; env.CLOBE_ORDER = String(order.id); if (opt.clobe.lane === 'sync') { env.CLOBE_RAW_DIR = path.join(DESK_DIR, `.scratch${order.id}`, 'clobe-raw'); env.MAX_MCP_OUTPUT_TOKENS = clobe.MCP_OUT; } /* 손 받기도 응답 원문을 받아 둠(#1401-D4) */ }
@@ -530,7 +531,7 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
                     pool.query(`UPDATE pending_orders SET result = $2 WHERE id = $1 AND status = '처리중'`,
                         [order.id, JSON.stringify(Object.assign({ type: 'live', text: String(text).slice(0, 20000) }, mv.act()))]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
                 },
-                onResult: r => { Object.assign(info, r); },
+                onResult: r => { Object.assign(info, r); const cn = fast.ctxNote(r, m1 !== m0); if (cn) log(`#${order.id} ${cn}`); },   // #1408
             });
             let buf = '';
             child.stdout.setEncoding('utf8');   // 한글이 조각 경계에서 깨지지 않게
@@ -560,18 +561,18 @@ const warm = new Map();
 const WARM_IDLE_MS = 20 * 60 * 1000;
 const PARALLEL = Math.max(1, Math.min(8, parseInt(process.env.DESK_PARALLEL, 10) || 4));   // #503(대표 10/3 「창구 4개」): 동시에 돌리는 창구 수
 const WARM_MAX = PARALLEL;
-const warmKey = (key, model, effort) => (key ? 'key' : 'sub') + ':' + model + (effort ? ':' + effort : '');
-function warmSpawn(key, model, lean, effort) {
+const warmKey = (key, model, effort, ctx1m) => (key ? 'key' : 'sub') + ':' + fast.cliModel(model, ctx1m, !!key) + (effort ? ':' + effort : '');   // #1408 꼬리가 붙는 실행은 따로 켬(설정을 바꾸면 새 창구)
+function warmSpawn(key, model, lean, effort, ctx1m) {
     const exe = findClaude();
     if (!exe) return null;
     const env = Object.assign({}, process.env);
     if (key) env.ANTHROPIC_API_KEY = key; else delete env.ANTHROPIC_API_KEY;
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-        '--model', model, '--dangerously-skip-permissions', '--add-dir', ROOT];
+        '--model', fast.cliModel(model, ctx1m, !!key), '--dangerously-skip-permissions', '--add-dir', ROOT];
     if (lean) args.push('--setting-sources', 'project,local', '--strict-mcp-config');
     if (effort) args.push('--effort', effort);
     const child = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-    const w = { k: warmKey(key, model, effort), child, busy: false, dead: false, last: Date.now(), onOut: null, onLine: null, onExit: null, used: 0 };
+    const w = { k: warmKey(key, model, effort, ctx1m), child, busy: false, dead: false, last: Date.now(), onOut: null, onLine: null, onExit: null, used: 0 };
     let buf = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', d => {
@@ -596,14 +597,14 @@ function warmReap(all) {
 }
 function runWarm(order, key, opt) {
     const model = opt.model || MODEL;
-    let w = warm.get(warmKey(key, model, opt.effort));
+    let w = warm.get(warmKey(key, model, opt.effort, opt.ctx1m));
     const reused = !!(w && !w.dead && !w.busy);
     if (!reused && !(w && w.busy)) {
         // 살려 두는 창구는 2개까지 — 넘으면 가장 오래 쉰 것을 끈다(메모리 아끼기)
         const idle = [...warm.values()].filter(x => !x.busy).sort((a, b) => a.last - b.last);
         while (warm.size >= WARM_MAX && idle.length) { const x = idle.shift(); warm.delete(x.k); warmEnd(x); }
     }
-    if (!reused) w = (w && w.busy) ? null : warmSpawn(key, model, opt.lean, opt.effort);
+    if (!reused) w = (w && w.busy) ? null : warmSpawn(key, model, opt.lean, opt.effort, opt.ctx1m);
     if (!w) return runDesk(order, key, opt);   // 살려 둔 창구가 바쁘거나 못 켰으면 종전 방식
     return new Promise(resolve => {
         fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -632,7 +633,7 @@ function runWarm(order, key, opt) {
                 pool.query(`UPDATE pending_orders SET result = $2 WHERE id = $1 AND status = '처리중'`,
                     [order.id, JSON.stringify(Object.assign({ type: 'live', text: String(text).slice(0, 20000) }, mv.act()))]).catch(e => log('미리 보기 기록 실패(무시): ' + e.message));
             },
-            onResult: r => { Object.assign(info, r); finish(r.is_error ? 1 : 0); },
+            onResult: r => { Object.assign(info, r); const cn = fast.ctxNote(r, fast.cliModel(model, opt.ctx1m, !!key) !== model); if (cn) log(`#${order.id} ${cn}`); finish(r.is_error ? 1 : 0); },   // #1408
         });
         const timer = opt.noTimeout ? null : setTimeout(() => { log(`#${order.id} 25분을 넘겨 중단`); try { w.child.kill(); } catch (e) { /* 이미 끝남 */ } }, RUN_TIMEOUT_MS);   // #1334
         w.onOut = () => mv.out();
@@ -985,7 +986,7 @@ async function handle(order, key) {
             if (inl) log(`#${order.id} 규칙 문서 미리 넣음 (${inl.name}${inl.withData ? ' + 자료' : ''} · ${inl.text.length}자)`);
             if (got) {
                 const lt = thrOn && f.stream && f.livetext && !got.final_order_memo;   // 화면이 만든 메모 읽기는 글을 안 보인다
-                const ropt = { model: rt.model, prompt: promptPrefetched(order, got, inl, { livetext: lt }), stream: f.stream, lean: f.lean, effort: f.effort, runId: got.run_id, live: f.stream && order.status !== '승인됨', livetext: lt, noTimeout: f.no_timeout && !got.final_order_memo /* 화면에 카드가 없어 멈춰도 사람이 못 보고 못 끔 → 종전 25분 */, quietMin: f.quiet_min };
+                const ropt = { model: rt.model, prompt: promptPrefetched(order, got, inl, { livetext: lt }), stream: f.stream, lean: f.lean, ctx1m: f.ctx1m, effort: f.effort, runId: got.run_id, live: f.stream && order.status !== '승인됨', livetext: lt, noTimeout: f.no_timeout && !got.final_order_memo /* 화면에 카드가 없어 멈춰도 사람이 못 보고 못 끔 → 종전 25분 */, quietMin: f.quiet_min };
                 if (cb) ropt.clobe = cb;   // #1401-D
                 // #1334 같은 탭이면 앞 세션을 이어서 — 탭 기억이 대신하므로 다른 탭 글이 섞일 수 있는 recent_talk(그 사람의 최근 1시간)은 뺀다
                 let root = 0;
@@ -1053,7 +1054,7 @@ async function handle(order, key) {
             if (f.stream) {   // 미리 받기를 껐을 때: 단계 기록에 쓸 실행 번호는 창구가 받은 뒤에야 생긴다 → 잠깐 기다렸다 찾는다
                 setTimeout(async () => { try { runId = (await pool.query(`SELECT run_id FROM pending_orders WHERE id = $1`, [order.id])).rows[0].run_id; } catch (e) { /* 무시 */ } }, 20000).unref();
             }
-            const ropt = { model: rt.model, stream: f.stream, lean: f.lean, effort: f.effort, get runId() { return runId; }, live: f.stream && order.status !== '승인됨' };   // #1334 미리 받기를 끄면 지시 종류를 몰라 전부 종전(25분 · 탭 대화·본문 글 없음)
+            const ropt = { model: rt.model, stream: f.stream, lean: f.lean, ctx1m: f.ctx1m, effort: f.effort, get runId() { return runId; }, live: f.stream && order.status !== '승인됨' };   // #1334 미리 받기를 끄면 지시 종류를 몰라 전부 종전(25분 · 탭 대화·본문 글 없음)
             r = await runDesk(order, key, ropt);
             if (!key && st.key && isAuthFail(r) && !ender.fired) {   /* #799 사람이 종료했으면 다시 돌리지 않음 */   // #798
                 st.subAuthFailAt = Date.now(); st.note = SUB_LOGIN_NOTE;
