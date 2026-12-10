@@ -1,3 +1,12 @@
+## v5.9.906 (2026-12-10) — #1416-2 옛 마루 부속 정리 2차(server.js −2,479줄 · 요원 파일 8개 · 옛 지시함 MCP 서버) · 화면·동작 변화 0
+
+- **대표 결정**: 「2차도 해 · 지시함 연결 안 써(지금은 리모트 컨트롤)」.
+- **지운 것(server.js)**: POST /agents/:id/run · feedback·lessons 라우트 · capability-test · 스모크·역량 점검(maruDecide·dispatchLiveAgent·executeCapabilityTest 등) · 교훈 뽑기 · #396 정산 이미지 진단 러너(60초 타이머)·settleOcrRead 3종 · MARU_MODEL 상수 · 옛 지시함 MCP 서버(/mcp/:secret 3라우트·MCP_TOOLS·handleMcpRpc·svcRegisterInstruction 등)와 지시함 상태 텔레그램 알림. 고른 기준 = 구문 분석으로 「살아 있는 코드에서 닿지 않는 선언」만.
+- **지운 파일**: agents/글샘·기안·미래·미소·예리·지율·한결·한수.js · scripts/verify-421-geulsaem.js.
+- **남긴 것**: 창구 길(deskIntake·deskOcrTick·settlementOcrBuildConfirm·maruTrySettlement*·maruFinishOrder·saveReportFile 등) · agents/세미.js(계산서 화면이 _fetchSettlements 를 빌려 씀) · 일정·품목·정산·승인 svc*(화면 라우트가 씀) · 긴급 호출 타이머(urgent_call_request → 텔레그램) · 화면 쪽 옛 코드(app.js 옛 함수·index.html data-ao-legacy = 3차 후보 · 지금 화면에서 닿는 길 없음) · GET /agents·growth·misroute-stats·archive·generateMisoMedia · docs/knowledge · DB 표(cc_instructions·agent_feedback·agent_lessons)·설정 키·env MCP_AUTH_TOKEN 무접촉.
+- **검증**: 지운 뒤 구문 분석 재실행(미정의 이름 새로 0) · verify-1416-desk-write 50/50 · 1184-desk 44·1184-settle 16·814 136·1383 101·821 70·1402 87 · 로컬 읽기 전용 기동 2분 오류 0 · 대표·직원 16개 메뉴 순회 pageerror·콘솔·API 오류 0 · 워커1·워커2 읽기 점검 막을 것 0. 못 본 것 = 정산 확인표 창·정산 이미지 저장 실물·실서버.
+- **알아 둘 것**: /mcp 주소는 이제 화면 기본 응답으로 떨어짐 · 대표 claude.ai 의 「제주아꼼이네 관리」 커넥터는 연결 실패로 보임(대표가 앱 설정에서 지우면 됨) · 텔레그램 스위치 ccbox 는 칸만 남음.
+
 ## v5.9.905 (2026-12-10) — #1416 옛 마루 엔진 정리 1차(server.js −524줄) · 화면·동작 변화 0
 
 - **발단**: 대표 「마루도 낡은 거니까 확인 후 이상 없으면 정리 · 옛 엔진으로 되돌리는 길 이제 안 씀」. 조사 = MARU_MODEL 을 읽는 7곳은 지금 운영(창구)에서 한 곳도 안 불림 · 마지막 마루 실행 9/13 · 문의 3채널 자동답변은 QNA_MODEL 이라 무관 · 설정 ao_engine 줄은 원래 없음.

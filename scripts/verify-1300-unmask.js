@@ -2,6 +2,7 @@
 //   🔴 실DB·실네이버·실AI·실텔레그램 0 · server.js 를 띄우지 않음 · 포트 안 씀
 //   server.js 실코드를 떼어(가짜 fetch·가짜 pool·가짜 Anthropic) 실행 · 비교 기준 = `git show HEAD:server.js`(BASE_SV 로 바꿀 수 있음)
 //   node scripts/verify-1300-unmask.js
+//   #1416-2 요원 모듈(agents/글샘.js) 삭제로 ⑦ 「글샘 AI 재료」 단언 1개 뺌
 'use strict';
 const path = require('path'); const fs = require('fs'); const { execSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
@@ -114,9 +115,7 @@ function build(src) {
         void naverMaskContact;
     }
 
-    console.log('⑦ 글샘 AI 재료');
-    const gs = norm(fs.readFileSync(path.join(ROOT, 'agents', '글샘.js'), 'utf8'));
-    ok(/skipI\.rows\.map\(x => `- \(고객문의\) \$\{maskContact\(/.test(gs), '글샘 「SKIP 고객문의 예」 = 주입 전 maskContact');
+    console.log('⑦ 반품 알림 줄');
     ok(!/naverMaskContact\(|claimTelMask\(/.test(newSrc.split('\n').filter(l => /tgMask\(/.test(l) && /claim/.test(l)).join('\n')), '반품 알림 줄에 가림 함수 0');
     ok(!/claimTelMask/.test(newSrc), 'claimTelMask 쓰는 곳 0(함수 뺌)');
 
