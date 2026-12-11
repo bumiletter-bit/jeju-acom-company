@@ -1,0 +1,207 @@
+// #1433 검증 — 손님 연락 창 속도(목록이 숫자 셈을 안 기다림 · 톡톡 목록 좁은 CTE · 기억 30초) + 재발 막이(느린 조회 기록·알림 · 새벽 좁은 칸 ANALYZE)
+//   🔴 실DB·실서버·바깥 호출 0 · DB = 이 PC 메모리 PGlite · 가짜 손님 글만 · 서버 기동 0 · 포트 안 씀
+//   「종전」 = 고정 커밋 097dc29 의 inbox-threads.js(이 지시 직전 · HEAD 가 아니라 못 박음) — 끝나면 임시 파일을 지운다
+//   실행: PGLITE_DIR=<@electric-sql/pglite 가 깔린 폴더> node scripts/verify-1433-inbox-speed.js   (안 주면 ~/.akkome/pglite)
+//   나중 수정이 아래를 되돌리면 깨진다: ①threads 가 숫자 셈을 기다림 ②톡톡 목록 결과가 종전과 달라짐 ③w CTE 에 긴 글·to_jsonb 가 돌아옴 ④쓰기 뒤 기억을 안 비움 ⑤느림 기록에 길 이름·횟수·시간 밖의 값
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os');
+const { execFileSync } = require('child_process');
+const ROOT = path.resolve(__dirname, '..'); const BASE = '097dc29';
+const PGDIR = process.env.PGLITE_DIR || path.join(os.homedir(), '.akkome', 'pglite');
+if (!fs.existsSync(path.join(PGDIR, 'node_modules', '@electric-sql', 'pglite'))) { console.log('PGLITE_DIR 필요 — ' + PGDIR); process.exit(2); }
+const { PGlite } = require(path.join(PGDIR, 'node_modules', '@electric-sql', 'pglite'));
+let pass = 0, fail = 0;
+const ok = (cond, name, extra) => { if (cond) pass++; else fail++; console.log((cond ? '  ✅ ' : '  ❌ ') + name + (!cond && extra !== undefined ? '  → ' + JSON.stringify(extra).slice(0, 600) : '')); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const OLD_FILE = path.join(ROOT, '.v1433-old-inbox-threads.js');
+const NEW_SRC = fs.readFileSync(path.join(ROOT, 'inbox-threads.js'), 'utf8');
+const SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8').split('\r\n').join('\n');
+const cut = (src, a, b) => { const i = src.indexOf(a); if (i < 0) throw new Error('표식 없음: ' + a); const j = src.indexOf(b, i + a.length); if (j < 0) throw new Error('끝 표식 없음: ' + b); return src.slice(i, j); };
+
+// ── 가짜 자료(씨앗 고정) ──
+let seed = 1433; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+const MSGS = ['귤이 언제 오나요', '배송 문의드려요', '이 상품을 문의합니다.', '이 상품을 문의합니다', '[직원 직접답변]', '[이미지 전송]', '', 'www.광고.com 상위 노출 해드립니다', '[메시지1] 이 상품을 문의합니다.\n[메시지2] 선물용 되나요', '환불 답 주세요', '100%_할인 되나요'];
+const BOTS = ['안녕하세요 답변드립니다 귤은 내일 발송', '[SKIP-무응답]', '[AI에러] 시간 초과', '[쿨다운] 30분', '[1회응대] 넘김', '[직원응답] 접음', '[직영몰-없는상품-무응답] x', '[직영몰-금액거름-무응답] y', '[이미지] 사진', ''];
+const STAFFS = ['', '', '', '네 내일 나갑니다', '[에이전트오피스·가영] 확인했습니다 | 추가 답 드려요', '[에이전트오피스] 답'];
+function talkRows(nUsers) {
+    const rows = []; let sec = 0;
+    for (let u = 0; u < nUsers; u++) {
+        const uid = (u % 17 === 0 ? 'kakao:' : u % 23 === 0 ? 'mall:' : '') + 'user' + u;
+        const n = 1 + Math.floor(rnd() * 6); const base = Math.floor(rnd() * 36 * 86400);   // 0~36일 전(30일 밖 포함)
+        for (let k = 0; k < n; k++) {
+            sec += 7; const ago = base + k * 3600 + sec; const bot = pick(BOTS); const answered = bot && !bot.startsWith('[') ? rnd() < 0.9 : false; const staff = pick(STAFFS);
+            rows.push({ uid, item: pick(['기타', '타이벡감귤', '황금향 선물용']), message: pick(MSGS), answered, bot, staff, ago, sat: staff && rnd() < 0.7 ? Math.max(1, ago - 600) : null,
+                rev: rnd() < 0.15 ? Math.max(1, ago - 300) : null, by: '가영', sc: rnd() < 0.5 ? '배송 안내' : null, ts: rnd() < 0.2 ? 'biz' : null, img: null });
+        }
+    }
+    return rows;
+}
+const LOG_DDL = (t, withTs) => `CREATE TABLE ${t} (id SERIAL PRIMARY KEY, user_id TEXT, item TEXT, message TEXT, answered BOOLEAN, bot_response TEXT, staff_response TEXT, image_url TEXT, received_at TIMESTAMP, reviewed_at TIMESTAMP, reviewed_by VARCHAR(50), scenario_name TEXT, staff_at TIMESTAMPTZ${withTs ? ', talk_store VARCHAR(10)' : ''})`;
+async function fillLogs(db, t, rows, withTs) {
+    await db.query(LOG_DDL(t, withTs));
+    for (const x of rows) await db.query(`INSERT INTO ${t} (user_id, item, message, answered, bot_response, staff_response, received_at, reviewed_at, reviewed_by, scenario_name, staff_at${withTs ? ', talk_store' : ''})
+        VALUES ($1,$2,$3,$4,$5,$6, (NOW() AT TIME ZONE 'UTC') - ($7 || ' seconds')::interval, CASE WHEN $8::text IS NULL THEN NULL ELSE (NOW() AT TIME ZONE 'UTC') - ($8 || ' seconds')::interval END, $9, $10, CASE WHEN $11::text IS NULL THEN NULL ELSE NOW() - ($11 || ' seconds')::interval END${withTs ? ', $12' : ''})`,
+        [x.uid, x.item, x.message, x.answered, x.bot, x.staff, String(x.ago), x.rev == null ? null : String(x.rev), x.rev == null ? null : x.by, x.sc, x.sat == null ? null : String(x.sat)].concat(withTs ? [x.ts] : []));
+}
+async function fillPosts(db, T) {
+    const ddl = (t, id, idType) => `CREATE TABLE ${t} (${id} ${idType} PRIMARY KEY, raw JSONB, answered BOOLEAN, ai_status VARCHAR(10), ai_scenarios JSONB, ai_draft TEXT, posted_at TIMESTAMP, posted_by VARCHAR(50), post_error TEXT, reviewed_at TIMESTAMP, reviewed_by VARCHAR(50), collected_at TIMESTAMP DEFAULT NOW(), store VARCHAR(10))`;
+    await db.query(ddl(T.qnas, 'question_id', 'BIGINT')); await db.query(ddl(T.inquiries, 'inquiry_id', 'TEXT'));
+    for (let i = 1; i <= 45; i++) {
+        const ago = Math.floor(rnd() * 34 * 86400) + i; const done = rnd() < 0.5; const auto = done && rnd() < 0.5; const st = pick([null, 'claim', 'skip', 'staff', 'ok']);
+        const common = [done && rnd() < 0.5, st, !done && rnd() < 0.4 ? '초안 글 ' + i : (done ? '등록한 답 ' + i : null), done ? String(Math.max(1, ago - 100)) : null, done ? (auto ? 'auto' : '가영') : null, !done && rnd() < 0.2 ? '등록 실패' : null, rnd() < 0.2 ? String(Math.max(1, ago - 50)) : null, String(ago), rnd() < 0.25 ? 'biz' : null];
+        const ins = (t, id, idv, raw) => db.query(`INSERT INTO ${t} (${id}, raw, answered, ai_status, ai_draft, posted_at, posted_by, post_error, reviewed_at, collected_at, store)
+            VALUES ($1, $2::jsonb, $3, $4, $5, CASE WHEN $6::text IS NULL THEN NULL ELSE (NOW() AT TIME ZONE 'UTC') - ($6 || ' seconds')::interval END, $7, $8, CASE WHEN $9::text IS NULL THEN NULL ELSE (NOW() AT TIME ZONE 'UTC') - ($9 || ' seconds')::interval END, (NOW() AT TIME ZONE 'UTC') - ($10 || ' seconds')::interval, $11)`, [idv, JSON.stringify(raw)].concat(common));
+        const iso = new Date(Date.now() - ago * 1000).toISOString();
+        await ins(T.qnas, 'question_id', 1000 + i, { product_name: '타이벡감귤 ' + i, question: '귤 문의 ' + i + (i % 7 ? '' : ' 답 주세요'), answer: done ? '센터 답 ' + i : '', create_date: iso });
+        await ins(T.inquiries, 'inquiry_id', String(5000 + i), { title: '주문 문의 ' + i, content: '내용 ' + i, product_name: '황금향 ' + i, product_option: '선물용 3kg', category: pick(['배송', '교환', '']), registered_at: iso, answer_content: done ? '답 내용 ' + i : '' });
+    }
+}
+const shape = l => l.map(th => Object.assign({}, th, { _card: th._card, _bot: th._bot }));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function fakeApp() { const routes = {}; const reg = m => (p, ...h) => { routes[m + ' ' + p] = h[h.length - 1]; }; return { get: reg('GET'), post: reg('POST'), put: reg('PUT'), delete: reg('DELETE'), use() { }, routes }; }
+const call = (app, key, req) => new Promise((resolve, reject) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(o) { resolve({ code: this.code, body: o }); } }; Promise.resolve(app.routes[key](Object.assign({ query: {}, params: {}, body: {}, user: { id: 1, name: '시험', role: 'admin' } }, req), res)).catch(reject); });
+
+(async () => {
+    fs.writeFileSync(OLD_FILE, execFileSync('git', ['show', BASE + ':inbox-threads.js'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+    try {
+        const db = new PGlite();
+        const sqls = []; let slowRe = null, slowMs = 0;
+        const q = async (s, p) => { sqls.push(String(s)); if (slowRe && slowRe.test(String(s))) await sleep(slowMs); return db.query(s, p); };
+        const pool = { query: q, connect: async () => ({ query: q, release() { } }) };
+        await db.query(`CREATE TABLE agent_office_config (key TEXT PRIMARY KEY, value JSONB, updated_at TIMESTAMP DEFAULT NOW())`);
+        const T1 = { logs: 'v1433_logs', qnas: 'v1433_qnas', inquiries: 'v1433_inq', outbox: 'v1433_outbox', drafts: 'v1433_drafts', reads: 'v1433_reads' };
+        const T2 = Object.assign({}, T1, { logs: 'v1433_logs_nots' });
+        const rows = talkRows(330);
+        await fillLogs(db, T1.logs, rows, true); await fillLogs(db, T2.logs, rows, false); await fillPosts(db, T1);
+        const auth = (req, res, next) => next && next();
+        const mk = (file, tables, extra) => { const app = fakeApp(); const m = require(file)(app, Object.assign({ pool, authMiddleware: auth, writeAudit: async () => { }, testMode: true, tables, salt: 'v1433' }, extra || {})); return { app, m }; };
+        const NEWF = path.join(ROOT, 'inbox-threads.js');
+        const O = mk(OLD_FILE, T1), N = mk(NEWF, T1);
+        await N.m.ensure(); await O.m.ensure();
+        // 초안·읽음 표식(여러 꼴)
+        const all0 = await O.m._talkThreads({ scope: 'all' });
+        ok(all0.length === 200, '가짜 자료: 톡톡 손님이 200명을 넘어 LIMIT 200 이 걸림', all0.length);
+        for (let i = 0; i < all0.length; i += 9) await db.query(`INSERT INTO ${T1.drafts} (ch, tkey, body, src_id) VALUES ('talk', $1, '초안', 1)`, [all0[i].id]);
+        for (let i = 0; i < all0.length; i += 5) await db.query(`INSERT INTO ${T1.reads} (ch, tkey, read_at, read_by, forced_unread) VALUES ('talk', $1, (NOW() AT TIME ZONE 'UTC') - ($2 || ' seconds')::interval, '가영', $3)`, [all0[i].id, String(i * 4000), i % 20 === 0]);
+        for (let i = 1; i <= 45; i += 6) await db.query(`INSERT INTO ${T1.reads} (ch, tkey, read_by, forced_unread) VALUES ('qna', $1, '가영', $2), ('inquiry', $3, '가영', $2)`, [String(1000 + i), i % 12 === 1, String(5000 + i)]);
+
+        console.log('① 톡톡 목록 = 종전(' + BASE + ')과 줄·순서·값 같음');
+        const kinds = new Set();
+        for (const scope of ['all', 'active', 'open']) for (const qq of ['', '귤', '답', '광고', '100%', '_할인', '없는낱말zz', all0[3].id.slice(0, 6)]) {
+            const a = shape(await O.m._talkThreads({ scope, q: qq })), b = shape(await N.m._talkThreads({ scope, q: qq }));
+            ok(same(a, b), `scope=${scope} q=「${qq}」 ${a.length}줄`, { a: a.length, b: b.length });
+            if (!qq) a.forEach(t => { kinds.add('state:' + t.state); if (t.unread > 0) kinds.add('unread'); if (t.needs_reply) kinds.add('needs'); if (t.done) kinds.add('done'); if (t.has_draft) kinds.add('draft'); if (t.store === 'biz') kinds.add('biz'); kinds.add('ch:' + t.sub_ch); if (!t.can_send) kinds.add('cannot'); if (t.why) kinds.add('why'); });
+        }
+        const need = ['state:staff', 'state:ai', 'state:open', 'unread', 'needs', 'done', 'draft', 'biz', 'ch:talk', 'ch:kakao', 'ch:mall', 'cannot', 'why'];
+        ok(need.every(k => kinds.has(k)), '가짜 자료가 갈래를 다 엶(직원 답·봇 답·미답·안 읽음·미처리·확인·초안·직영몰·카카오·자사몰·못 보냄)', need.filter(k => !kinds.has(k)));
+        { const O2 = mk(OLD_FILE, T2), N2 = mk(NEWF, T2); await N2.m.ensure(); await O2.m.ensure();
+          for (const scope of ['all', 'open']) ok(same(shape(await O2.m._talkThreads({ scope })), shape(await N2.m._talkThreads({ scope }))), `talk_store 칸이 없는 표 · scope=${scope} 도 같음`);
+          sqls.length = 0; await N2.m._talkThreads({ scope: 'all' }); ok(!sqls.some(s => /talk_store/.test(s) && /WITH w AS/.test(s) && !/NULL::text AS ts/.test(s)), '칸이 없으면 NULL::text 로 읽음(오류 없음)'); }
+        for (const id of [all0[0].id, all0[7].id, all0[40].id]) { const a = await call(O.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'talk', id }, query: { peek: '1' } }), b = await call(N.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'talk', id }, query: { peek: '1' } }); ok(same(a.body, b.body) && b.body.ok === true, '대화 열기(읽음 처리 없이) 응답도 같음 · 메시지 ' + (b.body.messages || []).length + '개'); }
+
+        console.log('② 톡톡 목록 SQL 꼴 — w 가 좁은 칸만 · 통째 jsonb 0');
+        sqls.length = 0; await N.m._talkThreads({ scope: 'all' }); const main = sqls.find(s => /WITH w AS/.test(s)) || '';
+        const wPart = main.slice(main.indexOf('WITH w AS'), main.indexOf(' r AS ('));
+        ok(!!main && !/to_jsonb\(/.test(main), '목록 SQL 에 to_jsonb(통째 줄) 없음');
+        ok(!/\b(bot_response|item|scenario_name|reviewed_by)\b/.test(wPart) && !/SELECT[^)]*\bmessage\s*,/.test(wPart) && /AS e0/.test(wPart) && /AS c0/.test(wPart), 'w CTE = id·user_id·시각·판정 두 칸(e0·c0)만(긴 글 칸을 싣지 않음)', wPart.slice(0, 300));
+        ok(/SELECT DISTINCT ON \(user_id\) id, user_id, received_at, sat FROM w/.test(main) && !/DISTINCT ON \(user_id\) \*/.test(main), 'l = 좁은 칸만 고름(SELECT * 아님)');
+        ok(/JOIN v1433_logs m ON m\.id = l\.id/.test(main) && /m\.talk_store::text AS ts/.test(main), '긴 글·talk_store 는 끝에서 고른 줄만 본표에서 읽음');
+        ok(/ORDER BY GREATEST\(l\.received_at, l\.sat\) DESC LIMIT 200/.test(main), '정렬·LIMIT 200 그대로');
+
+        console.log('③ 상품문의·고객문의 목록 · 카드 · 봇 실패 · 숫자 = 종전과 같음');
+        for (const c of ['qna', 'inquiry']) for (const scope of ['all', 'active', 'open']) for (const qq of ['', '답', '문의 1']) ok(same(shape(await O.m._postThreads(c, { scope, q: qq })), shape(await N.m._postThreads(c, { scope, q: qq }))), `${c} scope=${scope} q=「${qq}」`);
+        { const a = await O.m._cardData(), b = await N.m._cardData(); delete a.at; delete b.at; ok(same(a, b), '「확인 필요 문의」 카드 내용 같음'); }
+        ok(same(await O.m._botFails({}), await N.m._botFails({})), '봇 실패 줄 같음');
+        const cntOld = await O.m.counts(); ok(same(cntOld, await N.m.counts()) && cntOld.talk && cntOld.qna && cntOld.inquiry, '탭 숫자 같음', cntOld);
+        ok(Object.values(cntOld).filter(Boolean).some(v => v.unread > 0) && Object.values(cntOld).filter(Boolean).some(v => v.open > 0), '숫자가 0 이 아닌 자료', cntOld);
+        for (const ch of ['talk', 'qna', 'inquiry']) for (const scope of ['all', 'open', 'active']) { const a = await call(O.app, 'GET /api/inbox/threads', { query: { ch, scope } }), b = await call(N.app, 'GET /api/inbox/threads', { query: { ch, scope } }); delete a.body.at; delete b.body.at; ok(same(a.body, b.body) && b.body.counts && same(b.body.counts, cntOld), `기억을 안 쓰는 설정(시험 기본)에서는 목록 응답 전체가 종전과 같음 · ${ch}/${scope}`); }
+        { const a = await call(O.app, 'GET /api/inbox/counts', {}), b = await call(N.app, 'GET /api/inbox/counts', {}); ok(same(a.body.counts, b.body.counts), '/api/inbox/counts 같음'); }
+
+        console.log('④ 목록이 숫자 셈을 기다리지 않음(기억 30초 설정) · 쓰기 뒤에는 바로 비움');
+        const L = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000 }); await L.m.ensure();
+        slowRe = /FROM v1433_qnas WHERE collected_at/; slowMs = 700;
+        let t0 = Date.now(); const r1 = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'all' } }); const d1 = Date.now() - t0;
+        ok(r1.body.ok && r1.body.threads.length === 200 && r1.body.counts === null && d1 < 500, `숫자 셈이 0.7초 걸리게 해도 목록은 먼저 옴(${d1}ms) · counts = null`, { d1, counts: r1.body.counts });
+        sqls.length = 0; t0 = Date.now(); const [c1, c2] = await Promise.all([call(L.app, 'GET /api/inbox/counts', {}), call(L.app, 'GET /api/inbox/counts', {})]);
+        ok(same(c1.body.counts, cntOld) && same(c2.body.counts, cntOld), '화면이 이어서 부르는 /counts = 바른 숫자(뒤에서 돌던 셈을 같이 기다림)');
+        ok(sqls.filter(s => slowRe.test(s)).length === 0, '이미 돌고 있는 셈을 다시 시작하지 않음(겹쳐 세지 않음)', sqls.filter(s => slowRe.test(s)).length);
+        t0 = Date.now(); const r2 = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'qna', scope: 'all' } });
+        ok(same(r2.body.counts, cntOld), '기억이 살아 있으면 목록 응답에 숫자를 실음');
+        sqls.length = 0; await call(L.app, 'GET /api/inbox/counts', {}); ok(!sqls.some(s => /WITH w AS|collected_at >/.test(s)), '30초 안 /counts 는 DB 를 다시 읽지 않음');
+        sqls.length = 0; await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'open' } }); ok(!sqls.some(s => /WITH w AS/.test(s)), '30초 안 톡톡 목록도 기억에서(다른 scope 는 걸러 냄)');
+        // 쓰기 뒤 비움 — 읽음/안 읽음 · [확인] · 초안 지우기 · 서버가 부르는 invalidate
+        const openTh = r1.body.threads.find(t => t.needs_reply && t.unread > 0) || r1.body.threads.find(t => t.needs_reply);
+        const afterNull = async (label) => { const r = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'inquiry', scope: 'all' } }); ok(r.body.counts === null, label + ' → 다음 목록 응답의 숫자 = null(묵은 숫자를 싣지 않음)', r.body.counts); await call(L.app, 'GET /api/inbox/counts', {}); };
+        await call(L.app, 'POST /api/inbox/threads/:ch/:id/unread', { params: { ch: 'talk', id: openTh.id } }); await afterNull('「안 읽음으로」');
+        const rA = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'all' } }); ok(rA.body.threads.find(t => t.id === openTh.id).unread >= 1, '읽음 표식이 바뀌면 톡톡 목록 기억도 비워짐(바뀐 안 읽음이 바로 보임)');
+        await call(L.app, 'POST /api/inbox/threads/:ch/:id/read', { params: { ch: 'talk', id: openTh.id } }); await afterNull('「읽음」');
+        const dn = await call(L.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id } });
+        ok(dn.body.ok && dn.body.counts && dn.body.counts.talk.open === cntOld.talk.open - 1, '[확인] 응답의 숫자 = 바로 새로 센 값(미처리 1 줄어듦)', { was: cntOld.talk.open, now: dn.body.counts && dn.body.counts.talk });
+        const dn2 = await call(L.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id, undo: true } }); ok(dn2.body.counts.talk.open === cntOld.talk.open, '[확인] 되돌리기도 바로 새 숫자');
+        await call(L.app, 'GET /api/inbox/counts', {}); L.m.invalidate(); await afterNull('서버의 invalidate()(새 문의 수집)');
+        const qOpen = (await N.m._postThreads('qna', { scope: 'open' }))[0];
+        await call(L.app, 'GET /api/inbox/counts', {}); await call(L.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'qna', id: (await N.m._postThreads('qna', { scope: 'active' }))[0].id } }); await afterNull('문의를 열어 읽음 처리');
+        // 세대 번호: 셈이 도는 중에 비우면 그 셈 결과를 기억에 넣지 않음
+        L.m.invalidate(); const pSlow = call(L.app, 'GET /api/inbox/counts', {}); await sleep(100); L.m.invalidate(); await pSlow;
+        sqls.length = 0; await call(L.app, 'GET /api/inbox/counts', {}); ok(sqls.some(s => slowRe.test(s)), '셈 도중에 비워지면 그 결과를 기억에 안 넣음(다음 요청이 새로 셈)');
+        slowRe = null;
+        ok(!!qOpen, '(상품문의 미처리 자료 있음)');
+        { let boom = true; const pf = { query: async (s, p) => { if (boom && /FROM v1433_qnas WHERE collected_at/.test(String(s))) throw new Error('일시 오류'); return q(s, p); }, connect: pool.connect };
+          const app = fakeApp(); const errs = console.error; console.error = () => { }; const F = require(NEWF)(app, { pool: pf, authMiddleware: auth, writeAudit: async () => { }, testMode: true, tables: T1, salt: 'v1433', cntMs: 30000, cacheMs: 30000 }); await F.ensure();
+          const a = await call(app, 'GET /api/inbox/counts', {}); boom = false; const b = await call(app, 'GET /api/inbox/counts', {}); console.error = errs;
+          ok(a.body.counts.qna === null && !!a.body.counts.talk && !!b.body.counts.qna && same(b.body.counts, await N.m.counts()), '한 채널 셈이 실패(null)한 결과는 기억에 안 넣음 — 다음 요청이 바로 다시 세어 숫자가 돌아옴', { a: a.body.counts, b: b.body.counts }); }
+
+        console.log('⑤ 소스 못 박기');
+        const thr = cut(NEW_SRC, "app.get('/api/inbox/threads', authMiddleware", "app.get('/api/inbox/threads/:ch/:id'");
+        ok(/countsPeek\(\)/.test(thr) && /if \(CNT_TTL > 0\) countsWarm\(\); else cv = await countsCached\(\)/.test(thr) && !/counts: await countsCached\(\)/.test(thr), 'threads 처리기 = 기억 엿보기 + 뒤에서 셈(응답에서 await countsCached 안 씀)');
+        ok(/deps\.testMode \? 0 : 30000\)/.test(NEW_SRC) && (NEW_SRC.match(/deps\.testMode \? 0 : 30000/g) || []).length === 2 && !/: 8000\)/.test(NEW_SRC), '숫자·톡톡 목록 기억 = 30초(8초 흔적 없음)');
+        ok(!/_cnt = null;(?! \};)/.test(NEW_SRC.replace('const cntInvalidate = () => { _cntGen++; _cnt = null; };', '')) && (NEW_SRC.match(/cntInvalidate\(\)/g) || []).length >= 10, '숫자 기억 비우기는 전부 cntInvalidate()(세대 번호) — 손으로 _cnt = null 안 씀', (NEW_SRC.match(/cntInvalidate\(\)/g) || []).length);
+        ok((NEW_SRC.match(/talkInvalidate\(\)/g) || []).length >= 8, '톡톡 목록 기억 비우는 곳 수 유지(8곳 이상)', (NEW_SRC.match(/talkInvalidate\(\)/g) || []).length);
+        const UI = fs.readFileSync(path.join(ROOT, 'public', 'ao-inbox.js'), 'utf8');
+        ok(UI.includes('if (r.body.counts) { setCounts(r.body.counts, true); I.cAt = Date.now(); } else { setCounts(null, true); loadCounts(); }') && UI.includes('if (n) I.counts = n;'), '화면: 목록 응답의 숫자가 null 이면 옛 숫자를 그대로 두고 /counts 를 바로 부름');
+        ok(SRV.split("\n    if ((added || updatedCnt) && typeof inboxChanged === 'function') inboxChanged();").length - 1 === 2 && SRV.split('inboxChanged()').length - 1 === 3 && /slowNote: slowApiNote,/.test(SRV) && /function inboxChanged\(\) \{ try \{ inboxThreads\.invalidate\(\); \}/.test(SRV), '서버: 상품문의·고객문의 수집 회차 끝에 1번씩만 기억 비움(줄마다 아님 · 2곳) · 느림 기록 고리 연결');
+        ok(SRV.includes("app.use('/api/agent-office/notify-logs', (req, res, next) => { if (req.method === 'GET' && req.path === '/')") && SRV.includes("'confirmneed', 'slowapi'];"), '서버: 알림 발송 이력 걸린 시간 재기 · 알림 종류 slowapi');
+        ok(!/naver_auto_collect[^\n]*(slow|stats|1433)/i.test(SRV), '새 타이머 키(naver_auto_collect 줄) 없음');
+
+        console.log('⑥ 느린 조회 기록 · 알림(server.js 구간을 떼어 실행)');
+        const slowSrc = cut(SRV, '// ===== #1433 느린 화면 조회 기록 — 시작', '// ===== #1433 느린 화면 조회 기록 — 끝');
+        const mkSlow = (o) => { const cfg = {}; const sent = []; const st = Object.assign({ on: true, quiet: false, sets: 0 }, o);
+            const f = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', slowSrc + '\nreturn { slowApiNote, slowApiWrite, reset: () => { _slowApi = null; } };');
+            const api = f({ env: { RENDER: st.render === false ? '' : '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, v) => { st.sets++; cfg[k] = JSON.parse(JSON.stringify(v)); }, async k => { st.asked = k; return st.on; }, async () => st.quiet, async t => { sent.push(t); return 'sent'; }, { error() { }, log() { } });
+            return { api, cfg, sent, st }; };
+        { const S = mkSlow(); await S.api.slowApiNote('손님 연락 목록', 2999); ok(S.st.sets === 0 && !S.cfg.slow_api, '기준(3초) 아래는 안 적음');
+          for (let i = 0; i < 9; i++) await S.api.slowApiNote('손님 연락 목록', 3100 + i * 100); await S.api.slowApiNote('알림 발송 이력', 5400);
+          ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 9 && S.cfg.slow_api.by['알림 발송 이력'].n === 1, '9번까지는 기록만(알림 0)', S.cfg.slow_api);
+          await S.api.slowApiNote('손님 연락 목록', 4600);
+          ok(S.sent.length === 1 && S.sent[0] === '화면 조회가 느려요 — 손님 연락 목록 10번·최대 5초' && S.st.asked === 'slowapi', '10번째에 1통 · 글 꼴 그대로', S.sent);
+          for (let i = 0; i < 15; i++) await S.api.slowApiNote('알림 발송 이력', 9000); ok(S.sent.length === 1 && S.cfg.slow_api.by['알림 발송 이력'].n === 16, '그날은 더 안 보냄(다른 길이 넘어도 1통)');
+          const v = S.cfg.slow_api; const keys = Object.keys(v).sort().join(','); const inner = Object.values(v.by).every(b => Object.keys(b).sort().join(',') === 'last,max_ms,n' && /^\d\d:\d\d$/.test(b.last) && Number.isInteger(b.max_ms));
+          ok(keys === 'alerted,by,date' && /^\d{4}-\d\d-\d\d$/.test(v.date) && inner, '기록 꼴 = 날짜·길 이름·횟수·최댓값·마지막 시각뿐(손님 값 없음)', v);
+          S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3500); ok(S.cfg.slow_api.by['손님 연락 목록'].n === 10 && S.cfg.slow_api.alerted === true && S.sent.length === 1, '서버가 다시 켜져도 그날 기록을 이어 씀(알림 다시 안 보냄)');
+          await S.api.slowApiWrite('손님 연락 목록', 3300, Date.now() + 86400e3); ok(Object.keys(S.cfg.slow_api.by).length === 1 && S.cfg.slow_api.by['손님 연락 목록'].n === 1 && S.cfg.slow_api.alerted === false, '날이 바뀌면 그날 치로 덮어씀'); }
+        { const S = mkSlow({ on: false }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 12, '알림을 꺼 두면 기록만'); }
+        { const S = mkSlow({ quiet: true }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0, '밤 쉼 시간에는 안 보냄'); S.st.quiet = false; await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 1 && /13번/.test(S.sent[0]), '쉼이 끝난 뒤 다음 느린 조회 때 1통'); }
+        { const S = mkSlow({ render: false }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 9000); ok(S.st.sets === 0 && S.sent.length === 0, '실서버가 아니면(로컬 검증 서버) 아무것도 안 적음'); }
+        { const got = []; const X = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000, slowNote: (n, ms) => { got.push([n, typeof ms]); } }); await X.m.ensure(); await call(X.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'all' } }); await call(X.app, 'GET /api/inbox/counts', {});
+          ok(got.some(g => g[0] === '손님 연락 목록' && g[1] === 'number') && got.some(g => g[0] === '손님 연락 숫자') && got.every(g => g.length === 2), '모듈이 느림 기록 고리에 넘기는 것 = 길 이름·걸린 시간뿐', got);
+          const Y = mk(NEWF, T1, { slowNote: () => { throw new Error('x'); } }); await Y.m.ensure(); ok((await call(Y.app, 'GET /api/inbox/threads', { query: { ch: 'qna' } })).body.ok === true, '기록 고리가 터져도 목록은 정상'); }
+
+        console.log('⑦ 새벽 통계 갱신(좁은 칸만 ANALYZE)');
+        const stSrc = cut(SRV, '// #1433(대표 12/11 「시간이 지나도 다시 느려지지 않게」): 알림 이력 두 표는', 'let _dbRetBusy = false');
+        await db.query(`CREATE TABLE kakao_notify_log (id SERIAL PRIMARY KEY, order_key VARCHAR(60), status VARCHAR(20), mode VARCHAR(10), confirm_status VARCHAR(20), receiver_masked VARCHAR(30), product_name VARCHAR(200), message TEXT, error TEXT, raw JSONB, created_at TIMESTAMP DEFAULT NOW(), order_at TIMESTAMP, deleted_at TIMESTAMP, resend_count INT, backfill BOOLEAN)`);
+        await db.query(`INSERT INTO kakao_notify_log (order_key, status, message) SELECT 'k' || g, 'sent', repeat('글', 50) FROM generate_series(1, 200) g`);
+        { const cfg = {}; const f = new Function('pool', 'naverCfgSet', 'console', stSrc + '\nreturn { dbStatsRefresh, DB_STATS_BEFORE };'); const logs = [];
+          sqls.length = 0; const api = f(pool, async (k, v) => { cfg[k] = v; }, { log: s => logs.push(s), error() { } }); const out = await api.dbStatsRefresh('2026-12-12');
+          const an = sqls.filter(s => /^ANALYZE /.test(s));
+          ok(an.length === 1 && /^ANALYZE kakao_notify_log \(/.test(an[0]) && /\border_key\b/.test(an[0]) && /\bcreated_at\b/.test(an[0]) && /\bstatus\b/.test(an[0]) && /\bid\b/.test(an[0]), '있는 표 = 칸을 골라 ANALYZE(조건·색인 칸 포함)', an);
+          ok(an[0] && !/\b(message|error|raw|product_name)\b/.test(an[0]), '넓은 글·json 칸은 뺌', an[0]);
+          ok(out.tables.kakao_notify_log.ok === true && out.tables.kakao_notify_log.cols >= 9 && out.tables.lms_guide_log.ok === false && cfg.db_stats_last === out && out.date === '2026-12-12', '없는 표·실패는 삼키고 결과를 db_stats_last 에 기록', out);
+          ok(sqls.some(s => /SET statement_timeout = '120s'/.test(s)) && sqls.some(s => /RESET statement_timeout/.test(s)), '문장 제한 120초를 걸고 끝나면 되돌림');
+          const n = (await db.query(`SELECT count(*)::int n FROM pg_stats WHERE tablename = 'kakao_notify_log'`)).rows[0].n; ok(n > 0, '실제로 통계가 생김(pg_stats ' + n + '칸)');
+          ok(api.DB_STATS_BEFORE === '07:00' && SRV.includes("if (process.env.RENDER && hhmm < DB_STATS_BEFORE) { try { await dbStatsRefresh(today); }") && SRV.indexOf('async function dbStatsRefresh') > SRV.indexOf('// ===== #579 DB 보관 정리 — 시작') && SRV.indexOf('async function dbStatsRefresh') < SRV.indexOf('// ===== #579 DB 보관 정리 — 끝'), '하루 한 번 보관 정리 갈래에 붙음 · 실서버·새벽(07시 전)에만 · #579 구간 안');
+          const noConn = await f({ query: q }, async () => { }, { log() { }, error() { } }).dbStatsRefresh('2026-12-12'); ok(noConn === null, '전용 연결을 못 얻는 곳(가짜 pool)에서는 아무것도 안 함'); }
+    } finally { try { fs.unlinkSync(OLD_FILE); } catch (e) { /* 없음 */ } }
+    console.log(`\n결과 ${pass}/${pass + fail}` + (fail ? ' — 실패 ' + fail : ' — 전부 통과'));
+    process.exit(fail ? 1 : 0);
+})().catch(e => { try { fs.unlinkSync(OLD_FILE); } catch (_) { } console.error('ERR', e && e.stack || e); process.exit(1); });

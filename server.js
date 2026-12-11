@@ -6728,6 +6728,31 @@ const NLOG_WHO_PRE_MAX = 5000;   /* #1431 곁표에서 먼저 뽑는 주문 수 
 const nlogFmtTel = (t) => { const d2 = String(t).replace(/[^0-9]/g, ''); return d2.length === 11 ? `${d2.slice(0,3)}-${d2.slice(3,7)}-${d2.slice(7)}` : (d2.length === 10 ? `${d2.slice(0,3)}-${d2.slice(3,6)}-${d2.slice(6)}` : (d2.length === 12 ? `${d2.slice(0,4)}-${d2.slice(4,8)}-${d2.slice(8)}` : String(t))); };
 // ── 지시 #176: [알림 발송 이력] 통합 조회 — 주문 단위 한 줄(주문안내·발송안내 두 칸).
 //    원본 테이블은 그대로 두고 조회 계층에서 order_key FULL OUTER JOIN (한쪽만 있는 건도 단독 행으로 표시).
+// ===== #1433 느린 화면 조회 기록 — 시작 (verify-1433-inbox-speed.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
+// 대표 12/11 「시간이 지나면 또 생기지 않도록」: 알림 발송 이력·손님 연락 목록·손님 연락 숫자가 SLOW_API_MS 넘게 걸리면 agent_office_config 'slow_api' 에 그날 치만 남긴다
+//   꼴 = { date(KST), by: { <길 이름>: { n, max_ms, last(HH:MM) } }, alerted } · 하루가 바뀌면 덮어씀 · 손님 값·주소·검색어 없음(길 이름·횟수·시간뿐)
+//   한 길이 하루 SLOW_API_ALERT_N 번을 넘기면 그날 1통만 텔레그램(telegram_alert_settings.slowapi false 로 끔 · 밤 쉼 시간이면 쉼이 끝난 뒤 다음 느린 조회 때)
+//   실서버(RENDER)에서만 적는다 — 로컬 검증 서버가 실DB 에 적지 않게. 기록 실패는 조회를 막지 않는다.
+const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 10;
+let _slowApi = null, _slowApiQ = Promise.resolve();
+function slowApiNote(name, ms) {
+    if (!process.env.RENDER || !(Number(ms) >= SLOW_API_MS)) return Promise.resolve(null);
+    _slowApiQ = _slowApiQ.then(() => slowApiWrite(String(name || '').slice(0, 30), Number(ms))).catch(e => { console.error('[느림 기록] 실패(무시):', e && e.message); return null; });
+    return _slowApiQ;
+}
+async function slowApiWrite(name, ms, nowMs) {
+    const k = new Date((nowMs || Date.now()) + 9 * 3600 * 1000).toISOString(); const day = k.slice(0, 10);
+    if (!_slowApi || _slowApi.date !== day) { const v = await naverCfgGet('slow_api'); _slowApi = (v && v.date === day && v.by && typeof v.by === 'object') ? { date: day, by: v.by, alerted: !!v.alerted } : { date: day, by: {}, alerted: false }; }
+    const b = _slowApi.by[name] || (_slowApi.by[name] = { n: 0, max_ms: 0, last: '' });
+    b.n++; b.max_ms = Math.max(Number(b.max_ms) || 0, Math.round(ms)); b.last = k.slice(11, 16);
+    let text = '';
+    if (!_slowApi.alerted && b.n >= SLOW_API_ALERT_N && await alertEnabled('slowapi') && !(await alertQuietNow())) { _slowApi.alerted = true; text = `화면 조회가 느려요 — ${name} ${b.n}번·최대 ${Math.round(b.max_ms / 1000)}초`; }
+    await naverCfgSet('slow_api', _slowApi);
+    if (text) { try { await notifyTelegram(text); } catch (e) { console.error('[느림 기록] 알림 실패(무시):', e && e.message); } }
+    return { name, n: b.n, alerted: !!text };
+}
+// ===== #1433 느린 화면 조회 기록 — 끝 =====
+app.use('/api/agent-office/notify-logs', (req, res, next) => { if (req.method === 'GET' && req.path === '/') { const t0 = Date.now(); res.on('finish', () => { slowApiNote('알림 발송 이력', Date.now() - t0); }); } next(); });   // #1433 처리기 본문은 그대로(verify-1431 이 떼어 씀) — 걸린 시간만 잼
 app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
     try {
         const filter = String(req.query.filter || 'all');
@@ -7193,7 +7218,7 @@ app.post('/api/agent-office/lms-guide/:orderKey/send', authMiddleware, adminOnly
 //   기본값 전부 ON — 명시적으로 false 저장된 것만 OFF (설정 조회 실패 시에도 발송하는 안전 방향).
 // 대표 7/27 알림 개선: 문의 3채널 알림을 상황별 4종(answered/staffneed/reminder/briefing)으로 재편 —
 //   구 'inquiry'(미답변 신규)·'qna'(신규+게시 혼합)·'inqanswer' 키는 은퇴 (DB에 남은 옛 문구 오버라이드는 무해)
-const TELEGRAM_ALERT_KEYS = ['order', 'claim', 'settlement', 'autodone', 'staffneed', 'reminder', 'briefing', 'office', 'kakaosend', 'ccbox', 'confirmneed'];
+const TELEGRAM_ALERT_KEYS = ['order', 'claim', 'settlement', 'autodone', 'staffneed', 'reminder', 'briefing', 'office', 'kakaosend', 'ccbox', 'confirmneed', 'slowapi'];   // #1433 slowapi = 「화면 조회가 느려요」(기본 켬 · 화면 목록엔 없음 = 설정 telegram_alert_settings.slowapi false 로 끔)
 // office = AGENT OFFICE 지시 처리 알림(요원·마루 완료, 되묻기, 미소 생성 완료) — 대표 7/27 지시로 기본 OFF (오류·실패 알림은 이 키와 무관하게 항상 발송)
 const TELEGRAM_ALERT_DEFAULT_OFF = ['office', 'kakaosend', 'ccbox'];   // kakaosend = 알림톡 발송 결과 (지시 #68 C6) / ccbox = 지시함 상태 알림 (지시 #84 — CS폰 공유 소음 방지, 평시 침묵·화면에서 재조정 가능)
 // 알림 문구 템플릿 (대표 7/26): DB(agent_office_config 'telegram_alert_templates')에 저장, 화면에서 편집.
@@ -9536,6 +9561,7 @@ async function collectInquiryStore(store) {
         const totalPages = Number(body?.totalPages) || 1;
         if (page >= totalPages) break;
     }
+    if ((added || updatedCnt) && typeof inboxChanged === 'function') inboxChanged();   /* #1433 손님 연락 창 숫자·목록 기억 비움 = 수집 회차 끝에 1번(새 문의·센터에서 단 답이 30초 묵지 않게 · 줄마다 비우지 않음) */
     // 대표 7/27: 신규 미답변 → 생성 → 자동 답변(inquiry_auto_post ON일 때만·기본 OFF). 반품·교환·환불 카테고리는 무조건 직원(클레임).
     let inqPosted = 0, inqStaff = 0, inqFailed = 0;
     const inqDone = [];   // #1069 답변완료 건마다 텔레그램 한 통(상품·문의·답 전체)
@@ -10350,6 +10376,7 @@ async function collectQnaStore(store) {
         const totalPages = Number(body?.totalPages) || 1;
         if (page >= totalPages) break;
     }
+    if ((added || updatedCnt) && typeof inboxChanged === 'function') inboxChanged();   /* #1433 손님 연락 창 숫자·목록 기억 비움 = 수집 회차 끝에 1번(새 문의·센터에서 단 답이 30초 묵지 않게 · 줄마다 비우지 않음) */
     // 신규 미답변 → 시나리오 기반 생성 → 자동 게시(스위치 ON일 때만). 실패·SKIP·스위치 OFF = 직원 답변 대기.
     let posted = 0, needStaff = 0, failed = 0;
     const qnaDone = [];   // #1069 답변완료 건마다 텔레그램 한 통
@@ -11791,6 +11818,33 @@ async function dbRetentionRunJob(job, cfg) {
     return 0;
 }
 const DB_RET_LIMIT_OF = job => job === 'report' ? DB_RET_BATCH.report : job === 'image' ? DB_RET_BATCH.image : job === 'mail' ? DB_RET_BATCH.mail : DB_RET_BATCH.log;
+// #1433(대표 12/11 「시간이 지나도 다시 느려지지 않게」): 알림 이력 두 표는 자동 분석이 한 번도 안 돌았고 표 전체 ANALYZE 는 넓은 글 칸 탓에 안 끝난다(12/11 1시간 반) → 하루 한 번 좁은 칸만 ANALYZE
+//   칸 고르기 = 글·json·bytea 칸은 빼되 DB_STATS_KEEP 낱말(조회 조건·색인에 쓰는 짧은 글 칸)은 넣음(12/11 손으로 돌린 것과 같은 법 · 12초) · 전용 연결 · 문장 제한 120초 · 실패는 삼키고 'db_stats_last' 에 기록
+//   실서버(RENDER)에서만 · 새벽(DB_STATS_BEFORE 전)에만 — 서버가 낮에 처음 켜진 날은 건너뜀(직원 발주 08~09시·낮 배포 백업과 안 겹치게)
+const DB_STATS_TABLES = ['kakao_notify_log', 'lms_guide_log'];
+const DB_STATS_KEEP = ['order_key', 'status', 'mode', 'confirm_status', 'receiver_masked', 'store', 'channel', 'kind', 'track_no', 'carrier', 'token', 'cp_name'];
+const DB_STATS_BEFORE = '07:00';
+async function dbStatsRefresh(today) {
+    if (typeof pool.connect !== 'function') return null;
+    const out = { date: today, at: new Date().toISOString(), tables: {} };
+    const cl = await pool.connect();
+    try {
+        await cl.query(`SET statement_timeout = '120s'`);
+        for (const tb of DB_STATS_TABLES) {
+            const t0 = Date.now();
+            try {
+                const r = await cl.query(`SELECT column_name AS n, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1`, [tb]);
+                const cols = r.rows.filter(x => !/^(text|jsonb|json|character varying|bytea)$/.test(String(x.d)) || DB_STATS_KEEP.includes(String(x.n))).map(x => String(x.n)).filter(n => /^[a-z_][a-z0-9_]*$/.test(n));
+                if (!cols.length) { out.tables[tb] = { ok: false, err: '칸 없음' }; continue; }
+                await cl.query(`ANALYZE ${tb} (${cols.join(', ')})`);
+                out.tables[tb] = { ok: true, cols: cols.length, ms: Date.now() - t0 };
+            } catch (e) { out.tables[tb] = { ok: false, ms: Date.now() - t0, err: String((e && e.message) || e).slice(0, 120) }; }
+        }
+    } finally { try { await cl.query('RESET statement_timeout'); } catch (_) { /* 넘김 */ } cl.release(); }
+    await naverCfgSet('db_stats_last', out);
+    console.log('[보관 정리] 통계 갱신 — ' + DB_STATS_TABLES.map(t => t + ' ' + (out.tables[t] && out.tables[t].ok ? out.tables[t].ms + 'ms' : '실패')).join(' · '));
+    return out;
+}
 let _dbRetBusy = false, _dbRetDoneDay = '', _dbRetQueue = [];
 async function dbRetentionTick(nowMs) {
     if (_dbRetBusy) return null;
@@ -11830,6 +11884,7 @@ async function dbRetentionTick(nowMs) {
         await naverCfgSet('db_size_log', sizeLog);
         _dbRetDoneDay = today;
         try { await dbSizeAlertMaybe(targets.db_bytes, top, today); } catch (e) { console.error('[보관 정리] 용량 알림 실패(무시):', e.message); }   // #829
+        if (process.env.RENDER && hhmm < DB_STATS_BEFORE) { try { await dbStatsRefresh(today); } catch (e) { console.error('[보관 정리] 통계 갱신 실패(무시):', e.message); } }   // #1433
         if (cfg.enabled) {
             if (targets.report.n > 0) _dbRetQueue.push({ job: 'report', round: 0 });
             if (targets.image.n > 0) _dbRetQueue.push({ job: 'image', round: 0 });
@@ -18269,7 +18324,8 @@ const MAIL_RUNNER = require('./naver-mail.js').mountMailRunner({ pool, writeAudi
 require('./response-head.js')(app, { pool, authMiddleware, qnaGenerate, inquiryGenerate, isOwner: isOwnerUser });   // #1110-4 응대 현황(숫자 · 미리보기 생성만)
 require('./today-summary.js')(app, { pool, authMiddleware, isOwner: isOwnerUser });   // #1235 오늘 챙길 일 띠·메뉴 배지(그 화면 API 를 같은 토큰으로 다시 불러 셈 · 끄기 = 설정 today_summary {enabled:false})
 // #1130 genQna·genInquiry = 손님 연락 [초안 만들기](사람 몫 문의 · 수집기와 같은 채널 = 공개 게시판·고객문의 꼴 · 결과 { answer, used } 그대로)
-const inboxThreads = require('./inbox-threads.js')(app, { pool, authMiddleware, writeAudit, postQna: naverPostQnaAnswer, postInquiry: naverPostInquiryAnswer, generate: (q, p) => qnaGenerate(q, p, undefined, 'talk_draft'), genQna: async (question, product, id) => qnaGenerate(question, product, undefined, undefined, (await inqRowBiz('qna', id)) ? { biz: true } : undefined), genInquiry: async (item, id) => inquiryGenerate(item, (await inqRowBiz('inquiry', id)) ? { biz: true } : undefined), invoiceReq: t => invoiceReq(t), kick: process.env.RENDER ? deskInbox.deliver : null });   // #1111-B 반환값 = 직원 알림(묵은 미답변)이 같은 판정을 씀
+function inboxChanged() { try { inboxThreads.invalidate(); } catch (_) { /* 아직 안 붙었으면 넘김 */ } }   // #1433
+const inboxThreads = require('./inbox-threads.js')(app, { pool, authMiddleware, writeAudit, slowNote: slowApiNote, postQna: naverPostQnaAnswer, postInquiry: naverPostInquiryAnswer, generate: (q, p) => qnaGenerate(q, p, undefined, 'talk_draft'), genQna: async (question, product, id) => qnaGenerate(question, product, undefined, undefined, (await inqRowBiz('qna', id)) ? { biz: true } : undefined), genInquiry: async (item, id) => inquiryGenerate(item, (await inqRowBiz('inquiry', id)) ? { biz: true } : undefined), invoiceReq: t => invoiceReq(t), kick: process.env.RENDER ? deskInbox.deliver : null });   // #1111-B 반환값 = 직원 알림(묵은 미답변)이 같은 판정을 씀
 // ── #1111-B 직원 알림 6종(staff-alerts.js · 대표 11/11) — 1분 틱 · 실서버(RENDER)만 · 스위치 = 설정 staff_alerts.enabled(기본 꺼짐 = 아무것도 안 함) · 받는 사람 = notify_routes
 //   순위 문제·3채널 가격 어긋남(민주) · 묵은 미답변·답변 재료 점검(지현·승협) · 클레임 요약(지현) · 정산 자동 수집 실패(가영) · 받는 사람마다 그 사람 근무일에만(workdays.js)
 //   가격 = /api/price-check 와 같은 build(쿠팡 포함) · 실패해도 다른 일은 돎 · 한 번에 하나(busy)

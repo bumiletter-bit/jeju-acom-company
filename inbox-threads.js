@@ -53,17 +53,22 @@ module.exports = function mountInboxThreads(app, deps) {
     const KEY = `substr(md5($1::text || user_id), 1, 16)`;   // 가린 열쇠($1 = SALT)
     const keyOf = uid => crypto.createHash('md5').update(SALT + String(uid)).digest('hex').slice(0, 16);
     const log = { error: (...a) => console.error(...a) };
+    const slow = (name, ms) => { if (typeof deps.slowNote === 'function') { try { const p = deps.slowNote(name, ms); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch (e) { /* 기록 실패는 넘긴다 */ } } };   // #1433 느린 조회 기록(서버가 넘겨 줌 · 손님 값 없음)
     const desk = (() => { try { return require('./desk-inbox.js'); } catch (e) { return null; } })();   // #661 카드 쪽과 주고받는 고리(hook) — 없으면 없는 대로 돈다
     const hook = k => (desk && typeof desk.hook === 'function') ? desk.hook(k) : null;
 
     // #662 직원 답 시각(message_logs.staff_at timestamptz · 톡톡봇이 직원 답을 붙일 때 적는다 · 옛 줄은 null). 칸이 아직 없으면(만들기 실패) 없는 대로 돈다
     let hasStaffAt = false;
+    // #1433 talk_store 칸(톡톡봇이 적는 스토어 표식): 종전 = to_jsonb(통째 줄) ->> 'talk_store'(줄마다 긴 글까지 jsonb 로 바꿈) → 칸이 있으면 칸을 바로 읽는다 · 아직 모르면(null) 종전 식 · 없으면 NULL
+    let hasTalkStore = null;
+    const TS = a => hasTalkStore === true ? `${a}talk_store::text` : hasTalkStore === false ? 'NULL::text' : `to_jsonb(${a ? a.slice(0, -1) : T.logs}) ->> 'talk_store'`;
     const SAT = a => hasStaffAt ? `(${a}staff_at AT TIME ZONE 'UTC')` : 'NULL::timestamp';
     let ready = null;
     // 표·칸은 없는 것만 만든다. message_logs 는 톡톡봇이 계속 쓰는 표라 잠금을 오래 기다리지 않는다(3초) — 실패하면 적어 두고 1분 뒤 다시(라우트는 계속 돈다)
     function ensure() {
         if (!ready) ready = (async () => {
             const hasCol = async (t, c) => (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`, [t, c])).rows.length > 0;
+            try { hasTalkStore = await hasCol(T.logs, 'talk_store'); } catch (e) { hasTalkStore = null; }   // #1433 실패 = 종전 식 그대로
             const ddl = async sql => { const cl = await pool.connect(); try { await cl.query('BEGIN'); await cl.query(`SET LOCAL lock_timeout = '3s'`); await cl.query(sql); await cl.query('COMMIT'); } catch (e) { await cl.query('ROLLBACK').catch(() => { }); throw e; } finally { cl.release(); } };
             for (const t of [T.logs, T.qnas, T.inquiries]) {
                 if (!(await hasCol(t, 'reviewed_at'))) await ddl(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP`);
@@ -131,8 +136,8 @@ module.exports = function mountInboxThreads(app, deps) {
     // #702(대표 「다 진행해」 10/14 · 워커2 측정 = DB 안 240~330ms · 열 때 2~3회 호출): ①마지막 글 시각(sage)을 줄마다 상관 하위 쿼리(SubPlan ×200)로 구하던 것 → s CTE 한 번 묶어 조인
     //   ②같은 결과를 8초 안에 다시 쓰는 짧은 기억(counts 의 8초 캐시 꼴) — 열쇠 = 찾기(q) 없는 전체 목록 하나뿐(scope active·open 은 그 목록을 걸러 냄 · 읽음 표식 inbox_thread_reads 는 사용자별이 아니라 공용이라 목록 전체가 공용)
     //   🔴 쓰기 뒤 즉시 무효화 = 읽음/안 읽음(setRead · 열기) · [확인](setDone) · 톡톡 답 보내기(talkSend) · 초안 만들기(talkMakeDraft · has_draft) · 카드 쪽 [확인](desk hook 'changed') — 세대(gen) 번호로, 쓰기 도중에 시작한 읽기가 옛 값을 다시 넣지 못하게 한다.
-    //   톡톡봇이 message_logs 에 새로 적는 손님 글은 최대 8초 늦게 보인다(counts 와 같은 기준). 찾기(q)가 있으면 기억을 안 쓴다. 시험 = deps.cacheMs(없으면 testMode 0 · 라이브 8000).
-    const TALK_TTL = deps.cacheMs != null ? Number(deps.cacheMs) : (deps.testMode ? 0 : 8000);
+    //   톡톡봇이 message_logs 에 새로 적는 손님 글은 최대 30초 늦게 보인다(#1433 · 종전 8초 · counts 와 같은 기준). 찾기(q)가 있으면 기억을 안 쓴다. 시험 = deps.cacheMs(없으면 testMode 0 · 라이브 30000).
+    const TALK_TTL = deps.cacheMs != null ? Number(deps.cacheMs) : (deps.testMode ? 0 : 30000);   // #1433 8 → 30초(쓰기 뒤 비우는 길은 그대로 · 톡톡봇이 새로 적은 손님 글만 최대 30초 늦음)
     let _talk = null, _talkGen = 0;
     const talkInvalidate = () => { _talkGen++; _talk = null; };
     async function talkThreads({ scope, q }) {
@@ -146,17 +151,23 @@ module.exports = function mountInboxThreads(app, deps) {
     }
     async function talkThreadsRaw({ scope, q }) {
         const params = [SALT, String(DAYS)]; let qsql = '';
-        if (q) { params.push(like(q)); qsql = `WHERE l.user_id IN (SELECT user_id FROM w WHERE message ILIKE $3 OR (answered AND bot_response ILIKE $3) OR staff_response ILIKE $3 OR ${KEY} ILIKE $3)`; }
+        // #1433(대표 12/11 「시간이 지나도 다시 느려지지 않게」 · 워커1 측정 = 0.6~1초 · 임시 파일 32MB): 종전 w 는 긴 글 칸(message·bot_response·staff_response)과 to_jsonb(통째 줄)를 들고 구체화·정렬됐다
+        //   → w = 좁은 칸만(id·user_id·시각 + 판정 두 가지 e0·c0) · 긴 글은 맨 끝에서 고른 줄(l · 손님당 1줄 · 최대 200)만 id 로 본표(m)에서 읽는다. 판정 식·정렬·LIMIT 은 글자 그대로 = 결과 줄·순서·값 종전과 같음(verify-1433 이 종전 SQL 과 대조)
+        const WH = `received_at > NOW() - ($2 || ' days')::interval AND user_id IS NOT NULL`;
+        if (q) { params.push(like(q)); qsql = `WHERE l.user_id IN (SELECT user_id FROM ${T.logs} WHERE ${WH} AND (message ILIKE $3 OR (answered AND bot_response ILIKE $3) OR staff_response ILIKE $3 OR ${KEY} ILIKE $3))`; }
         const r = await pool.query(`
-            WITH w AS (SELECT id, user_id, item, message, answered, bot_response, staff_response, received_at, reviewed_at, reviewed_by, scenario_name, ${SAT('')} AS sat, to_jsonb(${T.logs}) ->> 'talk_store' AS ts FROM ${T.logs} WHERE received_at > NOW() - ($2 || ' days')::interval AND user_id IS NOT NULL),
+            WITH w AS (SELECT id, user_id, received_at, reviewed_at, ${SAT('')} AS sat,
+                              (btrim(COALESCE(message, '')) IN ('${ENTRY}', '${ENTRY2}') AND btrim(COALESCE(staff_response, '')) = '') AS e0,
+                              (btrim(COALESCE(message, '')) NOT IN ('', '${STAFF_ONLY}', '${ENTRY}', '${ENTRY2}')) AS c0
+                         FROM ${T.logs} WHERE ${WH}),
                  r AS (SELECT user_id, COALESCE(max(id) FILTER (WHERE reviewed_at IS NOT NULL), 0) AS rid FROM w GROUP BY user_id),
-                 u AS (SELECT w.user_id, array_agg(${iso('w.received_at')}) AS cand FROM w JOIN r USING (user_id) WHERE w.id > r.rid AND w.reviewed_at IS NULL AND btrim(COALESCE(w.message, '')) NOT IN ('', '${STAFF_ONLY}', '${ENTRY}', '${ENTRY2}') GROUP BY w.user_id),
-                 l AS (SELECT DISTINCT ON (user_id) * FROM w ORDER BY user_id, (btrim(COALESCE(message, '')) IN ('${ENTRY}', '${ENTRY2}') AND btrim(COALESCE(staff_response, '')) = '') ASC, received_at DESC, id DESC),
+                 u AS (SELECT w.user_id, array_agg(${iso('w.received_at')}) AS cand FROM w JOIN r USING (user_id) WHERE w.id > r.rid AND w.reviewed_at IS NULL AND w.c0 GROUP BY w.user_id),
+                 l AS (SELECT DISTINCT ON (user_id) id, user_id, received_at, sat FROM w ORDER BY user_id, e0 ASC, received_at DESC, id DESC),
                  s AS (SELECT user_id, max(received_at) AS last_in FROM w GROUP BY user_id)
-            SELECT l.id, l.user_id, l.item, l.message, l.answered, l.bot_response, l.staff_response, l.reviewed_by, l.scenario_name, l.ts, COALESCE(r.rid, 0) AS rid, ${iso('l.received_at')} AS at, ${iso('GREATEST(l.received_at, l.sat)')} AS lat, u.cand,
+            SELECT l.id, l.user_id, m.item, m.message, m.answered, m.bot_response, m.staff_response, m.reviewed_by, m.scenario_name, ${TS('m.')} AS ts, COALESCE(r.rid, 0) AS rid, ${iso('l.received_at')} AS at, ${iso('GREATEST(l.received_at, l.sat)')} AS lat, u.cand,
                    ${KEY.replace('user_id', 'l.user_id')} AS tkey, EXTRACT(EPOCH FROM (NOW() - l.received_at)) / 86400 AS age,
                    EXTRACT(EPOCH FROM (NOW() - s.last_in)) / 86400 AS sage
-            FROM l LEFT JOIN u USING (user_id) LEFT JOIN r USING (user_id) LEFT JOIN s USING (user_id) ${qsql} ORDER BY GREATEST(l.received_at, l.sat) DESC LIMIT 200`, params);   // #662 최근 대화순 = 손님 글·직원 답 중 늦은 시각 · #702 sage = s 조인(상관 하위 쿼리 제거)
+            FROM l LEFT JOIN u USING (user_id) LEFT JOIN r USING (user_id) LEFT JOIN s USING (user_id) JOIN ${T.logs} m ON m.id = l.id ${qsql} ORDER BY GREATEST(l.received_at, l.sat) DESC LIMIT 200`, params);   // #662 최근 대화순 = 손님 글·직원 답 중 늦은 시각 · #702 sage = s 조인 · #1433 좁은 w + 끝에서 본표 조인
         const dk = new Set((await pool.query(`SELECT d.tkey FROM ${T.drafts} d WHERE d.ch = 'talk'`)).rows.map(x => x.tkey));
         const marks = await readMarks('talk'); const out = [];
         for (const x of r.rows) {
@@ -186,7 +197,7 @@ module.exports = function mountInboxThreads(app, deps) {
     }
     async function talkRows(tkey) {
         if (!/^[0-9a-f]{16}$/.test(String(tkey || ''))) return [];
-        const r = await pool.query(`SELECT id, user_id, item, message, answered, bot_response, staff_response, image_url, reviewed_at, ${iso('received_at')} AS at, ${iso(SAT(''))} AS sat, EXTRACT(EPOCH FROM (NOW() - received_at)) / 86400 AS age, to_jsonb(${T.logs}) ->> 'talk_store' AS ts
+        const r = await pool.query(`SELECT id, user_id, item, message, answered, bot_response, staff_response, image_url, reviewed_at, ${iso('received_at')} AS at, ${iso(SAT(''))} AS sat, EXTRACT(EPOCH FROM (NOW() - received_at)) / 86400 AS age, ${TS('')} AS ts
             FROM ${T.logs} WHERE received_at > NOW() - ($2 || ' days')::interval AND user_id IS NOT NULL AND ${KEY} = $3 ORDER BY received_at DESC, id DESC LIMIT 300`, [SALT, String(DAYS), tkey]);
         return r.rows.reverse();
     }
@@ -330,7 +341,7 @@ module.exports = function mountInboxThreads(app, deps) {
             if (invReq && c === 'qna') {
                 const w0 = await pool.query(`UPDATE ${P.table()} SET ai_draft = $2, ai_scenarios = $3 WHERE ${P.id}::text = $1 AND NOT COALESCE(answered, false) AND posted_at IS NULL RETURNING ${P.id}`, [String(x.id), INV.QNA_TEXT, JSON.stringify([])]);
                 if (!w0.rowCount) throw bad(409, ALREADY, { code: 'already' });
-                _cnt = null;
+                cntInvalidate();
                 if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, id: String(x.id), draft_made: true, kind: 'invoice' } }, source: 'inbox_threads', actor }).catch(() => { });
                 return { ok: true, draft: clip(INV.QNA_TEXT, POST_MAX), kind: 'invoice', invoice_note: INV.NOTE.qna() };
             }
@@ -346,7 +357,7 @@ module.exports = function mountInboxThreads(app, deps) {
             if (!body) return Object.assign({ ok: false, error: '이 글은 초안을 만들 재료가 없어요 — 직접 적어 주세요', code: 'no_draft' }, invNote);
             const w = await pool.query(`UPDATE ${P.table()} SET ai_draft = $2, ai_scenarios = $3 WHERE ${P.id}::text = $1 AND NOT COALESCE(answered, false) AND posted_at IS NULL RETURNING ${P.id}`, [String(x.id), body, JSON.stringify(Array.isArray(g.used) ? g.used : [])]);
             if (!w.rowCount) throw bad(409, ALREADY, { code: 'already' });
-            _cnt = null;
+            cntInvalidate();
             if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, id: String(x.id), draft_made: true } }, source: 'inbox_threads', actor }).catch(() => { });
             return Object.assign({ ok: true, draft: clip(body, POST_MAX), used_today: up.rows[0].n, cap }, invNote);
         } finally { drafting.delete(dk); }
@@ -425,8 +436,23 @@ module.exports = function mountInboxThreads(app, deps) {
     }
 
     // ───────── 탭 숫자 ─────────
-    let _cnt = null;
-    async function countsCached() { if (_cnt && Date.now() - _cnt.at < (deps.testMode ? 0 : 8000)) return _cnt.v; const v = await counts(); _cnt = { at: Date.now(), v }; return v; }
+    // #1433 탭 숫자 기억 = 30초(종전 8) · 쓰기 뒤에는 cntInvalidate() 로 바로 비움(세대 번호 = 비우기 전에 시작한 셈이 옛 값을 다시 넣지 못함) · 같은 세대의 셈이 돌고 있으면 그 셈을 같이 기다림(겹쳐 세지 않음)
+    //   🔴 목록(GET /api/inbox/threads)은 이 셈을 기다리지 않는다 — 기억이 살아 있으면 싣고, 없으면 counts: null 로 먼저 답하고 뒤에서 셈(화면이 null 이면 /api/inbox/counts 로 채움). 되돌리면 verify-1433 이 깨진다.
+    //   시험 = deps.cntMs(없으면 testMode 0 = 기억 안 씀 · 그때 목록은 종전처럼 셈을 기다려 싣는다)
+    const CNT_TTL = deps.cntMs != null ? Number(deps.cntMs) : (deps.testMode ? 0 : 30000);
+    let _cnt = null, _cntGen = 0, _cntP = null;
+    const cntInvalidate = () => { _cntGen++; _cnt = null; };
+    const cntWhole = v => !!(v && v.talk && v.qna && v.inquiry && (v.sms || typeof hook('sms') !== 'function'));   // 한 채널이라도 셈에 실패(null)했으면 기억에 안 넣고 돌려만 줌 — 일부 실패가 30초 굳어 그 탭 숫자가 꺼지지 않게(문자 모듈이 원래 없는 곳의 sms null 은 실패 아님)
+    const countsPeek = () => (_cnt && Date.now() - _cnt.at < CNT_TTL) ? _cnt.v : null;
+    function countsCached() {
+        const hit = countsPeek(); if (hit) return Promise.resolve(hit);
+        if (CNT_TTL > 0 && _cntP && _cntP.g === _cntGen) return _cntP.p;
+        const g = _cntGen, t0 = Date.now();
+        const p = counts().then(v => { if (CNT_TTL > 0 && g === _cntGen && cntWhole(v)) _cnt = { at: Date.now(), v }; slow('손님 연락 숫자', Date.now() - t0); return v; });
+        const ent = { g, p }; _cntP = ent; const clear = () => { if (_cntP === ent) _cntP = null; }; p.then(clear, clear);
+        return p;
+    }
+    const countsWarm = () => { countsCached().catch(e => log.error('[문의 창] 숫자 미리 셈 실패:', e && e.message)); };
     async function counts() {
         const one = async fn => { try { const l = await fn(); return { unread: l.filter(x => x.unread > 0).length, open: l.filter(x => x.needs_reply).length }; } catch (e) { log.error('[문의 창] 셈 실패:', e.message); return null; } };
         const [talk, qna, inquiry, sms] = await Promise.all([one(() => talkThreads({ scope: 'all' })), one(() => postThreads('qna', { scope: 'all' })), one(() => postThreads('inquiry', { scope: 'all' })), smsOpen()]);
@@ -462,26 +488,31 @@ module.exports = function mountInboxThreads(app, deps) {
             counts: { talk: cnt(talk), qna: cnt(qna), inquiry: cnt(inquiry), sms: sms ? { open: sms.open } : null },
             more: { talk: talk ? talk.more : 0, qna: qna ? qna.more : 0, inquiry: inquiry ? inquiry.more : 0, sms: sms ? (sms.more || 0) : 0 }, at: new Date().toISOString() };
     }
-    if (desk && typeof desk.hook === 'function' && !deps.testMode) { desk.hook('card', async seen => { await ensure(); return cardData(seen); }); desk.hook('changed', () => { _cnt = null; talkInvalidate(); });   /* #702 카드 쪽 [확인] 뒤 톡톡 목록 기억도 비움 */ }
+    if (desk && typeof desk.hook === 'function' && !deps.testMode) { desk.hook('card', async seen => { await ensure(); return cardData(seen); }); desk.hook('changed', () => { cntInvalidate(); talkInvalidate(); });   /* #702 카드 쪽 [확인] 뒤 톡톡 목록 기억도 비움 */ }
 
     // ───────── 라우트 ─────────
     const chOf = v => { const c = String(v || ''); if (!CHS.includes(c)) throw bad(400, '채널은 talk · qna · inquiry 중 하나예요'); return c; };
     app.get('/api/inbox/counts', authMiddleware, wrap(async (req, res) => res.json({ ok: true, counts: await countsCached(), at: new Date().toISOString() })));
     app.get('/api/inbox/threads', authMiddleware, wrap(async (req, res) => {
         const c = chOf(req.query.ch || 'talk'); const scope = ['all', 'open'].includes(req.query.scope) ? req.query.scope : 'active'; const q = clip(String(req.query.q || '').trim(), 60);
+        const t0 = Date.now();
         const threads = c === 'talk' ? await talkThreads({ scope, q }) : await postThreads(c, { scope, q });
-        res.json({ ok: true, ch: c, scope, days: DAYS, threads, counts: await countsCached(), at: new Date().toISOString() });
+        // #1433 숫자 셈을 기다리지 않는다(어느 탭을 눌러도 네 채널 셈이 끝나야 목록이 오던 것) — 기억이 살아 있으면 그 값 · 없으면 null 로 먼저 답하고 뒤에서 셈
+        let cv = countsPeek();
+        if (!cv) { if (CNT_TTL > 0) countsWarm(); else cv = await countsCached(); }
+        slow('손님 연락 목록', Date.now() - t0);
+        res.json({ ok: true, ch: c, scope, days: DAYS, threads, counts: cv, at: new Date().toISOString() });
     }));
     app.get('/api/inbox/threads/:ch/:id', authMiddleware, wrap(async (req, res) => {
         const c = chOf(req.params.ch), id = String(req.params.id || ''), peek = req.query.peek === '1';
         const d = c === 'talk' ? await talkDetail(id) : await postDetail(c, id);
-        if (!peek && d.thread.unread > 0) { _cnt = null; if (c === 'talk') await talkRead(id, who(req).name, false); else await postRead(c, id, who(req).name, false); d.thread.unread = 0; }
+        if (!peek && d.thread.unread > 0) { cntInvalidate(); if (c === 'talk') await talkRead(id, who(req).name, false); else await postRead(c, id, who(req).name, false); d.thread.unread = 0; }
         res.json({ ok: true, thread: d.thread, messages: d.messages, draft: d.draft, can_send: d.can_send, cannot_why: d.cannot_why, can_draft: d.can_draft, post_error: d.post_error || '', limits: d.limits });
     }));
     const readRoute = undo => wrap(async (req, res) => {
         const c = chOf(req.params.ch), id = String(req.params.id || '');
         if (c === 'talk') await talkRead(id, who(req).name, undo); else await postRead(c, id, who(req).name, undo);
-        _cnt = null; res.json({ ok: true });
+        cntInvalidate(); res.json({ ok: true });
     });
     // #660 「확인」 — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(undo = 되돌림). 응답에 바뀐 탭 숫자를 같이 준다
     app.post('/api/inbox/done', authMiddleware, wrap(async (req, res) => {
@@ -489,7 +520,7 @@ module.exports = function mountInboxThreads(app, deps) {
         let talk = null;
         if (c === 'talk') { const d = await talkDetail(id); talk = { uid: d.last.user_id, rowId: d.lq.id }; }
         else { if (!POST[c].okId(id)) throw bad(400, '어느 문의인지 알 수 없어요'); await postRow(c, id); }
-        await setDone(c, id, who(req).name, undo, talk); _cnt = null;
+        await setDone(c, id, who(req).name, undo, talk); cntInvalidate();
         res.json({ ok: true, done: !undo, counts: await countsCached() });
     }));
     app.post('/api/inbox/threads/:ch/:id/read', authMiddleware, readRoute(false));
@@ -503,7 +534,7 @@ module.exports = function mountInboxThreads(app, deps) {
         if (!d0.can_send) throw c === 'talk' ? bad(400, d0.cannot_why) : bad(409, ALREADY, { code: 'already' });
         if (typeof b.seen === 'string' && b.seen !== String(d0.draft || '')) throw bad(409, '초안이 바뀌었어요. 다시 확인하고 보내 주세요.', { code: 'draft_changed', draft: d0.draft || null });
         const r = c === 'talk' ? await talkSend(id, text, actor) : await postSend(c, id, text, actor);
-        _cnt = null;
+        cntInvalidate();
         if (writeAudit) await writeAudit({ action: 'send', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, id: c === 'talk' ? id : String(id), length: text.length } }, source: 'inbox_threads', actor }).catch(e => log.error('[문의 창] audit 실패(무시):', e.message));
         res.json(r);
     }));
@@ -518,7 +549,7 @@ module.exports = function mountInboxThreads(app, deps) {
             const P = POST[c], id = String(req.params.id || ''); if (!P.okId(id)) throw bad(404, '없는 문의예요');
             const seen = req.body && typeof req.body.seen === 'string' ? req.body.seen : null; if (seen === null) throw bad(400, 'seen 이 필요해요');
             const r = await pool.query(`UPDATE ${P.table()} SET ai_draft = NULL WHERE ${P.id}::text = $1 AND ai_draft IS NOT NULL AND btrim(ai_draft, E' \\n\\r\\t') = btrim($2::text, E' \\n\\r\\t') AND NOT COALESCE(answered, false) AND posted_at IS NULL RETURNING ${P.id}`, [id, seen]);
-            if (r.rowCount) { _cnt = null; if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, id, draft_cleared: true } }, source: 'inbox_threads', actor: who(req) }).catch(() => { }); }
+            if (r.rowCount) { cntInvalidate(); if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, id, draft_cleared: true } }, source: 'inbox_threads', actor: who(req) }).catch(() => { }); }
             return res.json({ ok: true, cleared: r.rowCount > 0 });
         }
         const tkey = String(req.params.id || ''); if (!/^[0-9a-f]{16}$/.test(tkey)) throw bad(404, '없는 대화예요');
@@ -528,5 +559,5 @@ module.exports = function mountInboxThreads(app, deps) {
         res.json({ ok: true, cleared: r.rowCount > 0 });
     }));
 
-    return { ensure, counts, keyOf, tables: T, _talkThreads: talkThreads, _postThreads: postThreads, _cardData: cardData, _botFails: botFails };
+    return { ensure, counts, keyOf, invalidate: () => { cntInvalidate(); talkInvalidate(); },   /* #1433 서버가 새 문의를 수집·자동 등록한 뒤 부름 */ tables: T, _talkThreads: talkThreads, _postThreads: postThreads, _cardData: cardData, _botFails: botFails };
 };

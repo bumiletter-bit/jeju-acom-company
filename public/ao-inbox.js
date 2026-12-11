@@ -138,7 +138,7 @@
         if (!err && !(r.ok && Array.isArray(r.body.threads))) err = r.status === 404 || r.status === 503 ? '이 서버에서는 아직 쓸 수 없어요.' : '목록을 불러오지 못했어요: ' + errText(r);
         if (err) { if (!quiet || I.items == null) { I.err = err; I.items = I.items || []; renderList(); } return; }
         I.err = ''; I.items = r.body.threads; I.itemsAt = Date.now();
-        setCounts(r.body.counts, true); I.cAt = Date.now();
+        if (r.body.counts) { setCounts(r.body.counts, true); I.cAt = Date.now(); } else { setCounts(null, true); loadCounts(); }   // #1433 서버가 숫자 셈을 기다리지 않고 null 로 줄 수 있음 → 옛 숫자는 그대로 두고 /counts 로 바로 채움
         renderList();
     }
     function setScope(v) {
