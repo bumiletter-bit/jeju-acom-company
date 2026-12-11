@@ -425,6 +425,82 @@ const logRows = async (W) => (await W.pool.query(`SELECT order_key, product_name
         ok(o.errs.length === 0, '폰 화면 오류 0', o.errs);
         console.log('    (참고) 폰 폭에서 문서 가로 넘침 = ' + h);
         await o.ctx.close(); }
+    // ════ ⑩ #1431 [더 보기] · 날짜 없는 조회(최근 30일) · 이름 검색 여러 쪽 ════
+    console.log('\n⑩ [더 보기] 실클릭 — 둘째 쪽 붙음 · 분모 유지 · total 인자 · 새 조회는 total 없음 · 최근 30일 안내 · 이름 검색 여러 쪽');
+    {
+        // 가짜 지난 줄: 1~20일 전 230줄(그중 120줄 주문자 「공통이름」) + 40일 전 5줄(30일 밖)
+        for (let i = 0; i < 235; i++) {
+            const k = 'F' + String(900000 + i), old = i >= 230, days = old ? 40 : 1 + (i % 20);
+            await NOW.pool.query(`INSERT INTO kakao_notify_log (order_key, product_name, receiver_masked, message, mode, status, confirm_status, created_at, order_at)
+                VALUES ($1, '가짜 지난 품목', '010****' || lpad($2::text, 4, '0'), '가짜', 'real', 'sent', 'none', NOW() - ($3::text || ' days')::interval - ($2::text || ' minutes')::interval, NOW() - ($3::text || ' days')::interval)`, [k, i, days]);
+            if (i < 120) await NOW.pool.query(`INSERT INTO notify_who (order_key, buyer_name, recv_name, recv_masked) VALUES ($1, '공통이름', '받는이' || $2::text, NULL)`, [k, i]);
+        }
+        const apiTotal = async (query) => (await callRoute(NOW, 'GET /api/agent-office/notify-logs', { query })).body;
+        const all30 = await apiTotal({ filter: 'all', ch: 'all', limit: '100', offset: '0', fast: '1' });
+        const o = await openNotify(); const pg2 = o.pg, reqs = [];
+        pg2.on('request', r => { if (/\/api\/agent-office\/notify-logs\?/.test(r.url())) reqs.push(new URL(r.url()).searchParams); });
+        const moreTxt = () => pg2.evaluate(() => (document.getElementById('notify-log-more') || {}).innerText || '');
+        const keysNow = async () => (await readList(pg2)).rows.map(x => x.k);
+        const lastReq = () => reqs[reqs.length - 1];
+        // 날짜 비우고 조회
+        await pg2.evaluate(() => { document.getElementById('notify-log-from').value = ''; document.getElementById('notify-log-to').value = ''; });
+        reqs.length = 0; await pg2.locator('#btn-notify-log-search').click(); await settle(pg2);
+        const r0 = lastReq(), note = await pg2.evaluate(() => { const n = document.getElementById('notify-log-range-note'); return n ? { hidden: n.hidden, t: n.textContent } : null; });
+        const N = all30.total;
+        ok(r0 && !r0.has('from') && !r0.has('total') && r0.get('offset') === '0', '날짜 없이 조회 = from·total 없이 offset 0 요청', r0 && [...r0.entries()]);
+        ok(note && !note.hidden && /^최근 30일 기록이에요/.test(note.t), '안내 글 「' + (note && note.t) + '」 보임', note);
+        const in30 = (await NOW.pool.query(`SELECT count(*)::int n FROM kakao_notify_log WHERE deleted_at IS NULL AND created_at > NOW() - interval '30 days'`)).rows[0].n;
+        ok(N === in30 && N > 200 && all30.default_days === 30, '서버 총 건수 = 30일 안 줄만(' + N + ' · 40일 전 5줄 빠짐) · default_days 30', [N, in30, all30.default_days]);
+        let k1 = await keysNow(), m1 = await moreTxt();
+        ok(k1.length === 100 && m1.includes('100 / ' + N + '건'), '첫 쪽 100줄 · 「더보기 (100 / ' + N + '건)」', [k1.length, m1]);
+        // 더 보기 1
+        reqs.length = 0; await pg2.locator('#btn-notify-log-more').click(); await settle(pg2);
+        const r1 = lastReq(); let k2 = await keysNow(), m2 = await moreTxt();
+        ok(r1 && r1.get('offset') === '100' && r1.get('total') === String(N), '[더 보기] 요청 = offset 100 · total=' + N, r1 && [...r1.entries()]);
+        ok(k2.length === 200 && J(k2.slice(0, 100)) === J(k1) && new Set(k2).size === 200 && m2.includes('200 / ' + N + '건'), '둘째 쪽이 뒤에 붙음(앞 100줄 그대로 · 겹침 0) · 「200 / ' + N + '건」 분모 유지', [k2.length, new Set(k2).size, m2]);
+        // 더 보기 2(끝)
+        reqs.length = 0; await pg2.locator('#btn-notify-log-more').click(); await settle(pg2);
+        const r2 = lastReq(); let k3 = await keysNow(), m3 = await moreTxt();
+        ok(r2 && r2.get('offset') === '200' && r2.get('total') === String(N) && k3.length === N && new Set(k3).size === N && m3.includes('모두 표시됨 (' + N + ' / ' + N + '건)'), '끝 쪽 = offset 200 · total 인자 · 「모두 표시됨 (' + N + ' / ' + N + '건)」 · 겹침 0', [r2 && [...r2.entries()], k3.length, m3]);
+        ok(!k3.some(k => /^F90023[0-4]$/.test(k)), '40일 전 줄은 날짜 없는 조회에 안 나옴', k3.filter(k => /^F90023/.test(k)));
+        // 필터 바꿔 새로 조회 = total 없음
+        reqs.length = 0; await setSel(pg2, 'notify-log-filter', 'issue');
+        const r3 = lastReq();
+        ok(r3 && !r3.has('total') && r3.get('offset') === '0' && r3.get('filter') === 'issue', '필터 바꿔 새 조회 = total 안 보냄 · offset 0', r3 && [...r3.entries()]);
+        await setSel(pg2, 'notify-log-filter', 'all');
+        // 이름 검색 여러 쪽
+        await pg2.locator('#notify-log-q').fill('공통이름'); reqs.length = 0; await pg2.locator('#btn-notify-log-search').click(); await settle(pg2);
+        const r4 = lastReq(); let s1 = await keysNow(), sm1 = await moreTxt();
+        ok(r4 && r4.get('q') === '공통이름' && !r4.has('total') && s1.length === 100 && s1.every(k => /^F9/.test(k)) && sm1.includes('100 / 120건'), '이름 「공통이름」 검색 = 100줄 · 「더보기 (100 / 120건)」 · 새 검색은 total 없음', [r4 && [...r4.entries()], s1.length, sm1]);
+        reqs.length = 0; await pg2.locator('#btn-notify-log-more').click(); await settle(pg2);
+        const r5 = lastReq(); let s2 = await keysNow(), sm2 = await moreTxt();
+        const want = Array.from({ length: 120 }, (_, i) => 'F' + (900000 + i)).sort();
+        ok(r5 && r5.get('q') === '공통이름' && r5.get('total') === '120' && r5.get('offset') === '100' && J(s2.slice().sort()) === J(want) && sm2.includes('모두 표시됨 (120 / 120건)'), '검색 [더 보기] = q·total=120·offset 100 · 맞는 120줄 전부(남는 줄·겹침 0) · 「모두 표시됨 (120 / 120건)」', [r5 && [...r5.entries()], s2.length, sm2]);
+        // 날짜를 고른 상태의 [더 보기]
+        {
+            const F = new Date(Date.parse(TODAY + 'T00:00:00Z') - 20 * 86400e3).toISOString().slice(0, 10);
+            const R = (await apiTotal({ filter: 'all', ch: 'all', limit: '100', offset: '0', fast: '1', from: F, to: TODAY })).total;
+            await pg2.locator('#notify-log-q').fill('');
+            await pg2.evaluate(([f, t]) => { document.getElementById('notify-log-from').value = f; document.getElementById('notify-log-to').value = t; }, [F, TODAY]);
+            reqs.length = 0; await pg2.locator('#btn-notify-log-search').click(); await settle(pg2);
+            const d0 = lastReq(), dk1 = await keysNow(), dm1 = await moreTxt(), dn = await pg2.evaluate(() => document.getElementById('notify-log-range-note').hidden);
+            ok(d0 && d0.get('from') === F && d0.get('to') === TODAY && !d0.has('total') && dk1.length === 100 && dm1.includes('100 / ' + R + '건') && dn && R > 200, '날짜 고름(' + F + '~' + TODAY + ') 첫 조회 = from·to 있고 total 없음 · 100줄 · 「100 / ' + R + '건」 · 30일 안내 숨김', [d0 && [...d0.entries()], dk1.length, dm1, dn, R]);
+            const seen = dk1.slice(); let guard = 0;
+            while (guard++ < 5 && await pg2.locator('#btn-notify-log-more').count()) {
+                reqs.length = 0; await pg2.locator('#btn-notify-log-more').click(); await settle(pg2);
+                const dr = lastReq();
+                ok(dr && dr.get('from') === F && dr.get('to') === TODAY && dr.get('total') === String(R) && dr.get('offset') === String(seen.length), '날짜 고른 [더 보기] 요청 ' + guard + ' = from·to 유지 · offset ' + seen.length + ' · total=' + R, dr && [...dr.entries()]);
+                const now = await keysNow(); ok(J(now.slice(0, seen.length)) === J(seen), '날짜 고른 [더 보기] ' + guard + ' = 앞 줄 그대로 두고 붙음', [now.length, seen.length]); seen.splice(0, seen.length, ...now);
+            }
+            const dmEnd = await moreTxt();
+            ok(seen.length === R && new Set(seen).size === R && dmEnd.includes('모두 표시됨 (' + R + ' / ' + R + '건)'), '날짜 고른 끝 = ' + R + '줄 겹침 0 · 「모두 표시됨 (' + R + ' / ' + R + '건)」', [seen.length, new Set(seen).size, dmEnd]);
+        }
+        // 서버: total 인자는 offset 0 에서 무시 · 이상한 값 무시
+        const a0 = await apiTotal({ filter: 'all', ch: 'all', limit: '100', offset: '0', fast: '1', total: '7' }), a1 = await apiTotal({ filter: 'all', ch: 'all', limit: '100', offset: '100', fast: '1', total: 'abc' });
+        ok(a0.total === N && a1.total === N, '서버 = offset 0 의 total 인자 무시 · 숫자 아닌 total 무시(다시 셈)', [a0.total, a1.total]);
+        ok(o.errs.length === 0, '⑩ 화면 오류 0', o.errs);
+        await o.ctx.close();
+    }
     // 마무리 — 판매처 쓰기 전체 목록
     ok(NOW.S.tele.length === HEAD.S.tele.length, '텔레그램 새 알림 0(수집 때와 같은 수)', NOW.S.tele);
     console.log('    가짜 서버가 빈 값으로 답한 다른 API ' + otherApi.length + '번(화면 부팅용 · 이 검증 대상 아님) · 부팅 때 오류(문의 관리 화면 전) ' + [...new Set(bootNoise.map(x => x.split('\n')[0].slice(0, 90)))].length + '종: ' + J([...new Set(bootNoise.map(x => x.split('\n')[0].slice(0, 90)))]));

@@ -1,7 +1,7 @@
 -- 제주아꼼이네 DB 표 틀 (scripts/db-schema-dump.js 가 만듦 · 손으로 고치지 말 것)
 -- 쓰임: 빈 DB 에 node scripts/db-restore.js <백업> --init --yes (이 파일을 먼저 실행한 뒤 자료를 넣음 · 한 트랜잭션)
 -- 다시 찍기: node scripts/db-schema-dump.js (DATABASE_URL 의 틀) · 맞는지만: --check
--- 표 115 · 시퀀스 94 · 인덱스(제약 밖) 62 · 외래 키 36
+-- 표 116 · 시퀀스 94 · 인덱스(제약 밖) 66 · 외래 키 36
 
 -- ── 시퀀스
 CREATE SEQUENCE "agent_feedback_id_seq" AS integer START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1;
@@ -1113,6 +1113,14 @@ CREATE TABLE "notifications" (
     "push_held" boolean,
     CONSTRAINT "notifications_pkey" PRIMARY KEY (id)
 );
+CREATE TABLE "notify_who" (
+    "order_key" character varying(50) NOT NULL,
+    "buyer_name" character varying(50),
+    "recv_name" character varying(50),
+    "recv_masked" character varying(20),
+    "created_at" timestamp without time zone DEFAULT now(),
+    CONSTRAINT "notify_who_pkey" PRIMARY KEY (order_key)
+);
 CREATE TABLE "order_memo_entries" (
     "id" integer DEFAULT nextval('order_memo_entries_id_seq'::regclass) NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -1852,6 +1860,10 @@ CREATE INDEX idx_inquiry_scenarios_no ON public.inquiry_scenarios USING btree (s
 CREATE INDEX idx_items_name ON public.items USING btree (name);
 CREATE INDEX idx_kakao_notify_log_created ON public.kakao_notify_log USING btree (created_at DESC);
 CREATE INDEX idx_kakao_notify_log_kstday_1394 ON public.kakao_notify_log USING btree ((((COALESCE(order_at, created_at) + '09:00:00'::interval))::date));
+CREATE INDEX idx_knl_created_cov_1431 ON public.kakao_notify_log USING btree (created_at) INCLUDE (id, order_key, deleted_at, status, confirm_status, receiver_masked);
+CREATE INDEX idx_knl_okey_cov_1431 ON public.kakao_notify_log USING btree (order_key) INCLUDE (id, deleted_at, created_at);
+CREATE INDEX idx_lgl_created_cov_1431 ON public.lms_guide_log USING btree (created_at) INCLUDE (id, order_key, status);
+CREATE INDEX idx_lgl_okey_cov_1431 ON public.lms_guide_log USING btree (order_key) INCLUDE (id, created_at, status);
 CREATE INDEX idx_lms_guide_log_created ON public.lms_guide_log USING btree (created_at DESC);
 CREATE INDEX idx_lms_guide_log_kstday_1394 ON public.lms_guide_log USING btree ((((COALESCE(order_at, created_at) + '09:00:00'::interval))::date));
 CREATE INDEX idx_lms_guide_log_token ON public.lms_guide_log USING btree (guide_token) WHERE (guide_token IS NOT NULL);

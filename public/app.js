@@ -11871,6 +11871,7 @@ async function renderNotifyLogs(opts) {
     const qs = ['filter=' + encodeURIComponent(filter), 'ch=' + encodeURIComponent(chSel), 'fast=1', 'limit=' + NOTIFY_PAGE, 'offset=' + notifyLogShown];   /* #412: 선표시 모드 */
     if (from && to) qs.push('from=' + encodeURIComponent(from), 'to=' + encodeURIComponent(to));
     if (q) qs.push('q=' + encodeURIComponent(q));
+    if (append && notifyLogShown > 0 && notifyLogTotal > 0) qs.push('total=' + notifyLogTotal);   /* #1431 더 보기 = 앞에서 받은 총 건수를 보내 서버가 다시 안 세게 */
     /* 🔴 지시 #204-2: "모두 표시됨 (60 / 30건)" — 분자가 분모를 넘던 원인.
        조회가 두 번 겹치면(필터 전환 직후 재조회, [재조회] 성공 후 자동 갱신 등)
        두 응답이 각각 notifyLogShown 에 더해져 표시분이 실제의 2배로 부풀었다(DB는 30/30 정상).

@@ -11,7 +11,7 @@ const { PGlite } = require(path.join(PGDIR, 'node_modules', '@electric-sql', 'pg
 let pass = 0, fail = 0; const ok = (c, m, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m + (c || d == null ? '' : ' — ' + JSON.stringify(d).slice(0, 500))); };
 const J = x => JSON.stringify(x);
 const svNow = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
-const svHead = execSync('git show HEAD:server.js', { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8').replace(/\r\n/g, '\n');
+const svHead = execSync('git show 1edb1a7:server.js', { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8').replace(/\r\n/g, '\n');
 const ROUTE = "app.post('/api/agent-office/kakao-notify-logs/:id/manual-send',";
 
 (async () => {

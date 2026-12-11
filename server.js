@@ -1081,6 +1081,11 @@ async function initDB() {
         `CREATE INDEX IF NOT EXISTS idx_kakao_notify_log_kstday_1394 ON kakao_notify_log (((COALESCE(order_at, created_at) + interval '9 hours')::date))`,
         `CREATE INDEX IF NOT EXISTS idx_lms_guide_log_kstday_1394 ON lms_guide_log (((COALESCE(order_at, created_at) + interval '9 hours')::date))`,
         `CREATE INDEX IF NOT EXISTS idx_lms_guide_log_track_carrier_1394 ON lms_guide_log (track_no, id DESC) WHERE carrier IS NOT NULL`,
+        /* #1431 알림 발송 이력 조회용 덮는 색인(실DB 엔 총괄이 같은 이름으로 CONCURRENTLY 먼저 만듦 = 여기는 있으면 통과) */
+        `CREATE INDEX IF NOT EXISTS idx_knl_created_cov_1431 ON kakao_notify_log (created_at) INCLUDE (id, order_key, deleted_at, status, confirm_status, receiver_masked)`,
+        `CREATE INDEX IF NOT EXISTS idx_knl_okey_cov_1431 ON kakao_notify_log (order_key) INCLUDE (id, deleted_at, created_at)`,
+        `CREATE INDEX IF NOT EXISTS idx_lgl_created_cov_1431 ON lms_guide_log (created_at) INCLUDE (id, order_key, status)`,
+        `CREATE INDEX IF NOT EXISTS idx_lgl_okey_cov_1431 ON lms_guide_log (order_key) INCLUDE (id, created_at, status)`,
     ]) { try { await pool.query(sql); } catch (e) { console.error('[#1412] 색인 만들기 실패(기동은 계속):', e.message); } }
     // ── 지시 #107: 일일 상품 스냅샷 (자사몰 실서비스 동기화 1단계 — 읽기 전용·기본 OFF·새벽 04:30 앵커)
     await pool.query(`INSERT INTO naver_auto_collect (key, enabled, interval_min) VALUES ('product_snapshot', false, 1440)
@@ -6718,7 +6723,8 @@ async function nlogFetchTels(orderKeys) {
     } catch (_) { /* 쿠팡 DB 시딩 실패 = 종전(캐시 없으면 마스킹 표시) 유지 */ }
 }
 /* #419: 12자리(0505-xxxx-xxxx 안심번호) 포맷 추가 — 10·11자리 기존 동작 무변경 */
-const NLOG_DEFAULT_DAYS = 90;   // #579: 알림 발송 이력 — 날짜를 안 고르면 보는 기간
+const NLOG_DEFAULT_DAYS = 30;   /* #1431 90 → 30(기간 없는 조회가 10초+ · 더 옛것은 날짜를 고름 · all=1 은 전체 그대로) */
+const NLOG_WHO_PRE_MAX = 5000;   /* #1431 곁표에서 먼저 뽑는 주문 수 상한 — 넘으면 종전 EXISTS 꼴 */   // #579: 알림 발송 이력 — 날짜를 안 고르면 보는 기간
 const nlogFmtTel = (t) => { const d2 = String(t).replace(/[^0-9]/g, ''); return d2.length === 11 ? `${d2.slice(0,3)}-${d2.slice(3,7)}-${d2.slice(7)}` : (d2.length === 10 ? `${d2.slice(0,3)}-${d2.slice(3,6)}-${d2.slice(6)}` : (d2.length === 12 ? `${d2.slice(0,4)}-${d2.slice(4,8)}-${d2.slice(8)}` : String(t))); };
 // ── 지시 #176: [알림 발송 이력] 통합 조회 — 주문 단위 한 줄(주문안내·발송안내 두 칸).
 //    원본 테이블은 그대로 두고 조회 계층에서 order_key FULL OUTER JOIN (한쪽만 있는 건도 단독 행으로 표시).
@@ -6744,14 +6750,23 @@ app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
             // #179-4: 연락처 검색 — 풀번호(하이픈 유무 무관)·뒷자리 부분검색 모두 수용. DB는 마스킹(010****4031)만 보관하므로
             //   앞 3자리 + 뒷 4자리로 대조(풀번호 입력 시 오탐 축소), 4자리만 넣으면 뒷자리 대조. 숫자가 아니면 품목명 검색(기존 기능 유지).
             // #1428(대표 12/11): 받는 분 번호(안심번호 0502… 포함 · 곁표 notify_who 의 가린 꼴)와 이름(주문자·받는 분 · 쿠팡 cp_name)으로도 찾음 — 종전 대조는 그대로 두고 OR 로 더함
-            const nlogWho = (inner) => `EXISTS (SELECT 1 FROM notify_who w WHERE w.order_key = COALESCE(k.order_key, l.order_key) AND ${inner})`;
+            // #1431 곁표 조건: 곁표(notify_who)에서 맞는 주문 번호를 먼저 뽑아(상한 NLOG_WHO_PRE_MAX) 배열로 넘김 — EXISTS 가 줄마다 해시 조인으로 넘치던 것(기간 없는 이름 검색 4.7 → 7.6초) 막이
+            //   뜻은 EXISTS 와 같음(두 표가 order_key 로 붙으므로 COALESCE ∈ 집합 ⟺ k ∈ 집합 OR l ∈ 집합) · 상한을 넘거나 미리 뽑기가 실패하면 종전 EXISTS 그대로
+            const nlogWhoExists = (inner) => `EXISTS (SELECT 1 FROM notify_who w WHERE w.order_key = COALESCE(k.order_key, l.order_key) AND ${inner})`;
+            const nlogWho = async (inner, pat) => {
+                let keys = null;
+                try { const pr = await pool.query(`SELECT w.order_key FROM notify_who w WHERE ${inner.split('$P').join('$1')} LIMIT ${NLOG_WHO_PRE_MAX + 1}`, [pat]); if (pr.rows.length <= NLOG_WHO_PRE_MAX) keys = pr.rows.map(r => String(r.order_key)); } catch (_) { keys = null; }
+                if (!keys) return nlogWhoExists(inner.split('$P').join('$' + params.length));
+                params.push(keys);
+                return `(k.order_key = ANY($${params.length}::text[]) OR l.order_key = ANY($${params.length}::text[]))`;
+            };
             if (qDigits.length >= 7) {
                 params.push(qDigits.slice(0, 3) + '%' + qDigits.slice(-4));
-                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length} OR ${nlogWho(`w.recv_masked LIKE $${params.length}`)})`);
+                { const pn = params.length, whoSql = await nlogWho('w.recv_masked LIKE $P', params[pn - 1]); conds.push(`(k.receiver_masked LIKE $${pn} OR l.receiver_masked LIKE $${pn} OR ${whoSql})`); }
             } else if (qDigits.length >= 4) {
                 params.push('%' + qDigits.slice(-4));
-                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length} OR ${nlogWho(`w.recv_masked LIKE $${params.length}`)})`);
-            } else { params.push('%' + qRaw + '%'); conds.push(`(k.product_name ILIKE $${params.length} OR l.product_name ILIKE $${params.length} OR k.cp_name ILIKE $${params.length} OR l.cp_name ILIKE $${params.length} OR ${nlogWho(`(w.buyer_name ILIKE $${params.length} OR w.recv_name ILIKE $${params.length})`)})`); }
+                { const pn = params.length, whoSql = await nlogWho('w.recv_masked LIKE $P', params[pn - 1]); conds.push(`(k.receiver_masked LIKE $${pn} OR l.receiver_masked LIKE $${pn} OR ${whoSql})`); }
+            } else { params.push('%' + qRaw + '%'); const pn = params.length, whoSql = await nlogWho('(w.buyer_name ILIKE $P OR w.recv_name ILIKE $P)', params[pn - 1]); conds.push(`(k.product_name ILIKE $${pn} OR l.product_name ILIKE $${pn} OR k.cp_name ILIKE $${pn} OR l.cp_name ILIKE $${pn} OR ${whoSql})`); }
         }
         // 지시 #405: 채널(플랫폼) 필터 — order_key 프리픽스로 판별(네이버 = 프리픽스 없음). 상태 필터와 AND 결합.
         const ch = String(req.query.ch || 'all');
@@ -6790,11 +6805,15 @@ app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
                     k.confirm_status, k.confirm_error, k.confirmed_at,
                     l.id AS l_id, l.created_at AS l_at, l.mode AS l_mode, l.status AS l_status, l.error AS l_error,
                     l.message AS l_message, l.resend_count AS l_resend, l.product_name AS l_product`;
-        //   ⚠ 날짜를 고른 조회(useRange · 첫 화면 = 오늘)에만 이 길 · 날짜를 안 고른 조회(최근 90일 · all=1)는 거의 전 줄이라 색인이 오히려 느려(실측 19초 → 37초) 종전 쿼리 그대로
+        //   ⚠ 기간이 걸린 조회(날짜 고름 · 날짜 안 고른 기본 30일)는 아래 두 갈래 길 · 기간 없는 all=1 만 종전 FULL OUTER JOIN 쿼리 그대로
+        //   (종전 「날짜 안 고른 조회는 거의 전 줄이라 색인이 오히려 느림 · 실측 19초 → 37초」는 기본 90일 때 판단 — #1431-2 기본 30일 + 색인 뒤에는 두 갈래 길이 빠름(30일 0.9초 대 옛 길 4.0초))
+        //   기본 30일의 경계는 옛 길과 같은 조건({col} > NOW() − 30일 · tconds)을 그대로 씀 — 날짜(from/to)로 바꾸면 KST 자정 경계로 줄이 달라지므로 안 바꿈
         let rows, total;
-        if (!useRange) {
+        // #1431 [더 보기](offset > 0)에서 화면이 앞 쪽에서 받은 총 건수를 total 인자로 보내면 다시 안 셈(인자 없는 옛 화면 = 종전대로 셈 · 응답 칸 꼴 그대로)
+        const knownTotal = (offset > 0 && /^[0-9]{1,9}$/.test(String(req.query.total || '')) && Number(req.query.total) > 0) ? Number(req.query.total) : 0;
+        if (!useRange && !defaultDays) {   /* #1431-2 기간 없는 all=1 만 */
             const whereSql = nlogWhere('', 'COALESCE(k.created_at, l.created_at)');
-            total = Number((await pool.query(
+            total = knownTotal || Number((await pool.query(
                 `SELECT count(*) n FROM kakao_notify_log k FULL OUTER JOIN lms_guide_log l ON k.order_key = l.order_key ${whereSql}`, params)).rows[0].n);
             rows = (await pool.query(
                 `SELECT ${NLOG_COLS}
@@ -6808,7 +6827,7 @@ app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
         rows = (await pool.query(
             `SELECT ${NLOG_COLS}, x.nlog_n
              FROM (
-                SELECT u.kid, u.lid, u.t, count(*) OVER () AS nlog_n
+                SELECT u.kid, u.lid, u.t, ${knownTotal ? '0::bigint' : 'count(*) OVER ()'} AS nlog_n
                 FROM (
                     SELECT k.id AS kid, l.id AS lid, COALESCE(k.created_at, l.created_at) AS t FROM kakao_notify_log k LEFT JOIN lms_guide_log l ON l.order_key = k.order_key ${nlogWhere('', 'k.created_at')}
                     UNION ALL
@@ -6821,8 +6840,8 @@ app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
              LEFT JOIN lms_guide_log l ON l.id = x.lid
              ORDER BY x.t DESC, COALESCE(x.kid, 0) DESC, COALESCE(x.lid, 0) DESC`, params)).rows;   /* 동일 시각 행의 순서 고정(타이브레이커) — 없으면 페이지 경계에서 중복·누락 발생 */
         // 건수 = 첫 줄의 nlog_n(LIMIT 전에 셈) · 줄이 없으면(빈 결과 또는 끝 페이지 넘김) offset 0 = 0건 · 그 밖만 COUNT 한 번
-        total = rows.length ? Number(rows[0].nlog_n) : 0;
-        if (!rows.length && offset > 0) total = Number((await pool.query(
+        total = knownTotal || (rows.length ? Number(rows[0].nlog_n) : 0);
+        if (!knownTotal && !rows.length && offset > 0) total = Number((await pool.query(
             `SELECT (SELECT count(*) FROM kakao_notify_log k LEFT JOIN lms_guide_log l ON l.order_key = k.order_key ${nlogWhere('', 'k.created_at')})
                   + (SELECT count(*) FROM lms_guide_log l LEFT JOIN kakao_notify_log k ON k.order_key = l.order_key ${nlogWhere('k.id IS NULL', 'l.created_at')}) AS n`, params)).rows[0].n);
         for (const r of rows) delete r.nlog_n;   // 응답 칸은 종전 그대로

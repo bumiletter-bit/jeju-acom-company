@@ -11,7 +11,7 @@ const { PGlite } = require(path.join(PGDIR, 'node_modules', '@electric-sql', 'pg
 let pass = 0, fail = 0; const ok = (c, m, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m + (c || d == null ? '' : ' — ' + JSON.stringify(d).slice(0, 400))); };
 const J = x => JSON.stringify(x);
 const svNow = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
-const svHead = execSync('git show HEAD:server.js', { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8').replace(/\r\n/g, '\n');
+const svHead = execSync('git show 1edb1a7:server.js'   /* #1431 「종전」 = #1428 직전 커밋으로 고정(HEAD 는 이제 #1428 을 품음) */, { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8').replace(/\r\n/g, '\n');
 const cut = (sv, a, b) => { const i = sv.indexOf(a), j = sv.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('server.js 에서 못 찾음: ' + a.slice(0, 40)); return sv.slice(i, j); };
 
 (async () => {
@@ -75,8 +75,8 @@ const cut = (sv, a, b) => { const i = sv.indexOf(a), j = sv.indexOf(b, i + a.len
     const handlerOf = (sv) => {
         const a = sv.indexOf("app.get('/api/agent-office/notify-logs',"), b = sv.indexOf('\napp.', a + 10);
         if (a < 0 || b < 0) throw new Error('처리기를 못 찾음');
-        return new Function('pool', 'nlogFetchTels', '_telCache', 'nlogFmtTel', 'NLOG_DEFAULT_DAYS', 'handleAdminErr', 'authMiddleware',
-            'let H; const app = { get: (p, mw, fn) => { H = fn; } };\n' + sv.slice(a, b) + '\nreturn H;')(pool, async () => { }, new Map(), t => String(t), 90, () => { }, null);
+        return new Function('pool', 'nlogFetchTels', '_telCache', 'nlogFmtTel', 'NLOG_DEFAULT_DAYS', 'handleAdminErr', 'authMiddleware', 'NLOG_WHO_PRE_MAX',
+            'let H; const app = { get: (p, mw, fn) => { H = fn; } };\n' + sv.slice(a, b) + '\nreturn H;')(pool, async () => { }, new Map(), t => String(t), 90, () => { }, null, 5000);
     };
     const HN = handlerOf(svNow), HH = handlerOf(svHead);
     const kst = off => new Date(Date.now() + 9 * 3600 * 1000 + off * 86400000).toISOString().slice(0, 10);
