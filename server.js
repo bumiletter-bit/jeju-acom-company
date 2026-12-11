@@ -17438,9 +17438,9 @@ function cpwBlocksToContents(blocks, conv) {
 //   opt = { allowExternal, convert }(#733-B)
 function cpwApplyFull(before, patch, opt = {}) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: 'patch 가 필요해요' };
-    const OK = ['name', 'item_names', 'item_attrs', 'detail_html', 'detail_blocks', 'images', 'images_replace', 'items_add', 'brand'];
+    const OK = ['name', 'item_names', 'item_attrs', 'detail_html', 'detail_blocks', 'images', 'images_replace', 'images_rep_by_item', 'items_add', 'brand'];
     const bad = Object.keys(patch).filter(k => !OK.includes(k));
-    if (bad.length) return { error: '허용되지 않은 칸 ' + bad.join(', ') + ' — name · item_names · item_attrs · detail_html · detail_blocks · images · images_replace · items_add · brand (가격·재고·판매는 1차 옵션 op)' };
+    if (bad.length) return { error: '허용되지 않은 칸 ' + bad.join(', ') + ' — name · item_names · item_attrs · detail_html · detail_blocks · images · images_replace · images_rep_by_item · items_add · brand (가격·재고·판매는 1차 옵션 op)' };
     if ('detail_html' in patch && 'detail_blocks' in patch) return { error: 'detail_html 과 detail_blocks 는 하나만' };
     if (!Object.keys(patch).length) return { error: '바꿀 칸이 없어요' };
     const b = JSON.parse(JSON.stringify(before));
@@ -17551,6 +17551,25 @@ function cpwApplyFull(before, patch, opt = {}) {
         let n = 0;
         for (const it of items) it.images = (it.images || []).map(im => { const to = m[cpwImgKey(im)]; if (!to) return im; n++; return { imageOrder: im.imageOrder, imageType: im.imageType, vendorPath: to }; });
         if (!n) return { error: 'images_replace: 바꿀 그림을 못 찾았어요' };
+    }
+    // #1427(대표 12/11) 옵션(vendorItemId)별 대표 그림 — { <vendorItemId>: <새 대표 주소> } · 그 옵션의 대표(REPRESENTATION) 한 장만 · 자리 그대로 · 추가 그림·목록에 없는 옵션 무접촉
+    //   (images_replace 는 「그 주소의 그림」을 모든 옵션에서 바꿈 → 옵션들이 같은 대표 그림을 쓰는 묶음 상품에서 묶음마다 다른 그림을 한 번의 수정 요청으로 넣는 칸)
+    if ('images_rep_by_item' in patch) {
+        if ('images' in patch || 'images_replace' in patch) return { error: 'images_rep_by_item 은 images · images_replace 와 같이 못 써요' };
+        const m = patch.images_rep_by_item;
+        if (!m || typeof m !== 'object' || Array.isArray(m) || !Object.keys(m).length) return { error: 'images_rep_by_item 은 { 옵션 번호(vendorItemId): 새 대표 그림 주소 }' };
+        const byVid = new Map(items.filter(it => it.vendorItemId != null).map(it => [String(it.vendorItemId), it]));
+        let n = 0; const todo = [];
+        for (const [vid, to] of Object.entries(m)) {
+            const it = byVid.get(String(vid));
+            if (!/^\d{1,15}$/.test(String(vid)) || !it) return { error: `images_rep_by_item: 옵션 번호 ${String(vid).slice(0, 20)} 가 이 상품에 없어요` };
+            const e = cpwImgOk(to, opt.allowExternal); if (e) return { error: 'images_rep_by_item 새 주소: ' + e };
+            const reps = (it.images || []).filter(im => im && im.imageType === 'REPRESENTATION');
+            if (reps.length !== 1) return { error: `images_rep_by_item: 옵션 「${it.itemName}」 대표 그림이 ${reps.length}장이라 바꿀 그림을 정할 수 없어요` };
+            todo.push([it, reps[0], to]);
+        }
+        for (const [it, rep, to] of todo) { if (cpwImgKey(rep) === to) continue; it.images = it.images.map(im => im === rep ? { imageOrder: im.imageOrder, imageType: im.imageType, vendorPath: to } : im); n++; }
+        if (!n) return { error: 'images_rep_by_item: 고른 옵션의 대표 그림이 이미 그 주소예요' };
     }
     if ('items_add' in patch) {
         const add = patch.items_add;

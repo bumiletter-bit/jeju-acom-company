@@ -12,6 +12,7 @@
 //                                     | --brand "<브랜드 이름>" [--brand-id KR-숫자](#924 브랜드 연결 · 상품 위 칸 brand·brandId 둘만 · brandId 는 글자 그대로 · 승인행)
 //                                     | --item-attr <vendorItemId>="<구매옵션 이름>=<새 값>"(#1307 · 여러 번 · 기존 옵션의 「농산물 중량」 같은 손님 화면 옵션 글자 · 있는 칸만 · 승인행)
 //                                     | --image <https 그림 주소> | --image-from-naver <네이버 상품번호> [--image-vid <vendorItemId> …](#1343 대표 그림 바꾸기 · 대표(REPRESENTATION) 한 장만 · 추가 그림·상세 그대로
+//                                     | --image-vid "<vendorItemId,vendorItemId,…>=<그림 주소>" …(#1427 옵션 묶음마다 다른 대표 그림 · 묶음 수만큼 되풀이 · --image 없이 · 목록에 없는 옵션은 그대로 · --detail-from-naver 와 같은 plan 에 됨)
 //                                       · --image-vid 를 빼면 모든 옵션 · 네이버 = naver-detail show 로 보관한 대표 그림 · 쿠팡 밖 주소는 설정 coupang_item_write.allow_external_images 일 때만 · 승인행 · 되돌리기 = revert-full)
 //   node scripts/desk/coupang-item.js apply-full <backup_id> <지시 id> (plan-full 과 같은 인자)   전체 수정 → 「🟡 쿠팡 승인 대기」 카드
 //   node scripts/desk/coupang-item.js revert-full <backup_id> <지시 id> [--force]      보관본 그대로 다시 저장(이것도 승인행)
@@ -167,9 +168,13 @@ const shapeOf = it => ((it && it.contents) || []).map(c => `${c.contentsType || 
 // 상품 통째 보관본 + 인자 → { patch(계약 꼴), rows, errs } — 서버(cpwApplyFull)와 같은 거절을 먼저(보내지 않음)
 function planFull(before, o, readFile) {
     const patch = {}, rows = [], errs = [], items = (before && before.items) || [];
+    const vidGroups = (o.imageVid || []).some(v => String(v).includes('='));   // #1427 --image-vid "<번호,번호,…>=<주소>" = 옵션 묶음마다 다른 대표 그림
+    if (vidGroups) planImageGroups(before, o, patch, rows, errs);
+    else {
     if (o.image != null) planImage(before, o, patch, rows, errs);   // #1343
     if (o.image == null && (o.imageVid || []).length) errs.push('--image-vid 는 --image 또는 --image-from-naver 와 같이');
-    if (o.name == null && !(o.itemName || []).length && !(o.itemAttr || []).length && o.detail == null && !o.blocks && !(o.addItem || []).length && o.brand == null && o.brandId == null && o.image == null) errs.push('바꿀 것을 주세요: --name "<글>" | --item-name <vendorItemId>=<새 이름> | --item-attr <vendorItemId>="<구매옵션 이름>=<새 값>" | --detail <html 파일> | --detail-from-naver <네이버 상품번호> | --image <https 주소> | --add-item "<옵션명>=<가격>=<재고>" | --brand "<브랜드 이름>" [--brand-id KR-숫자]');
+    }
+    if (!vidGroups && o.name == null && !(o.itemName || []).length && !(o.itemAttr || []).length && o.detail == null && !o.blocks && !(o.addItem || []).length && o.brand == null && o.brandId == null && o.image == null) errs.push('바꿀 것을 주세요: --name "<글>" | --item-name <vendorItemId>=<새 이름> | --item-attr <vendorItemId>="<구매옵션 이름>=<새 값>" | --detail <html 파일> | --detail-from-naver <네이버 상품번호> | --image <https 주소> | --add-item "<옵션명>=<가격>=<재고>" | --brand "<브랜드 이름>" [--brand-id KR-숫자]');
     if (o.detail != null && o.blocks) errs.push('--detail 과 --detail-from-naver 는 하나만');
     if (o.brand == null && o.brandId != null) errs.push('--brand-id 는 --brand 와 같이');   // #924 교차 점검 손질 1
     else if (o.brand != null) {   // #924 브랜드 연결 — 상품 위 칸 brand(이름) · brandId(「KR-숫자」 글자 그대로 · 서버가 같은 꼴 검사)
@@ -290,6 +295,39 @@ function planImage(before, o, patch, rows, errs) {
     patch.images_replace = m;
     const keys = Object.keys(m), short = s => s.length > 70 ? s.slice(0, 40) + '…' + s.slice(-25) : s;
     rows.push({ field: `대표 그림(옵션 ${target.length}개${keys.length > 1 ? ` · 지금 그림 ${keys.length}종을 한 장으로` : ''})`, before: keys.map(short).join(' / '), after: short(url) });
+}
+// #1427(대표 12/11) 옵션 묶음마다 다른 대표 그림 — --image-vid "<vendorItemId,vendorItemId,…>=<새 대표 주소>" 를 묶음 수만큼 → 서버 patch.images_rep_by_item { vendorItemId: 주소 }
+//   images_replace(주소 짝)와 달리 「그 옵션」의 대표 한 장만 바꿈 → 같은 그림을 쓰는 다른 옵션은 그대로(묶음 상품에서 품목별 대표 그림 · 수정 요청 한 번)
+//   주소 = https 공개 주소 또는 쿠팡 그림 저장소 경로(vendor_inventory/… · 서버 판정과 같음) · 목록에 없는 옵션은 무변경
+function planImageGroups(before, o, patch, rows, errs) {
+    const items = (before && before.items) || [], list = (o.imageVid || []).map(String);
+    if (o.image != null) { errs.push('--image-vid "<옵션 번호,…>=<주소>" 꼴은 --image · --image-from-naver 와 같이 못 써요(묶음마다 주소를 주는 꼴이라 하나만)'); return; }
+    if (list.some(v => !v.includes('='))) { errs.push('--image-vid 를 「번호=주소」 꼴과 번호만 주는 꼴로 섞었어요 — 한 가지 꼴로'); return; }
+    const byVid = new Map(items.filter(it => it.vendorItemId != null).map(it => [String(it.vendorItemId), it]));
+    const m = {}, seen = new Set(), out = [], short = s => s.length > 70 ? s.slice(0, 40) + '…' + s.slice(-25) : s;
+    for (const g of list) {
+        const i = g.indexOf('='), url = g.slice(i + 1).trim(), vids = g.slice(0, i).split(',').map(x => x.trim()).filter(Boolean);
+        if (!vids.length || vids.some(v => !/^\d{1,15}$/.test(v))) { errs.push(`--image-vid 묶음의 옵션 번호는 full 카드의 vendorItemId(쉼표로 여러 개) — 「${g.slice(0, 40)}」`); return; }
+        if (!(/^https:\/\/[^\s"'<>]+$/i.test(url) || /^vendor_inventory\/[^\s"'<>]+$/.test(url)) || url.length > 1000) { errs.push('--image-vid 묶음의 그림은 https:// 로 시작하는 공개 그림 주소(또는 쿠팡 저장소 경로 vendor_inventory/…)예요(1,000자까지)'); return; }
+        const miss = vids.filter(v => !byVid.has(v));
+        if (miss.length) { errs.push(`--image-vid 옵션을 찾지 못했어요 — 이 상품에 없어요: ${miss.join(', ')}`); return; }
+        const tgt = [], cur = new Set(); let n = 0;
+        for (const v of vids) {
+            if (seen.has(v)) { errs.push(`--image-vid 옵션 ${v} 가 두 번 들어 있어요 — 한 옵션에는 대표 그림 하나`); return; }
+            seen.add(v);
+            const it = byVid.get(v), reps = (it.images || []).filter(im => im && im.imageType === 'REPRESENTATION');
+            if (reps.length !== 1) { errs.push(`옵션 「${it.itemName}」 대표 그림이 ${reps.length}장이라 바꿀 그림을 정할 수 없어요 — 윙에서`); return; }
+            const k = imgKey(reps[0]); if (!k) { errs.push(`옵션 「${it.itemName}」 대표 그림 주소가 비었어요`); return; }
+            tgt.push(it); cur.add(k);
+            if (k !== url) { m[v] = url; n++; }
+        }
+        out.push({ tgt, cur: [...cur], url, n });
+    }
+    if (!Object.keys(m).length) { errs.push('고른 옵션의 대표 그림이 이미 그 주소예요'); return; }
+    patch.images_rep_by_item = m;
+    for (const g of out) rows.push({ field: `대표 그림(옵션 ${g.tgt.length}개 · ${g.tgt.slice(0, 2).map(it => `「${String(it.itemName).slice(0, 24)}」`).join(' ')}${g.tgt.length > 2 ? ' 외' : ''}${g.n < g.tgt.length ? ` · 이 중 ${g.tgt.length - g.n}개는 이미 그 그림` : ''})`, before: g.cur.map(short).join(' / '), after: short(g.url) });
+    const rest = items.length - seen.size;
+    if (rest > 0) rows.push({ field: `목록에 없는 옵션 ${rest}개`, before: '대표 그림 그대로', after: '그대로(안 바뀌어요 · 같은 그림을 쓰고 있어도)' });
 }
 // create-saved --item "옵션명=가격[=재고]" → 계약 items[{ itemName, price, stock? }]
 function parseItems(list) {
@@ -603,6 +641,12 @@ async function main(argv, deps) {
             if (o.policy) xw.push(`쿠팡 정책 정리 — 다른 판매처 링크 ${o.policy.unlinked}개 벗김(그림·글은 남김) · 뺀 문장 ${o.policy.removed.length}${o.policy.removed.length ? '(' + o.policy.removed.map(x => `「${x.text.slice(0, 30)}」`).join(' · ') + ')' : ''} · 그림 ${o.policy.images.length}장 안 글자는 못 고침 — 「네이버·톡톡·알림받기」 같은 글이 그림에 있으면 사람이 그림을 바꿔야`);
         }
         if (P.patch.items_add) xw.push('새 옵션의 쿠팡 옵션 번호(vendorItemId)는 승인 뒤에 생겨요 — 그 뒤 가격·재고는 1차(plan --price/--stock)로');
+        if (P.patch.images_rep_by_item) {   // #1427 묶음별 대표 그림 — 쿠팡 밖 주소 안내(종전 #1343 과 같은 규칙)
+            const ext = [...new Set(Object.values(P.patch.images_rep_by_item))].filter(u => !/^(vendor_inventory\/|https:\/\/[\w.-]*coupangcdn\.com\/)/.test(u));
+            if (ext.length && (await R.writeCfg()).allow_external_images !== true) xw.push(`🔴 새 그림 ${ext.length}장이 쿠팡 밖 주소예요 — 설정 coupang_item_write.allow_external_images 가 꺼져 있어 서버가 거절해요(총괄에게 · 켜면 쿠팡이 받아 저장)`);
+            else if (ext.length) xw.push('새 그림 주소를 쿠팡이 받아 쿠팡 그림 저장소로 옮겨요 — 쿠팡 그림 규격: 정사각 500~5000px · 3MB 이하 · JPG/PNG(안 맞으면 쿠팡이 거절하거나 반려)');
+            xw.push('목록에 넣은 옵션의 대표 그림만 바뀌어요 — 넣지 않은 옵션·추가 그림·상세·가격·재고는 그대로');
+        }
         if (P.patch.images_replace) {   // #1343
             const nu = Object.values(P.patch.images_replace)[0];
             if (repSrc) { const ageH = repSrc.at ? Math.round((deps.now() - new Date(repSrc.at).getTime()) / 3600000) : null; xw.push(`네이버 대표 그림 = 보관본 #${repSrc.id}${ageH != null ? `(${ageH}시간 전)` : ''} 기준 — 그 뒤 네이버 사진을 바꿨으면 naver-detail show 로 다시 보관`); }
@@ -645,7 +689,7 @@ async function main(argv, deps) {
         if (res.error_note) L.push('⚠ ' + res.error_note);
         if (res.items_add_note) L.push(res.items_add_note);
         if (Array.isArray(res.items_after) && P.patch.detail_blocks) { const imgs = res.items_after.flatMap(it => it.content_images || []); const ext = imgs.filter(u => !/coupangcdn|vendor_inventory/.test(String(u))).length; L.push(`다시 읽은 상세 그림(앞 몇 장): 쿠팡 저장소 ${imgs.length - ext} · 아직 바깥 주소 ${ext}${ext ? '(승인 대기 중엔 옛 값일 수 있음 — approval 뒤 full 로 다시 보기)' : ''}`); }
-        if (P.patch.images_replace && Array.isArray(res.items_after)) { const reps = res.items_after.map(it => ((it.images || []).find(im => im && im.type === 'REPRESENTATION') || {})).map(im => String(im.cdnPath || im.vendorPath || '')); L.push(`다시 읽은 대표 그림: ${[...new Set(reps.filter(Boolean))].map(u => u.slice(0, 60)).join(' / ') || '(못 읽음)'} — 승인 전에는 손님 화면이 옛 사진일 수 있어요`); }   // #1343
+        if ((P.patch.images_replace || P.patch.images_rep_by_item) && Array.isArray(res.items_after)) { const reps = res.items_after.map(it => ((it.images || []).find(im => im && im.type === 'REPRESENTATION') || {})).map(im => String(im.cdnPath || im.vendorPath || '')); L.push(`다시 읽은 대표 그림: ${[...new Set(reps.filter(Boolean))].map(u => u.slice(0, 60)).join(' / ') || '(못 읽음)'} — 승인 전에는 손님 화면이 옛 사진일 수 있어요`); }   // #1343
         if (P.patch.item_names || P.patch.items_add) L.push(`옵션 이름·추가는 쿠팡 승인 뒤 반영 — 승인되면 영향 점검: node scripts/desk/option-impact.js check coupang ${row.seller_product_id}(송장 매칭·발송안내·가격 짝 · 🔴 면 되묻기)`);
         L.push(...cmpLines);   // #756 보낸 블록 ↔ 네이버 보이는 모양(🟠 면 「고칠까요?」 되묻기)
         L.push(`되돌리기: revert-full ${row.id} <지시 id>(이것도 승인행${P.patch.items_add && !res.saved ? ' · 승인된 상품의 새 옵션은 못 지움 → 윙에서 그 옵션 판매중지' : ''})`);
