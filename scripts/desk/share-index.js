@@ -34,10 +34,13 @@ function metaOf(rel) {
     if (md && year) date = `${year}-${String(+md[1]).padStart(2, '0')}-${String(+md[2]).padStart(2, '0')}`;
     else if (ymd) date = `20${ymd[1]}-${ymd[2]}-${ymd[3]}`;
     let partner = null; const all = parts.join(' ');
-    if (/효돈/.test(all)) partner = '효돈농협'; else if (/대성/.test(all)) partner = '대성(시온)'; else if (/길영/.test(all)) partner = '길영'; else if (/옥수수|초당/.test(all)) partner = '초당옥수수'; else if (/취나물/.test(all)) partner = '취나물'; else if (/산하홍/.test(all)) partner = '산하홍'; else if (/단체/.test(all)) partner = '단체'; else if (/쿠팡/.test(all)) partner = '쿠팡리뷰건';
+    if (/효돈/.test(all) && /안성/.test(name)) partner = '효돈농협 안성(한진택배)';   /* #1432 「제주아꼼이네송장(효돈 안성)MM.DD.xlsx」 = 안성 거점에서 한진택배로 나간 것 */
+    else if (/효돈/.test(all)) partner = '효돈농협'; else if (/대성/.test(all)) partner = '대성(시온)'; else if (/길영/.test(all)) partner = '길영'; else if (/옥수수|초당/.test(all)) partner = '초당옥수수'; else if (/취나물/.test(all)) partner = '취나물'; else if (/산하홍/.test(all)) partner = '산하홍'; else if (/단체/.test(all)) partner = '단체'; else if (/쿠팡/.test(all)) partner = '쿠팡리뷰건';
     return { year, date, partner };
 }
 const FMT = 2;   // 색인 줄 형식 — 올리면 옛 형식 파일을 다시 읽는다
+const FMT_EX = 3;   // #1432 안성 파일(둘째 시트 = 조공이 돌려준 꼴 · 「송장번호」 칸)만의 형식 — 이 파일들만 한 번 다시 읽는다(다른 파일은 FMT 그대로 = 다시 안 읽음)
+const needFmt = name => /안성/.test(name) ? FMT_EX : FMT;
 async function readInvoice(absPath, rel) {
     const ExcelJS = require(path.join(ROOT, 'node_modules', 'exceljs'));
     const wb = new ExcelJS.Workbook();
@@ -59,13 +62,14 @@ async function readInvoice(absPath, rel) {
     const ws2 = wb.worksheets[1];
     if (ws2) {
         let h2 = 0, c2 = {};
-        for (let r = 1; r <= Math.min(6, ws2.rowCount) && !h2; r++) { const map = {}; ws2.getRow(r).values.forEach((v, i) => { const s = cellStr(v).replace(/\s/g, ''); if (s) map[s] = i; }); if (map['운송장번호']) { h2 = r; c2 = map; } }
+        for (let r = 1; r <= Math.min(6, ws2.rowCount) && !h2; r++) { const map = {}; ws2.getRow(r).values.forEach((v, i) => { const s = cellStr(v).replace(/\s/g, ''); if (s) map[s] = i; }); if (map['운송장번호'] || map['송장번호']) { h2 = r; c2 = map; } }   /* #1432 「송장번호」 = 안성(조공·한진택배)이 돌려준 꼴 */
         if (h2) {
-            const telCol = c2['받는분전화번호'] || c2['수취인연락처1']; const nameCol = c2['받는분'] || c2['수취인명'];
+            const trCol = c2['운송장번호'] || c2['송장번호'];
+            const telCol = c2['받는분전화번호'] || c2['수취인연락처1'] || c2['수취인연락처']; const nameCol = c2['받는분'] || c2['수취인명'];
             for (let r = h2 + 1; r <= ws2.rowCount; r++) {
-                const row = ws2.getRow(r); const no = cellStr(row.getCell(c2['운송장번호']).value); if (!no) continue;
+                const row = ws2.getRow(r); const no = cellStr(row.getCell(trCol).value); if (!no) continue;
                 const key = digits(telCol ? row.getCell(telCol).value : '') + '|' + (nameCol ? cellStr(row.getCell(nameCol).value) : '');
-                const pnCol = c2['상품명'] || c2['단품명']; const pn = pnCol ? cellStr(row.getCell(pnCol).value).replace(/\s+/g, '') : '';
+                const pnCol = c2['상품명'] || c2['단품명'] || c2['상품명(수집)']; const pn = pnCol ? cellStr(row.getCell(pnCol).value).replace(/\s+/g, '') : '';
                 (tracking[key] = tracking[key] || []).push({ no, pn, used: false });
             }
         }
@@ -121,8 +125,10 @@ async function main() {
             const old = prev.files[f.p];
             // 형식 v2(#582-b 운송장 전부): 옛 형식으로 읽어 둔 파일 중 운송장이 붙어 있던 파일만 한 번 다시 읽는다(운송장 없는 파일은 달라질 것이 없어 그대로)
             const same = old && old.m === f.m && old.s === f.s;
-            if (same && (old.v === FMT || !(rowsByFile[f.p] || []).some(r => r.tr))) { keep[f.p] = Object.assign({}, old, { v: FMT }); newRows.push(...(rowsByFile[f.p] || [])); continue; }
-            try { const rows = await readInvoice(path.join(SHARE, ...f.p.split('\\')), f.p); keep[f.p] = { m: f.m, s: f.s, n: rows.length, v: FMT }; newRows.push(...rows); read++; }
+            const need = needFmt(f.n);
+            if (same && need === FMT && (old.v === FMT || !(rowsByFile[f.p] || []).some(r => r.tr))) { keep[f.p] = Object.assign({}, old, { v: FMT }); newRows.push(...(rowsByFile[f.p] || [])); continue; }
+            if (same && need !== FMT && old.v === need) { keep[f.p] = old; newRows.push(...(rowsByFile[f.p] || [])); continue; }   /* #1432 안성 파일 = 새 형식으로 읽어 둔 것만 그대로 */
+            try { const rows = await readInvoice(path.join(SHARE, ...f.p.split('\\')), f.p); keep[f.p] = { m: f.m, s: f.s, n: rows.length, v: need }; newRows.push(...rows); read++; }
             catch (e) { if (same) { keep[f.p] = old; newRows.push(...(rowsByFile[f.p] || [])); } else keep[f.p] = { m: f.m, s: f.s, n: 0, err: String(e.message).slice(0, 80) }; failed++; }
             if (read && read % 200 === 0) process.stderr.write(`  …송장 ${read}개 읽음\n`);
         }
