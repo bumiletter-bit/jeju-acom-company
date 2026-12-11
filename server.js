@@ -15244,6 +15244,16 @@ async function cafe24OptRun(req, deps) {
         reread_note: '카페24 읽기 반영이 1~1.5분 늦을 수 있음(바로 재조회 = 옛값일 수 있음)' };
 }
 // #739 끝
+// #1424(대표 12/11) 자사몰 상세 쓰기 — 모바일 설명을 따로 쓰는 상품(separated_mobile_description 'T')은 PC 상세만 바꾸면 폰 손님 화면이 옛 상세로 남음
+//   → PUT 직전 분리 여부를 읽어 'T' 면 mobile_description 도 같은 글로 · 'F' 면 종전 요청 그대로(카페24 문서: mobile_description 을 넣으면 모바일은 그 글을 따로 표시 = F 상품엔 안 넣음)
+//   · 읽기 실패·모르는 값이면 종전대로 PC 만 보내고 🔴 표시(조용히 PC 만 되는 일 방지) · 돌려주는 값 = 결과 줄 한마디
+async function c24DetailPut(no, html) {
+    let sep = null;
+    try { const g = await cafe24.apiGet(`/api/v2/admin/products/${no}`, { fields: 'product_no,separated_mobile_description' }); sep = g && g.product ? g.product.separated_mobile_description : null; } catch (e) { sep = null; }
+    const request = sep === 'T' ? { description: html, mobile_description: html } : { description: html };
+    await cafe24.apiReq('PUT', `/api/v2/admin/products/${no}`, { shop_no: 1, request });
+    return sep === 'T' ? 'PC·모바일 같이' : sep === 'F' ? 'PC만(모바일 따로 안 씀)' : '🔴 모바일 따로 쓰는지 못 읽음 — PC 만 바뀜 · 폰 화면 확인';
+}
 // 지시 #248-③: 카페24 상품 API 러너 — cafe24_product_request {action:'verify'|...}.
 //   verify = read_product 1콜 + write_product 확증(테스트 상품 1건 — display:F·selling:F 진열·판매 안함, 실서비스 노출 0).
 setInterval(async () => {
@@ -15337,7 +15347,7 @@ setInterval(async () => {
                         if (b.t === 'x' && b.html) return '<div class="akm-txt">' + b.html + '</div>';
                         return '';
                     }).join('\n') + '</div>';
-                    await cafe24.apiReq('PUT', `/api/v2/admin/products/${Number(c24no)}`, { shop_no: 1, request: { description: html } });
+                    row.mobile = await c24DetailPut(Number(c24no), html);   // #1424 모바일 따로 쓰는 상품은 모바일 설명도 같은 글로
                     row.ok = true; row.blocks = d.blocks.length; row.kb = Math.round(html.length / 1024);
                 } catch (e) { row.error = String(e.reason || e.message).slice(0, 120); }
                 results.push(row);

@@ -25,10 +25,11 @@ const MAP = ONLY ? Object.fromEntries(Object.entries(ALL).filter(([n]) => ONLY.i
     if (!res) throw new Error('러너 타임아웃');
     const rows = res.detail || [];
     let okN = 0, bad = [];
-    for (const r of rows) { if (r.ok) okN++; else bad.push(r); console.log(r.ok ? '  ✅' : '  ❌', `c${r.c24_no}(n${r.naver_no})`, r.ok ? `${r.blocks}블록 ${r.kb}KB` : (r.skip || r.error)); }
+    for (const r of rows) { if (r.ok) okN++; else bad.push(r); console.log(r.ok ? '  ✅' : '  ❌', `c${r.c24_no}(n${r.naver_no})`, r.ok ? `${r.blocks}블록 ${r.kb}KB` + (r.mobile ? ' · ' + r.mobile : '') : (r.skip || r.error)); }
     await c.query(`INSERT INTO audit_logs(action,target_type,target_id,changes,source,actor_name,created_at) VALUES('update','cafe24_product',NULL,$1,'cafe24-api','클코(대표 지시 #428 — 상세 전량 이관)',NOW())`,
         [JSON.stringify({ snapshot_at: snap.at, results: rows })]).catch(e => console.log('audit skip', e.message));
-    console.log(bad.length ? `❌ 실패 ${bad.length}/${rows.length}` : `✅ 카페24 상세 ${okN}/${rows.length} 성공`);
+    const mobRed = rows.filter(r => r.ok && /^🔴/.test(String(r.mobile || ''))).map(r => 'c' + r.c24_no);   // #1424 모바일 따로 쓰는지 못 읽은 상품 = 마지막 줄(mall-sync ⑤ 가 보여 주는 줄)에 🔴
+    console.log((bad.length ? `❌ 실패 ${bad.length}/${rows.length}` : `✅ 카페24 상세 ${okN}/${rows.length} 성공`) + (mobRed.length ? ` · 🔴 모바일 설명 확인 못 함(PC 만 바뀜): ${mobRed.join(',')}` : ''));
     await c.end();
     process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error('ERR', e.message); process.exit(2); });
