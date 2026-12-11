@@ -9070,9 +9070,110 @@ async function collectKakaoNotify() {
     if (mainErr) throw mainErr;
     return main;
 }
+// ===== #1434 선물하기 자동 발주확인 — 시작 (verify-1434-gift-confirm.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
+// 대표 12/12 「선물하기는 받는 사람이 주소를 입력해야 우리에게 들어와 · 안내 문자·톡이 없으니 문제 없을 듯 · 발주확인 자동으로 · 스토어·직영몰 같이」
+//   종전 = 선물하기(번호 가림)는 gift-masked · confirm_status 'none' 으로 한 번 적고 끝 → 받는 분이 수락해도 사람이 센터에서 발주확인을 눌러야 했다(12/12 실측 수락 뒤 미확인 3건 · 4일째)
+//   지금 = 수집 회차마다 그 갈래(스토어/직영몰 = 직영몰 번호 등록부)의 「gift-masked · none · 최근 days 일」 줄을 상세조회로 한 번에 다시 읽어:
+//     취소·반품이 끝난 주문(상태 CANCELED·RETURNED 또는 클레임 …_DONE) → gift-canceled(끝) · 취소·반품 「요청 중」 = 닫지도 누르지도 않고 다음 회차(거절되면 살아남) · 이미 발주확인(placeOrderStatus OK)·발주확인 단계를 지난 상태 → already(끝)
+//     상태 PAYED + placeOrderStatus NOT_YET + giftReceivingStatus RECEIVED 셋 다 → 집기(gift-confirming) → naverConfirmOrders → confirmed / already / failed(+사유 · 다시 안 누름)
+//     그 밖(수락 전 · 칸이 없음 · 모르는 값) → 그대로 두고 다음 회차(누르지 않음)
+//   status 는 gift-masked 그대로(오늘 선물하기 집계·화면 배지 무변경) · 텔레그램 0 · 수집 결과 글 무변경 · 알림톡 스위치 꺼짐(dry-run) = 아무것도 안 함(#92 자동 길과 같은 막이)
+//   끄기 = 설정 gift_auto_confirm { enabled: false } · days 기본 14(1~60) · 대기 줄 0 = 판매처 호출 0 · 결과가 있을 때만 gift_auto_confirm_last 에 건수(손님 값 없음)
+//   집힌 채 GIFT_CLAIM_STALE_MS 넘게 남은 줄(도중 끊김) = 다시 읽어 OK 면 already · 아니면 failed(다시 누르지 않음)
+const GIFT_AC_DAYS_DEFAULT = 14, GIFT_AC_MAX = 300, GIFT_CLAIM_STALE_MS = 10 * 60 * 1000;
+const GIFT_AC_PAST = ['DELIVERING', 'DELIVERED', 'PURCHASE_DECIDED', 'EXCHANGED', 'RETURNED', 'CANCELED_BY_NOPAYMENT'];   // 발주확인 단계를 이미 지난 상태(누를 것 없음)
+function giftAcCfg(raw) { const v = (raw && typeof raw === 'object') ? raw : {}; const d = Math.floor(Number(v.days)); return { enabled: v.enabled !== false, days: Number.isFinite(d) && d >= 1 && d <= 60 ? d : GIFT_AC_DAYS_DEFAULT }; }
+// 한 주문의 판정(순수 함수) — 'cancel' | 'already' | 'press' | 'wait'
+function giftAcVerdict(po, od) {
+    const cw = manualSendCancelWhy('naver', po);   /* #1430 수기 발송과 같은 기준(그 함수는 무변경) — 여기서만 「끝난 취소」와 「요청 중」을 가름 */
+    const st = String((po && po.productOrderStatus) || ''), place = String((po && po.placeOrderStatus) || '');
+    const gift = String((po && po.giftReceivingStatus) || (od && od.giftReceivingStatus) || '');
+    if (cw && (st === 'CANCELED' || st === 'RETURNED' || /_DONE$/.test(String((po && po.claimStatus) || '')))) return { v: 'cancel', why: cw };
+    if (place === 'OK') return { v: 'already', why: '이미 발주확인된 주문' };
+    if (GIFT_AC_PAST.includes(st)) return { v: 'already', why: '상태 ' + st + ' — 발주확인 단계 지남' };
+    if (cw) return { v: 'wait', why: '취소·반품 요청 중 — ' + cw };   /* 아직 안 끝난 클레임 = 닫지 않음·누르지 않음 */
+    if (st === 'PAYED' && place === 'NOT_YET' && gift === 'RECEIVED') return { v: 'press' };
+    return { v: 'wait', why: `상태 ${st || '-'} · 발주 ${place || '-'} · 선물 ${gift || '-'}` };
+}
+let _giftAcBusy = false;
+async function giftAutoConfirm(store) {
+    if (_giftAcBusy) return null;
+    _giftAcBusy = true;
+    const out = { store: store === 'biz' ? 'biz' : 'main', pending: 0, wait: 0, confirmed: 0, already: 0, failed: 0, canceled: 0, skipped: 0, calls: 0 };
+    try {
+        const cfg = giftAcCfg(await naverCfgGet('gift_auto_confirm'));
+        if (!cfg.enabled || !kakaoNotify.switchOn()) return null;
+        const rows = (await pool.query(
+            `SELECT order_key, confirm_status, confirm_error FROM kakao_notify_log
+              WHERE status = 'gift-masked' AND deleted_at IS NULL AND confirm_status IN ('none', 'gift-confirming')
+                AND created_at > NOW() - make_interval(days => $1::int) AND order_key ~ '^[0-9]{10,}$' ORDER BY id LIMIT ${GIFT_AC_MAX}`, [cfg.days])).rows;
+        if (!rows.length) return out;
+        const m = await naverBizIdsMap();
+        if (m !== _naverBizIds) return null;   // 등록부를 못 읽은 회차 = 어느 판매처 주문인지 모름 → 건너뜀
+        const staleClaim = r => { const t = Date.parse(String(r.confirm_error || '').replace(/^claim:/, '')); return !t || Date.now() - t > GIFT_CLAIM_STALE_MS; };
+        const mine = rows.filter(r => m.has(String(r.order_key)) === (store === 'biz') && (r.confirm_status === 'none' || staleClaim(r)));
+        out.pending = mine.length;
+        if (!mine.length) return out;
+        const wasClaim = new Set(mine.filter(r => r.confirm_status === 'gift-confirming').map(r => String(r.order_key)));
+        const end = async (key, from, st, err) => (await pool.query(
+            `UPDATE kakao_notify_log SET confirm_status = $3::text, confirm_error = $4::text, confirmed_at = CASE WHEN $3::text = 'confirmed' THEN NOW() ELSE confirmed_at END
+              WHERE order_key = $1 AND status = 'gift-masked' AND confirm_status = $2 AND deleted_at IS NULL`, [key, from, st, err ? String(err).slice(0, 250) : null])).rowCount === 1;
+        const press = [];
+        for (let i = 0; i < mine.length; i += 100) {
+            if (i > 0) await new Promise(r => setTimeout(r, 350));
+            out.calls++;
+            const chunk = mine.slice(i, i + 100).map(x => String(x.order_key));
+            let r;
+            try { r = await naverCallWithRetry({ method: 'POST', path: '/external/v1/pay-order/seller/product-orders/query', body: { productOrderIds: chunk } }); }
+            catch (e) {   /* 한 묶음이 거절돼도(예: 통째 400) 그 묶음만 건너뛰고 나머지는 계속 — 줄은 그대로(다음 회차에 다시 읽음) */
+                out.skipped += chunk.length; out.err = String((e && (e.code || e.status)) || String((e && e.message) || e).slice(0, 60));
+                console.error('[#1434 선물하기 발주확인] 다시 읽기 실패(이 묶음 ' + chunk.length + '건 건너뜀):', String((e && e.message) || e).slice(0, 160));
+                continue;
+            }
+            const body = (r && r.data) ? r.data : r;
+            const items = body?.data || body?.list || (Array.isArray(body) ? body : []) || [];
+            for (const it of (Array.isArray(items) ? items : [])) {
+                const c = it.content || it; const po = c.productOrder || it.productOrder || c; const od = c.order || it.order || po.order || {};
+                const key = String(po.productOrderId || od.productOrderId || '');
+                if (!key || !mine.some(x => String(x.order_key) === key)) continue;
+                const from = wasClaim.has(key) ? 'gift-confirming' : 'none';
+                const vd = giftAcVerdict(po, od);
+                if (vd.v === 'cancel') { if (await end(key, from, 'gift-canceled', vd.why)) out.canceled++; }
+                else if (vd.v === 'already') { if (await end(key, from, 'already', vd.why)) out.already++; }
+                else if (from === 'gift-confirming') { if (await end(key, from, 'failed', '발주확인 처리 중 끊김 — 센터에서 확인해 주세요')) out.failed++; }   // 눌렀는지 모름 = 다시 누르지 않음
+                else if (vd.v === 'press') press.push(key);
+                else out.wait++;
+            }
+        }
+        if (press.length) {
+            // 집기 — 돌아온 번호만 누른다(겹친 회차·다른 프로세스가 먼저 집었으면 0줄)
+            const got = (await pool.query(
+                `UPDATE kakao_notify_log SET confirm_status = 'gift-confirming', confirm_error = $2
+                  WHERE order_key = ANY($1) AND status = 'gift-masked' AND confirm_status = 'none' AND deleted_at IS NULL RETURNING order_key`, [press, 'claim:' + new Date().toISOString()])).rows.map(x => String(x.order_key));
+            if (got.length) {
+                out.calls++;
+                const cr = await naverConfirmOrders(got);
+                for (const key of got) {
+                    if (cr.success.includes(key)) { if (await end(key, 'gift-confirming', 'confirmed', null)) out.confirmed++; continue; }
+                    const f = cr.fail.find(x => x.id === key) || { code: '', message: '응답에 처리 결과 없음' };
+                    if (naverConfirmIsAlready(f)) { if (await end(key, 'gift-confirming', 'already', `${f.code} ${f.message}`.trim())) out.already++; }
+                    else if (await end(key, 'gift-confirming', 'failed', `${f.code} ${f.message}`.trim() || '발주확인 실패')) out.failed++;
+                }
+            }
+        }
+        if (out.confirmed || out.already || out.failed || out.canceled || out.skipped) {
+            console.log(`[#1434 선물하기 발주확인] ${out.store} — 대기 ${out.pending} · 자동 처리 ${out.confirmed} · 이미 됨 ${out.already} · 취소 ${out.canceled} · 실패 ${out.failed} · 수락 전 ${out.wait}${out.skipped ? ' · 못 읽음 ' + out.skipped : ''}`);
+            try { const last = (await naverCfgGet('gift_auto_confirm_last')) || {}; last[out.store] = Object.assign({ at: new Date().toISOString() }, out); await naverCfgSet('gift_auto_confirm_last', last); } catch (_) { /* 기록 = 보조 */ }
+        }
+        return out;
+    } catch (e) { console.error('[#1434 선물하기 발주확인] 실패(수집은 계속):', String((e && e.message) || e).slice(0, 200)); return null; }
+    finally { _giftAcBusy = false; }
+}
+// ===== #1434 선물하기 자동 발주확인 — 끝 =====
 async function collectKakaoNotifyStore(store, ctx) {
     ctx = ctx || {};
     await confirmNeedSecond(store);   // #1393 앞 회차에 안 나간 주문이 아직 그대로면 1통(변경 목록·일찍 끝나는 길보다 앞)
+    if (typeof giftAutoConfirm === 'function') { try { await giftAutoConfirm(store); } catch (_) { /* #1434 선물하기 자동 발주확인 — 실패해도 수집은 종전대로 */ } }
     const now = Date.now();
     const cpKey = store === 'biz' ? 'kakao_notify_checkpoint_biz' : 'kakao_notify_checkpoint';
     const cp = await naverCfgGet(cpKey);

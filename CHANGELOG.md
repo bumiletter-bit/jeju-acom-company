@@ -1,3 +1,11 @@
+## v5.9.913 (2026-12-12) — #1434 선물하기 자동 발주확인(스토어·직영몰)
+
+- **발단**: 선물하기(받는 분 번호 가림)는 알림이 없어 「알림이 나간 건만 발주확인」 구도에서 빠짐 → 받는 분이 수락해 신규주문에 들어와도 직원이 센터에서 직접 눌러야 했고 놓치면 남음(12/12 실측 = 수락됐는데 발주확인 전 3건·가장 옛 4일째). 대표 12/12 「안내 문자·톡이 없으니 문제 없음 · 자동으로 되도록 스토어·직영몰 같이」(08~09시대도 같이 = 선물하기는 원래 보류 안 함 #529).
+- **server.js giftAutoConfirm(store)**: 수집 회차마다(collectKakaoNotifyStore 맨 위 · 새 주문 0건 회차에도 · 스토어 → 직영몰 갈래) 「gift-masked · confirm_status none · 최근 14일」 줄을 product-orders/query 로 다시 읽어(100건씩 · 대기 0이면 호출 0 · 묶음 실패는 그 묶음만 건너뜀) 판정 — 끝난 취소·반품(CANCELED·RETURNED·…_DONE) = gift-canceled / 발주확인 이미 됨·배송 단계 지남 = already / 클레임 요청 중·받는 분 수락 전·모르는 값 = 그대로 대기 / **PAYED + placeOrderStatus NOT_YET + productOrder.giftReceivingStatus RECEIVED 셋 다 = 집기(UPDATE … WHERE none RETURNING → gift-confirming) → naverConfirmOrders → confirmed+confirmed_at**(「이미」 응답 = already · 그 밖 = failed+사유 = 다시 안 누름 · 묵은 집힘 10분 = 다시 읽어 already/failed). status 는 gift-masked 그대로(집계 무변경) · 텔레그램 0 · 수집 결과 글 무변경 · 알림톡 스위치 꺼짐이면 안 돎.
+- **설정**: agent_office_config gift_auto_confirm {enabled(기본 켬 · false 로 끔), days(기본 14 · 1~60)} · 바뀐 회차만 gift_auto_confirm_last {main|biz:{at,pending,confirmed,already,canceled,failed,wait,skipped,err,calls}}.
+- **화면(app.js)**: 이력 선물하기 줄 배지 밑 작은 글 = 「받는 분 주소 입력 대기」·「발주확인 자동 처리」·「발주확인 됨」·「취소됨」 · failed 는 종전 빨간 「✍️ 발주확인 수기 필요」(「실패·보류만」에 잡힘).
+- **검증**: verify-1434-gift-confirm 72/72(PGlite + 가짜 판매처 · 수집 함수는 912 와 부르는 1줄 말고 글자까지 같음 · 대기 → 수락 → 1번만 · 취소·요청 중·이미 됨·실패 뒤 재호출 0·직영몰 갈래·끔·겹친 회차·130건) · 1429 57/57 · 1393 27/27 · 워커1 읽기 점검 막을 것 0 · 이력 화면 실클릭 · 로컬 읽기 전용 기동. **못 본 것** = 실판매처 첫 호출(배포 뒤 첫 회차 = 쌓인 168줄 한꺼번에 판정 · 눌릴 것 2건 안팎)·verify-1430-hold-e2e 는 토요일이라 스스로 건너뜀(수기 발송 길은 글자 대조로 무변경).
+
 ## v5.9.912 (2026-12-11) — #1433 손님 연락 창 속도 + 다시 느려지지 않게 하는 장치 · #1432 안성(한진) 송장 찾기(창구 도구)
 
 - **발단**: 대표 「문자톡톡이 느려진 듯 · 겹겹이냐 · 시간이 지나도 또 생기지 않게·번복되지 않게」 → 조사 = 쌓임 아님(표 전부 작음 · 통계 정상 · 이 창 코드는 11/19 뒤 무변경) · 구조 탓 = 어느 탭을 눌러도 /api/inbox/threads 가 네 탭 숫자 셈(톡톡 목록 CTE 0.5~1초·임시 파일)을 다 기다린 뒤 목록을 줌 · 기억 8초.

@@ -11956,6 +11956,10 @@ async function renderNotifyLogs(opts) {
         const lMsg = r.l_message ? msgDetails('발송안내 · 템플릿 UK_5756 (알림톡 우선 → 실패 시 문자 대체)', r.l_message, resendBtn('발송안내 수동 재발송')) : '';   /* #414 */
         const cfWarn = (r.confirm_status === 'failed' || r.confirm_status === 'manual-needed')
             ? `<div style="margin-top:3px;"><span class="pill" style="background:#FDECEA; color:#C0392B; font-size:11px;" title="${escapeHtml(String(r.confirm_error || '').slice(0, 120))}">✍️ 발주확인 수기 필요</span></div>` : '';
+        /* #1434 선물하기 줄 = 자동 발주확인 결과를 배지 밑에 작은 글로(실패는 위 빨간 「수기 필요」 그대로 · 대기 글은 최근 14일 줄만) */
+        const giftNote = r.k_status !== 'gift-masked' ? '' : (t => t ? `<div class="text-muted" style="margin-top:3px; font-size:11px;">${t}</div>` : '')(
+            r.confirm_status === 'confirmed' ? '발주확인 자동 처리' : r.confirm_status === 'already' ? '발주확인 됨' : r.confirm_status === 'gift-canceled' ? '취소됨'
+            : ((r.confirm_status === 'none' || r.confirm_status === 'gift-confirming') && Date.now() - new Date(r.at_main).getTime() < 14 * 86400000) ? '받는 분 주소 입력 대기' : '');
         /* #412: 수신 칸 로직은 nlogRecvHtml로 이동(후채움 패치가 같은 함수로 다시 그림 — #409 안심번호·#219·#199·#193 규칙 그대로) */
         _nlogRowByKey[r.order_key] = r;
         return `
@@ -11966,7 +11970,7 @@ async function renderNotifyLogs(opts) {
             <td class="nlog-buyer" style="white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.buyer_name || '')}">${escapeHtml(r.buyer_name || '-')}</td>
             <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(r.product_name || '')}">${escapeHtml(r.product_name || '-')}${!r.k_id ? ('<div class="text-muted" style="font-size:11px;">' + (/^(c24|cp):/.test(String(r.order_key || '')) ? '알림톡 도입 전 주문 (발송 안내만)' : '주문 기록 밖 (발송만 감지)') + '</div>') : ''}</td>
             <td class="nlog-recv" style="white-space:nowrap;">${nlogRecvHtml(r)}</td>
-            <td>${cell(r, 'order')}${cfWarn}${kMsg}</td>
+            <td>${cell(r, 'order')}${cfWarn}${giftNote}${kMsg}</td>
             <td>${cell(r, 'ship')}${lMsg}</td>
         </tr>`;
     }).join('');
