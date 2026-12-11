@@ -200,7 +200,6 @@ const deskOrderMine = (u, row) => !!u && !!row && (isOwnerUser(u) || (row.create
 const DESK_TEST_UID_MIN = 990000;
 const deskIsTestUid = id => Number(id) >= DESK_TEST_UID_MIN;
 const deskNoTestSql = (alias, viewerId) => deskIsTestUid(viewerId) ? '' : ` AND COALESCE(${alias ? alias + '.' : ''}created_by_id, 0) < ${DESK_TEST_UID_MIN}`;   // SQL 조각(숫자 상수만 · 자리표 없음)
-const deskRunNoTestSql = (alias, viewerId) => deskIsTestUid(viewerId) ? '' : ` AND NOT EXISTS (SELECT 1 FROM pending_orders tp WHERE tp.run_id = ${alias || 'agent_runs'}.id AND COALESCE(tp.created_by_id, 0) >= ${DESK_TEST_UID_MIN})`;   // 시험 번호 지시의 실행 기록 제외(alias 가 비면 표 이름으로 — 안쪽 tp.id 로 읽히지 않게)
 const deskRunSameSideSql = (alias, viewerId) => ` AND (EXISTS (SELECT 1 FROM pending_orders tp WHERE tp.run_id = ${alias || 'agent_runs'}.id AND COALESCE(tp.created_by_id, 0) >= ${DESK_TEST_UID_MIN})) = ${deskIsTestUid(viewerId) ? 'TRUE' : 'FALSE'}`;   // 실행 기록도 시험은 시험끼리 · 실제는 실제끼리
 const deskSameSideSql = (alias, viewerId) => ` AND (COALESCE(${alias ? alias + '.' : ''}created_by_id, 0) >= ${DESK_TEST_UID_MIN}) = ${deskIsTestUid(viewerId) ? 'TRUE' : 'FALSE'}`;   // 「응/아니오」 짝: 시험은 시험끼리 · 실제는 실제끼리
 function ownerOnly(req, res, next) {
@@ -7652,9 +7651,7 @@ app.get('/api/scenarios', async (req, res) => {
 
 // ============================================================
 // === AGENT OFFICE API (/api/agent-office/*) — 1차: 대표 전용 ===
-// 전 라우트 authMiddleware + adminOnly (URL 직접 호출도 차단).
-// 실행은 테스트 모드(단계 진행 → 더미 결과). 로직은 agents/{이름}.js로 분리.
-// 모든 단계 로그는 서버 코드가 직접 기록 — 에이전트 자가 보고 금지 원칙.
+// (#1418) 옛 요원 실행·사무실 화면 라우트는 없앰 — 지금은 클코 창구(desk) 라우트. agents/ 에는 세미.js(정산 조회 함수)만 남음.
 // ============================================================
 
 
@@ -7665,54 +7662,6 @@ async function agentRunAppendStep(runId, step) {
     await pool.query(`UPDATE agent_runs SET steps = steps || $2::jsonb WHERE id = $1`,
         [runId, JSON.stringify([step])]);
 }
-
-// 에이전트 목록 (사무실 렌더용 — 도구/학습노트 수/최근 실행 포함)
-app.get('/api/agent-office/agents', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        const agents = (await pool.query(
-            `SELECT * FROM agents WHERE is_deleted = false AND is_active = true ORDER BY sort_order, id`)).rows; // 지시 #57: 비활성(한결) 화면 미표시 — 데이터는 보관
-        const tools = (await pool.query(
-            `SELECT id, agent_id, tool_name, tool_type, config, enabled FROM agent_tools WHERE is_deleted = false ORDER BY id`)).rows;
-        const lessonCounts = (await pool.query(
-            `SELECT agent_id, COUNT(*)::int AS c FROM agent_lessons
-             WHERE is_deleted = false AND status = 'active' GROUP BY agent_id`)).rows;
-        const lastRuns = (await pool.query(
-            `SELECT DISTINCT ON (agent_id) agent_id, id, status, result, started_at, finished_at
-             FROM agent_runs WHERE is_deleted = false AND is_test = false${deskRunNoTestSql('', req.user.id)} ORDER BY agent_id, started_at DESC`)).rows;   // #638
-        const merged = agents.map(a => ({
-            ...a,
-            tools: tools.filter(t => t.agent_id === a.id),
-            lesson_count: lessonCounts.find(l => l.agent_id === a.id)?.c || 0,
-            last_run: lastRuns.find(r => r.agent_id === a.id) || null,
-        }));
-        res.json({ agents: merged });
-    } catch (err) { handleAdminErr(res, err); }
-});
-
-// 에이전트 상세 (패널용 — 학습 노트 + 최근 실행 5건)
-app.get('/api/agent-office/agents/:id', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        const r = await pool.query(`SELECT * FROM agents WHERE id = $1 AND is_deleted = false`, [req.params.id]);
-        if (r.rows.length === 0) throw { status: 404, message: '에이전트를 찾을 수 없습니다' };
-        const agent = r.rows[0];
-        const tools = (await pool.query(
-            `SELECT id, tool_name, tool_type, config, enabled FROM agent_tools
-             WHERE agent_id = $1 AND is_deleted = false ORDER BY id`, [agent.id])).rows;
-        const lessons = (await pool.query(
-            `SELECT id, lesson, category, status, created_at FROM agent_lessons
-             WHERE agent_id = $1 AND is_deleted = false AND status != '폐기' ORDER BY created_at DESC LIMIT 20`, [agent.id])).rows;
-        const runs = (await pool.query(
-            `SELECT id, status, steps, result, started_at, finished_at, COALESCE(is_deleted, false) AS is_deleted
-             FROM agent_runs
-             WHERE agent_id = $1 AND is_test = false${deskRunNoTestSql('', req.user.id)} ORDER BY started_at DESC LIMIT 8`, [agent.id])).rows;   // #638
-        const feedback = (await pool.query(
-            `SELECT f.id, f.run_id, f.feedback_type, f.comment, f.corrected_output, f.created_at,
-                    r.result->>'summary' AS run_summary
-             FROM agent_feedback f LEFT JOIN agent_runs r ON f.run_id = r.id
-             WHERE f.agent_id = $1 AND f.is_deleted = false ORDER BY f.created_at DESC LIMIT 20`, [agent.id])).rows;
-        res.json({ agent, tools, lessons, runs, feedback });
-    } catch (err) { handleAdminErr(res, err); }
-});
 
 // #720-B: 네이버 상품 쓰기 보관본 조회(관리자 · 최근 20 · 본문 통째는 안 줌 — 요약·바뀐 경로만)
 app.get('/api/agent-office/naver/product-backups', authMiddleware, adminOnly, async (req, res) => {
@@ -13280,81 +13229,7 @@ function naverFriendlyError(err) {
     return { ok: false, message: '오류: ' + (err.message || String(err)) };
 }
 
-// 실행 상태 조회 (폴링용)
-app.get('/api/agent-office/runs/:id', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        const r = await pool.query(
-            `SELECT r.*, a.name AS agent_name, a.team AS agent_team,
-                    (SELECT p.content FROM pending_orders p WHERE p.run_id = r.id ORDER BY p.id DESC LIMIT 1) AS question
-             FROM agent_runs r JOIN agents a ON r.agent_id = a.id
-             WHERE r.id = $1`, [req.params.id]); // 대표 7/26: 확인함(보관) 건도 [보고서]로 바로 열람 — is_deleted 필터 제거 (열람은 읽기 전용, 다시 보기 불필요)
-        if (r.rows.length === 0) throw { status: 404, message: '실행 기록을 찾을 수 없습니다' };
-        res.json({ run: r.rows[0] });
-    } catch (err) { handleAdminErr(res, err); }
-});
 
-// 실행 로그 목록 (LIVE 로그 + 보고서함 — 에이전트/팀/기간 필터)
-app.get('/api/agent-office/runs', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        const cond = [req.query.include_archived === 'true' ? 'TRUE' : 'r.is_deleted = false'];
-        // 1-4: 역량 테스트 실행분은 보고서함·LIVE 로그에서 제외 — 성적표 화면(only_test)에서만 조회
-        cond.push(req.query.only_test === 'true' ? 'r.is_test = true' : 'r.is_test = false');
-        cond.push('TRUE' + deskRunNoTestSql('r', req.user.id));   // #638 시험 번호 지시의 실행 기록은 실제 사용자 목록에서 뺌
-        const params = [];
-        if (req.query.agent_id) { params.push(req.query.agent_id); cond.push(`r.agent_id = $${params.length}`); }
-        if (req.query.team) { params.push(req.query.team); cond.push(`a.team = $${params.length}`); }
-        if (req.query.from) { params.push(req.query.from); cond.push(`r.started_at >= $${params.length}`); }
-        if (req.query.to) { params.push(req.query.to); cond.push(`r.started_at < ($${params.length}::date + 1)`); }
-        const limit = Math.min(parseInt(req.query.limit) || 50, 300);
-        const r = await pool.query(
-            `SELECT r.id, r.agent_id, r.status, r.steps, r.result, r.started_at, r.finished_at, r.is_deleted, r.archived_by,
-                    a.name AS agent_name, a.team AS agent_team, a.role AS agent_role,
-                    (SELECT p.content FROM pending_orders p WHERE p.run_id = r.id ORDER BY p.id DESC LIMIT 1) AS question
-             FROM agent_runs r JOIN agents a ON r.agent_id = a.id
-             WHERE ${cond.join(' AND ')}
-             ORDER BY r.started_at DESC LIMIT ${limit}`, params);
-        res.json({ runs: r.rows });
-    } catch (err) { handleAdminErr(res, err); }
-});
-
-
-// 9차: 보고서 보관/복원 (soft-delete — 진짜 삭제 없음, 피드백·학습 노트 무영향)
-app.post('/api/agent-office/runs/:id/archive', authMiddleware, async (req, res) => { // 직원 가능 + 누가 확인했는지 기록 (대표 7/26)
-    try {
-        const who = `${req.user.name}${req.user.position ? ' ' + req.user.position : ''}`;
-        const r = await pool.query(
-            `UPDATE agent_runs SET is_deleted = true, archived_by = $2 WHERE id = $1 AND is_deleted = false RETURNING id`,
-            [req.params.id, who]);
-        if (r.rows.length === 0) throw { status: 404, message: '보관할 보고서를 찾을 수 없습니다' };
-        await writeAudit({ action: 'archive', targetType: 'agent_run', targetId: r.rows[0].id, source: 'agent_office', actor: adminActor(req) });
-        res.json({ message: '확인 처리했습니다 — "확인한 보고 포함"으로 다시 볼 수 있어요' });
-    } catch (err) { handleAdminErr(res, err); }
-});
-app.post('/api/agent-office/runs/:id/unarchive', authMiddleware, adminOnly, async (req, res) => {
-    try {
-        const r = await pool.query(
-            `UPDATE agent_runs SET is_deleted = false WHERE id = $1 AND is_deleted = true RETURNING id`, [req.params.id]);
-        if (r.rows.length === 0) throw { status: 404, message: '복원할 보고서를 찾을 수 없습니다' };
-        await writeAudit({ action: 'unarchive', targetType: 'agent_run', targetId: r.rows[0].id, source: 'agent_office', actor: adminActor(req) });
-        res.json({ message: '다시 목록에 표시합니다' });
-    } catch (err) { handleAdminErr(res, err); }
-});
-
-// 성장 지표 위젯 (지식 노트 N건 / 이번 주 학습 +N건 / 피드백 누적)
-app.get('/api/agent-office/growth', authMiddleware, adminOnly, async (req, res) => {
-    try {
-        const lessons = await pool.query(
-            `SELECT COUNT(*)::int AS total,
-                    COUNT(*) FILTER (WHERE created_at >= date_trunc('week', NOW()))::int AS this_week
-             FROM agent_lessons WHERE is_deleted = false AND status = 'active'`);
-        const feedback = await pool.query(
-            `SELECT COUNT(*)::int AS total,
-                    COUNT(*) FILTER (WHERE feedback_type = 'fail')::int AS fails,
-                    COUNT(*) FILTER (WHERE created_at >= date_trunc('week', NOW()))::int AS this_week
-             FROM agent_feedback WHERE is_deleted = false`);
-        res.json({ lessons: lessons.rows[0], feedback: feedback.rows[0] });
-    } catch (err) { handleAdminErr(res, err); }
-});
 
 // ------------------------------------------------------------
 // 3차: 마루 AI 라우팅 — Anthropic Haiku로 지시 분석 → 팀 배정
@@ -14488,34 +14363,6 @@ app.get('/api/agent-office/orders', authMiddleware, /* 직원 가능 (대표 7/2
 });
 
 
-// 1-5: 마루 오배정 카운트 위젯 — 감이 아닌 숫자로 (audit_log 기반 주간 집계)
-app.get('/api/agent-office/misroute-stats', authMiddleware, adminOnly, async (req, res) => {
-    try {
-        const days = Math.min(Math.max(parseInt(req.query.days) || 7, 1), 90);
-        const [orders, retries, cancels, misFb] = await Promise.all([
-            pool.query(`SELECT COUNT(*)::int AS c FROM pending_orders
-                        WHERE is_deleted = false${deskNoTestSql('', null)} AND created_at > NOW() - ($1 || ' days')::interval`, [days]),
-            pool.query(`SELECT COUNT(*)::int AS c FROM audit_logs
-                        WHERE action = 'maru_route' AND (changes->'after'->>'polluted_retry') = 'true'
-                          AND created_at > NOW() - ($1 || ' days')::interval`, [days]),
-            pool.query(`SELECT COUNT(*)::int AS c FROM pending_orders
-                        WHERE is_deleted = false${deskNoTestSql('', null)} AND result->>'type' = 'confirm_cancelled'
-                          AND processed_at > NOW() - ($1 || ' days')::interval`, [days]),
-            pool.query(`SELECT COUNT(*)::int AS c FROM agent_feedback f
-                        JOIN agents a ON f.agent_id = a.id
-                        WHERE a.role = 'chief' AND f.feedback_type IN ('bad', 'edited')
-                          AND f.is_deleted = false AND f.created_at > NOW() - ($1 || ' days')::interval`, [days]),
-        ]);
-        res.json({
-            days,
-            orders_total: orders.rows[0].c,          // 기간 내 전체 지시 수 (분모용)
-            misroute_feedback: misFb.rows[0].c,      // 오배정 지적: 마루에 대한 👎/✏️ 피드백
-            pollution_retries: retries.rows[0].c,    // 오염 감지: 응답에 태그 파편이 섞여 정화된 호출 수 (조건부 재시도 채택 후 재시도와 별개)
-            confirm_cancels: cancels.rows[0].c,      // 복창 후 정정: 확인 단계에서 "아니" 취소
-        });
-    } catch (err) { handleAdminErr(res, err); }
-});
-
 // 4단계: 보고서 파일 다운로드 — adminOnly 전용 (무인증 401 / 비관리자 403), DB에서 직접 서빙
 app.get('/api/agent-office/files/:id/download', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
     try {
@@ -14554,31 +14401,6 @@ app.get('/api/agent-office/files/:id/download', authMiddleware, /* 직원 가능
 
 // 지시 #36: 통합본 아카이브 목록·다운로드 (adminOnly — 대표 전용, 읽기 전용)
 const ARCHIVE_DIR = path.join(__dirname, 'docs', 'archive');
-app.get('/api/agent-office/archive', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        const fs = require('fs');
-        const files = fs.readdirSync(ARCHIVE_DIR).filter(f => f.endsWith('.md') && f !== 'README.md')
-            .map(f => {
-                const st = fs.statSync(path.join(ARCHIVE_DIR, f));
-                return { name: f, size: st.size, mtime: st.mtime };
-            })
-            .sort((a, b) => b.name.localeCompare(a.name, 'ko'));
-        res.json({ count: files.length, files });
-    } catch (err) { handleAdminErr(res, err); }
-});
-app.get('/api/agent-office/archive/:name/download', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
-    try {
-        // 경로 탈출 차단: basename 강제 + md 파일명 화이트리스트
-        const name = path.basename(String(req.params.name || ''));
-        if (!/^[\w가-힣.·-]+\.md$/.test(name)) throw { status: 400, message: '잘못된 파일명입니다' };
-        const fs = require('fs');
-        const fp = path.join(ARCHIVE_DIR, name);
-        if (!fs.existsSync(fp)) throw { status: 404, message: '아카이브 파일을 찾을 수 없습니다' };
-        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
-        res.send(fs.readFileSync(fp));
-    } catch (err) { handleAdminErr(res, err); }
-});
 
 // 3단계: 발송·할인 일정 당일/전날 리마인드 (LIVE 로그 상단 배너용) — 등록 ≠ 자동 발송, 표시만
 app.get('/api/agent-office/today-reminders', authMiddleware, /* 직원 가능 (대표 7/26 A) */ async (req, res) => {
@@ -14737,24 +14559,7 @@ app.post('/api/agent-office/telegram-test', authMiddleware, adminOnly, async (re
 // ===== #521(대표 10/5 「둘 다 꺼」): 한수 자동 훅 제거 — 월요일 주간 재무 브리핑(보고서함은 9/29 화면에서 없앰)과 단가표 변경 감지 텔레그램.
 //   옛 에이전트 오피스(#54-2) 때 등록한 자동 기능. 되살리려면 git 에서 이 자리의 setInterval 블록(v5.9.412 이전)을 가져올 것.
 
-// 긴급 호출 감시 → 알림 (서버가 24시간 발송 주체 · #1416-2 지시함 상태 알림 부분은 뺌)
-setInterval(async () => {
-    try {
-        if ((process.env.TELEGRAM_NOTIFY || 'on').toLowerCase() === 'off' || !process.env.TELEGRAM_BOT_TOKEN) return;
-        // 지시 #84 변경2: 긴급 호출 "🚨 똑똑확인요청" — DB 플래그(agent_office_config 'urgent_call_request') 감지 시 1회 발송 후 제거.
-        //   야간 모드와 무관하게 항상 발송(긴급 = 오류 알림과 동일 취급). 발동은 클로드 코드가 긴급 상황에서만 플래그 기록.
-        try {
-            const uc = await naverCfgGet('urgent_call_request');
-            if (uc != null) {   // QA 결함1 수정: 오형 플래그도 무음 잔존 금지 — 긴급은 오발송이 무발송보다 안전
-                await pool.query(`DELETE FROM agent_office_config WHERE key = 'urgent_call_request'`);   // 선제거 — 반복 발송 방지 (텔레그램 장애 시 유실 리스크는 대표 확인 항목)
-                const reason = (typeof uc === 'string') ? uc
-                    : (uc && typeof uc.reason === 'string' && uc.reason.trim()) ? uc.reason
-                    : JSON.stringify(uc);   // QA 결함2 수정: 객체 reason도 "[object Object]" 대신 내용 표시
-                await notifyTelegram(`🚨 똑똑확인요청 — ${String(reason).slice(0, 200)}. 똑똑이 채팅에서 상황을 확인해주세요.`);
-            }
-        } catch (_) { /* 긴급 호출 실패는 다음 주기 영향 없음 */ }
-    } catch (e) { /* 부가 기능 — 조용히 다음 주기 */ }
-}, 60000);
+// (#1418) 긴급 호출 감시 타이머(urgent_call_request · 지시 #84) 없앰 — 값을 넣던 옛 지시함 폴러가 #1416 에서 없어져 넣는 코드 0.
 
 // 지시 #91: 알리고 연동 자가진단 — DB 플래그(aligo_selftest_request) 감지 시 kakao-notify.selftest()의
 // 무해한 읽기 호출만 수행(토큰 발급·템플릿 목록·문자 잔여건수 — 등록·검수·발송 없음), 마스킹 결과를 aligo_selftest_result에 기록.
@@ -18198,175 +18003,6 @@ setInterval(async () => {
 
 
 // ===== 지시 #26·#27: 미소 원스톱 생성 — 제미나이 이미지·영상 (건별 대표 승인제) =====
-// 원칙: 승인 없이는 생성 API 호출 절대 불가 (외부 행동·비용 승인제) — 유일 호출 경로는
-// adminOnly 엔드포인트이며, 그 안에서도 assertMediaApproval 관문 + 승인 audit 선기록 후 호출.
-// 단가는 대표 선택 (지시 #27, 2026-07-19 공식 문서 기준): 이미지 기본 92원/고급 185원,
-// 영상(8초) 기본 1,100원/고급 4,400원 (환율 1,380원 가정 개략치 — 승인 문구 표기용)
-const MEDIA_OPTIONS = {
-    이미지: {
-        기본: { model: 'gemini-3.1-flash-image', label: '기본급 (Nano Banana 2 · 1K)', usd: 0.067, krw: 92 },
-        고급: { model: 'gemini-3-pro-image', label: '고급 (Nano Banana Pro · 1K)', usd: 0.134, krw: 185 },
-    },
-    영상: {
-        기본: { model: 'veo-3.1-fast-generate-preview', label: '기본급 (Veo 3.1 Fast · 720p 8초)', usd: 0.80, krw: 1100, resolution: '720p' },
-        고급: { model: 'veo-3.1-generate-preview', label: '고급 (Veo 3.1 표준 · 1080p 8초)', usd: 3.20, krw: 4400, resolution: '1080p' },
-    },
-};
-// 승인 관문 — 생성 함수의 첫 줄에서 호출 (역량 박제가 무승인 차단을 검증)
-function assertMediaApproval(approval) {
-    if (!approval || approval.approved !== true || !approval.actor || !approval.run_id) {
-        throw new Error('생성 승인 없음 — 대표 승인 없이는 생성 API를 호출할 수 없습니다 (지시 #26 비용 승인제)');
-    }
-}
-// 브랜드 캐릭터 '아꼼이' 참조 이미지 로드 (대표 7/21) — use_character면 실제 캐릭터를 참조로 넣어 생김새 고정
-function loadBrandCharacterParts() {
-    const fsx = require('fs');
-    const parts = [];
-    for (const f of ['acom-character-a.png', 'acom-character-b.png']) {
-        try {
-            const data = fsx.readFileSync(path.join(__dirname, 'assets', 'brand', f)).toString('base64');
-            parts.push({ inlineData: { mimeType: 'image/png', data } });
-        } catch (e) { /* 파일 없으면 스킵 */ }
-    }
-    return parts;
-}
-async function generateMisoMedia(approval, output, opt) {
-    assertMediaApproval(approval);
-    if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY 환경변수가 설정되지 않았습니다');
-    const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    if (output.media === '이미지') {
-        // 대표 7/21: 아꼼이 캐릭터가 들어가는 이미지는 실제 캐릭터 이미지를 참조로 넣어 생김새를 고정 (AI가 캐릭터를 새로 상상하지 않도록)
-        let contents = output.prompt_en;
-        if (output.use_character) {
-            const refParts = loadBrandCharacterParts();
-            if (refParts.length) {
-                contents = [{
-                    text: '아래 참조 이미지는 제주아꼼이네 브랜드 캐릭터 "아꼼이"다. 참조 이미지의 배경색과 "제주아꼼이네" 글자는 무시하고, 아기 캐릭터의 얼굴·헤어스타일(양갈래+노란 머리끈)·공갈젖꼭지·비율·디자인만 그대로 유지해 새 이미지를 만들어라. 배경·포즈·상황·구도는 아래 프롬프트대로 바꿔도 되지만 캐릭터 외형은 참조와 동일해야 한다. 다른 캐릭터를 새로 만들지 말 것.\n\n[생성 프롬프트]\n' + output.prompt_en,
-                }, ...refParts];
-            }
-        }
-        const req = { model: opt.model, contents };
-        let resp;
-        try {
-            const imageConfig = { imageSize: '1K' };
-            if (/^\d+:\d+$/.test(String(output.ratio || ''))) imageConfig.aspectRatio = output.ratio;
-            resp = await genai.models.generateContent({ ...req, config: { imageConfig } });
-        } catch (e) {
-            // 일부 모델·버전이 imageConfig 미지원일 수 있음 — 설정 없이 1회 재시도 (기본 1024px)
-            if (/imageConfig|image_config|INVALID_ARGUMENT|not supported/i.test(e?.message || '')) {
-                resp = await genai.models.generateContent(req);
-            } else throw e;
-        }
-        const parts = resp?.candidates?.[0]?.content?.parts || [];
-        const img = parts.find(pt => pt.inlineData && pt.inlineData.data);
-        if (!img) {
-            const text = parts.filter(pt => pt.text).map(pt => pt.text).join(' ').slice(0, 200);
-            throw new Error('이미지 응답에 데이터가 없습니다' + (text ? ` (모델 응답: ${text})` : ''));
-        }
-        const ext = String(img.inlineData.mimeType || 'image/png').includes('jpeg') ? 'jpg' : 'png';
-        return { buf: Buffer.from(img.inlineData.data, 'base64'), ext };
-    }
-    // 영상 (Veo 3.1) — long-running operation 폴링. durationSeconds는 숫자 8 (문자열이면 400).
-    // 🚫 대표 7/21: 자동 재시도 안 함 — 재시도도 과금이 걸릴 수 있으므로, 실패하면 대표가 직접 [생성]을 다시 눌러 결정한다 (건별 승인제).
-    const config = { aspectRatio: output.ratio === '9:16' ? '9:16' : '16:9', durationSeconds: 8 };
-    if (opt.resolution) config.resolution = opt.resolution;
-    let op = await genai.models.generateVideos({ model: opt.model, prompt: output.prompt_en, config });
-    const t0 = Date.now();
-    while (!op.done) {
-        if (Date.now() - t0 > 6 * 60 * 1000) throw new Error('영상 생성 6분 초과 — 시간 초과로 중단');
-        await new Promise(r => setTimeout(r, 10000));
-        op = await genai.operations.getVideosOperation({ operation: op });
-    }
-    if (op.error) {
-        const em = op.error.message || JSON.stringify(op.error).slice(0, 200);
-        throw new Error(/internal|try again|unavailable|temporar|backend|500|503/i.test(em)
-            ? `구글 Veo 서버 일시 오류로 실패했습니다 — 잠시 후 [생성]을 다시 눌러 재시도해주세요 (자동 재시도 안 함 · 과금은 대표님이 직접 결정). 원문: ${em.slice(0, 150)}`
-            : '영상 생성 실패: ' + em);
-    }
-    const video = op.response?.generatedVideos?.[0]?.video;
-    if (!video) throw new Error('영상 응답이 비어 있습니다');
-    const fs = require('fs');
-    const os = require('os');
-    const tmp = path.join(os.tmpdir(), `miso_video_${Date.now()}.mp4`);
-    try {
-        await genai.files.download({ file: video, downloadPath: tmp });
-        return { buf: fs.readFileSync(tmp), ext: 'mp4' };
-    } finally {
-        try { fs.unlinkSync(tmp); } catch (e) { /* 임시 파일 정리 실패 무시 */ }
-    }
-}
-// 생성 실행 (adminOnly = 건별 대표 승인 클릭) — 응답 즉시 반환, 생성은 비동기 (영상 최대 6분)
-app.post('/api/agent-office/runs/:id/generate', authMiddleware, async (req, res) => { // 기본급 생성 전원 허용 (대표 7/26 — 계정·비용은 audit 기록)
-    try {
-        const { output_index = 0, grade = '기본' } = req.body || {};
-        // 대표 7/26: [고급 생성] 비활성 — 기본급과 품질 차이 체감 안 됨. 코드·경로는 보존(고급 모델 개선 시 이 줄만 제거하면 재활성)
-        if (grade !== '기본') throw { status: 403, message: '고급 생성은 현재 사용하지 않습니다 (기본급으로 생성해주세요)' };
-        const rr = await pool.query(`SELECT * FROM agent_runs WHERE id = $1 AND is_deleted = false`, [req.params.id]);
-        if (!rr.rows.length) throw { status: 404, message: '보고서를 찾을 수 없습니다' };
-        const run = rr.rows[0];
-        const rep = run.result && run.result.report;
-        if (!rep || rep.type !== 'miso_prompt') throw { status: 400, message: '미소 프롬프트 보고서가 아닙니다' };
-        const output = (rep.outputs || [])[output_index];
-        if (!output) throw { status: 400, message: '해당 시안을 찾을 수 없습니다' };
-        const opt = MEDIA_OPTIONS[output.media] && MEDIA_OPTIONS[output.media][grade];
-        if (!opt) throw { status: 400, message: `지원하지 않는 조합: ${output.media}/${grade}` };
-        if (rep.media_generating) throw { status: 409, message: '이미 생성 중입니다 — 완료 후 다시 시도해주세요' };
-        const approval = { approved: true, actor: adminActor(req), run_id: run.id };
-        // 승인 증거를 호출 전에 audit (비용 승인제 — 시크릿·프롬프트 전문 미포함)
-        await writeAudit({
-            action: 'media_generate_approved', targetType: 'agent_run', targetId: run.id,
-            changes: { after: { media: output.media, label: output.label, grade, model: opt.model, est_usd: opt.usd, est_krw: opt.krw, output_index } },
-            source: 'agent_office', actor: approval.actor,
-        });
-        rep.media_generating = { output_index, grade, started_at: new Date().toISOString() };
-        await pool.query(`UPDATE agent_runs SET result = $2 WHERE id = $1`, [run.id, JSON.stringify(run.result)]);
-        res.json({
-            message: output.media === '영상'
-                ? `영상 생성 시작 (${opt.label}) — 완료까지 최대 6분, 완료되면 텔레그램 알림 + 보고서함 📎`
-                : `이미지 생성 시작 (${opt.label}) — 잠시 후 보고서 카드에서 📎 확인`,
-        });
-        // ── 비동기 생성 (응답 후) ──
-        (async () => {
-            const finishUpdate = async (mutate) => {
-                const fr = await pool.query(`SELECT result FROM agent_runs WHERE id = $1`, [run.id]);
-                const result = fr.rows[0].result;
-                mutate(result.report);
-                await pool.query(`UPDATE agent_runs SET result = $2 WHERE id = $1`, [run.id, JSON.stringify(result)]);
-            };
-            try {
-                const { buf, ext } = await generateMisoMedia(approval, output, opt);
-                const safe = String(output.label || '시안').replace(/[\\/:*?"<>|]/g, '').slice(0, 30);
-                const fname = `미소생성_${safe}_${kstTodayStr().replace(/-/g, '')}.${ext}`;
-                const fid = await saveReportFile(fname, buf, run.id, approval.actor);
-                await finishUpdate(r2 => {
-                    delete r2.media_generating;
-                    r2.media_files = [...(r2.media_files || []), {
-                        file_id: fid, file_name: fname, media: output.media, grade,
-                        model: opt.model, est_krw: opt.krw, output_index, created_at: new Date().toISOString(),
-                    }];
-                });
-                await writeAudit({
-                    action: 'media_generated', targetType: 'report_file', targetId: fid,
-                    changes: { after: { file_name: fname, size_bytes: buf.length, media: output.media, grade, model: opt.model, est_usd: opt.usd, est_krw: opt.krw, run_id: run.id } },
-                    source: 'agent_office', actor: approval.actor,
-                });
-                if (await alertEnabled('office')) await notifyTelegram(`🎨 미소 ${output.media} 생성 완료 (${grade}) — 보고서함 📎`); // 대표 7/27: office 스위치 (실패 알림은 항상)
-            } catch (e) {
-                console.error('미소 생성 실패:', e.message);
-                await finishUpdate(r2 => {
-                    delete r2.media_generating;
-                    r2.media_error = `생성 실패 (${output.media}/${grade}): ${String(e.message).slice(0, 300)} — 재시도하려면 생성 버튼을 다시 눌러주세요`;
-                }).catch(() => {});
-                await writeAudit({
-                    action: 'media_generate_failed', targetType: 'agent_run', targetId: run.id,
-                    changes: { after: { media: output.media, grade, model: opt.model, error: String(e.message).slice(0, 300) } },
-                    source: 'agent_office', actor: approval.actor,
-                });
-                await notifyTelegram('⚠️ 미소 생성 실패 — 보고서함에서 사유 확인').catch(() => {});
-            }
-        })();
-    } catch (err) { handleAdminErr(res, err); }
-});
 
 // ===== 지시 #16: 똑똑이용 읽기 전용 관측 도구 3종 =====
 

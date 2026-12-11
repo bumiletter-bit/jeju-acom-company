@@ -340,7 +340,7 @@ const tmpJson = obj => { const f = path.join(os.tmpdir(), 'desk469-' + Date.now(
             const vis = el => !!el && getComputedStyle(el).display !== 'none' && el.offsetParent !== null;
             return { names: Array.from(document.querySelectorAll('#desk-tabs .desk-tab')).filter(vis).map(t => t.dataset.tab), rep: vis(document.getElementById('ao-reports-view')), repExists: !!document.getElementById('ao-report-tbody'), text: /보고서함/.test(document.getElementById('ao-desk-root').textContent) };
         });
-        ok('보고서함 탭·표 없음 · 탭 = 채팅·이전 채팅 이력(#566 승인 결재함 없음) · 마크업 id는 보존', tabs.names.join(',') === 'mine,all' && !tabs.rep && tabs.repExists && !tabs.text, tabs.names.join(','));
+        ok('보고서함 탭·표 없음 · 탭 = 채팅·이전 채팅 이력(#566 승인 결재함 없음) · 옛 보고서함 마크업도 없음(#1418)', tabs.names.join(',') === 'mine,all' && !tabs.rep && !tabs.repExists && !tabs.text, tabs.names.join(','));
         // 오늘 할 일 알림 = 「지금 챙길 일」 칸 (일정표와 같은 조건)
         const rem = await call(tokS, 'GET', '/api/agent-office/today-reminders');
         const brd = await call(tokS, 'GET', '/api/agent-office/desk/board');

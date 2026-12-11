@@ -1,3 +1,14 @@
+## v5.9.907 (2026-12-11) — #1418 옛 마루 정리 3차(화면 쪽 · app.js −2,152줄 · server.js −364줄 · 옛 마크업 76줄) · 화면·동작 변화 0
+
+- **대표 결정**: 「12 진행해」(3차).
+- **지운 것(app.js)**: 옛 에이전트 오피스 화면 선언 109개(옛 사무실·조직도·LIVE 로그·옛 입력바·요원 상세·성장/교훈/실패 수집함·관리 메뉴·아카이브·보고서함·renderAgentOffice·aoBindEventsOnce·aoRunWho 등) · #app-version 칩 코드. 고른 기준 = 구문 분석으로 뿌리(index.html·public 다른 js·문자열 호출)에서 닿지 않는 선언.
+- **지운 것(index.html)**: #page-agent-office 안 data-ao-legacy 옛 마크업 76줄(남은 것 = 제목 + #ao-desk-root).
+- **지운 것(server.js)**: 옛 화면만 부르던 라우트 11개(GET agents·agents/:id·runs·runs/:id·growth·misroute-stats·archive·archive/:name/download · POST runs/:id/archive·unarchive·generate) · generateMisoMedia 등 선언 5개 · 긴급 호출 타이머(urgent_call_request · 넣는 코드 0 · 매분 조회 1번 사라짐).
+- **살아 있는 코드 손 고침 2곳**: switchPage 의 옛 화면 예비 길 제거 · 확인표 저장(aoSettleSaveOcr)에서 옛 LIVE 로그 다시 그리기 1줄 빼고 올 수 없는 else 갈래를 「확인표를 다시 열어 주세요」 안내로(저장 요청·토스트·창 닫기·큐는 글자 그대로 · 저장 때 나가던 헛조회 2개가 0).
+- **남긴 것**: 확인표 창 일체·aoDownloadFile·aoWhy*·aoInvoicePricing* 등 지금 화면이 쓰는 것 · 송장변환 구간(432~10679줄 HEAD 와 바이트 같음) · ao-desk.js·ao-desk.css·옛 CSS 무접촉 · 텔레그램 스위치 ccbox(창구 도구·문서와 묶임) · 부르는 곳 0인 조회 길 몇 개(lms-guide-logs·product-backups·today-reminders 등 = 후보) · ARCHIVE_DIR·deskRunSameSideSql 선언(안 쓰임 · 후보).
+- **검증**: 가짜 판독 줄로 확인표 창을 열어 거래처·품목·날짜 바꾸기 → 저장 → 다음 확인표까지 전·후 판 비교 같음(PC 1400·폰 390 tap) · 에이전트 오피스 눌러 보기 13단계 전·후 차이 0(1400·390·760·직원) · 대표·직원 16개 메뉴 순회 pageerror·콘솔 0 · 로컬 읽기 전용 기동 오류 0 · verify-1416-desk-write 50/50·1184-desk 44·1184-settle 16·814 136·1372 85 · 1383 100/101(1 = app.js 줄 대조 단언) · 워커2 읽기 점검 2회 막을 것 0. 못 본 것 = 까닭 띠·파일 내려받기 단추·실서버·실기기.
+- **낡게 된 검증**: scripts/verify-638-test-uid.js 81~89행(지운 GET 주소를 부름 · 실DB 쓰는 검증이라 안 돌림 · 고칠 후보).
+
 ## v5.9.906 (2026-12-10) — #1416-2 옛 마루 부속 정리 2차(server.js −2,479줄 · 요원 파일 8개 · 옛 지시함 MCP 서버) · 화면·동작 변화 0
 
 - **대표 결정**: 「2차도 해 · 지시함 연결 안 써(지금은 리모트 컨트롤)」.
