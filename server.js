@@ -1068,6 +1068,10 @@ async function initDB() {
     await pool.query(`ALTER TABLE kakao_notify_log ADD COLUMN IF NOT EXISTS cp_tel VARCHAR(30)`);
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS cp_name VARCHAR(50)`);
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS cp_tel VARCHAR(30)`);
+    // #1428(대표 12/11) 알림 발송 이력 「이름·받는 분 번호」 검색용 곁표 — 주문자 이름·받는 분 이름·받는 분 번호(가린 꼴만 · 원번호 저장 X)
+    //   두 로그 표에 칸을 더하지 않음(발송 기록 INSERT 무접촉) · 채움 = 수집 루프 끝·화면 후채움·1회 러너(nlogWhoSave·nlogWhoSaveMany)
+    await pool.query(`CREATE TABLE IF NOT EXISTS notify_who (
+        order_key VARCHAR(50) PRIMARY KEY, buyer_name VARCHAR(50), recv_name VARCHAR(50), recv_masked VARCHAR(20), created_at TIMESTAMP DEFAULT NOW())`);
     // #1387-2 발송안내 [배송조회] 한진 갈래 — 한진 송장일 때만 적음(CJ 는 안 적음 = 종전 줄 그대로) · /track 이 송장번호로 찾음
     await pool.query(`ALTER TABLE lms_guide_log ADD COLUMN IF NOT EXISTS track_no VARCHAR(30), ADD COLUMN IF NOT EXISTS carrier VARCHAR(20)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS lms_guide_log_track_idx ON lms_guide_log (track_no) WHERE track_no IS NOT NULL`);
@@ -6620,9 +6624,40 @@ app.post('/api/agent-office/notify-logs/retry-tel', authMiddleware, async (req, 
 
 // 지시 #177: 수신 풀번호 표시용 단기 캐시 (메모리·5분 — DB 저장 안 함)
 const _telCache = new Map();
+// #1428 이력 검색용 곁표(notify_who) 채우기 — 발송·기록 뒤에 부름 · 실패는 삼킴(발송·수집 흐름에 영향 0) · 이름은 로그·알림·audit 에 싣지 않음
+//   nlogWhoRow = [order_key, 주문자 이름, 받는 분 이름, 받는 분 번호 가린 꼴(앞 3 + **** + 뒤 4 · 못 가리면 null)]
+function nlogWhoRow(orderKey, buyerName, recvName, recvTel) {
+    const nm = v => { const s = String(v == null ? '' : v).trim().slice(0, 50); return s || null; };
+    let m = ''; try { m = kakaoNotify.maskPhone(recvTel || ''); } catch (_) { m = ''; }
+    return [String(orderKey || '').slice(0, 50), nm(buyerName), nm(recvName), (m && m !== '***') ? m.slice(0, 20) : null];
+}
+const NLOG_WHO_UPSERT = `ON CONFLICT (order_key) DO UPDATE SET buyer_name = COALESCE(notify_who.buyer_name, EXCLUDED.buyer_name),
+        recv_name = COALESCE(notify_who.recv_name, EXCLUDED.recv_name), recv_masked = COALESCE(notify_who.recv_masked, EXCLUDED.recv_masked)
+      WHERE (notify_who.buyer_name IS NULL AND EXCLUDED.buyer_name IS NOT NULL) OR (notify_who.recv_name IS NULL AND EXCLUDED.recv_name IS NOT NULL)
+         OR (notify_who.recv_masked IS NULL AND EXCLUDED.recv_masked IS NOT NULL)`;
+async function nlogWhoSave(orderKey, buyerName, recvName, recvTel) {
+    try {
+        const r = nlogWhoRow(orderKey, buyerName, recvName, recvTel);
+        if (!r[0] || (!r[1] && !r[2] && !r[3])) return 0;
+        return (await pool.query(`INSERT INTO notify_who (order_key, buyer_name, recv_name, recv_masked) VALUES ($1,$2,$3,$4) ${NLOG_WHO_UPSERT}`, r)).rowCount || 0;
+    } catch (_) { return 0; }
+}
+//   여러 줄을 한 문장으로(화면 후채움·러너) — rows = nlogWhoRow 결과 배열
+async function nlogWhoSaveMany(rows) {
+    try {
+        const byKey = new Map();
+        for (const r of (rows || [])) if (r && r[0] && (r[1] || r[2] || r[3]) && !byKey.has(r[0])) byKey.set(r[0], r);
+        const list = [...byKey.values()];
+        if (!list.length) return 0;
+        return (await pool.query(`INSERT INTO notify_who (order_key, buyer_name, recv_name, recv_masked)
+            SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) ${NLOG_WHO_UPSERT}`,
+            [list.map(r => r[0]), list.map(r => r[1]), list.map(r => r[2]), list.map(r => r[3])])).rowCount || 0;
+    } catch (_) { return 0; }
+}
 // #412(대표 GO 8/26): 풀번호·성함 재조회(네이버 배치 + 자사몰 배치 → _telCache 채움).
 //   GET(종전 동기 경로 — 무회귀)과 POST /notify-logs/enrich(후채움 경로)가 공용. 실패 = 마스킹 유지(종전 폴백).
 async function nlogFetchTels(orderKeys) {
+    const who1428 = [];   // #1428 재조회로 받은 이름·받는 분 번호를 곁표에도(추가 호출 0 · 응답을 기다리게 하지 않음 = 아래 await 없이)
     try {
         // #401: 새 채널 키(c24:/cp:/join:)는 네이버 재조회 대상 아님 — 무의미한 호출·실패 방지
         const need = orderKeys.filter(k => k && !/^(c24|cp|join):/.test(k) && !(_telCache.has(k) && Date.now() - _telCache.get(k).at < 300000));
@@ -6639,9 +6674,11 @@ async function nlogFetchTels(orderKeys) {
                 const tel = od.ordererTel || sa.tel1 || sa.tel2 || '';   // 주문자 없으면 수취인 연락처 폴백(*** 케이스 교정)
                 const key = String(po.productOrderId || od.productOrderId || '');
                 if (key) _telCache.set(key, { tel: String(tel), name: String(od.ordererName || sa.name || ''), at: Date.now() });   /* #405: 구매자 성함 — 번호와 동일 원칙(표시 시점 재조회만·DB 저장 안 함) */
+                if (key) who1428.push(nlogWhoRow(key, od.ordererName, sa.name, sa.tel1 || sa.tel2));   /* #1428 */
             }
         }
     } catch (_) { /* 재조회 실패 = 마스킹 표시 유지 */ }
+    if (who1428.length) nlogWhoSaveMany(who1428.splice(0));   /* #1428 기다리지 않음(실패는 안에서 삼킴) */
     // #401-c(대표 "쿠팡·자사몰도 다 보이도록"): 자사몰 풀번호 — order_id 일괄 재조회(같은 캐시·저장은 계속 마스킹만).
     //   쿠팡은 단건 재조회 API가 없어(기간 스캔뿐) 수집 시점 캐시로 표시 — 서버 재시작 후 옛 행은 마스킹 폴백(한계 기록).
     try {
@@ -6652,9 +6689,11 @@ async function nlogFetchTels(orderKeys) {
             for (const o of ((r3 && r3.orders) || [])) {
                 const tel = (o.buyer && (o.buyer.cellphone || o.buyer.phone)) || '';
                 if (o.order_id && tel) _telCache.set('c24:' + o.order_id, { tel: String(tel), name: String((o.buyer && o.buyer.name) || ''), at: Date.now() });   /* #405 */
+                if (o.order_id) who1428.push(nlogWhoRow('c24:' + o.order_id, o.buyer && o.buyer.name, null, null));   /* #1428 자사몰 = 주문자 이름(이 조회엔 받는 분 칸 없음) */
             }
         }
     } catch (_) { /* 자사몰 재조회 실패 = 마스킹 표시 유지 */ }
+    if (who1428.length) nlogWhoSaveMany(who1428.splice(0));   /* #1428 */
     // #419(대표 GO 8/28): 쿠팡 — 단건 재조회 API가 없어 수집 시점 DB 저장분(cp_name·cp_tel)을 캐시에 시딩(재시작 후에도 표시).
     //   수집 직후 캐시(tel 보유)가 있으면 그대로 쓰고, 없는 키만 DB에서 읽는다. 네이버·자사몰 경로 무접촉.
     try {
@@ -6704,13 +6743,15 @@ app.get('/api/agent-office/notify-logs', authMiddleware, async (req, res) => {
         if (qRaw) {
             // #179-4: 연락처 검색 — 풀번호(하이픈 유무 무관)·뒷자리 부분검색 모두 수용. DB는 마스킹(010****4031)만 보관하므로
             //   앞 3자리 + 뒷 4자리로 대조(풀번호 입력 시 오탐 축소), 4자리만 넣으면 뒷자리 대조. 숫자가 아니면 품목명 검색(기존 기능 유지).
+            // #1428(대표 12/11): 받는 분 번호(안심번호 0502… 포함 · 곁표 notify_who 의 가린 꼴)와 이름(주문자·받는 분 · 쿠팡 cp_name)으로도 찾음 — 종전 대조는 그대로 두고 OR 로 더함
+            const nlogWho = (inner) => `EXISTS (SELECT 1 FROM notify_who w WHERE w.order_key = COALESCE(k.order_key, l.order_key) AND ${inner})`;
             if (qDigits.length >= 7) {
                 params.push(qDigits.slice(0, 3) + '%' + qDigits.slice(-4));
-                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length})`);
+                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length} OR ${nlogWho(`w.recv_masked LIKE $${params.length}`)})`);
             } else if (qDigits.length >= 4) {
                 params.push('%' + qDigits.slice(-4));
-                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length})`);
-            } else { params.push('%' + qRaw + '%'); conds.push(`(k.product_name ILIKE $${params.length} OR l.product_name ILIKE $${params.length})`); }
+                conds.push(`(k.receiver_masked LIKE $${params.length} OR l.receiver_masked LIKE $${params.length} OR ${nlogWho(`w.recv_masked LIKE $${params.length}`)})`);
+            } else { params.push('%' + qRaw + '%'); conds.push(`(k.product_name ILIKE $${params.length} OR l.product_name ILIKE $${params.length} OR k.cp_name ILIKE $${params.length} OR l.cp_name ILIKE $${params.length} OR ${nlogWho(`(w.buyer_name ILIKE $${params.length} OR w.recv_name ILIKE $${params.length})`)})`); }
         }
         // 지시 #405: 채널(플랫폼) 필터 — order_key 프리픽스로 판별(네이버 = 프리픽스 없음). 상태 필터와 AND 결합.
         const ch = String(req.query.ch || 'all');
@@ -6925,6 +6966,72 @@ app.post('/api/agent-office/kakao-notify-logs/delete', authMiddleware, async (re
 });
 // ── 지시 #171: 08~09시 보류 건 [수기 발송] — 오늘/내일 안내 선택. 멱등(보류 상태에서만 1회)·스위치 OFF면 dry-run.
 //    지시 #245(대표, 8/6): 문의 관리는 전 직원 공용 — adminOnly 해제(로그인 직원 전원 사용 가능). 발송 로직 무변경.
+// #1429(대표 12/11) 08~09 보류 건 [수기 발송] 「내일 발송」 = 발주확인까지 — 알림이 실제로 나간(sent · dry-run 아님) 줄이고 이 요청이 그 줄을 바꾼 때만
+//   네이버(스토어·직영몰) = naverConfirmOrders(#92 자동 길과 같은 함수) · 쿠팡 = 그 주문의 결제완료(ACCEPT) 박스만 coupangConfirmSheets · 자사몰·「오늘 발송」 = 아무것도 안 함(null)
+//   기록 = 자동 길과 같은 값(confirmed+confirmed_at / already / failed+confirm_error) · 실패해도 알림은 나간 채 · 텔레그램 새 알림 없음 · 돌려주는 값 = { confirm, note } 또는 null
+async function manualSendConfirm(day, orderKey, out, changed, cpBoxes) {
+    if (day !== 'tomorrow' || !changed || !out || !(out.mode === 'real' && out.status === 'sent')) return null;   /* 자동 길과 같은 꼴(실발송 성공만) */
+    const key = String(orderKey || '');
+    if (/^c24:/.test(key)) return null;
+    const set = async (st, err) => { await pool.query(`UPDATE kakao_notify_log SET confirm_status=$2, confirm_error=$3, confirmed_at=CASE WHEN $4::boolean THEN NOW() ELSE confirmed_at END WHERE order_key=$1`, [key, st, err ? String(err).slice(0, 250) : null, st === 'confirmed']).catch(e => console.error('[#1429 발주확인 기록] 실패:', e.message)); };
+    const isCp = /^cp:/.test(key);
+    let shop = '';   /* 문구용 판매처 이름 — 등록부를 못 읽으면 이름 없이 */
+    if (!isCp) { try { const m = await naverBizIdsMap(); if (m === _naverBizIds) shop = m.has(key) ? '직영몰' : '스토어'; } catch (_) { shop = ''; } }
+    const OK_NOTE = isCp ? ' · 발주확인도 처리했어요(쿠팡 · 상품준비중으로 넘어감)' : ` · 발주확인도 처리했어요(${shop ? shop + ' · ' : ''}배송준비로 넘어감)`;
+    const ALREADY_NOTE = ' · 발주확인은 이미 돼 있는 주문이에요';
+    const FAIL_NOTE = isCp ? ' · 알림은 나갔지만 발주확인은 안 됐어요 — 쿠팡 윙에서 직접 눌러 주세요' : ' · 알림은 나갔지만 발주확인은 안 됐어요 — 스마트스토어센터(직영몰이면 직영몰 센터)에서 직접 눌러 주세요';
+    try {
+        if (isCp) {
+            const boxes = [...new Set((cpBoxes || []).map(b => String(b || '')).filter(Boolean))];
+            if (!boxes.length) { await set('already', '결제완료 박스 없음 — 이미 상품준비중'); return { confirm: 'already', note: ALREADY_NOTE }; }
+            const cr = await coupangConfirmSheets(boxes);
+            if (!cr.fail.length && cr.success.length === boxes.length) { await set('confirmed', null); return { confirm: 'confirmed', note: OK_NOTE }; }
+            await set('failed', cr.fail.map(f => `${f.code} ${f.message}`.trim()).join(' / ') || '응답에 처리 결과 없음');
+            return { confirm: 'failed', note: FAIL_NOTE };
+        }
+        if (!kakaoNotify.switchOn()) return null;   // 자동 길과 같은 막이(스위치 꺼짐 = 실상태 변경 0)
+        const cr = await naverConfirmOrders([key]);
+        if (cr.success.includes(key)) { await set('confirmed', null); return { confirm: 'confirmed', note: OK_NOTE }; }
+        const f = cr.fail.find(x => x.id === key) || cr.fail[0] || { code: '', message: '응답에 처리 결과 없음' };
+        if (naverConfirmIsAlready(f)) { await set('already', `${f.code} ${f.message}`); return { confirm: 'already', note: ALREADY_NOTE }; }
+        await set('failed', `${f.code} ${f.message}`.trim());
+        return { confirm: 'failed', note: FAIL_NOTE };
+    } catch (e) {
+        await set('failed', String((e && e.message) || e));
+        return { confirm: 'failed', note: FAIL_NOTE };
+    }
+}
+// #1430(대표 12/11) 보류 줄 [오늘/내일 발송]을 누를 때 다시 읽은 주문이 취소·반품이면 알림·발주확인 없이 그 줄을 「취소·클레임 제외」로
+//   판정 = 자동 수집 길의 식·글을 그대로 옮김(자사몰 = 결제 후·클레임 없는 품목 0 이고 입금 대기도 없음 · 쿠팡 = 남은 수량 있는 품목 0)
+//   네이버만 좁힘: 클레임 칸이 있거나 상태가 CANCEL·RETURN 으로 시작할 때만(보류 뒤 이미 발송처리된 주문을 취소로 잘못 바꾸지 않게) · 판정 못 하면 null = 종전대로 진행
+function manualSendCancelWhy(kind, x) {
+    try {
+        if (kind === 'naver') {
+            const poStatus = String((x && x.productOrderStatus) || '');
+            const claimMark = (String((x && x.claimType) || '') + ' ' + String((x && x.claimStatus) || '')).trim();
+            const rejected = /_REJECT$/.test(String((x && x.claimStatus) || ''));   /* 취소·반품 요청이 거절된 주문 = 취소 아님(상태가 취소·반품이면 그대로 취소) */
+            return ((claimMark && !rejected) || /^(CANCEL|RETURN)/.test(poStatus)) ? `취소·클레임으로 제외 (상태 ${poStatus || '-'}${claimMark ? ' · 클레임 ' + claimMark : ''})` : null;
+        }
+        if (kind === 'c24') {
+            const allItems = (x && x.items) || [];
+            if (!allItems.length) return null;
+            const paidItems = allItems.filter(it => /^N[2-4]/.test(String(it.order_status || '')) && !it.claim_code);
+            if (paidItems.length || allItems.some(it => /^N[01]/.test(String(it.order_status || '')))) return null;
+            return '자사몰: 전 품목 취소·클레임';
+        }
+        if (kind === 'cp') {
+            const all = (x && x.orderItems) || [];
+            if (!all.length || all.some(it => it == null || it.shippingCount == null)) return null;   /* 수량 칸이 없으면 판정 못 함 = 종전대로 */
+            const items = all.filter(it => ((Number(it.shippingCount) || 0) - ((Number(it.holdCountForCancel) || 0) + (Number(it.cancelCount) || 0))) > 0);
+            return items.length ? null : '쿠팡: 전 품목 취소(예정 포함)';
+        }
+    } catch (_) { /* 판정 못 함 = 종전대로 */ }
+    return null;
+}
+async function manualSendMarkCanceled(res, row, why) {
+    await pool.query(`UPDATE kakao_notify_log SET status='canceled-excluded', mode='skip', error=$2, confirm_status='none' WHERE id=$1 AND status='hold-0809'`, [row.id, String(why).slice(0, 300)]);
+    return res.status(409).json({ error: '취소된 주문이라 보내지 않았어요 — 이력에 「취소·클레임 제외」로 바꿨어요', canceled: true });
+}
 app.post('/api/agent-office/kakao-notify-logs/:id/manual-send', authMiddleware, async (req, res) => {
     try {
         const day = String((req.body || {}).day || '');
@@ -6937,22 +7044,26 @@ app.post('/api/agent-office/kakao-notify-logs/:id/manual-send', authMiddleware, 
             const isC24 = row.order_key.startsWith('c24:');
             const bp2 = (await pool.query(`SELECT id, name, notify_message, reserve_ship_start FROM bot_products WHERE deleted_at IS NULL`)).rows;
             const hinfo2 = await loadShippingHolidayInfo();
-            let name2 = '고객', optText2 = '', recvTel2 = '';
+            let name2 = '고객', optText2 = '', recvTel2 = '', cpBoxes2 = [];   /* #1429 cpBoxes2 = 그 쿠팡 주문의 결제완료(ACCEPT) 박스 */
             if (isC24) {
                 const oid = row.order_key.slice(4);
                 const r2 = await cafe24.apiGet('/api/v2/admin/orders', { order_id: oid, embed: 'items,buyer', fields: 'order_id,order_date,buyer,items', limit: 1,
                     start_date: oid.slice(0, 8).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'), end_date: oid.slice(0, 8).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') });
                 const o2 = ((r2 && r2.orders) || []).find(x => x.order_id === oid);
                 if (!o2) return res.status(404).json({ error: '자사몰 주문을 찾을 수 없습니다' });
+                { const cw = manualSendCancelWhy('c24', o2); if (cw) return await manualSendMarkCanceled(res, row, cw); }   /* #1430 */
                 const it2 = ((o2.items || []).filter(it => /^N[2-4]/.test(String(it.order_status || '')) && !it.claim_code)[0]) || (o2.items || [])[0] || {};
                 name2 = (o2.buyer && o2.buyer.name) || '고객';
                 optText2 = `${it2.product_name || ''} ${c24OptClean(it2.option_value)}`;
                 recvTel2 = String((o2.buyer && (o2.buyer.cellphone || o2.buyer.phone)) || '').trim();
             } else {
                 const oid = row.order_key.slice(3);
-                const pools = [...await coupangFetchSheets(31, 'ACCEPT'), ...await coupangFetchSheets(31, 'INSTRUCT'), ...await coupangFetchSheets(31, 'DEPARTURE')];
+                const acc2 = await coupangFetchSheets(31, 'ACCEPT');   /* #1429 결제완료 목록을 따로 쥠(호출 수·순서는 종전과 같음) */
+                const pools = [...acc2, ...await coupangFetchSheets(31, 'INSTRUCT'), ...await coupangFetchSheets(31, 'DEPARTURE')];
+                cpBoxes2 = acc2.filter(x => String(x.orderId) === oid).map(x => x.shipmentBoxId).filter(Boolean);
                 const s2 = pools.find(x => String(x.orderId) === oid);
                 if (!s2) return res.status(404).json({ error: '쿠팡 주문을 찾을 수 없습니다 (조회 31일 범위 밖일 수 있음)' });
+                { const mine = pools.filter(x => String(x.orderId) === oid); if (mine.every(x => manualSendCancelWhy('cp', x))) return await manualSendMarkCanceled(res, row, manualSendCancelWhy('cp', s2)); }   /* #1430 그 주문의 주문서가 전부 「전 품목 취소」일 때만 */
                 const it2 = (s2.orderItems || [])[0] || {};
                 name2 = (s2.orderer && s2.orderer.name) || '고객';
                 optText2 = String(it2.vendorItemName || it2.sellerProductName || '');
@@ -6973,9 +7084,10 @@ app.post('/api/agent-office/kakao-notify-logs/:id/manual-send', authMiddleware, 
             else if (isC24) out2 = await kakaoNotify.sendAlimtalk({ receiver: recvTel2, subject: '주문 안내', message: message2, failoverMessage: message2,
                 tplCode: kakaoNotify.orderTplCode(isReserve2), buttons: (tplDef2 && tplDef2.button) || undefined });
             else out2 = await kakaoNotify.sendLms({ receiver: recvTel2, subject: '주문 안내', message: message2 });
-            await pool.query(`UPDATE kakao_notify_log SET message=$1, mode=$2, status=$3, error=$4, receiver_masked=$5 WHERE id=$6 AND status='hold-0809'`,
+            const up2 = await pool.query(`UPDATE kakao_notify_log SET message=$1, mode=$2, status=$3, error=$4, receiver_masked=$5 WHERE id=$6 AND status='hold-0809'`,
                 [message2, out2.mode, out2.status, out2.error || null, kakaoNotify.maskPhone(recvTel2), row.id]);
-            return res.json({ message: out2.mode === 'dry-run' ? '수기 발송 처리(dry — 채널 실발송 전환 전이라 문면 기록만)' : (out2.status === 'sent' ? (isC24 ? '알림톡 발송 완료' : '문자(LMS) 발송 완료') : '발송 실패 — 이력 확인'), result: out2.status, mode: out2.mode });
+            const cf2 = await manualSendConfirm(day, row.order_key, out2, !!(up2 && up2.rowCount), cpBoxes2);   /* #1429 내일 발송 + 실제 발송 + 이 요청이 바꾼 줄일 때만(아니면 null = 종전 응답 그대로) */
+            return res.json({ message: (out2.mode === 'dry-run' ? '수기 발송 처리(dry — 채널 실발송 전환 전이라 문면 기록만)' : (out2.status === 'sent' ? (isC24 ? '알림톡 발송 완료' : '문자(LMS) 발송 완료') : '발송 실패 — 이력 확인')) + (cf2 ? cf2.note : ''), result: out2.status, mode: out2.mode, ...(cf2 ? { confirm: cf2.confirm } : {}) });
         }
         // 주문 상세 재조회로 수신번호·문면 재료 재구성 (원번호 미저장 원칙 — 재조회 방식)
         const r = await naverCallWithRetry({ method: 'POST', path: '/external/v1/pay-order/seller/product-orders/query', body: { productOrderIds: [row.order_key] } });
@@ -6986,6 +7098,7 @@ app.post('/api/agent-office/kakao-notify-logs/:id/manual-send', authMiddleware, 
         const c = it.content || it;
         const po = c.productOrder || it.productOrder || c;
         const od = c.order || it.order || po.order || {};
+        { const cw = manualSendCancelWhy('naver', po); if (cw) return await manualSendMarkCanceled(res, row, cw); }   /* #1430 */
         const bp = (await pool.query(`SELECT id, name, notify_message, shipping_guide, reserve_ship_start FROM bot_products WHERE deleted_at IS NULL`)).rows;
         const hinfo = await loadShippingHolidayInfo();
         const optText = `${po.productName || ''} ${po.productOption || ''}`;
@@ -7008,9 +7121,10 @@ app.post('/api/agent-office/kakao-notify-logs/:id/manual-send', authMiddleware, 
             receiver: od.ordererTel || '', subject: '주문 안내', message, failoverMessage: message,
             tplCode: kakaoNotify.orderTplCode(isReserve), buttons: (tplDef && tplDef.button) || undefined,
         });
-        await pool.query(`UPDATE kakao_notify_log SET message=$1, mode=$2, status=$3, error=$4, confirm_status='manual-needed' WHERE id=$5 AND status='hold-0809'`,
+        const up = await pool.query(`UPDATE kakao_notify_log SET message=$1, mode=$2, status=$3, error=$4, confirm_status='manual-needed' WHERE id=$5 AND status='hold-0809'`,
             [message, out.mode, out.status, out.error || null, row.id]);
-        res.json({ message: out.mode === 'dry-run' ? '수기 발송 처리(dry-run — 스위치 OFF라 문면 기록만)' : (out.status === 'sent' ? '알림톡 발송 완료' : '발송 실패 — 이력 확인'), result: out.status, mode: out.mode });
+        const cf = await manualSendConfirm(day, row.order_key, out, !!(up && up.rowCount), null);   /* #1429 */
+        res.json({ message: (out.mode === 'dry-run' ? '수기 발송 처리(dry-run — 스위치 OFF라 문면 기록만)' : (out.status === 'sent' ? '알림톡 발송 완료' : '발송 실패 — 이력 확인')) + (cf ? cf.note : ''), result: out.status, mode: out.mode, ...(cf ? { confirm: cf.confirm } : {}) });
     } catch (err) { handleAdminErr(res, err); }
 });
 
@@ -9002,6 +9116,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                     VALUES ($1,$2,'skip','canceled-excluded',$3) ON CONFLICT (order_key) DO NOTHING`,
                     [orderKey, (po.productName || '').slice(0, 200),
                      `취소·클레임으로 제외 (상태 ${poStatus || '-'}${claimMark ? ' · 클레임 ' + claimMark : ''})`]).catch(() => {});
+                { const _sa = (po && po.shippingAddress) || {}; await nlogWhoSave(orderKey, od.ordererName, _sa.name, _sa.tel1 || _sa.tel2); }   /* #1428 기록만 남기는 갈래도 이름으로 찾히게(try 밖이라 아래 finally 를 안 거침) */
                 continue;   // 발송·발주확인 분류 전부 미포함 (취소 건은 수기 영역)
             }
             const placedByHand = (lateSet.has(orderKey) || pickSet.has(orderKey)) && String(po.placeOrderStatus || '') === 'OK';   // #1269 손으로 이미 발주확인 = 안내만
@@ -9012,6 +9127,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                 await pool.query(`INSERT INTO kakao_notify_log (order_key, product_name, mode, status, error, confirm_status)
                     VALUES ($1,$2,'skip','experience',$3,'none') ON CONFLICT (order_key) DO NOTHING`,
                     [orderKey, (po.productName || '').slice(0, 200), '체험(배송 없음) 상품 — 주문안내·자동 발주확인 제외(#775-A)']).catch(() => {});
+                { const _sa = (po && po.shippingAddress) || {}; await nlogWhoSave(orderKey, od.ordererName, _sa.name, _sa.tel1 || _sa.tel2); }   /* #1428 */
                 continue;
             }
             try {
@@ -9120,6 +9236,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                     const _oa = Date.parse(od.paymentDate || od.orderDate || '');
                     if (_oa) await pool.query(`UPDATE kakao_notify_log SET order_at=$2 WHERE order_key=$1 AND order_at IS NULL`, [orderKey, new Date(_oa)]);
                 } catch (_) { /* 표시 보조 — 실패 무해 */ }
+                { const _sa = (po && po.shippingAddress) || {}; await nlogWhoSave(orderKey, od.ordererName, _sa.name, _sa.tel1 || _sa.tel2); }   /* #1428 이력 검색용(발송·기록 뒤 · 실패 삼킴) */
             }
         }
     }
@@ -9277,6 +9394,7 @@ async function collectLmsGuideStore(store, ctx) {
                 await pool.query(`INSERT INTO lms_guide_log (order_key, product_name, mode, status, error)
                     VALUES ($1,$2,'skip','experience',$3) ON CONFLICT (order_key) DO NOTHING`,
                     [orderKey, ('체험(발송안내 없음) ' + (po.productName || '')).slice(0, 200), '체험(배송 없음) 상품 — 발송안내 제외(#800)']).catch(() => {});
+                { const _sa = (po && po.shippingAddress) || {}; await nlogWhoSave(orderKey, od.ordererName, _sa.name, _sa.tel1 || _sa.tel2); }   /* #1428 */
                 continue;
             }
             let gMatched;   // #642: 발송에 쓴 연결 결과(undefined = 발송 전에 실패)
@@ -9312,6 +9430,7 @@ async function collectLmsGuideStore(store, ctx) {
                     const _oa = Date.parse(od.paymentDate || od.orderDate || '');
                     if (_oa) await pool.query(`UPDATE lms_guide_log SET order_at=$2 WHERE order_key=$1 AND order_at IS NULL`, [orderKey, new Date(_oa)]);
                 } catch (_) { /* 표시 보조 — 실패 무해 */ }
+                { const _sa = (po && po.shippingAddress) || {}; await nlogWhoSave(orderKey, od.ordererName, _sa.name, _sa.tel1 || _sa.tel2); }   /* #1428 */
             }
         }
     }
@@ -12646,6 +12765,7 @@ async function collectCafe24Notify() {
                 if (orderAtMs) await pool.query(`UPDATE kakao_notify_log SET order_at=$2 WHERE order_key=$1 AND order_at IS NULL`, [orderKey, new Date(orderAtMs)]);
                 if (telSeed) _telCache.set(orderKey, { tel: telSeed, name: String((o.buyer && o.buyer.name) || ''), at: Date.now() });   /* #405: 성함 동봉(표시 보조) */
             } catch (_) { /* 표시 보조 — 실패 무해 */ }
+            await nlogWhoSave(orderKey, o.buyer && o.buyer.name, null, null);   /* #1428 자사몰 = 주문자 이름(이 조회엔 받는 분 칸 없음) */
         }
     }
     return `자사몰 주문안내 ${live ? '실발송' : 'dry'} 처리 ${targets.length}건 (발송 ${done}·실패 ${failed}·보류 ${held})`;
@@ -12730,6 +12850,7 @@ async function collectCafe24Guide() {
                 if (orderAtMs) await pool.query(`UPDATE lms_guide_log SET order_at=$2 WHERE order_key=$1 AND order_at IS NULL`, [orderKey, new Date(orderAtMs)]);
                 if (telSeed) _telCache.set(orderKey, { tel: telSeed, name: String((o.buyer && o.buyer.name) || ''), at: Date.now() });   /* #405 */
             } catch (_) { /* 표시 보조 — 실패 무해 */ }
+            await nlogWhoSave(orderKey, o.buyer && o.buyer.name, null, null);   /* #1428 */
         }
     }
     return `자사몰 발송안내 ${live ? '실발송' : 'dry'} 처리 ${targets.length}건 (발송 ${done}·실패 ${failed})`;
@@ -12882,6 +13003,7 @@ async function collectCoupangNotify() {
                 if (telSeed || cpNm419) await pool.query(`UPDATE kakao_notify_log SET cp_name=COALESCE(cp_name,$2), cp_tel=COALESCE(cp_tel,$3) WHERE order_key=$1`,
                     [orderKey, cpNm419 || null, telSeed ? String(telSeed).slice(0, 30) : null]);
             } catch (_) { /* 표시 보조 — 실패 무해 */ }
+            { const _rc = (s && s.receiver) || {}; await nlogWhoSave(orderKey, s.orderer && s.orderer.name, _rc.name, _rc.safeNumber || _rc.receiverNumber); }   /* #1428 */
         }
     }
     // ── #402: 발송 성공 → 발주확인(결제완료 → 상품준비중) — 네이버 #92 동일 원칙(실패·미발송은 수기)
@@ -12993,6 +13115,7 @@ async function collectCoupangGuide() {
                 if (telSeed || cpNm419g) await pool.query(`UPDATE lms_guide_log SET cp_name=COALESCE(cp_name,$2), cp_tel=COALESCE(cp_tel,$3) WHERE order_key=$1`,
                     [orderKey, cpNm419g || null, telSeed ? String(telSeed).slice(0, 30) : null]);
             } catch (_) { /* 표시 보조 — 실패 무해 */ }
+            { const _rc = (s && s.receiver) || {}; await nlogWhoSave(orderKey, s.orderer && s.orderer.name, _rc.name, _rc.safeNumber || _rc.receiverNumber); }   /* #1428 */
         }
     }
     return `쿠팡 발송안내 ${live ? '실발송(LMS)' : 'dry'} 처리 ${targets.length}건 (발송 ${done}·실패 ${failed})`;
@@ -17991,6 +18114,59 @@ setInterval(async () => {
         await naverCfgSet('cp_name_backfill_result', { at: new Date().toISOString(), target: needRows.length, filled, missing: missing.slice(0, 30), days, errors: errs.slice(0, 5) });
     } catch (e) {
         try { await naverCfgSet('cp_name_backfill_result', { error: String(e.message || e).slice(0, 300) }); } catch (_) { /* 다음 주기 */ }
+    }
+}, 60000);
+// #1428 1회성 채우기 러너: notify_who_backfill_request {days?:N(기본 30 · 최대 120), max?:N(기본 5000 · 최대 20000)} — 지난 이력 중 곁표(notify_who)에 이름이 없는 주문을
+//   네이버 상세 재조회(읽기 · 100건씩 · 350ms · 스토어·직영몰은 naverCallWithRetry 가 나눔)·쿠팡 저장분(cp_name) 복사·자사몰 주문 조회(buyer)로 채움
+//   · 기본 안 돎(요청 칸을 넣었을 때만 1번) · 직원 발주 시간(KST 08시대)엔 요청을 그대로 두고 쉼 · 발송·발주확인 쓰기 없음 · 결과에는 건수만(이름·번호 없음)
+function nlogWhoBackfillQuiet(nowMs) { return new Date((nowMs || Date.now()) + 9 * 3600 * 1000).getUTCHours() === 8; }
+setInterval(async () => {
+    try {
+        const req = await naverCfgGet('notify_who_backfill_request');
+        if (req == null) return;
+        if (nlogWhoBackfillQuiet()) return;   // 08~09시 = 다음 분에 다시 봄(요청은 남겨 둠)
+        await pool.query(`DELETE FROM agent_office_config WHERE key = 'notify_who_backfill_request'`);   // 선제거 — 반복 실행 방지
+        const days = Math.min(Math.max(Number(req && req.days) || 30, 1), 120), max = Math.min(Math.max(Number(req && req.max) || 5000, 1), 20000);
+        const keys = (await pool.query(
+            `SELECT x.order_key FROM (
+                SELECT order_key, created_at FROM kakao_notify_log WHERE created_at > NOW() - ($1 || ' days')::interval AND deleted_at IS NULL
+                UNION SELECT order_key, created_at FROM lms_guide_log WHERE created_at > NOW() - ($1 || ' days')::interval) x
+              WHERE NOT EXISTS (SELECT 1 FROM notify_who w WHERE w.order_key = x.order_key AND w.buyer_name IS NOT NULL)
+              GROUP BY x.order_key ORDER BY max(x.created_at) DESC LIMIT $2`, [String(days), max])).rows.map(r => String(r.order_key));
+        const nv = keys.filter(k => /^\d{10,}$/.test(k)), c24 = keys.filter(k => /^c24:/.test(k)), cp = keys.filter(k => /^cp:/.test(k));
+        let filled = 0, calls = 0; const errs = [];
+        for (let i = 0; i < nv.length; i += 100) {
+            if (nlogWhoBackfillQuiet()) { errs.push('08시가 되어 멈춤 — 남은 것은 다시 요청'); break; }
+            if (i > 0) await new Promise(r => setTimeout(r, 350));
+            try {
+                const q = await naverCallWithRetry({ method: 'POST', path: '/external/v1/pay-order/seller/product-orders/query', body: { productOrderIds: nv.slice(i, i + 100) } }); calls++;
+                const b = (q && q.data) ? q.data : q, arr = b?.data || b?.list || (Array.isArray(b) ? b : []) || [], rows = [];
+                for (const it of (Array.isArray(arr) ? arr : [])) {
+                    const cc = it.content || it, po = cc.productOrder || it.productOrder || cc, od = cc.order || it.order || po.order || {}, sa = po.shippingAddress || {};
+                    const key = String(po.productOrderId || od.productOrderId || '');
+                    if (key) rows.push(nlogWhoRow(key, od.ordererName, sa.name, sa.tel1 || sa.tel2));
+                }
+                filled += await nlogWhoSaveMany(rows);
+            } catch (e) { errs.push('naver:' + String(e.message || e).slice(0, 80)); if (errs.length >= 5) break; }
+        }
+        for (let i = 0; i < c24.length && errs.length < 5; i += 90) {
+            if (nlogWhoBackfillQuiet()) break;
+            await new Promise(r => setTimeout(r, 350));
+            try {
+                const r3 = await cafe24.apiGet('/api/v2/admin/orders', { order_id: c24.slice(i, i + 90).map(k => k.slice(4)).join(','), embed: 'buyer', fields: 'order_id,buyer', limit: 100 }); calls++;
+                filled += await nlogWhoSaveMany(((r3 && r3.orders) || []).filter(o => o && o.order_id).map(o => nlogWhoRow('c24:' + o.order_id, o.buyer && o.buyer.name, null, null)));
+            } catch (e) { errs.push('c24:' + String(e.message || e).slice(0, 80)); }
+        }
+        if (cp.length) {   // 쿠팡 = 수집 때 저장해 둔 주문자 이름(cp_name)만 옮김(추가 호출 0 · 받는 분은 새 수집분부터)
+            try {
+                const r4 = await pool.query(`SELECT order_key, max(cp_name) AS nm FROM (SELECT order_key, cp_name FROM kakao_notify_log WHERE order_key = ANY($1)
+                    UNION ALL SELECT order_key, cp_name FROM lms_guide_log WHERE order_key = ANY($1)) t WHERE cp_name IS NOT NULL GROUP BY order_key`, [cp]);
+                filled += await nlogWhoSaveMany(r4.rows.map(r => nlogWhoRow(r.order_key, r.nm, null, null)));
+            } catch (e) { errs.push('cp:' + String(e.message || e).slice(0, 80)); }
+        }
+        await naverCfgSet('notify_who_backfill_result', { at: new Date().toISOString(), days, target: keys.length, naver: nv.length, c24: c24.length, cp: cp.length, filled, calls, capped: keys.length >= max, errors: errs.slice(0, 5) });
+    } catch (e) {
+        try { await naverCfgSet('notify_who_backfill_result', { error: String(e.message || e).slice(0, 300) }); } catch (_) { /* 다음 주기 */ }
     }
 }, 60000);
 

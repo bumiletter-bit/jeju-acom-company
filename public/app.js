@@ -12023,7 +12023,7 @@ window.manualSendHold = async function(id, day, btn) {
     if (!confirm(day === 'today' ? '이 건을 "오늘 발송" 안내로 알림톡 발송할까요?' : '이 건을 "내일 발송" 안내로 알림톡 발송할까요?')) return;
     btn.disabled = true;
     try { const r = await api('/api/agent-office/kakao-notify-logs/' + id + '/manual-send', 'POST', { day }); showToast('✅ ' + (r.message || '처리 완료'), 'lime'); }
-    catch (e) { showToast('❌ ' + String(e.message || '').slice(0, 80)); btn.disabled = false; return; }
+    catch (e) { showToast('❌ ' + String(e.message || '').slice(0, 80)); btn.disabled = false; if (e && e.status === 409 && e.body && e.body.canceled) renderNotifyLogs().catch(console.error); /* #1430 취소 건 = 그 줄을 바로 「취소·클레임 제외」로 다시 그림 */ return; }
     renderNotifyLogs().catch(console.error);
 };
 // ── 지시 #245(대표, 8/6): 체크바 일괄 처리 — 보류 다건 오늘/내일 발송 + 취소 건 수기 삭제(soft-delete)
