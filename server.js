@@ -14644,14 +14644,15 @@ app.get('/api/agent-office/orders', authMiddleware, /* 직원 가능 (대표 7/2
         const limit = Math.min(parseInt(req.query.limit) || 30, 200);
         const showHidden = req.query.include_hidden === 'true';
         // #476: 직원은 본인 지시만(종전 화면 경로도 같은 기준)
-        const onlyMine = req.user.role !== 'admin';
+        // #1435(대표 12/12 「나만 보게 막아 줘」): 모두의 지시는 대표만 — 관리자라도 대표가 아니면 본인 것만 · 본인이 내 목록에서 내린 줄(mine_hidden)도 뺌 = desk/orders 와 같은 기준(#561)
+        const onlyMine = !isOwnerUser(req.user);
         const r = await pool.query(
             `SELECT o.id, o.content, o.status, o.result, o.run_id, o.created_at, o.processed_at, o.created_by,
                     COALESCE(r.is_deleted, false) AS run_archived
              FROM pending_orders o
              LEFT JOIN agent_runs r ON o.run_id = r.id
              WHERE o.is_deleted = false AND o.content NOT LIKE '[최종발주 메모 읽기]%' AND o.content NOT LIKE '[최종발주 대화]%' AND o.content NOT LIKE '[발주 메모 읽기]%'
-               ${onlyMine ? 'AND o.created_by_id = $1' : ''}${deskNoTestSql('o', req.user.id)}
+               ${onlyMine ? 'AND o.created_by_id = $1 AND COALESCE(o.mine_hidden, false) = false' : ''}${deskNoTestSql('o', req.user.id)}
                AND (${showHidden ? 'TRUE' : `
                     o.status IN ('대기', '처리중', '오류', '질문')
                     OR (r.id IS NOT NULL AND r.is_deleted = false)`})
