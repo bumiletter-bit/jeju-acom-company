@@ -7694,10 +7694,10 @@ function replyPhrasesCheck(b) {
 app.get('/api/agent-office/reply-phrases', authMiddleware, async (req, res) => {
     try {
         const r = await pool.query(`SELECT value FROM agent_office_config WHERE key = 'reply_phrases'`);
-        res.json(Object.assign({ ok: true }, replyPhrasesNorm(r.rows[0] && r.rows[0].value), { can_edit: !!(req.user && req.user.role === 'admin') }));
+        res.json(Object.assign({ ok: true }, replyPhrasesNorm(r.rows[0] && r.rows[0].value), { can_edit: !!req.user }));   // #1441 로그인한 직원 누구나 [문구 편집](대표 12/13)
     } catch (err) { handleAdminErr(res, err); }
 });
-app.put('/api/agent-office/reply-phrases', authMiddleware, adminOnly, async (req, res) => {
+app.put('/api/agent-office/reply-phrases', authMiddleware, async (req, res) => {   // #1441 직원도 저장(동시 저장은 base 시각 409 로 막음 · audit actor = 실제 이름)
     try {
         const body = req.body || {};
         const { cats, items } = replyPhrasesCheck(body);

@@ -23,7 +23,7 @@ async function serverPart() {
     const sec = cut(SRV, '// ===== #1439 자주 쓰는 문구 — 시작', '// ===== #1439 자주 쓰는 문구 — 끝 =====');
     const adminOnlySrc = cut(SRV, 'function adminOnly(req, res, next) {', '\n}');
     const handleSrc = cut(SRV, 'function handleAdminErr(res, err) {', '\n}');
-    ok(/authMiddleware, async \(req, res\)/.test(sec.slice(sec.indexOf("app.get('/api/agent-office/reply-phrases'"))) && /app\.put\('\/api\/agent-office\/reply-phrases', authMiddleware, adminOnly,/.test(sec), '길 = GET authMiddleware(전 계정) · PUT authMiddleware + adminOnly');
+    ok(/authMiddleware, async \(req, res\)/.test(sec.slice(sec.indexOf("app.get('/api/agent-office/reply-phrases'"))) && /app\.put\('\/api\/agent-office\/reply-phrases', authMiddleware, async/.test(sec) && !/adminOnly/.test(sec), '길 = GET·PUT 모두 authMiddleware(로그인한 직원 누구나 · #1441) · 구간에 adminOnly 0');
     ok(!/naverRelay|callNaver|notifyTelegram|sendAlimtalk|sendLms|fetch\(/.test(sec), '구간에 판매처·텔레그램·문자·바깥 호출 0');
     const routes = {}, audits = [];
     const app = { get: (p, ...h) => { routes['GET ' + p] = h; }, put: (p, ...h) => { routes['PUT ' + p] = h; } };
@@ -40,9 +40,9 @@ async function serverPart() {
     }
     const stored = async () => { const r = await db.query(`SELECT value FROM agent_office_config WHERE key = 'reply_phrases'`); return r.rows[0] ? r.rows[0].value : null; };
     let r = await hit('GET', U);
-    ok(r.status === 200 && r.body.ok && r.body.cats.length === 0 && r.body.items.length === 0 && r.body.can_edit === false && r.body.updated_at === '', '처음 = 빈 목록 · 직원 can_edit false', r.body);
+    ok(r.status === 200 && r.body.ok && r.body.cats.length === 0 && r.body.items.length === 0 && r.body.can_edit === true && r.body.updated_at === '', '처음 = 빈 목록 · 직원도 can_edit true(#1441)', r.body);
     r = await hit('GET', A); ok(r.body.can_edit === true, '관리자 can_edit true');
-    r = await hit('PUT', U, { cats: [{ id: 'c1', name: '가' }], items: [] }); ok(r.status === 403 && await stored() === null, '직원 PUT = 403 · 저장 0', r);
+    r = await hit('PUT', U, { cats: [{ id: 'c1', name: '' }], items: [] }); ok(r.status === 400 && /종류 이름/.test(r.body.error) && await stored() === null, '직원 PUT = 403 아님(검사까지 감 · 틀린 꼴 400 · 저장 0)', r);
     // 대표가 준 꼴 그대로(cats{id,name,order} · items{id,cat,order,title,text} · 덧붙은 note 칸) · order 가 배열 순과 다름
     const seedLike = { note: '시험', cats: [{ id: 'claim', name: '맛·반품', order: 2 }, { id: 'thanks', name: '감사 인사', order: 1 }],
         items: [{ id: 'p2', cat: 'claim', order: 5, title: '반품 회수', text: '시험 문구 둘 ○○ 고객님' }, { id: 'p1', cat: 'thanks', order: 1, title: '', text: '시험 문구 하나' }, { id: 'p3', cat: 'claim', order: 3, text: '시험 문구 셋' }] };
@@ -52,12 +52,12 @@ async function serverPart() {
     ok(r.status === 200 && v1 && v1.cats.map(c => c.id).join() === 'thanks,claim' && v1.items.map(x => x.id).join() === 'p1,p3,p2', '대표 문구 꼴(order·title·note) 그대로 받음 · order 순으로 저장', v1);
     ok(v1 && v1.cats.every((c, i) => c.order === i) && v1.items.every((x, i) => x.order === i) && v1.items[2].title === '반품 회수' && v1.items[1].title === '' && !('note' in v1) && v1.updated_by === 1 && /^\d{4}-/.test(v1.updated_at), 'order 는 0부터 다시 · 제목 보존(없으면 빈 글) · 모르는 칸(note)은 안 담음 · 고친 사람·시각', v1);
     r = await hit('GET', U);
-    ok(r.status === 200 && r.body.items.map(x => x.id).join() === 'p1,p3,p2' && r.body.items[2].title === '반품 회수' && r.body.can_edit === false && r.body.updated_at === v1.updated_at, '직원 GET = 같은 목록·제목·시각', r.body);
+    ok(r.status === 200 && r.body.items.map(x => x.id).join() === 'p1,p3,p2' && r.body.items[2].title === '반품 회수' && r.body.can_edit === true && r.body.updated_at === v1.updated_at, '직원 GET = 같은 목록·제목·시각 · can_edit true', r.body);
     const base = r.body.updated_at;
     r = await hit('PUT', A2, { cats: v1.cats, items: v1.items.slice(0, 2), base: 'oldvalue' });
     ok(r.status === 409 && /먼저 고쳤어요/.test(r.body.error) && (await stored()).items.length === 3, '불러온 시각이 다르면 409 「다른 분이 먼저 고쳤어요」 · 그대로', r);
-    r = await hit('PUT', A2, { cats: v1.cats, items: v1.items.slice(0, 2), base });
-    ok(r.status === 200 && (await stored()).items.length === 2 && r.body.items.length === 2 && r.body.updated_at !== base, '맞는 시각이면 저장 · 새 시각 돌려줌', r.body);
+    r = await hit('PUT', U, { cats: v1.cats, items: v1.items.slice(0, 2), base });
+    ok(r.status === 200 && (await stored()).items.length === 2 && (await stored()).updated_by === 8 && r.body.items.length === 2 && r.body.can_edit === true && r.body.updated_at !== base, '직원도 맞는 시각이면 저장 200 · 고친 사람 = 직원 · 새 시각 돌려줌(#1441)', r.body);
     r = await hit('PUT', A, { cats: v1.cats, items: v1.items, base });
     ok(r.status === 409, '앞 저장 뒤 옛 시각으로 다시 = 409(뒤 사람이 덮지 못함)');
     const cur = (await stored()).updated_at;

@@ -1,6 +1,6 @@
 // #1439(대표 12/12) 손님 연락 창 답 칸 [자주 쓰는 문구] — 문자(ao-desk.js)·톡톡·상품문의·주문문의(ao-inbox.js) 네 탭이 같이 쓰는 판
 //   고르면 답 칸에 들어간다(바로 보내지 않음 · 칸이 비면 그대로 · 글이 있으면 지우지 않고 끝에 줄 바꿔 이어 붙임 · 첫 「○○」를 골라 둔 채 직원이 고쳐 씀)
-//   폰(≤720) = 아래에서 올라오는 판 · PC = 단추 위로 펼침 목록 · 종류 칩으로 거르기 · 관리자(대표·조가영)는 같은 판에서 [문구 편집](추가·고치기·순서·지우기)
+//   폰(≤720) = 아래에서 올라오는 판 · PC = 단추 위로 펼침 목록 · 종류 칩으로 거르기 · 로그인한 직원 누구나 같은 판에서 [문구 편집](추가·고치기·순서·지우기 · #1441)
 //   문구 = 서버 GET/PUT /api/agent-office/reply-phrases(agent_office_config 'reply_phrases' = { cats:[{id,name,order}], items:[{id,cat,order,title,text}] } · 코드에 문구 0) · 60초 기억 · 편집 저장 뒤 바로 비움
 //   title = 문구 위 작은 제목(고르기 쉬우라고 · 없으면 미리보기만) · 순서는 서버가 order 순으로 내려 준 배열 순서 그대로
 //   뒤로가기: ao-desk.js 가 AkmPhrases.setHistory({ push, drop }) 로 겹 하나를 맡긴다(없으면 Esc·덮개·×로만 닫힘) · 화면에서 닫을 때 history.back 을 부르지 않는다(drop 이 칸을 되돌림)
@@ -12,7 +12,7 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const toast = (m, ms) => { if (typeof window.showToast === 'function') window.showToast(m, '', ms || 2600); };
     const phone = () => window.matchMedia('(max-width: 720px)').matches;
-    const admin = () => { if (P.data && typeof P.data.can_edit === 'boolean') return P.data.can_edit; try { const u = JSON.parse(localStorage.getItem('jwt_user') || '{}'); return !!u && u.role === 'admin'; } catch (e) { return false; } };
+    const admin = () => { if (P.data && typeof P.data.can_edit === 'boolean') return P.data.can_edit; return !!localStorage.getItem('jwt_token'); }   // #1441 서버 can_edit 우선 · 못 받았으면 로그인 여부;
     const newId = p => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6);
     async function call(method, body) {
         const r = await fetch(URL_, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (localStorage.getItem('jwt_token') || '') }, body: body ? JSON.stringify(body) : undefined });
@@ -86,7 +86,7 @@
         hact.innerHTML = admin() && P.data ? '<button type="button" class="desk-btn sm akm-ph-edit" id="akm-ph-edit">문구 편집</button>' : '';
         if (!P.data) { body.innerHTML = P.err ? `<div class="akm-ph-empty">${esc(P.err)}<button type="button" class="desk-btn sm" id="akm-ph-retry">다시 불러오기</button></div>` : '<div class="akm-ph-empty">불러오는 중…</div>'; return; }
         const d = P.data;
-        if (!d.items.length) { body.innerHTML = '<div class="akm-ph-empty">아직 문구가 없어요.' + (admin() ? ' [문구 편집]으로 넣어 주세요.' : ' 관리자에게 문구를 넣어 달라고 해 주세요.') + '</div>'; return; }
+        if (!d.items.length) { body.innerHTML = '<div class="akm-ph-empty">아직 문구가 없어요.' + (admin() ? ' [문구 편집]으로 넣어 주세요.' : '') + '</div>'; return; }
         if (P.cat && !catOf(d, P.cat)) P.cat = '';
         const used = d.cats.filter(c => d.items.some(x => x.cat === c.id));
         const chips = '<div class="akm-ph-chips" role="group" aria-label="종류">'
