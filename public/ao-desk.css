@@ -2422,7 +2422,15 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-card { position: absolute; display: flex; flex-direction: column; min-height: 0; background: var(--d-card); border: 1px solid var(--d-line); box-shadow: 0 12px 32px -8px rgba(16, 24, 40, .28); outline: none; }
 .akm-ph.is-pop .akm-ph-card { width: min(360px, calc(100vw - 16px)); max-height: 420px; border-radius: 12px; }
 .akm-ph.is-sheet .akm-ph-card { left: 0; right: 0; bottom: 0; max-height: 72vh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: akm-ph-up 220ms var(--d-ease); }
-.akm-ph.is-sheet .akm-ph-card::before { content: ""; align-self: center; width: 40px; height: 4px; margin: 8px 0 0; border-radius: 2px; background: var(--d-line); }
+/* #1439-2 손잡이 = 진짜 단추(끌기·톡 · 보이는 높이 24 + 위아래 누름 영역 10 = 44) · PC 는 숨김 */
+.akm-ph-grip { display: none; }
+.akm-ph.is-sheet .akm-ph-grip { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none; }
+.akm-ph.is-sheet .akm-ph-grip::before { content: ""; position: absolute; inset: -10px 0 -10px; }
+.akm-ph.is-sheet .akm-ph-grip > i { width: 40px; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--d-line); }
+.akm-ph.is-sheet .akm-ph-grip:focus-visible { outline: 2px solid var(--d-accent); outline-offset: -2px; }
+.akm-ph.is-sheet .akm-ph-head { touch-action: none; }   /* 머리 줄도 끌기 · 목록(.akm-ph-body)은 종전 스크롤 */
+.akm-ph.is-sheet .akm-ph-card.is-anim { transition: height 220ms var(--d-ease); }
+.akm-ph.is-sheet .akm-ph-card:has(> .akm-ph-grip[aria-pressed="true"]) { padding-top: env(safe-area-inset-top, 0px); }   /* 가득일 때 머리 줄이 노치·상태줄 밑으로 안 들어가게(폴드는 0) */
 @keyframes akm-ph-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .akm-ph-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--d-line); }
 .akm-ph-h { flex: 1 1 auto; margin: 0; font-size: 15px; font-weight: 700; color: var(--d-ink); }
@@ -2453,7 +2461,7 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-item:hover { background: var(--d-soft); }
 .akm-ph-item:focus-visible, .akm-ph-chip:focus-visible, .akm-ph-x:focus-visible { outline: 2px solid var(--d-accent); outline-offset: -2px; }
 .akm-ph-ttl { font-size: 13px; font-weight: 700; color: var(--d-ink); }
-.akm-ph-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--d-sub); font-size: 12.5px; line-height: 1.45; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.akm-ph-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--d-sub); font-size: 12.5px; line-height: 1.45; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .akm-ph-item:not(:has(.akm-ph-ttl)) .akm-ph-txt { color: var(--d-ink); font-size: 13px; }
 .akm-ph-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 16px; color: var(--d-sub); line-height: 1.5; }
 .akm-ph-edit-wrap { display: flex; flex-direction: column; gap: 8px; padding: 0 0 4px; }
@@ -2470,7 +2478,8 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-add { align-self: flex-start; margin: 0 12px; min-height: 44px; }
 .akm-ph-note { margin: 0; padding: 0 16px; color: var(--d-sub); font-size: 12.5px; line-height: 1.5; }
 .akm-ph-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; background: var(--d-card); border-top: 1px solid var(--d-line); }
-@media (prefers-reduced-motion: reduce) { .akm-ph.is-sheet .akm-ph-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .akm-ph.is-sheet .akm-ph-card { animation: none; } .akm-ph.is-sheet .akm-ph-card.is-anim { transition: none; } }
+/* #1439-2(대표 12/12 「내용 보고 고르게」) 미리보기 = 2줄 → 3줄(폰·PC 같음 · 글 크기·색은 종전 그대로) — 위 .akm-ph-txt 의 -webkit-line-clamp */
 /* ── #1108-③ 포인트 지급 지시 띠(톡톡·문자 답 칸 위 · 1회용) — 초안 띠와 같은 자리 · 색은 --d-* 토큰(야간 자동)
    #1127(대표 11/11 「글씨가 포인트부터 삐뚤어지고 · 줄 맞춰서 · 칸 많이 안 먹고 깔끔하게」) = 한 줄(폰 390 은 두 줄: 제목+금액 / 사유+단추 · flex-wrap 자연 줄바꿈) · 글·칸·단추 전부 세로 가운데(line-height 1.2) · 칸·단추 높이 44(전 폭 · 종전 규격) · 여백 6/8 · 금액 칸 오른 맞춤 숫자 · 사유 칸은 남는 폭 */
 .akm-point { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--d-line); background: var(--d-accent-soft); color: var(--d-ink); font-size: 13px; line-height: 1.2; }

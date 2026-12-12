@@ -8,7 +8,7 @@
 (function () {
     'use strict';
     const URL_ = '/api/agent-office/reply-phrases', TTL = 60000, ORDER_PAD = '○○';
-    const P = { data: null, at: 0, loading: null, el: null, ta: null, from: null, cat: '', edit: null, delArm: '', hist: null, saving: false, err: '', conflict: false, reloadArm: false, closeArm: false };
+    const P = { data: null, at: 0, loading: null, el: null, ta: null, from: null, cat: '', edit: null, delArm: '', hist: null, saving: false, err: '', conflict: false, reloadArm: false, closeArm: false, full: false, drag: null, dragAt: 0, animT: 0 };
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const toast = (m, ms) => { if (typeof window.showToast === 'function') window.showToast(m, '', ms || 2600); };
     const phone = () => window.matchMedia('(max-width: 720px)').matches;
@@ -64,13 +64,15 @@
         el.className = 'akm-ph'; el.id = 'akm-ph'; el.hidden = true;
         el.innerHTML = '<div class="akm-ph-back" data-ph-x="1"></div>'
             + '<section class="akm-ph-card" role="dialog" aria-modal="true" aria-labelledby="akm-ph-h" tabindex="-1">'
+            + '<button type="button" class="akm-ph-grip" aria-label="판 크게(화면 가득)" aria-pressed="false"><i aria-hidden="true"></i></button>'   // #1439-2 폰 손잡이(끌기·톡) · PC 는 숨김
             + '<header class="akm-ph-head"><h2 class="akm-ph-h" id="akm-ph-h">자주 쓰는 문구</h2><span class="akm-ph-hact" id="akm-ph-hact"></span>'
             + '<button type="button" class="akm-ph-x" data-ph-x="1" aria-label="닫기">×</button></header>'
             + '<div class="akm-ph-body" id="akm-ph-body"></div></section>';
         document.body.appendChild(el);
         el.addEventListener('click', onClick);
         el.addEventListener('keydown', onKey);
-        el.addEventListener('change', onChange);   // 편집판 종류 고르기 = 그 종류 묶음으로 옮겨 다시 그림(위임 · 처음 한 번만 묶음)
+        el.addEventListener('change', onChange);
+        el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove, { passive: false }); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);   // #1439-2 판 높이 끌기(위임 · 처음 한 번만)   // 편집판 종류 고르기 = 그 종류 묶음으로 옮겨 다시 그림(위임 · 처음 한 번만 묶음)
         P.el = el; return el;
     }
     const catOf = (d, id) => d.cats.find(c => c.id === id);
@@ -131,12 +133,72 @@
         const el = P.el; if (!el) return;
         const card = el.querySelector('.akm-ph-card');
         el.classList.toggle('is-sheet', phone()); el.classList.toggle('is-pop', !phone());
-        if (phone() || !P.from || !P.from.isConnected) { card.style.left = card.style.top = card.style.bottom = card.style.right = card.style.maxHeight = ''; return; }
+        ['left', 'top', 'bottom', 'right', 'width'].forEach(k => { card.style[k] = ''; });
+        if (phone()) { sheetApply(card); return; }
+        P.full = false; card.style.height = ''; card.style.maxHeight = '';
+        if (!P.from || !P.from.isConnected) return;
+        // #1439-2 폴드 펼침·PC = 대화 칸(.sms-thread · 답 칸이 든 오른쪽 칸) 안에 담김 · 왼쪽 선·폭 = 그 칸 · 답 칸 바로 위 · 높이 = 칸 머리 아래 ~ 답 칸 위
+        const th = P.from.closest('.sms-thread'), rp = P.from.closest('.sms-reply') || P.from;
+        if (th) {
+            const t = th.getBoundingClientRect(), r = rp.getBoundingClientRect(), hd = th.querySelector('.sms-th-head');
+            const top = Math.max(0, hd && hd.offsetParent ? hd.getBoundingClientRect().bottom : t.top);
+            const left = Math.max(0, t.left), right = Math.min(innerWidth, t.right);
+            card.style.left = left + 'px'; card.style.right = 'auto'; card.style.width = Math.max(0, right - left) + 'px';
+            card.style.top = 'auto'; card.style.bottom = (innerHeight - r.top + 4) + 'px';
+            card.style.maxHeight = Math.max(160, r.top - 4 - top - 4) + 'px';
+            return;
+        }
         const r = P.from.getBoundingClientRect(), w = Math.min(360, innerWidth - 16), up = r.top - 8, down = innerHeight - r.bottom - 8;
         const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
         card.style.left = left + 'px'; card.style.right = 'auto';
         if (up >= 240 || up >= down) { card.style.top = 'auto'; card.style.bottom = (innerHeight - r.top + 6) + 'px'; card.style.maxHeight = Math.min(420, up - 6) + 'px'; }
         else { card.style.bottom = 'auto'; card.style.top = (r.bottom + 6) + 'px'; card.style.maxHeight = Math.min(420, down - 6) + 'px'; }
+    }
+    // ── #1439-2 폰 판 높이: 72%(기본) ↔ 화면 가득 · 손잡이·머리 줄만 끌기(목록 스크롤과 안 부딪힘) · 손잡이 톡 = 바꿈 · 72%에서 더 내리면 닫힘 ──
+    const reduceMo = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function gripLabel() { const g = P.el && P.el.querySelector('.akm-ph-grip'); if (g) { g.setAttribute('aria-label', P.full ? '판 작게(화면 72%)' : '판 크게(화면 가득)'); g.setAttribute('aria-pressed', P.full ? 'true' : 'false'); } }
+    function sheetApply(card) {   // 지금 상태 그대로 높이만 맞춤(열 때·화면 돌림)
+        card.classList.remove('is-anim');
+        if (P.full) { card.style.maxHeight = 'none'; card.style.height = innerHeight + 'px'; } else { card.style.height = ''; card.style.maxHeight = ''; }
+        gripLabel();
+    }
+    function setFull(full, fromH) {
+        const el = P.el; if (!el || !el.classList.contains('is-sheet')) return;
+        const card = el.querySelector('.akm-ph-card'); P.full = !!full; gripLabel();
+        const cur = fromH != null ? fromH : card.getBoundingClientRect().height;
+        card.classList.remove('is-anim'); clearTimeout(P.animT);
+        card.style.height = ''; card.style.maxHeight = '';
+        const target = P.full ? innerHeight : card.getBoundingClientRect().height;   // 72% = 종전 꼴(내용이 적으면 더 낮음)
+        if (reduceMo()) { sheetApply(card); return; }
+        card.style.maxHeight = 'none'; card.style.height = cur + 'px'; void card.offsetHeight;
+        card.classList.add('is-anim'); card.style.height = target + 'px';
+        P.animT = setTimeout(() => { card.classList.remove('is-anim'); if (!P.full) { card.style.height = ''; card.style.maxHeight = ''; } }, 240);
+    }
+    function onDown(e) {
+        const el = P.el; if (!el || el.hidden || !el.classList.contains('is-sheet') || P.edit) return;
+        const grip = e.target.closest('.akm-ph-grip'), head = e.target.closest('.akm-ph-head');
+        if (!grip && !head) return;
+        if (!grip && e.target.closest('button, input, select, textarea, a')) return;   // 머리 줄의 ×·[문구 편집]은 그대로 누름
+        if (e.button != null && e.button > 0) return;
+        const card = el.querySelector('.akm-ph-card');
+        P.drag = { y: e.clientY, h: card.getBoundingClientRect().height, id: e.pointerId, moved: false, last: 0, full: !!P.full };
+        try { (grip || head).setPointerCapture(e.pointerId); } catch (x) { /* 손 떼기는 판에서 받음 */ }
+    }
+    function onMove(e) {
+        const D = P.drag; if (!D || e.pointerId !== D.id) return;
+        const dy = e.clientY - D.y; if (!D.moved && Math.abs(dy) < 6) return;
+        if (!D.moved) { D.moved = true; const card = P.el.querySelector('.akm-ph-card'); card.classList.remove('is-anim'); clearTimeout(P.animT); card.style.maxHeight = 'none'; }
+        e.preventDefault();
+        D.last = Math.max(60, Math.min(innerHeight, D.h - dy));
+        P.el.querySelector('.akm-ph-card').style.height = D.last + 'px';
+    }
+    function onUp(e) {
+        const D = P.drag; if (!D || e.pointerId !== D.id) return;
+        P.drag = null; if (!D.moved) return;   // 톡 = click 이 맡음(손잡이만)
+        P.dragAt = Date.now();
+        const h72 = innerHeight * 0.72, h = D.last || D.h;
+        if (e.type !== 'pointercancel' && !D.full && h < Math.min(h72, D.h) - 80) { P.full = false; close(); return; }   // 72%에서 시작한 끌기만 닫힘(가득에서 크게 내려도 먼저 72% · 대표 「내리면 72% · 더 내리면 닫힘」)
+        setFull(h > (h72 + innerHeight) / 2, h);
     }
 
     // ── 열기·닫기 ──
@@ -144,7 +206,7 @@
         opt = opt || {};
         const ta = opt.ta && opt.ta.nodeType === 1 ? opt.ta : null; if (!ta) return false;
         if (P.el && !P.el.hidden) { close(); return false; }   // 같은 단추를 다시 누름 = 닫기
-        P.ta = ta; P.from = opt.from || null; P.edit = null; P.delArm = ''; P.cat = ''; P.conflict = P.reloadArm = P.closeArm = false;   // 열 때마다 「전체」(대표 12/12)
+        P.ta = ta; P.from = opt.from || null; P.edit = null; P.delArm = ''; P.cat = ''; P.conflict = P.reloadArm = P.closeArm = false; P.full = false; P.drag = null;   /* 다시 열면 72%부터 */   // 열 때마다 「전체」(대표 12/12)
         const el = root(); draw(); el.hidden = false; place();
         if (phone() && document.activeElement === ta) ta.blur();   // 자판이 판을 가리지 않게
         if (P.from) P.from.setAttribute('aria-expanded', 'true');
@@ -160,6 +222,7 @@
         const el = P.el; if (!el || el.hidden) return false;
         if (!fromPop && P.edit && !P.closeArm && dirty()) { P.closeArm = true; draw(); const w = el.querySelector('#akm-ph-closewarn'); if (w) w.scrollIntoView({ block: 'nearest' }); const s = el.querySelector('#akm-ph-save'); if (s) s.focus({ preventScroll: true }); return false; }   // 저장 안 한 고침 = 한 번 더 닫아야 닫힘
         el.hidden = true; P.edit = null; P.delArm = ''; P.saving = false; P.conflict = P.reloadArm = P.closeArm = false;
+        P.full = false; P.drag = null; clearTimeout(P.animT); { const c = el.querySelector('.akm-ph-card'); if (c) { c.classList.remove('is-anim'); c.style.height = ''; c.style.maxHeight = ''; } }
         window.removeEventListener('keydown', onWinKey, true);
         window.removeEventListener('resize', place);
         const from = P.from; if (from) from.setAttribute('aria-expanded', 'false');
@@ -183,6 +246,7 @@
     // ── 누름 ──
     function onClick(e) {
         const t = e.target;
+        if (t.closest('.akm-ph-grip')) { if (Date.now() - P.dragAt > 350) setFull(!P.full); return; }   // 손잡이 톡 = 72% ↔ 화면 가득(끈 직후의 click 은 무시)
         if (t.closest('[data-ph-x]')) { close(); return; }
         const chip = t.closest('.akm-ph-chip'); if (chip) { P.cat = chip.dataset.cat || ''; draw(); const c = P.el.querySelector(`.akm-ph-chip[data-cat="${CSS && CSS.escape ? CSS.escape(P.cat) : P.cat}"]`); if (c) c.focus({ preventScroll: true }); return; }
         const it = t.closest('.akm-ph-item'); if (it && P.data) { const x = P.data.items.find(i => i.id === it.dataset.id); if (x && insert(x.text)) close(false, true); return; }
