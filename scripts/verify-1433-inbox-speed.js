@@ -171,18 +171,19 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
             const api = f({ env: { RENDER: st.render === false ? '' : '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, v) => { st.sets++; cfg[k] = JSON.parse(JSON.stringify(v)); }, async k => { st.asked = k; return st.on; }, async () => st.quiet, async t => { sent.push(t); return 'sent'; }, { error() { }, log() { } });
             return { api, cfg, sent, st }; };
         { const S = mkSlow(); await S.api.slowApiNote('손님 연락 목록', 2999); ok(S.st.sets === 0 && !S.cfg.slow_api, '기준(3초) 아래는 안 적음');
-          for (let i = 0; i < 9; i++) await S.api.slowApiNote('손님 연락 목록', 3100 + i * 100); await S.api.slowApiNote('알림 발송 이력', 5400);
-          ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 9 && S.cfg.slow_api.by['알림 발송 이력'].n === 1, '9번까지는 기록만(알림 0)', S.cfg.slow_api);
+          for (let i = 0; i < 29; i++) await S.api.slowApiNote('손님 연락 목록', 3100 + i * 10); await S.api.slowApiNote('알림 발송 이력', 5400);
+          ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 29 && S.cfg.slow_api.by['알림 발송 이력'].n === 1, '#1438 29번째까지는 기록만(알림 0)', S.cfg.slow_api);
           await S.api.slowApiNote('손님 연락 목록', 4600);
-          ok(S.sent.length === 1 && S.sent[0] === '화면 조회가 느려요 — 손님 연락 목록 10번·최대 5초' && S.st.asked === 'slowapi', '10번째에 1통 · 글 꼴 그대로', S.sent);
+          ok(S.sent.length === 1 && S.sent[0] === '⚠️ 대표 확인 요망 — 에이전트 오피스 「손님 연락」 탭 목록이 느려졌을 수 있어요\n· 오늘 3초 넘게 걸린 조회: 30번 (가장 느린 것 4.6초 · 마지막 ' + S.cfg.slow_api.by['손님 연락 목록'].last + ')\n· 서버를 다시 켠 직후 한두 번은 느릴 수 있어요. 계속 느리면 에이전트 오피스나 터미널에 「느린 조회 확인해 줘」라고 해 주세요.' && S.st.asked === 'slowapi', '#1438 30번째에 1통 · 풀어 쓴 글(갈래 없는 길 = 「가장 느렸던 곳」 줄 없음)', S.sent);
+          await S.api.slowApiNote('손님 연락 목록', 3200); ok(S.sent.length === 1, '#1438 31번째 = 0통(그날 1통)');
           for (let i = 0; i < 15; i++) await S.api.slowApiNote('알림 발송 이력', 9000); ok(S.sent.length === 1 && S.cfg.slow_api.by['알림 발송 이력'].n === 16, '그날은 더 안 보냄(다른 길이 넘어도 1통)');
           const v = S.cfg.slow_api; const keys = Object.keys(v).sort().join(','); const inner = Object.values(v.by).every(b => Object.keys(b).sort().join(',') === 'last,max_ms,n' && /^\d\d:\d\d$/.test(b.last) && Number.isInteger(b.max_ms));
           const tOk = Array.isArray(v.times) && v.times.length <= 20 && v.times.every(t => Object.keys(t).every(k2 => ['at', 'path', 'ms', 'parts'].includes(k2)) && /^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(t.at) && Number.isInteger(t.ms) && Object.keys(v.by).includes(t.path));
           ok(keys === 'alerted,by,date,times' && tOk && /^\d{4}-\d\d-\d\d$/.test(v.date) && inner, '기록 꼴 = 날짜·길 이름·횟수·최댓값·마지막 시각뿐(손님 값 없음)', v);
-          S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3500); ok(S.cfg.slow_api.by['손님 연락 목록'].n === 10 && S.cfg.slow_api.alerted === true && S.sent.length === 1, '서버가 다시 켜져도 그날 기록을 이어 씀(알림 다시 안 보냄)');
+          S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3500); ok(S.cfg.slow_api.by['손님 연락 목록'].n === 31 && S.cfg.slow_api.alerted === true && S.sent.length === 1, '서버가 다시 켜져도 그날 기록을 이어 씀(알림 다시 안 보냄)');
           await S.api.slowApiWrite('손님 연락 목록', 3300, Date.now() + 86400e3); ok(Object.keys(S.cfg.slow_api.by).length === 1 && S.cfg.slow_api.by['손님 연락 목록'].n === 1 && S.cfg.slow_api.alerted === false, '날이 바뀌면 그날 치로 덮어씀'); }
-        { const S = mkSlow({ on: false }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 12, '알림을 꺼 두면 기록만'); }
-        { const S = mkSlow({ quiet: true }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0, '밤 쉼 시간에는 안 보냄'); S.st.quiet = false; await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 1 && /13번/.test(S.sent[0]), '쉼이 끝난 뒤 다음 느린 조회 때 1통'); }
+        { const S = mkSlow({ on: false }); for (let i = 0; i < 32; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 32, '알림을 꺼 두면 기록만(30번 넘어도 0통)'); }
+        { const S = mkSlow({ quiet: true }); for (let i = 0; i < 32; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0, '밤 쉼 시간에는 안 보냄(30번 넘어도)'); S.st.quiet = false; await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 1 && /조회: 33번/.test(S.sent[0]), '쉼이 끝난 뒤 다음 느린 조회 때 1통'); }
         { const S = mkSlow({ render: false }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 9000); ok(S.st.sets === 0 && S.sent.length === 0, '실서버가 아니면(로컬 검증 서버) 아무것도 안 적음'); }
         { const got = []; const X = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000, slowNote: (n, ms) => { got.push([n, typeof ms]); } }); await X.m.ensure(); await call(X.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'all' } }); await call(X.app, 'GET /api/inbox/counts', {});
           ok(got.some(g => g[0] === '손님 연락 목록' && g[1] === 'number') && got.some(g => g[0] === '손님 연락 숫자') && got.every(g => g.length === 2), '모듈이 느림 기록 고리에 넘기는 것 = 길 이름·걸린 시간뿐', got);
@@ -251,10 +252,48 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
               for (let i = 0; i < 30; i++) await S.api.slowApiNote('손님 연락 숫자', 3000 + i, { talk: i, qna: 1, inquiry: 1, sms: 1 });
               const t2 = S.cfg.slow_api.times;
               ok(t2.length === 20 && t2[19].parts.talk === 29 && t2[0].parts.talk === 10 && S.cfg.slow_api.by['손님 연락 숫자'].n === 31, 'times 는 최근 20개만(횟수 셈은 종전대로 31)', [t2.length, S.cfg.slow_api.by['손님 연락 숫자']]);
-              ok(S.sent.length === 1 && /손님 연락 숫자 10번/.test(S.sent[0]), '알림 기준·글 종전 그대로(10번째에 1통)', S.sent);
+              ok(S.sent.length === 1 && /조회: 30번/.test(S.sent[0]) && /「손님 연락」 탭이 느려졌을/.test(S.sent[0]), '#1438 알림 기준 30번째에 1통', S.sent);
               S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3100, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); ok(S.cfg.slow_api.times.length === 20 && S.cfg.slow_api.times[19].parts.talk === 1, '서버가 다시 켜져도 그날 times 를 이어 씀(20개 상한)');
               await S.api.slowApiWrite('손님 연락 숫자', 3300, Date.now() + 86400e3, { talk: 7, qna: 1, inquiry: 1, sms: 1 }); ok(S.cfg.slow_api.times.length === 1 && S.cfg.slow_api.times[0].parts.talk === 7 && S.cfg.slow_api.by['손님 연락 숫자'].n === 1, '날짜가 바뀌면 times 도 비우고 새로'); }
             ok(/smsCount\(\)\)\]\);/.test(fs.readFileSync(NEWF, 'utf8')) && /one\(\(\) => postThreads\('inquiry', \{ scope: 'all' \}\)\), smsOpen\(\)\]\);/.test(fs.readFileSync(NEWF, 'utf8')), 'counts 는 smsCount · 카드는 smsOpen(글자)');
+        }
+        console.log('⑨ #1438 느린 조회 알림 = 30번 · 풀어 쓴 글');
+        {
+            const S = mkSlow(); const base = Date.UTC(2026, 11, 12, 9, 20, 0);   /* KST 18:20:00 */
+            for (let i = 0; i < 28; i++) await S.api.slowApiWrite('손님 연락 숫자', 3100, base + i * 1000, { talk: 1200, qna: 300, inquiry: 200, sms: 900 });
+            await S.api.slowApiWrite('손님 연락 숫자', 4491, base + 203000, { talk: 3612, qna: 410, inquiry: 120, sms: 2900, tel: '010-0000-0000', name: '손님' });   /* 18:23:23 가장 느린 줄 */
+            ok(S.sent.length === 0, '#1438 29번째 = 0통');
+            await S.api.slowApiWrite('손님 연락 숫자', 3300, base + 205000, { talk: 100, qna: 100, inquiry: 100, sms: 3000 });
+            const WANT = '⚠️ 대표 확인 요망 — 에이전트 오피스 「손님 연락」 탭이 느려졌을 수 있어요\n· 오늘 3초 넘게 걸린 조회: 30번 (가장 느린 것 4.5초 · 마지막 18:23)\n· 최근 기록 중 가장 느렸던 곳: 톡톡 3.6초 (18:23:23)\n· 서버를 다시 켠 직후 한두 번은 느릴 수 있어요. 계속 느리면 에이전트 오피스나 터미널에 「느린 조회 확인해 줘」라고 해 주세요.';
+            ok(S.sent.length === 1 && S.sent[0] === WANT, '#1438 30번째 1통 · 글 전문 = 화면 이름·횟수·가장 느린 것(소수 첫째 자리 4491 → 4.5)·마지막 시각·가장 느린 줄의 가장 큰 갈래(톡톡 3.6초 · 그 줄 시각)·안내', S.sent[0]);
+            ok(!/010|손님 [^연]|tel|name/.test(S.sent[0]) && S.sent[0].split('\n').length === 4, '#1438 글에 개인정보·다른 칸 0 · 4줄');
+            await S.api.slowApiWrite('손님 연락 숫자', 3400, base + 206000, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); ok(S.sent.length === 1, '#1438 31번째 = 0통');
+            await S.api.slowApiWrite('손님 연락 숫자', 3100, base + 86400000, { talk: 1, qna: 1, inquiry: 1, sms: 1 });
+            ok(S.cfg.slow_api.by['손님 연락 숫자'].n === 1 && S.cfg.slow_api.alerted === false && S.cfg.slow_api.times.length === 1, '#1438 날짜가 바뀌면 다시 0부터(1번째 · 알림 표시 지움)');
+            for (let i = 0; i < 29; i++) await S.api.slowApiWrite('손님 연락 숫자', 3100, base + 86400000 + (i + 1) * 1000, { talk: 1, qna: 1, inquiry: 1, sms: 1 });
+            ok(S.sent.length === 2 && /조회: 30번/.test(S.sent[1]), '#1438 다음 날 30번째에 다시 1통');
+            // 갈래별 가장 큰 값 · 문자가 가장 클 때
+            const S2 = mkSlow(); for (let i = 0; i < 30; i++) await S2.api.slowApiWrite('손님 연락 숫자', 3000 + i, base + i * 1000, { talk: 10, qna: 20, inquiry: 30, sms: 2900 + i });
+            ok(/· 최근 기록 중 가장 느렸던 곳: 문자 2\.9초 \(18:20:29\)/.test(S2.sent[0]) && /가장 느린 것 3\.0초/.test(S2.sent[0]), '#1438 가장 느린 줄 = 마지막 줄(3029ms) · 그 줄의 가장 큰 갈래 = 문자 2.9초(2929 → 2.9 · 소수 반올림)', S2.sent[0]);
+            // parts 없는 날 = 그 줄 빠짐 · 화면 이름(알림 발송 이력)
+            const S3 = mkSlow(); for (let i = 0; i < 30; i++) await S3.api.slowApiWrite('알림 발송 이력', 6049, base + i * 1000);
+            ok(S3.sent[0] === '⚠️ 대표 확인 요망 — 「판매현황·가격」 탭 안 알림 발송 이력이 느려졌을 수 있어요\n· 오늘 3초 넘게 걸린 조회: 30번 (가장 느린 것 6.0초 · 마지막 18:20)\n· 서버를 다시 켠 직후 한두 번은 느릴 수 있어요. 계속 느리면 에이전트 오피스나 터미널에 「느린 조회 확인해 줘」라고 해 주세요.', '#1438 갈래 없는 길 = 「가장 느렸던 곳」 줄 빠짐 · 화면 이름 「판매현황·가격」 탭 안 알림 발송 이력', S3.sent[0]);
+            // 밤 쉼 · 끔 = 0통(종전)
+            const S4 = mkSlow({ quiet: true }); for (let i = 0; i < 31; i++) await S4.api.slowApiWrite('손님 연락 숫자', 4000, base + i * 1000, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); ok(S4.sent.length === 0, '#1438 밤 쉼 = 0통');
+            const S5 = mkSlow({ on: false }); for (let i = 0; i < 31; i++) await S5.api.slowApiWrite('손님 연락 숫자', 4000, base + i * 1000, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); ok(S5.sent.length === 0 && S5.st.asked === 'slowapi', '#1438 slowapi 끔 = 0통');
+            ok(/const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 30, SLOW_API_TIMES = 20;/.test(SRV), '#1438 기준 3초·30번·times 20(글자)');
+            // 갈래 값이 전부 0 = 그 줄 생략
+            const S6 = mkSlow(); for (let i = 0; i < 30; i++) await S6.api.slowApiWrite('손님 연락 숫자', 3500, base + i * 1000, { talk: 0, qna: 0, inquiry: 0, sms: 0 });
+            ok(S6.sent.length === 1 && !/가장 느렸던 곳/.test(S6.sent[0]) && S6.sent[0].split('\n').length === 3, '#1438 갈래 값이 전부 0 = 「최근 기록 중 가장 느렸던 곳」 줄 생략(3줄)', S6.sent[0]);
+            // 글 만들기가 던짐 = 종전 한 줄 글 · 기록은 남음
+            { const HEAD = 'function slowApiAlertText(name, b, times) {'; ok(slowSrc.split(HEAD).length === 2, '#1438 글 함수 머리 1개');
+              const bad = slowSrc.split(HEAD).join(HEAD + " throw new Error('글 실패 흉내');");
+              const cfg = {}; const sent = []; let sets = 0;
+              const api = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', bad + '\nreturn { slowApiWrite };')({ env: { RENDER: '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, val) => { sets++; cfg[k] = JSON.parse(JSON.stringify(val)); }, async () => true, async () => false, async t => { sent.push(t); }, { error() { }, log() { } });
+              let threw = false; try { for (let i = 0; i < 30; i++) await api.slowApiWrite('손님 연락 숫자', i === 5 ? 4491 : 3100, base + i * 1000, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); } catch (e) { threw = true; }
+              ok(!threw && sent.length === 1 && sent[0] === '화면 조회가 느려요 — 손님 연락 숫자 30번·최대 4.5초', '#1438 글 만들기가 던지면 = 종전 한 줄 글로 1통(조회는 안 막힘)', sent);
+              ok(sets === 30 && cfg.slow_api.by['손님 연락 숫자'].n === 30 && cfg.slow_api.alerted === true, '#1438 그때도 기록(slow_api)은 늘 남음 · 알림 표시', [sets, cfg.slow_api && cfg.slow_api.by]); }
+            console.log('     [글 전문 예시]\n' + S.sent[0].split('\n').map(x => '     ' + x).join('\n'));
         }
     } finally { try { fs.unlinkSync(OLD_FILE); } catch (e) { /* 없음 */ } }
     console.log(`\n결과 ${pass}/${pass + fail}` + (fail ? ' — 실패 ' + fail : ' — 전부 통과'));

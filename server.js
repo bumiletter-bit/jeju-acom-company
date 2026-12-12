@@ -6732,9 +6732,24 @@ const nlogFmtTel = (t) => { const d2 = String(t).replace(/[^0-9]/g, ''); return 
 // 대표 12/11 「시간이 지나면 또 생기지 않도록」: 알림 발송 이력·손님 연락 목록·손님 연락 숫자가 SLOW_API_MS 넘게 걸리면 agent_office_config 'slow_api' 에 그날 치만 남긴다
 //   꼴 = { date(KST), by: { <길 이름>: { n, max_ms, last(HH:MM) } }, alerted, times } · 하루가 바뀌면 덮어씀 · 손님 값·주소·검색어 없음(길 이름·횟수·시간뿐)
 //   #1436 times = 최근 SLOW_API_TIMES 개 [{ at(HH:MM:SS KST), path(길 이름), ms, parts{talk,qna,inquiry,sms}(손님 연락 숫자만 · 갈래별 ms) }] — 어느 갈래가 느렸는지 보려는 것
-//   한 길이 하루 SLOW_API_ALERT_N 번을 넘기면 그날 1통만 텔레그램(telegram_alert_settings.slowapi false 로 끔 · 밤 쉼 시간이면 쉼이 끝난 뒤 다음 느린 조회 때)
+//   한 길이 하루 SLOW_API_ALERT_N 번(#1438 = 30)이 되면 그날 1통만 텔레그램(telegram_alert_settings.slowapi false 로 끔 · 밤 쉼 시간이면 쉼이 끝난 뒤 다음 느린 조회 때)
 //   실서버(RENDER)에서만 적는다 — 로컬 검증 서버가 실DB 에 적지 않게. 기록 실패는 조회를 막지 않는다.
-const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 10, SLOW_API_TIMES = 20;
+//   #1438(대표 12/12 「10번이 아니라 30번 · 말 풀어서 자세히 · 대표 확인 요망」) 알림 기준 10 → 30번 · 글 = 화면 이름·횟수·가장 느린 갈래(손님 연락 숫자만)·안내 4줄
+const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 30, SLOW_API_TIMES = 20;
+const SLOW_API_SCREEN = { '손님 연락 숫자': '에이전트 오피스 「손님 연락」 탭', '손님 연락 목록': '에이전트 오피스 「손님 연락」 탭 목록', '알림 발송 이력': '「판매현황·가격」 탭 안 알림 발송 이력' };
+const SLOW_API_PART = { talk: '톡톡', qna: '상품문의', inquiry: '고객문의', sms: '문자' };
+function slowApiAlertText(name, b, times) {
+    const sec = ms => (Math.round(Number(ms) / 100) / 10).toFixed(1);
+    const lines = [`⚠️ 대표 확인 요망 — ${SLOW_API_SCREEN[name] || '「' + name + '」 화면'}이 느려졌을 수 있어요`,
+        `· 오늘 3초 넘게 걸린 조회: ${b.n}번 (가장 느린 것 ${sec(b.max_ms)}초 · 마지막 ${b.last})`];
+    let top = null; for (const t of (Array.isArray(times) ? times : [])) if (t && t.path === name && (!top || Number(t.ms) > Number(top.ms))) top = t;
+    if (top && top.parts && typeof top.parts === 'object') {
+        let k = null; for (const key of Object.keys(SLOW_API_PART)) if (Number.isFinite(Number(top.parts[key])) && (k == null || Number(top.parts[key]) > Number(top.parts[k]))) k = key;
+        if (k && Number(top.parts[k]) > 0) lines.push(`· 최근 기록 중 가장 느렸던 곳: ${SLOW_API_PART[k]} ${sec(top.parts[k])}초 (${top.at})`);
+    }
+    lines.push('· 서버를 다시 켠 직후 한두 번은 느릴 수 있어요. 계속 느리면 에이전트 오피스나 터미널에 「느린 조회 확인해 줘」라고 해 주세요.');
+    return lines.join('\n');
+}
 let _slowApi = null, _slowApiQ = Promise.resolve();
 function slowApiNote(name, ms, parts) {
     if (!process.env.RENDER || !(Number(ms) >= SLOW_API_MS)) return Promise.resolve(null);
@@ -6751,7 +6766,8 @@ async function slowApiWrite(name, ms, nowMs, parts) {
       if (!Array.isArray(_slowApi.times)) _slowApi.times = [];
       _slowApi.times.push(ent); if (_slowApi.times.length > SLOW_API_TIMES) _slowApi.times = _slowApi.times.slice(-SLOW_API_TIMES); }
     let text = '';
-    if (!_slowApi.alerted && b.n >= SLOW_API_ALERT_N && await alertEnabled('slowapi') && !(await alertQuietNow())) { _slowApi.alerted = true; text = `화면 조회가 느려요 — ${name} ${b.n}번·최대 ${Math.round(b.max_ms / 1000)}초`; }
+    if (!_slowApi.alerted && b.n >= SLOW_API_ALERT_N && await alertEnabled('slowapi') && !(await alertQuietNow())) { _slowApi.alerted = true;
+        try { text = slowApiAlertText(name, b, _slowApi.times); } catch (e) { text = `화면 조회가 느려요 — ${name} ${b.n}번·최대 ${(Math.round(Number(b.max_ms) / 100) / 10).toFixed(1)}초`; }   /* #1438 글 만들기가 실패해도 종전 한 줄 글 · 기록은 늘 남김 */ }
     await naverCfgSet('slow_api', _slowApi);
     if (text) { try { await notifyTelegram(text); } catch (e) { console.error('[느림 기록] 알림 실패(무시):', e && e.message); } }
     return { name, n: b.n, alerted: !!text };
