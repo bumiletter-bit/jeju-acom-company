@@ -143,12 +143,12 @@ async function sheetChecks(pg, L, v, ids, opt) {
     const s = await pg.evaluate(() => { const el = document.getElementById('akm-ph'); const card = el && el.querySelector('.akm-ph-card'); const r = card && card.getBoundingClientRect();
         return el && { open: !el.hidden, sheet: el.classList.contains('is-sheet'), pop: el.classList.contains('is-pop'), chips: [...el.querySelectorAll('.akm-ph-chip')].map(c => [c.textContent.trim(), c.getAttribute('aria-pressed'), Math.round(c.getBoundingClientRect().height)]),
             cats: [...el.querySelectorAll('.akm-ph-cat')].map(c => c.textContent.trim()), items: [...el.querySelectorAll('.akm-ph-item')].map(i => ({ ttl: (i.querySelector('.akm-ph-ttl') || {}).textContent || '', h: Math.round(i.getBoundingClientRect().height),
-                lines: (() => { const t = i.querySelector('.akm-ph-txt'); return Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)); })() })),
+                lines: (() => { const t = i.querySelector('.akm-ph-txt'); return Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)); })(), cut: (() => { const t = i.querySelector('.akm-ph-txt'); return t.scrollHeight - t.clientHeight; })(), clamp: String(getComputedStyle(i.querySelector('.akm-ph-txt')).webkitLineClamp) })),
             r: r && { l: Math.round(r.left), rt: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }, exp: document.activeElement && document.activeElement.closest('#akm-ph') ? 'in' : 'out', vh: innerHeight, vw: innerWidth }; });
     ok(s && s.open && (phoneUi ? s.sheet : s.pop), `${L} 판 열림 = ${phoneUi ? '아래에서 올라오는 판' : 'PC 펼침'}`, s);
     if (!s || !s.open) return;
     ok(s.chips.map(c => c[0]).join('|') === '전체|맛·반품|감사 인사|배송·발송' && s.chips[0][1] === 'true' && s.chips.every(c => c[2] >= 44) && s.cats.join('|') === '맛·반품|감사 인사|배송·발송' && s.items.length === 3, `${L} 기본 = 「전체」(세 종류 제목 + 문구 전부) · 칩 44px`, s);
-    ok(s.items[0].ttl === '시험 회수' && s.items[0].lines === 3 && s.items[1].ttl === '' && s.items.every(i => i.h >= 56), `${L} 문구 줄 = 짧은 제목 + 미리보기 세 줄(넘으면 말줄임 · 폰·PC 같음) · 제목 없으면 미리보기만 · 줄 높이 56 이상`, s.items);
+    ok(s.items[0].ttl === '시험 회수' && s.items.every(i => i.cut <= 1 && (i.clamp === 'none' || i.clamp === '')) && s.items[0].lines > s.items[1].lines && s.items[1].ttl === '' && s.items.every(i => i.h >= 56), `${L} 문구 줄 = 짧은 제목 + 문구 글 전체(말줄임 없음 · 잘림 0 · 긴 문구가 짧은 문구보다 높음 · 폰·PC 같음) · 제목 없으면 미리보기만 · 줄 높이 56 이상`, s.items);
     ok(phoneUi ? (s.r.b === s.vh && s.r.l === 0 && s.r.rt === s.vw) : (s.r.l >= 8 && s.r.rt <= s.vw - 8 && s.r.t >= 8), `${L} 판 자리 = ${phoneUi ? '화면 아래 끝·폭 전체' : '화면 안쪽'}`, s.r);
     ok(s.exp === 'in' && await pg.getAttribute('#' + ids.ph, 'aria-expanded') === 'true', `${L} 열면 판 안으로 포커스 · 단추 aria-expanded true`);
     const ct = await contrast(pg, '#akm-ph .akm-ph-cat'), tx = await contrast(pg, '#akm-ph .akm-ph-txt'), tt = await contrast(pg, '#akm-ph .akm-ph-ttl');
@@ -464,7 +464,7 @@ async function sheetFoldPart(browser) {
         // 미리보기 15px · 3줄 · 글색
         await pg.tap('#sms-phrase'); await pg.waitForSelector('#akm-ph:not([hidden]) .akm-ph-item');
         const pv = await pg.evaluate(() => { const t = document.querySelector('#akm-ph .akm-ph-item[data-id="pa"] .akm-ph-txt'), c = document.querySelector('#akm-ph .akm-ph-cat'), tt = document.querySelector('#akm-ph .akm-ph-ttl'); const s = getComputedStyle(t); return { fs: s.fontSize, clamp: s.webkitLineClamp, lines: Math.round(t.getBoundingClientRect().height / parseFloat(s.lineHeight)), color: s.color, cat: getComputedStyle(c).fontSize, ttl: getComputedStyle(tt).fontSize }; });
-        ok(pv.fs === '12.5px' && String(pv.clamp) === '3' && pv.lines === 3 && pv.cat === '15px' && pv.ttl === '13px' && /102, 112, 133/.test(pv.color), `${L} 미리보기 3줄(넘으면 말줄임) · 글 12.5px·색 #667085·종류 제목 15px·문구 제목 13px = 종전 그대로`, pv);
+        ok(pv.fs === '12.5px' && (String(pv.clamp) === 'none' || String(pv.clamp) === '') && pv.lines > 3 && pv.cat === '15px' && pv.ttl === '13px' && /102, 112, 133/.test(pv.color), `${L} 문구 글 전체(말줄임 없음) · 글 12.5px·색 #667085·종류 제목 15px·문구 제목 13px = 종전 그대로`, pv);
         ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | '));
         await ctx.close();
     }
@@ -494,7 +494,7 @@ async function sheetFoldPart(browser) {
         ok(g.last.r <= g.chips.r + 1 && g.last.l >= g.chips.l - 1, `${L} 칩 줄 = 가로 스크롤 끝까지 닿음(마지막 칩 ${g.last.r} ≤ ${g.chips.r} · 폭 ${g.sw}/${g.cw})`, g);
         console.log(`     ${L} 대화 칸 ${g.th.l}~${g.th.r} · 판 ${g.card.l}~${g.card.r}(폭 ${(g.card.r - g.card.l).toFixed(1)}) · 높이 ${(g.card.b - g.card.t).toFixed(1)} · 목록 ${g.list ? g.list.l + '~' + g.list.r : '-'}`);
         const pv = await pg.evaluate(() => { const s = getComputedStyle(document.querySelector('#akm-ph .akm-ph-item[data-id="pa"] .akm-ph-txt')); return { fs: s.fontSize, clamp: String(s.webkitLineClamp), color: s.color }; });
-        ok(pv.fs === '12.5px' && pv.clamp === '3' && (theme ? /174, 180, 203/.test(pv.color) : /102, 112, 133/.test(pv.color)), `${L} PC 목록 = 3줄 · 12.5px·색 종전 그대로(${pv.color})`, pv);
+        ok(pv.fs === '12.5px' && (pv.clamp === 'none' || pv.clamp === '') && (theme ? /174, 180, 203/.test(pv.color) : /102, 112, 133/.test(pv.color)), `${L} PC 목록 = 글 전체(말줄임 없음) · 12.5px·색 종전 그대로(${pv.color})`, pv);
         ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | '));
         await ctx.close();
     }

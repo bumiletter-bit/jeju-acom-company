@@ -2471,7 +2471,7 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-item:hover { background: var(--d-soft); }
 .akm-ph-item:focus-visible, .akm-ph-chip:focus-visible, .akm-ph-x:focus-visible { outline: 2px solid var(--d-accent); outline-offset: -2px; }
 .akm-ph-ttl { font-size: 13px; font-weight: 700; color: var(--d-ink); }
-.akm-ph-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--d-sub); font-size: 12.5px; line-height: 1.45; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.akm-ph-txt { display: block; color: var(--d-sub); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }   /* #1439-4 문구 글 전체(말줄임 없음 · 줄바꿈 그대로) · 길면 판 안 스크롤 */
 .akm-ph-item:not(:has(.akm-ph-ttl)) .akm-ph-txt { color: var(--d-ink); font-size: 13px; }
 .akm-ph-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 16px; color: var(--d-sub); line-height: 1.5; }
 .akm-ph-edit-wrap { display: flex; flex-direction: column; gap: 8px; padding: 0 0 4px; }
@@ -2490,7 +2490,7 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-note { margin: 0; padding: 0 16px; color: var(--d-sub); font-size: 12.5px; line-height: 1.5; }
 .akm-ph-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; background: var(--d-card); border-top: 1px solid var(--d-line); }
 @media (prefers-reduced-motion: reduce) { .akm-ph.is-sheet .akm-ph-card { animation: none; } .akm-ph.is-sheet .akm-ph-card.is-anim { transition: none; } }
-/* #1439-2(대표 12/12 「내용 보고 고르게」) 미리보기 = 2줄 → 3줄(폰·PC 같음 · 글 크기·색은 종전 그대로) — 위 .akm-ph-txt 의 -webkit-line-clamp */
+/* #1439-4(대표 12/12 23:10 「여기서도 글 다 나오도록 · 편집처럼」) 미리보기 = 말줄임 없이 문구 글 전체(폰·PC 같음 · 글 크기·색 종전 그대로 · 종전 #1439-2 3줄은 낡음) — 위 .akm-ph-txt */
 /* ── #1108-③ 포인트 지급 지시 띠(톡톡·문자 답 칸 위 · 1회용) — 초안 띠와 같은 자리 · 색은 --d-* 토큰(야간 자동)
    #1127(대표 11/11 「글씨가 포인트부터 삐뚤어지고 · 줄 맞춰서 · 칸 많이 안 먹고 깔끔하게」) = 한 줄(폰 390 은 두 줄: 제목+금액 / 사유+단추 · flex-wrap 자연 줄바꿈) · 글·칸·단추 전부 세로 가운데(line-height 1.2) · 칸·단추 높이 44(전 폭 · 종전 규격) · 여백 6/8 · 금액 칸 오른 맞춤 숫자 · 사유 칸은 남는 폭 */
 .akm-point { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--d-line); background: var(--d-accent-soft); color: var(--d-ink); font-size: 13px; line-height: 1.2; }
