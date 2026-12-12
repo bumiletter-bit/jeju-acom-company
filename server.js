@@ -9198,11 +9198,15 @@ async function collectKakaoNotifyStore(store, ctx) {
         .map(x => String(x.productOrderId || '')).filter(Boolean))];
     /* #1269(대표 11/23 · 끝 4831 실사례): 결제 직후 손님이 배송지·배송 희망일을 바꾸면 변경 목록의 「마지막 변경 종류」가 PAYED 대신
          DELIVERY_ADDRESS_CHANGED · HOPE_DELIVERY_INFO_CHANGED(공식 문서 lastChangedType 표)로 덮여 주문 안내·자동 발주확인이 통째로 빠졌다.
-       → 그 두 종류도 후보에 넣되(스마트스토어 길만 · 직영몰 길은 종전 그대로) 아래에서 ①이력에 없는 주문 ②상세조회 상태 PAYED·클레임 없음(종전 판정)
+       → 그 두 종류도 후보에 넣되(처음엔 스마트스토어 길만 · #1437 부터 직영몰 길도) 아래에서 ①이력에 없는 주문 ②상세조회 상태 PAYED·클레임 없음(종전 판정)
          ③결제 시각이 이번 조회 창(체크포인트 − 60분) 안 일 때만 보낸다(오래된 주문이 한꺼번에 나가지 않게) · 손으로 발주확인이 이미 된 주문은 안내만 · 자동 발주확인 안 함.
        kakao_notify_pick_request {order_keys:[…≤5]} = 「이 주문만 다시 집기」 한 번 쓰고 지워지는 요청(창 조건만 빼고 위 판정 그대로 · 결과 kakao_notify_pick_result). */
-    const NOTIFY_LATE_TYPES = ['DELIVERY_ADDRESS_CHANGED', 'HOPE_DELIVERY_INFO_CHANGED'];
-    const lateSet = new Set(store === 'biz' ? [] : list.filter(x => NOTIFY_LATE_TYPES.includes(String(x.lastChangedType || '')))
+    /* #1437(대표 12/12): ①선물하기를 받는 분이 결제 1~2분 안에 수락하면 마지막 변경 종류가 GIFT_RECEIVED 로 덮여 같은 꼴로 빠졌다(이력 줄 0 → #1434 자동 발주확인도 못 봄) → 늦은 후보에 더함
+         ②「주소 변경도 스토어·직영몰 모두 읽도록」 → 늦은 후보를 직영몰 갈래에서도 같은 식으로(상세조회·발주확인은 직영몰 번호 등록부로 열쇠를 고름 · 뒤 판정은 스토어와 한 글자도 안 다름)
+         ③선물 주문(productOrder.giftReceivingStatus 칸이 있는 주문)은 구매자 번호를 쓸 수 없으면(가림·빈칸) 받는 분 번호·재조회로 넘어가지 않고 선물하기 줄로 — 안내는 구매자에게만(받는 분에게 주문 안내가 나가지 않게)
+         ④이번 회차에 선물하기 줄을 새로 만들었으면 끝에서 자동 발주확인을 한 번 더(이미 수락된 주문이 한 회차 늦게 눌리지 않게 · 일반 주문만인 회차는 호출 수 종전과 같음) */
+    const NOTIFY_LATE_TYPES = ['DELIVERY_ADDRESS_CHANGED', 'HOPE_DELIVERY_INFO_CHANGED', 'GIFT_RECEIVED'];
+    const lateSet = new Set(list.filter(x => NOTIFY_LATE_TYPES.includes(String(x.lastChangedType || '')))
         .map(x => String(x.productOrderId || '')).filter(id => id && !paidIdsOnly.includes(id)));
     const pickSet = new Set();
     if (store !== 'biz') {
@@ -9236,6 +9240,7 @@ async function collectKakaoNotifyStore(store, ctx) {
     const hinfo = await loadShippingHolidayInfo();
     const expIds = await experienceProductIds(); let experienceSkipped = 0;   // #775-A
     let done = 0, failed = 0, tokFailed = 0;
+    let giftNew = 0;   // #1437 이번 회차에 새로 만든 선물하기 줄 수
     const sentReal = [], manualKeys = [], simulated = [], placedKeys = [];   // 지시 #92: 발주확인 대상 분류 · #1269 placedKeys = 손으로 발주확인된 주문(안내만)
     for (let i = 0; i < targets.length; i += 100) {   // 상세조회 100건 단위 (rate limit 간격 — 기존 패턴)
         if (i > 0) await new Promise(r => setTimeout(r, 350));
@@ -9270,6 +9275,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                 continue;   // 발송·발주확인 분류 전부 미포함 (취소 건은 수기 영역)
             }
             const placedByHand = (lateSet.has(orderKey) || pickSet.has(orderKey)) && String(po.placeOrderStatus || '') === 'OK';   // #1269 손으로 이미 발주확인 = 안내만
+            const giftNoBuyer = !!String(po.giftReceivingStatus || '') && !isUsableTel(od.ordererTel);   // #1437 선물 주문인데 구매자 번호를 못 씀(가림·빈칸) = 받는 분 번호로 넘어가지 않음
             // #775-A 체험(배송 없는) 상품 — 택배 주문안내(발송일 문구)를 보내지 않고 자동 발주확인도 하지 않는다(발주확인 = 배송완료 → 취소가 반품 길이 됨 · 사람이 누름)
             //   이력엔 skip 한 줄(중복 방지 · 이력 화면) · 체험 접수 문자는 #775 본 설계에서
             if (isExperienceOrder(po, expIds)) {
@@ -9299,11 +9305,12 @@ async function collectKakaoNotifyStore(store, ctx) {
                            번호가 가려진 선물하기 주문은 보류로 잡아도 [오늘/내일 발송으로 안내]를 보낼 번호가 없다. 보류보다 선물하기 판정을 먼저 해
                            다른 시간대 선물하기와 같은 기록(gift-masked · 발주확인 none)으로 남긴다. 번호가 있는 8시대 주문은 종전 그대로 보류. */
                         const rawTel0 = od.ordererTel || (po.shippingAddress && (po.shippingAddress.tel1 || po.shippingAddress.tel2)) || '';
-                        let rt0 = ''; try { rt0 = await resolveReceiver(rawTel0, orderKey); } catch (_) { rt0 = ''; }   // 다른 시간대와 같은 판정 함수(정상 번호면 추가 호출 없음 · 실패하면 종전대로 보류)
+                        let rt0 = ''; if (giftNoBuyer) rt0 = '__MASKED__'; else try { rt0 = await resolveReceiver(rawTel0, orderKey); } catch (_) { rt0 = ''; }   // 다른 시간대와 같은 판정 함수(정상 번호면 추가 호출 없음 · 실패하면 종전대로 보류)
                         if (isMaskedTel(rt0)) {
                             await pool.query(`INSERT INTO kakao_notify_log (order_key, product_name, receiver_masked, mode, status, confirm_status)
                                 VALUES ($1,$2,'gift-masked','skip','gift-masked','none') ON CONFLICT (order_key) DO NOTHING`,
                                 [orderKey, (po.productName || '').slice(0, 200)]).catch(() => {});
+                            giftNew++;
                             continue;
                         }
                         await pool.query(`INSERT INTO kakao_notify_log (order_key, product_name, receiver_masked, mode, status, confirm_status)
@@ -9335,7 +9342,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                     '발송안내': shipLine,
                 }, tplDef && tplDef.content);
                 // #193 A: 비어 있을 때만 발송 직전 재조회(정상 건은 추가 호출 없음)
-                const recvTel = await resolveReceiver(
+                const recvTel = giftNoBuyer ? '__MASKED__' : await resolveReceiver(
                     od.ordererTel || (po.shippingAddress && (po.shippingAddress.tel1 || po.shippingAddress.tel2)) || '', orderKey);
                 /* 지시 #199: 선물하기 등 번호 비공개 건은 발송 시도 자체를 하지 않는다(엉터리 번호 발송·실패 로그 방지)
                    🔴 지시 #208-1(대표 확정 "빈 번호는 발송 안 하는 게 맞다"): 빈 번호도 같은 지점에서 막는다.
@@ -9349,6 +9356,7 @@ async function collectKakaoNotifyStore(store, ctx) {
                     await pool.query(`INSERT INTO kakao_notify_log (order_key, product_name, receiver_masked, mode, status, confirm_status)
                         VALUES ($1,$2,$3,'skip',$4,'none') ON CONFLICT (order_key) DO NOTHING`,
                         [orderKey, (po.productName || '').slice(0, 200), noTel ? '***' : 'gift-masked', noTel ? 'no-tel' : 'gift-masked']);
+                    if (!noTel) giftNew++;
                     continue;
                 }
                 if (isBadTel(recvTel)) {   // 지시 #219: 유선번호 등 알림톡 불가 — 발송 시도 없이 기록만(재안내 없음)
@@ -9432,6 +9440,7 @@ async function collectKakaoNotifyStore(store, ctx) {
     }
     // 수기 발주확인 필요 통지 — #1393: 이번 회차엔 담기만(다음 회차 시작 때 아직 안 나갔으면 confirmNeedSecond 가 1통) · 발주확인 거절(confirmFailed)은 안 셈
     await confirmNeedHold(store, manualKeys);
+    if (giftNew && typeof giftAutoConfirm === 'function') { try { await giftAutoConfirm(store); } catch (_) { /* #1437 새 선물하기 줄 = 같은 회차에 한 번 더 봄 — 실패해도 수집은 종전대로 */ } }
     const mode = kakaoNotify.switchOn() ? '실발송' : 'dry-run';
     if (experienceSkipped) console.log(`[#775-A] 주문안내 알림톡·자동 발주확인에서 체험 주문 ${experienceSkipped}건 뺌`);
     await savePick();

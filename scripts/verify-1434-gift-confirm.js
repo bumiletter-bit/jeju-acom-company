@@ -81,8 +81,24 @@ const GIFT_INS = `INSERT INTO kakao_notify_log (order_key, product_name, receive
         ok(fn.indexOf('await confirmNeedSecond(store);') < fn.indexOf(CALL) && fn.indexOf(CALL) < fn.indexOf("return '신규 결제 0건"), '자리 = confirmNeedSecond 뒤 · 「신규 결제 0건」으로 끝나는 길보다 앞(새 주문 없는 회차에도 돎)');
         const oldSrc = lf(execSync(`git show ${OLD}:server.js`, { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
         const o0 = oldSrc.indexOf('async function collectKakaoNotifyStore('), o1 = oldSrc.indexOf('async function collectLmsGuide', o0);
-        ok(fn.split(CALL).join('') === oldSrc.slice(o0, o1), `수집 함수 = 종전(${OLD} · v5.9.912)과 그 1줄 말고 글자까지 같음(일반 주문 수집·보류·알림·발주확인·선물하기 줄 INSERT 무변경)`);
-        ok(src.split(SEC).join('').split(CALL).join('').replace('// ===== #1434 선물하기 자동 발주확인 — 끝 =====\n', '') === oldSrc, 'server.js 전체 = 종전 + 새 구간 + 부르는 1줄(그 밖 0줄)');
+        /* #1437 뒤 = 그 지시가 바꾼 9곳을 되돌리면 종전과 글자까지 같다(그 밖 0글자) */
+        const back = (t, pairs) => { for (const [a, b] of pairs) { if (t.split(a).length !== 2) throw new Error('#1437 되돌리기 표식 없음: ' + a.slice(0, 50)); t = t.split(a).join(b); } return t; };
+        const c0 = fn.indexOf('    /* #1437(대표 12/12): ①'), c1 = fn.indexOf("    const NOTIFY_LATE_TYPES = ['DELIVERY_ADDRESS_CHANGED'", c0);
+        const fnBack = back(fn.slice(0, c0) + fn.slice(c1), [
+            ["['DELIVERY_ADDRESS_CHANGED', 'HOPE_DELIVERY_INFO_CHANGED', 'GIFT_RECEIVED'];\n    const lateSet = new Set(list.filter(", "['DELIVERY_ADDRESS_CHANGED', 'HOPE_DELIVERY_INFO_CHANGED'];\n    const lateSet = new Set(store === 'biz' ? [] : list.filter("],
+            ["    let giftNew = 0;   // #1437 이번 회차에 새로 만든 선물하기 줄 수\n", ''],
+            ["            const giftNoBuyer = !!String(po.giftReceivingStatus || '') && !isUsableTel(od.ordererTel);   // #1437 선물 주문인데 구매자 번호를 못 씀(가림·빈칸) = 받는 분 번호로 넘어가지 않음\n", ''],
+            ["let rt0 = ''; if (giftNoBuyer) rt0 = '__MASKED__'; else try {", "let rt0 = ''; try {"],
+            ["                            giftNew++;\n", ''],
+            ["const recvTel = giftNoBuyer ? '__MASKED__' : await resolveReceiver(", 'const recvTel = await resolveReceiver('],
+            ["                    if (!noTel) giftNew++;\n", ''],
+            ["    if (giftNew && typeof giftAutoConfirm === 'function') { try { await giftAutoConfirm(store); } catch (_) { /* #1437 새 선물하기 줄 = 같은 회차에 한 번 더 봄 — 실패해도 수집은 종전대로 */ } }\n", ''],
+            ['(처음엔 스마트스토어 길만 · #1437 부터 직영몰 길도)', '(스마트스토어 길만 · 직영몰 길은 종전 그대로)'],
+        ]);
+        ok(c0 > 0 && fnBack.split(CALL).join('') === oldSrc.slice(o0, o1), `수집 함수 = 종전(${OLD} · v5.9.912) + #1434 부르는 1줄 + #1437 이 바꾼 9곳(그 밖 0글자 = 일반 주문 판정·08~09 보류·#1269 판정 글자 무변경)`);
+        const base = lf(execSync('git show d7c64a2:server.js', { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
+        const b0 = base.indexOf('async function collectKakaoNotifyStore('), b1 = base.indexOf('async function collectLmsGuide', b0);
+        ok(src.slice(0, s0) + src.slice(s1) === base.slice(0, b0) + base.slice(b1), 'server.js 의 수집 함수 밖 = d7c64a2(v5.9.915)와 글자까지 같음(#1437 은 수집 함수 안만 고침)');
         ok(!/notifyTelegram|alertText|confirmNeedHold|manualKeys|sendAlimtalk|sendLms/.test(SEC.replace(/\/\/.*$/gm, '')), '새 구간 안에 텔레그램·알림톡·문자·「수기 발주확인 필요」 담기 없음');
         ok(/WHERE order_key = ANY\(\$1\) AND status = 'gift-masked' AND confirm_status = 'none' AND deleted_at IS NULL RETURNING order_key/.test(SEC), '집기 = none 인 줄만 UPDATE … RETURNING(돌아온 번호만 누름)');
         const app = lf(fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8')), oldApp = lf(execSync(`git show ${OLD}:public/app.js`, { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
@@ -307,6 +323,111 @@ const GIFT_INS = `INSERT INTO kakao_notify_log (order_key, product_name, receive
         const rg = await G.m.giftAutoConfirm(null);
         ok(hit === 1 && rg.already === 0 && (await row('1000000000000095')).confirm_status === 'none', '닫기 직전에 지워진 줄 = 안 건드림(deleted_at IS NULL)', rg);
         ok(/AND confirm_status = \$2 AND deleted_at IS NULL/.test(SEC), '닫는 UPDATE 에 deleted_at IS NULL');
+    }
+
+    console.log('⑩ #1437 수집 함수 실행 — 선물 수락이 결제 직후 덮인 주문 · 직영몰 늦은 후보 · 받는 분에게 안 나감');
+    {
+        await db.query(`ALTER TABLE kakao_notify_log ADD COLUMN IF NOT EXISTS order_at TIMESTAMP`);
+        await db.query(`CREATE TABLE IF NOT EXISTS bot_products (id SERIAL PRIMARY KEY, name TEXT, notify_message TEXT, reserve_ship_start DATE, deleted_at TIMESTAMP)`);
+        await db.query(`CREATE TABLE IF NOT EXISTS agent_office_config (key TEXT PRIMARY KEY, value JSONB)`);
+        const baseSrc = lf(execSync('git show d7c64a2:server.js', { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
+        // 수집 함수 + 그 함수가 쓰는 실코드(번호 판정·재조회·발주확인·#1434 구간)를 떼어 가짜 판매처·가짜 발송으로 실행 — 지금 판·v5.9.915 판 같은 틀
+        const mountC = (text, o) => {
+            o = o || {};
+            const W = { calls: [], sent: [], cfg: Object.assign({}, o.cfg || {}), changes: { main: [], biz: [] }, orders: {}, bizIds: new Map(), shipDay: !!o.shipDay };
+            const pool = { query: (q, p) => db.query(q, p).then(r => ({ rows: r.rows, rowCount: r.affectedRows != null && !r.rows.length ? r.affectedRows : (r.rows.length || r.affectedRows || 0) })) };
+            const fakeNaver = async (req) => {
+                const ids = ((req.body && req.body.productOrderIds) || []).map(String);
+                W.calls.push({ path: req.path.split('/').pop(), ids: ids.slice(), store: ids.length && ids.every(id => W.bizIds.has(id)) ? 'biz' : 'main' });
+                if (req.path.endsWith('/query')) return { data: ids.filter(id => W.orders[id]).map(id => JSON.parse(JSON.stringify(W.orders[id]))) };
+                if (req.path.endsWith('/confirm')) { for (const id of ids) if (W.orders[id]) W.orders[id].productOrder.placeOrderStatus = 'OK'; return { data: { successProductOrderInfos: ids.map(id => ({ productOrderId: id })), failProductOrderInfos: [] } }; }
+                throw new Error('예상 밖 호출 ' + req.path);
+            };
+            const kakaoNotify = { switchOn: () => true, matchNotifyProduct: () => null, isReserveOrder: () => false, orderTemplate: () => ({ content: 't' }), buildMessage: () => '가짜 문면', cleanProductName: x => String(x),
+                maskPhone: () => '010-****-0000', orderTplCode: () => 'T', sendAlimtalk: async a => { W.sent.push(String(a.receiver)); return { mode: 'real', status: 'sent' }; } };
+            const E = { bizIds: () => W.bizIds };
+            const body = `
+                let _naverBizIds = null;
+                async function naverBizIdsMap() { _naverBizIds = E.bizIds(); return _naverBizIds; }
+                async function naverBizRemember(ids) { for (const id of ids) if (id) E.bizIds().set(String(id), 'd'); return 0; }
+                ${cut(text, 'function isUsableTel(tel) {', '// 지시 #219 (대표 확정): 알림톡 불가 번호 판정')}
+                ${cut(text, 'function manualSendCancelWhy(kind, x) {', '\nasync function manualSendMarkCanceled')}
+                ${cut(text, 'const naverConfirmIsAlready = ', '\n// ── 지시 #68 C4')}
+                ${cut(text, '// ===== #1434 선물하기 자동 발주확인 — 시작', '\n// ── 지시 #76: 발송 안내(LMS) 자동 감지기')}
+                return { run: collectKakaoNotifyStore };`;
+            const names = ['pool', 'naverCfgGet', 'naverCfgSet', 'kakaoNotify', 'naverCallWithRetry', 'naverFetchChanges', 'naverKstIso', 'confirmNeedSecond', 'confirmNeedHold', 'experienceProductIds', 'isExperienceOrder',
+                'loadShippingHolidayInfo', 'shippingSchedule', 'memoShipLineSafe', 'isBadTel', 'nlogWhoSave', 'kakaoBrokenWhy', 'kakaoBrokenAlert', 'notifyTelegram', 'E', 'setTimeout', 'console'];
+            const realTimeout = setTimeout;
+            const m = new Function(...names, body)(pool, async k => (k in W.cfg) ? JSON.parse(JSON.stringify(W.cfg[k])) : null, async (k, v) => { W.cfg[k] = JSON.parse(JSON.stringify(v)); }, kakaoNotify, fakeNaver,
+                async (a, b, store) => JSON.parse(JSON.stringify(W.changes[store === 'biz' ? 'biz' : 'main'])), ms => new Date(ms).toISOString(), async () => 0, async () => { }, async () => [], () => false,
+                async () => ({ set: new Set(), reasons: new Map(), arriveOff: new Set() }), { isShipDay: () => W.shipDay, computeShipping: () => ({ text: '발송 안내' }) }, () => null, () => false, async () => { }, () => null, async () => 'x',
+                () => { throw new Error('텔레그램을 부르면 안 됨'); }, E, fn => realTimeout(fn, 0), { log() { }, error() { } });
+            return { W, run: (store, ctx) => m.run(store, ctx) };
+        };
+        const NOWMS = Date.now(), iso = ms => new Date(ms).toISOString();
+        const mk = (id, o) => { o = o || {}; const po = { productOrderId: id, productOrderStatus: o.st || 'PAYED', placeOrderStatus: o.place || 'NOT_YET', productName: '가짜 상품', productOption: '가짜 옵션' };
+            if (o.gift) po.giftReceivingStatus = o.gift; if (o.saTel !== null) po.shippingAddress = { name: '받는분', tel1: o.saTel === undefined ? '010-5555-6666' : o.saTel, tel2: '' };
+            return { productOrder: po, order: { orderId: 'O' + id, ordererName: o.gift ? '김**' : '주문자', ordererTel: o.tel === undefined ? '010-1234-5678' : o.tel, paymentDate: iso(o.pay || NOWMS - 5 * 60000) } }; };
+        const MASK = '010-1***-2***';   // 실측 꼴(12/12 워커1): 수락 뒤에도 구매자 번호 가림(숫자 5자리) · 받는 분 번호는 보임(11자리)
+        const rowsAll = async () => (await db.query(`SELECT order_key, mode, status, confirm_status, receiver_masked FROM kakao_notify_log ORDER BY order_key`)).rows;
+        const both = async (setup, store, o) => { const out = {}; for (const [k, text] of [['old', baseSrc], ['now', src]]) { await wipe(); const M = mountC(text, o); await setup(M.W); const ret = await M.run(store || null, store === 'biz' ? { mainIds: new Set() } : {}); out[k] = { ret, rows: await rowsAll(), calls: M.W.calls, sent: M.W.sent, W: M.W }; } return out; };
+        const J = x => JSON.stringify(x);
+
+        // a. 결제 직후 수락 — 마지막 변경 종류가 GIFT_RECEIVED 로 덮인 스토어 주문
+        const A = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000001', lastChangedType: 'GIFT_RECEIVED' }]; W.orders['3000000000000001'] = mk('3000000000000001', { gift: 'RECEIVED', tel: MASK }); });
+        ok(A.old.rows.length === 0 && !A.old.calls.some(c => c.path === 'confirm'), '종전(v5.9.915) = 이력 줄 0 · 발주확인 0(빠지던 까닭 재현)', A.old.rows);
+        ok(J(A.now.rows) === J([{ order_key: '3000000000000001', mode: 'skip', status: 'gift-masked', confirm_status: 'confirmed', receiver_masked: 'gift-masked' }]), '지금 = 선물하기 줄이 생기고 같은 회차에 발주확인(confirmed)', A.now.rows);
+        ok(A.now.calls.filter(c => c.path === 'confirm').length === 1 && A.now.calls.find(c => c.path === 'confirm').ids.join() === '3000000000000001' && A.now.sent.length === 0, '발주확인 1번만 · 알림톡 0통(구매자 번호 가림 · 받는 분 번호가 보여도 안 나감 = 실측 꼴)', [A.now.calls, A.now.sent]);
+        { const M = mountC(src); M.W.changes.main = [{ productOrderId: '3000000000000001', lastChangedType: 'GIFT_RECEIVED' }]; M.W.orders['3000000000000001'] = mk('3000000000000001', { gift: 'RECEIVED', tel: MASK, place: 'OK' });
+          const before = J(await rowsAll()); await M.run(null, {}); await M.run(null, {});
+          ok(J(await rowsAll()) === before && !M.W.calls.some(c => c.path === 'confirm') && !M.W.calls.some(c => c.path === 'query'), '이미 줄이 있는 주문의 GIFT_RECEIVED = 무접촉(다시 읽기·발주확인 0 · 두 회차)', M.W.calls); }
+        // b. 수락 전 주문이 GIFT_RECEIVED 아닌 PAYED 로 온 평소 꼴 = 종전과 같음
+        const B = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000002', lastChangedType: 'PAYED' }]; W.orders['3000000000000002'] = mk('3000000000000002', { gift: 'WAIT_FOR_RECEIVING', tel: MASK, saTel: null }); });
+        ok(J(B.now.rows) === J(B.old.rows) && B.now.rows[0].status === 'gift-masked' && B.now.rows[0].confirm_status === 'none' && B.now.sent.length === 0 && !B.now.calls.some(c => c.path === 'confirm'), '평소 선물하기(수락 전 · PAYED) = 줄·기록 종전과 같음 · 누름 0', [B.now.rows, B.now.calls]);
+        ok(B.now.calls.length === B.old.calls.length + 1 && B.now.calls[B.now.calls.length - 1].path === 'query', '새 선물하기 줄이 생긴 회차만 끝에서 한 번 더 봄(읽기 1번 더 · 수락 전이라 안 누름)', [B.old.calls, B.now.calls]);
+        // c. 창 밖 옛 주문
+        const C = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000003', lastChangedType: 'GIFT_RECEIVED' }]; W.orders['3000000000000003'] = mk('3000000000000003', { gift: 'RECEIVED', tel: MASK, pay: NOWMS - 3 * 3600000 }); });
+        ok(C.now.rows.length === 0 && !C.now.calls.some(c => c.path === 'confirm') && C.now.sent.length === 0, '조회 창 밖(3시간 전 결제) GIFT_RECEIVED = 줄 0 · 발주확인 0(옛 주문이 한꺼번에 안 나감 = #1269 와 같은 창)', C.now.rows);
+        // d. 구매자 번호 빈칸인 선물 주문 = 받는 분에게 안 나감
+        const D = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000004', lastChangedType: 'PAYED' }]; W.orders['3000000000000004'] = mk('3000000000000004', { gift: 'RECEIVED', tel: '' }); });
+        ok(J(D.old.sent) === J(['010-5555-6666']), '종전 = 구매자 번호가 빈 선물 주문은 받는 분 번호로 주문 안내가 나갔음(막을 까닭 재현)', D.old.sent);
+        ok(D.now.sent.length === 0 && D.now.rows[0].status === 'gift-masked' && D.now.rows[0].confirm_status === 'confirmed' && D.now.calls.filter(c => c.path === 'query').length === 2, '지금 = 받는 분에게 0통 · 선물하기 줄 · 재조회 없이(읽기 = 상세 1 + 끝 1) · 수락됐으니 발주확인', [D.now.sent, D.now.rows, D.now.calls]);
+        // e. 구매자 번호가 쓸 수 있는 선물 주문 = 구매자에게 종전 길
+        const Eb = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000005', lastChangedType: 'PAYED' }]; W.orders['3000000000000005'] = mk('3000000000000005', { gift: 'WAIT_FOR_RECEIVING', tel: '010-7777-8888' }); });
+        ok(J(Eb.now.sent) === J(['010-7777-8888']) && J(Eb.now.rows) === J(Eb.old.rows) && J(Eb.now.calls) === J(Eb.old.calls), '구매자 번호가 보이는 선물 주문 = 구매자에게만 · 기록·호출 종전과 같음', [Eb.now.sent, Eb.now.rows]);
+        // f. 일반 주문만인 회차 = 호출·기록·발송 종전과 같음(스토어)
+        const F = await both(async W => { W.changes.main = [{ productOrderId: '3000000000000011', lastChangedType: 'PAYED' }, { productOrderId: '3000000000000012', lastChangedType: 'PAYED' }, { productOrderId: '3000000000000013', lastChangedType: 'DELIVERY_ADDRESS_CHANGED' },
+            { productOrderId: '3000000000000014', lastChangedType: 'HOPE_DELIVERY_INFO_CHANGED' }, { productOrderId: '3000000000000015', lastChangedType: 'DISPATCHED' }, { productOrderId: '3000000000000016', lastChangedType: 'PAYED' }, { productOrderId: '3000000000000017', lastChangedType: 'PAYED' }];
+            for (const id of ['3000000000000011', '3000000000000012', '3000000000000013', '3000000000000015']) W.orders[id] = mk(id);
+            W.orders['3000000000000014'] = mk('3000000000000014', { place: 'OK' }); W.orders['3000000000000016'] = mk('3000000000000016', { st: 'CANCELED' }); W.orders['3000000000000017'] = mk('3000000000000017', { tel: '', saTel: '' }); });
+        ok(J(F.now.calls) === J(F.old.calls) && J(F.now.rows) === J(F.old.rows) && J(F.now.sent) === J(F.old.sent) && F.now.ret === F.old.ret, '일반 주문만인 회차(결제 3·주소 변경·희망일(손 발주확인)·취소·번호 없음) = 판매처 호출 목록·이력 줄·발송·결과 글이 v5.9.915 와 같음', [F.old.calls, F.now.calls]);
+        ok(F.now.rows.length === 6 && F.now.sent.length === 4 && F.now.rows.find(r => r.order_key === '3000000000000014').confirm_status === 'already' && F.now.rows.find(r => r.order_key === '3000000000000017').status === 'no-tel', '그 회차 내용 = 발송 4 · 손 발주확인 주문은 안내만(already) · 번호 없는 일반 주문은 no-tel 그대로(선물하기 줄로 안 바뀜)', F.now.rows);
+        // g. 직영몰 갈래 — 주소 변경·희망일(손 발주확인)·선물 수락
+        const G = await both(async W => { W.changes.biz = [{ productOrderId: '4000000000000001', lastChangedType: 'DELIVERY_ADDRESS_CHANGED' }, { productOrderId: '4000000000000002', lastChangedType: 'HOPE_DELIVERY_INFO_CHANGED' }, { productOrderId: '4000000000000003', lastChangedType: 'GIFT_RECEIVED' }, { productOrderId: '4000000000000004', lastChangedType: 'PAYED' }];
+            W.orders['4000000000000001'] = mk('4000000000000001'); W.orders['4000000000000002'] = mk('4000000000000002', { place: 'OK' }); W.orders['4000000000000003'] = mk('4000000000000003', { gift: 'RECEIVED', tel: MASK }); W.orders['4000000000000004'] = mk('4000000000000004'); }, 'biz');
+        ok(J(G.old.rows.map(r => r.order_key)) === J(['4000000000000004']), '종전 직영몰 = PAYED 로 온 주문만 집음(주소 변경·희망일·선물 수락은 빠졌음)', G.old.rows);
+        const gr = k => G.now.rows.find(r => r.order_key === k) || {};
+        ok(G.now.rows.length === 4 && gr('4000000000000001').status === 'sent' && gr('4000000000000001').confirm_status === 'confirmed' && gr('4000000000000002').status === 'sent' && gr('4000000000000002').confirm_status === 'already' && gr('4000000000000003').status === 'gift-masked' && gr('4000000000000003').confirm_status === 'confirmed' && gr('4000000000000004').confirm_status === 'confirmed',
+            '지금 직영몰 = 주소 변경 주문 안내+발주확인 · 희망일(손 발주확인됨) 안내만 · 선물 수락 선물하기 줄+발주확인 · PAYED 종전', G.now.rows);
+        ok(G.now.sent.length === 3 && G.now.calls.every(c => c.store === 'biz') && G.now.calls.filter(c => c.path === 'confirm').every(c => !c.ids.includes('4000000000000002')), '직영몰 호출은 전부 직영몰 번호 묶음(등록부) · 손 발주확인 주문은 안 누름 · 알림 3통(선물 0)', G.now.calls);
+        // 같은 주문 꼴을 스토어 갈래로 = 직영몰과 같은 판정
+        const G2 = await both(async W => { W.changes.main = [{ productOrderId: '4000000000000001', lastChangedType: 'DELIVERY_ADDRESS_CHANGED' }, { productOrderId: '4000000000000002', lastChangedType: 'HOPE_DELIVERY_INFO_CHANGED' }, { productOrderId: '4000000000000003', lastChangedType: 'GIFT_RECEIVED' }, { productOrderId: '4000000000000004', lastChangedType: 'PAYED' }];
+            W.orders['4000000000000001'] = mk('4000000000000001'); W.orders['4000000000000002'] = mk('4000000000000002', { place: 'OK' }); W.orders['4000000000000003'] = mk('4000000000000003', { gift: 'RECEIVED', tel: MASK }); W.orders['4000000000000004'] = mk('4000000000000004'); });
+        ok(J(G2.now.rows) === J(G.now.rows) && J(G2.now.sent) === J(G.now.sent), '같은 주문 꼴 = 스토어 갈래와 직영몰 갈래의 이력 줄·발송이 같음');
+        // h. 다시 집기(pick) — 직영몰 번호가 등록부에 있으면 직영몰 열쇠 묶음으로(스토어 갈래에서 한 번 · 종전과 같음)
+        const H = await both(async W => { W.cfg.kakao_notify_pick_request = { order_keys: ['4000000000000009'] }; W.bizIds.set('4000000000000009', 'd'); W.orders['4000000000000009'] = mk('4000000000000009', { pay: NOWMS - 5 * 3600000 }); });
+        ok(J(H.now.rows) === J(H.old.rows) && J(H.now.calls) === J(H.old.calls) && H.now.rows[0] && H.now.rows[0].confirm_status === 'confirmed' && H.now.calls.every(c => c.store === 'biz') && H.now.W.cfg.kakao_notify_pick_result, '다시 집기 = 직영몰 번호도 안내+발주확인(직영몰 묶음) · 종전과 같음', [H.now.rows, H.now.calls]);
+        // i. 8시대(출고일) — 선물 주문은 보류 없이 선물하기 줄 · 일반 주문은 보류 그대로
+        { const k = new Date(NOWMS + 9 * 3600000); let p8 = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate(), 8, 0, 30) - 9 * 3600000; if (p8 > NOWMS - 60000) p8 = p8 - 86400000 + 59 * 60000;
+          const I = await both(async W => { W.cfg.kakao_notify_checkpoint = iso(NOWMS - 22.4 * 3600000); W.changes.main = [{ productOrderId: '3000000000000021', lastChangedType: 'PAYED' }, { productOrderId: '3000000000000022', lastChangedType: 'PAYED' }, { productOrderId: '3000000000000023', lastChangedType: 'PAYED' }];
+              W.orders['3000000000000021'] = mk('3000000000000021', { pay: p8 }); W.orders['3000000000000022'] = mk('3000000000000022', { pay: p8, gift: 'RECEIVED', tel: '' }); W.orders['3000000000000023'] = mk('3000000000000023', { pay: p8, gift: 'WAIT_FOR_RECEIVING', tel: MASK, saTel: null }); }, null, { shipDay: true });
+          const ir = (S, id) => S.rows.find(r => r.order_key === id) || {};
+          ok(ir(I.now, '3000000000000021').status === 'hold-0809' && J(ir(I.now, '3000000000000021')) === J(ir(I.old, '3000000000000021')) && J(ir(I.now, '3000000000000023')) === J(ir(I.old, '3000000000000023')) && ir(I.now, '3000000000000023').status === 'gift-masked', '8시대 일반 주문 = 보류 그대로 · 평소 선물하기 = 종전과 같음', I.now.rows);
+          ok(ir(I.old, '3000000000000022').status === 'hold-0809' && ir(I.now, '3000000000000022').status === 'gift-masked' && ir(I.now, '3000000000000022').confirm_status === 'confirmed' && I.now.sent.length === 0, '8시대 구매자 번호 빈 선물 주문 = 종전엔 보류(누르면 받는 분 번호 쪽) → 지금 선물하기 줄 · 알림 0 · 수락됐으니 발주확인', [ir(I.old, '3000000000000022'), ir(I.now, '3000000000000022')]); }
+        // j. 끔 설정이면 끝에서 한 번 더 부르는 것도 아무것도 안 함
+        { await wipe(); const M = mountC(src, { cfg: { gift_auto_confirm: { enabled: false } } }); M.W.changes.main = [{ productOrderId: '3000000000000031', lastChangedType: 'GIFT_RECEIVED' }]; M.W.orders['3000000000000031'] = mk('3000000000000031', { gift: 'RECEIVED', tel: MASK }); await M.run(null, {});
+          const r = await rowsAll(); ok(r.length === 1 && r[0].status === 'gift-masked' && r[0].confirm_status === 'none' && !M.W.calls.some(c => c.path === 'confirm'), '자동 발주확인을 끈 설정 = 줄만 생기고 누르지 않음', r); }
+        await wipe();
     }
 
     console.log(`결과 ${pass}/${pass + fail}${fail ? ' — 실패 ' + fail : ' — 전부 통과'}`);
