@@ -53,7 +53,7 @@ module.exports = function mountInboxThreads(app, deps) {
     const KEY = `substr(md5($1::text || user_id), 1, 16)`;   // 가린 열쇠($1 = SALT)
     const keyOf = uid => crypto.createHash('md5').update(SALT + String(uid)).digest('hex').slice(0, 16);
     const log = { error: (...a) => console.error(...a) };
-    const slow = (name, ms) => { if (typeof deps.slowNote === 'function') { try { const p = deps.slowNote(name, ms); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch (e) { /* 기록 실패는 넘긴다 */ } } };   // #1433 느린 조회 기록(서버가 넘겨 줌 · 손님 값 없음)
+    const slow = (name, ms, parts) => { if (typeof deps.slowNote === 'function') { try { const p = deps.slowNote(name, ms, parts); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch (e) { /* 기록 실패는 넘긴다 */ } } };   // #1433 느린 조회 기록(서버가 넘겨 줌 · 손님 값 없음)
     const desk = (() => { try { return require('./desk-inbox.js'); } catch (e) { return null; } })();   // #661 카드 쪽과 주고받는 고리(hook) — 없으면 없는 대로 돈다
     const hook = k => (desk && typeof desk.hook === 'function') ? desk.hook(k) : null;
 
@@ -448,16 +448,20 @@ module.exports = function mountInboxThreads(app, deps) {
         const hit = countsPeek(); if (hit) return Promise.resolve(hit);
         if (CNT_TTL > 0 && _cntP && _cntP.g === _cntGen) return _cntP.p;
         const g = _cntGen, t0 = Date.now();
-        const p = counts().then(v => { if (CNT_TTL > 0 && g === _cntGen && cntWhole(v)) _cnt = { at: Date.now(), v }; slow('손님 연락 숫자', Date.now() - t0); return v; });
+        const p = counts().then(v => { if (CNT_TTL > 0 && g === _cntGen && cntWhole(v)) _cnt = { at: Date.now(), v }; slow('손님 연락 숫자', Date.now() - t0, _cntParts.get(v)); return v; });
         const ent = { g, p }; _cntP = ent; const clear = () => { if (_cntP === ent) _cntP = null; }; p.then(clear, clear);
         return p;
     }
     const countsWarm = () => { countsCached().catch(e => log.error('[문의 창] 숫자 미리 셈 실패:', e && e.message)); };
     async function counts() {
         const one = async fn => { try { const l = await fn(); return { unread: l.filter(x => x.unread > 0).length, open: l.filter(x => x.needs_reply).length }; } catch (e) { log.error('[문의 창] 셈 실패:', e.message); return null; } };
-        const [talk, qna, inquiry, sms] = await Promise.all([one(() => talkThreads({ scope: 'all' })), one(() => postThreads('qna', { scope: 'all' })), one(() => postThreads('inquiry', { scope: 'all' })), smsOpen()]);
-        return { talk, qna, inquiry, sms: sms ? { unread: sms.unread, open: sms.open } : null };   // #661 문자(문자 모듈이 없으면 null)
+        const parts = {}, tm = async (k, fn) => { const t = Date.now(); try { return await fn(); } finally { parts[k] = Date.now() - t; } };   // #1436 갈래별 걸린 시간(ms) — 느린 조회 기록에만 씀(응답·숫자 무변경)
+        const [talk, qna, inquiry, sms] = await Promise.all([tm('talk', () => one(() => talkThreads({ scope: 'all' }))), tm('qna', () => one(() => postThreads('qna', { scope: 'all' }))), tm('inquiry', () => one(() => postThreads('inquiry', { scope: 'all' }))), tm('sms', () => smsCount())]);
+        const v = { talk, qna, inquiry, sms: sms ? { unread: sms.unread, open: sms.open } : null };   // #661 문자(문자 모듈이 없으면 null)
+        _cntParts.set(v, parts);
+        return v;
     }
+    const _cntParts = new WeakMap();
     // #676(대표 10/12 실물 — 「지금 챙길 일 · 봇 실패 n건」이 어느 대화인지 모르고 확인해도 안 없어짐): 봇 실패 = 이 창의 미처리(needs_reply)와 같은 집합 가운데 봇이 답을 못 낸 것
     //   톡톡 = 미처리 줄(직원 답·[확인] 뒤면 빠짐 · 14일) 중 [AI에러…] 또는 [SKIP-무응답]인데 물음·요청 낱말이 있는 글(needsRe = 텔레그램 「봇이 답 못함」과 같은 낱말표 · server.js 가 넘겨 줌)
     //   문자 = 문자 모듈의 고리(botfail_sms — 미처리(OPEN_SQL) 중 AI·발송 실패 갈래 · [처리함]·답 뒤면 빠짐)
@@ -475,6 +479,8 @@ module.exports = function mountInboxThreads(app, deps) {
     }
     if (desk && typeof desk.hook === 'function' && !deps.testMode) desk.hook('botfail', async opts => { await ensure(); return botFails(opts); });
     async function smsOpen() { const f = hook('sms'); if (typeof f !== 'function') return null; try { return await f(); } catch (e) { log.error('[문의 창] 문자 셈 실패:', e.message); return null; } }
+    // #1436 숫자 셈은 문자 모듈의 숫자 전용 고리('sms_count' = 조회 1개)로 — 종전엔 카드용 묶음('sms' = 숫자 + 30줄 + 구매이력 조회)을 통째로 불렀다. 그 고리가 없으면 종전 고리로(값은 같음).
+    async function smsCount() { const f = hook('sms_count'); if (typeof f !== 'function') return smsOpen(); try { return await f(); } catch (e) { log.error('[문의 창] 문자 셈 실패:', e.message); return null; } }
     // #661 「확인 필요 문의」 칸 = 이 창의 전체 목록(scope=all)을 간단히(대표 10/12 — 네이버 톡톡상담관리 꼴): 최근 대화순 · 채널당 CARD_MAX 줄(대기 줄은 빠짐없이 먼저 담는다) ·
     //   줄마다 needs_reply(= 대기 · 칩 숫자가 세는 것)·done·last_* 를 단다. 숫자(counts.open)는 이 창의 「답 안 한 것」과 같은 값. more = 카드에 못 실은 줄 수(창에서 봄)
     const CARD_MAX = 30;

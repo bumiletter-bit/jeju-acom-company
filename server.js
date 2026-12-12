@@ -6730,21 +6730,26 @@ const nlogFmtTel = (t) => { const d2 = String(t).replace(/[^0-9]/g, ''); return 
 //    원본 테이블은 그대로 두고 조회 계층에서 order_key FULL OUTER JOIN (한쪽만 있는 건도 단독 행으로 표시).
 // ===== #1433 느린 화면 조회 기록 — 시작 (verify-1433-inbox-speed.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
 // 대표 12/11 「시간이 지나면 또 생기지 않도록」: 알림 발송 이력·손님 연락 목록·손님 연락 숫자가 SLOW_API_MS 넘게 걸리면 agent_office_config 'slow_api' 에 그날 치만 남긴다
-//   꼴 = { date(KST), by: { <길 이름>: { n, max_ms, last(HH:MM) } }, alerted } · 하루가 바뀌면 덮어씀 · 손님 값·주소·검색어 없음(길 이름·횟수·시간뿐)
+//   꼴 = { date(KST), by: { <길 이름>: { n, max_ms, last(HH:MM) } }, alerted, times } · 하루가 바뀌면 덮어씀 · 손님 값·주소·검색어 없음(길 이름·횟수·시간뿐)
+//   #1436 times = 최근 SLOW_API_TIMES 개 [{ at(HH:MM:SS KST), path(길 이름), ms, parts{talk,qna,inquiry,sms}(손님 연락 숫자만 · 갈래별 ms) }] — 어느 갈래가 느렸는지 보려는 것
 //   한 길이 하루 SLOW_API_ALERT_N 번을 넘기면 그날 1통만 텔레그램(telegram_alert_settings.slowapi false 로 끔 · 밤 쉼 시간이면 쉼이 끝난 뒤 다음 느린 조회 때)
 //   실서버(RENDER)에서만 적는다 — 로컬 검증 서버가 실DB 에 적지 않게. 기록 실패는 조회를 막지 않는다.
-const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 10;
+const SLOW_API_MS = 3000, SLOW_API_ALERT_N = 10, SLOW_API_TIMES = 20;
 let _slowApi = null, _slowApiQ = Promise.resolve();
-function slowApiNote(name, ms) {
+function slowApiNote(name, ms, parts) {
     if (!process.env.RENDER || !(Number(ms) >= SLOW_API_MS)) return Promise.resolve(null);
-    _slowApiQ = _slowApiQ.then(() => slowApiWrite(String(name || '').slice(0, 30), Number(ms))).catch(e => { console.error('[느림 기록] 실패(무시):', e && e.message); return null; });
+    _slowApiQ = _slowApiQ.then(() => slowApiWrite(String(name || '').slice(0, 30), Number(ms), undefined, parts)).catch(e => { console.error('[느림 기록] 실패(무시):', e && e.message); return null; });
     return _slowApiQ;
 }
-async function slowApiWrite(name, ms, nowMs) {
+async function slowApiWrite(name, ms, nowMs, parts) {
     const k = new Date((nowMs || Date.now()) + 9 * 3600 * 1000).toISOString(); const day = k.slice(0, 10);
-    if (!_slowApi || _slowApi.date !== day) { const v = await naverCfgGet('slow_api'); _slowApi = (v && v.date === day && v.by && typeof v.by === 'object') ? { date: day, by: v.by, alerted: !!v.alerted } : { date: day, by: {}, alerted: false }; }
+    if (!_slowApi || _slowApi.date !== day) { const v = await naverCfgGet('slow_api'); _slowApi = (v && v.date === day && v.by && typeof v.by === 'object') ? { date: day, by: v.by, alerted: !!v.alerted, times: Array.isArray(v.times) ? v.times.slice(-SLOW_API_TIMES) : [] } : { date: day, by: {}, alerted: false, times: [] }; }
     const b = _slowApi.by[name] || (_slowApi.by[name] = { n: 0, max_ms: 0, last: '' });
     b.n++; b.max_ms = Math.max(Number(b.max_ms) || 0, Math.round(ms)); b.last = k.slice(11, 16);
+    { const ent = { at: k.slice(11, 19), path: name, ms: Math.round(ms) };   /* #1436 숫자(ms)만 — 갈래 이름 넷 말고는 안 담음 */
+      if (parts && typeof parts === 'object') { const p = {}; for (const key of ['talk', 'qna', 'inquiry', 'sms']) if (Number.isFinite(Number(parts[key]))) p[key] = Math.round(Number(parts[key])); if (Object.keys(p).length) ent.parts = p; }
+      if (!Array.isArray(_slowApi.times)) _slowApi.times = [];
+      _slowApi.times.push(ent); if (_slowApi.times.length > SLOW_API_TIMES) _slowApi.times = _slowApi.times.slice(-SLOW_API_TIMES); }
     let text = '';
     if (!_slowApi.alerted && b.n >= SLOW_API_ALERT_N && await alertEnabled('slowapi') && !(await alertQuietNow())) { _slowApi.alerted = true; text = `화면 조회가 느려요 — ${name} ${b.n}번·최대 ${Math.round(b.max_ms / 1000)}초`; }
     await naverCfgSet('slow_api', _slowApi);

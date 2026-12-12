@@ -1279,6 +1279,13 @@ module.exports = function mountSms(app, deps) {
         };
         require('../desk-inbox.js').hook('sms', () => _cardSms());
     } catch (e) { }
+    // #1436(대표 12/12) 손님 연락 창 「숫자」 전용 고리 — 위 _cardSms 가 숫자를 내는 그 조회 하나만(글자 그대로 · verify-1433 이 두 조회 글이 같은지 본다). 목록 30줄·fillHints(구매이력 조회) 없이 { open, unread } 만.
+    //   카드(「확인 필요 문의」 칸)는 종전 고리 'sms' 그대로. 이 고리가 없는 곳(옛 판·모듈 없음)은 inbox-threads.js 가 종전 고리로 센다.
+    const _countSms = async () => {
+        const n = (await pool.query(`SELECT (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open, (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL}) AS unread`)).rows[0];
+        return { open: n.open, unread: n.unread };
+    };
+    try { require('../desk-inbox.js').hook('sms_count', () => _countSms()); } catch (e) { }
     // #676 「지금 챙길 일 · 봇 실패」의 문자 몫 = 미처리(OPEN_SQL · #664)와 같은 집합 가운데 봇이 못 낸 것(AI·조회·발송 실패 갈래) · 14일 — [처리함](#675)·답 보내기·끝내기 뒤면 staff_why 가 비어 빠진다
     //   (주문 못 찾음·AI 가 사람에게 넘김·불만·계좌·사진은 봇 실패가 아니다 — #633 과 같은 갈래)
     const BOTFAIL_WHY = { ai_error: '봇이 답을 만들지 못함', ai_skip: '봇이 답을 만들지 못함', no_engine: '봇이 답을 만들지 못함', ai_promise: '봇 답을 막음(약속 낱말)', ai_assert: '봇 답을 막음(지어낸 내용)', lookup_error: '주문 조회 실패', stuck: '처리 중 멈춤', send_failed: '발송 실패', photo_ai_error: '사진 판독 실패', photo_too_big: '사진이 너무 큼' };

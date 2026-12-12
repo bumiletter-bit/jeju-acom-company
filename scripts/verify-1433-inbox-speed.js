@@ -177,7 +177,8 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
           ok(S.sent.length === 1 && S.sent[0] === '화면 조회가 느려요 — 손님 연락 목록 10번·최대 5초' && S.st.asked === 'slowapi', '10번째에 1통 · 글 꼴 그대로', S.sent);
           for (let i = 0; i < 15; i++) await S.api.slowApiNote('알림 발송 이력', 9000); ok(S.sent.length === 1 && S.cfg.slow_api.by['알림 발송 이력'].n === 16, '그날은 더 안 보냄(다른 길이 넘어도 1통)');
           const v = S.cfg.slow_api; const keys = Object.keys(v).sort().join(','); const inner = Object.values(v.by).every(b => Object.keys(b).sort().join(',') === 'last,max_ms,n' && /^\d\d:\d\d$/.test(b.last) && Number.isInteger(b.max_ms));
-          ok(keys === 'alerted,by,date' && /^\d{4}-\d\d-\d\d$/.test(v.date) && inner, '기록 꼴 = 날짜·길 이름·횟수·최댓값·마지막 시각뿐(손님 값 없음)', v);
+          const tOk = Array.isArray(v.times) && v.times.length <= 20 && v.times.every(t => Object.keys(t).every(k2 => ['at', 'path', 'ms', 'parts'].includes(k2)) && /^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(t.at) && Number.isInteger(t.ms) && Object.keys(v.by).includes(t.path));
+          ok(keys === 'alerted,by,date,times' && tOk && /^\d{4}-\d\d-\d\d$/.test(v.date) && inner, '기록 꼴 = 날짜·길 이름·횟수·최댓값·마지막 시각뿐(손님 값 없음)', v);
           S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3500); ok(S.cfg.slow_api.by['손님 연락 목록'].n === 10 && S.cfg.slow_api.alerted === true && S.sent.length === 1, '서버가 다시 켜져도 그날 기록을 이어 씀(알림 다시 안 보냄)');
           await S.api.slowApiWrite('손님 연락 목록', 3300, Date.now() + 86400e3); ok(Object.keys(S.cfg.slow_api.by).length === 1 && S.cfg.slow_api.by['손님 연락 목록'].n === 1 && S.cfg.slow_api.alerted === false, '날이 바뀌면 그날 치로 덮어씀'); }
         { const S = mkSlow({ on: false }); for (let i = 0; i < 12; i++) await S.api.slowApiNote('손님 연락 목록', 4000); ok(S.sent.length === 0 && S.cfg.slow_api.by['손님 연락 목록'].n === 12, '알림을 꺼 두면 기록만'); }
@@ -201,6 +202,60 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
           const n = (await db.query(`SELECT count(*)::int n FROM pg_stats WHERE tablename = 'kakao_notify_log'`)).rows[0].n; ok(n > 0, '실제로 통계가 생김(pg_stats ' + n + '칸)');
           ok(api.DB_STATS_BEFORE === '07:00' && SRV.includes("if (process.env.RENDER && hhmm < DB_STATS_BEFORE) { try { await dbStatsRefresh(today); }") && SRV.indexOf('async function dbStatsRefresh') > SRV.indexOf('// ===== #579 DB 보관 정리 — 시작') && SRV.indexOf('async function dbStatsRefresh') < SRV.indexOf('// ===== #579 DB 보관 정리 — 끝'), '하루 한 번 보관 정리 갈래에 붙음 · 실서버·새벽(07시 전)에만 · #579 구간 안');
           const noConn = await f({ query: q }, async () => { }, { log() { }, error() { } }).dbStatsRefresh('2026-12-12'); ok(noConn === null, '전용 연결을 못 얻는 곳(가짜 pool)에서는 아무것도 안 함'); }
+
+        console.log('⑧ #1436 문자 숫자 전용 고리 · 갈래별 시간');
+        {
+            const cp = require('child_process'), pth = require('path'), RT = pth.join(__dirname, '..');
+            const lfx = x => x.split('\r\n').join('\n');
+            const SMS = lfx(fs.readFileSync(pth.join(RT, 'sms', 'index.js'), 'utf8')), SMS_OLD = lfx(cp.execSync('git show ddcb49f:sms/index.js', { cwd: RT, maxBuffer: 1 << 28 }).toString('utf8'));
+            const NSQL = 'SELECT (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open, (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL}) AS unread';
+            ok(SMS.split(NSQL).length - 1 === 2 && SMS_OLD.split(NSQL).length - 1 === 1, '숫자 조회 글 = 카드 묶음 것과 글자까지 같은 것이 2곳(종전 1곳 + 새 고리)');
+            const a0 = SMS.indexOf('    // #1436(대표 12/12) 손님 연락 창 「숫자」 전용 고리'), a1 = SMS.indexOf("    try { require('../desk-inbox.js').hook('sms_count', () => _countSms()); } catch (e) { }\n", a0);
+            const added = SMS.slice(a0, a1 + "    try { require('../desk-inbox.js').hook('sms_count', () => _countSms()); } catch (e) { }\n".length);
+            ok(a0 > 0 && a1 > a0 && SMS.split(added).join('') === SMS_OLD, 'sms/index.js = 종전(ddcb49f) + 새 고리 덩이(카드 고리·목록·fillHints·OPEN/ACTIVE 뜻 0글자 변경)');
+            // 새 고리 실행 — 조회 1개 · fillHints 0
+            const qs = []; let hints = 0, reg = null;
+            const body = added.split("require('../desk-inbox.js')").join('DESK');
+            new Function('pool', 'OPEN_SQL', 'ACTIVE_SQL', 'fillHints', 'DESK', body)({ query: async q => { qs.push(q); return { rows: [{ open: 4, unread: 2, extra: 9 }] }; } }, 'OPENX', 'ACTIVEX', async () => { hints++; }, { hook: (k, fn) => { reg = { k, fn }; } });
+            const got = await reg.fn();
+            ok(reg.k === 'sms_count' && qs.length === 1 && hints === 0 && same(got, { open: 4, unread: 2 }) && /WHERE OPENX\) AS open, .*WHERE ACTIVEX\) AS unread/.test(qs[0]), '새 고리 = 조회 1개 · fillHints 호출 0 · { open, unread } 만', [qs.length, hints, got]);
+            // 손님 연락 숫자 = 새 고리를 씀(카드 고리 0번) · 값 같음 · 새 고리가 없으면 종전 고리로
+            const desk = require(pth.join(RT, 'desk-inbox.js')); const keep = { sms: desk.hook('sms'), cnt: desk.hook('sms_count') };
+            let nCard = 0, nCnt = 0;
+            const cap = [];
+            try {
+                desk.hook('sms', async () => { nCard++; return { open: 5, unread: 3, more: 0, items: [{ kind: 'sms' }] }; });
+                desk.hook('sms_count', async () => { nCnt++; return { open: 5, unread: 3 }; });
+                const P = mk(NEWF, T1, { slowNote: (n, ms, parts) => { cap.push({ n, ms, parts }); } });
+                const v1 = await P.m.counts();
+                ok(nCnt === 1 && nCard === 0 && same(v1.sms, { unread: 3, open: 5 }), '숫자 셈 = 숫자 전용 고리 1번 · 카드 묶음 고리 0번', [nCnt, nCard, v1.sms]);
+                desk.hook('sms_count', null);
+                const v2 = await P.m.counts();
+                ok(nCnt === 1 && nCard === 1 && same(v2.sms, v1.sms) && same(v2.talk, v1.talk) && same(v2.qna, v1.qna) && same(v2.inquiry, v1.inquiry), '전용 고리가 없는 곳 = 종전 고리로 · 숫자 같음(톡톡·상품문의·고객문의 숫자도 그대로)');
+                desk.hook('sms_count', async () => { throw new Error('x'); });
+                ok((await P.m.counts()).sms === null && nCard === 1, '전용 고리가 실패하면 문자 숫자 null(종전 실패 꼴 그대로 · 카드 고리로 돌아가 무겁게 세지 않음)');
+                desk.hook('sms_count', async () => { nCnt++; return { open: 5, unread: 3 }; });
+                const card = await P.m._cardData();
+                ok(nCard === 2 && card.sms && card.sms.length === 1 && card.counts.sms.open === 5, '카드(「확인 필요 문의」 칸)는 종전 고리 그대로(목록 줄 포함)');
+                const r = await call(P.app, 'GET /api/inbox/counts', {});
+                const c0 = cap.filter(x => x.n === '손님 연락 숫자').pop();
+                ok(r.code === 200 && c0 && c0.parts && ['talk', 'qna', 'inquiry', 'sms'].every(k => Number.isInteger(c0.parts[k]) && c0.parts[k] >= 0) && Object.keys(c0.parts).length === 4 && Object.keys(r.body.counts).sort().join() === 'inquiry,qna,sms,talk', '/counts 한 번 = slowNote 에 갈래별 ms 넷(응답 꼴은 그대로)', c0);
+                ok(same(r.body.counts, (await call(O.app, 'GET /api/inbox/counts', {})).body.counts) || same(Object.assign({}, r.body.counts, { sms: null }), Object.assign({}, (await call(O.app, 'GET /api/inbox/counts', {})).body.counts, { sms: null })), '톡톡·상품문의·고객문의 숫자 = 종전 판과 같음');
+            } finally { desk.hook('sms', keep.sms); desk.hook('sms_count', keep.cnt); }
+            // 느린 꼴 → times
+            { const S = mkSlow(); await S.api.slowApiNote('손님 연락 숫자', 2999, { talk: 2000, qna: 10, inquiry: 5, sms: 900 }); ok(!S.cfg.slow_api, '3초 안 넘으면 times 도 기록 0');
+              await S.api.slowApiNote('손님 연락 숫자', 5200.4, { talk: 4100.6, qna: 310, inquiry: 120, sms: 2900, name: '손님', tel: '010' });
+              const t = S.cfg.slow_api.times;
+              ok(t.length === 1 && same(t[0].parts, { talk: 4101, qna: 310, inquiry: 120, sms: 2900 }) && t[0].ms === 5200 && t[0].path === '손님 연락 숫자' && /^[0-9]{2}:[0-9]{2}:[0-9]{2}$/.test(t[0].at) && Object.keys(t[0]).sort().join() === 'at,ms,parts,path', 'times 한 줄 = 시각·길·ms·갈래별 ms 넷(다른 칸이 와도 안 담음)', t);
+              await S.api.slowApiNote('손님 연락 목록', 3300); ok(S.cfg.slow_api.times.length === 2 && !('parts' in S.cfg.slow_api.times[1]), '갈래가 없는 길 = parts 칸 없이');
+              for (let i = 0; i < 30; i++) await S.api.slowApiNote('손님 연락 숫자', 3000 + i, { talk: i, qna: 1, inquiry: 1, sms: 1 });
+              const t2 = S.cfg.slow_api.times;
+              ok(t2.length === 20 && t2[19].parts.talk === 29 && t2[0].parts.talk === 10 && S.cfg.slow_api.by['손님 연락 숫자'].n === 31, 'times 는 최근 20개만(횟수 셈은 종전대로 31)', [t2.length, S.cfg.slow_api.by['손님 연락 숫자']]);
+              ok(S.sent.length === 1 && /손님 연락 숫자 10번/.test(S.sent[0]), '알림 기준·글 종전 그대로(10번째에 1통)', S.sent);
+              S.api.reset(); await S.api.slowApiNote('손님 연락 숫자', 3100, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); ok(S.cfg.slow_api.times.length === 20 && S.cfg.slow_api.times[19].parts.talk === 1, '서버가 다시 켜져도 그날 times 를 이어 씀(20개 상한)');
+              await S.api.slowApiWrite('손님 연락 숫자', 3300, Date.now() + 86400e3, { talk: 7, qna: 1, inquiry: 1, sms: 1 }); ok(S.cfg.slow_api.times.length === 1 && S.cfg.slow_api.times[0].parts.talk === 7 && S.cfg.slow_api.by['손님 연락 숫자'].n === 1, '날짜가 바뀌면 times 도 비우고 새로'); }
+            ok(/smsCount\(\)\)\]\);/.test(fs.readFileSync(NEWF, 'utf8')) && /one\(\(\) => postThreads\('inquiry', \{ scope: 'all' \}\)\), smsOpen\(\)\]\);/.test(fs.readFileSync(NEWF, 'utf8')), 'counts 는 smsCount · 카드는 smsOpen(글자)');
+        }
     } finally { try { fs.unlinkSync(OLD_FILE); } catch (e) { /* 없음 */ } }
     console.log(`\n결과 ${pass}/${pass + fail}` + (fail ? ' — 실패 ' + fail : ' — 전부 통과'));
     process.exit(fail ? 1 : 0);
