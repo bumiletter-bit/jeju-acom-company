@@ -1,4 +1,4 @@
-// #1109 화면 검증 — 문자·톡톡 답 칸 단추 한 줄 [지우기] [글자 수] [초안 만들기] [답 보내기]
+// #1109 화면 검증(#1439 대표 12/12: 단추 글 = 초안·초안 다시·보내기 · 긴 뜻은 aria-label) — 문자·톡톡 답 칸 단추 한 줄 [지우기] [글자 수] [초안 만들기] [답 보내기]
 //   가짜 서버 2개(scripts/_mock-610.js 문자 · scripts/_mock-658.js 톡톡 · DB·외부 호출 0) + Playwright 실클릭
 //   폭 344(폴드7 접힘)·390(폰)·900·1280 × 밝음·야간 = 한 줄 · 44px · 답 보내기 가장 넓음 · 지우기 가장 좁음 · 넘침 0 · 오류 0 / 문자 [초안 만들기] 누름 → 만드는 중 → 칸 채움 · 재료 없음 안내 / 톡톡 [지우기]
 //   실행: node scripts/verify-1109-ui.js   (포트 PORT1109 또는 3458·3459 · 다른 Playwright 검증과 동시에 돌리지 말 것)
@@ -49,20 +49,20 @@ function checkRow(m, label) {
             await pg.waitForTimeout(400);
             const ids = { clear: 'sms-clear', len: 'sms-len', mk: 'sms-mkdraft', send: 'sms-send' };
             const m0 = await measure(pg, ids); checkRow(m0, L);
-            ok(m0.mk && m0.mk.txt === '초안 만들기' && m0.clear.dis && m0.send.dis, `${L} 처음 = 「초안 만들기」 · 칸 비어 지우기·답 보내기 꺼짐`, JSON.stringify(m0));
+            ok(m0.mk && m0.mk.txt === '초안' && m0.clear.dis && m0.send.dis, `${L} 처음 = 「초안 만들기」 · 칸 비어 지우기·답 보내기 꺼짐`, JSON.stringify(m0));
             await pg.click('#sms-mkdraft');
             await pg.waitForTimeout(250);
             const mid = await pg.evaluate(() => ({ t: document.getElementById('sms-mkdraft').textContent, busy: document.getElementById('sms-mkdraft').getAttribute('aria-busy'), dis: document.getElementById('sms-mkdraft').disabled }));
             ok(mid.t === '만드는 중…' && mid.busy === 'true' && mid.dis, `${L} 누르면 「만드는 중…」(aria-busy · 연타 막힘)`, JSON.stringify(mid));
             await pg.waitForFunction(() => /누름 초안입니다/.test((document.getElementById('sms-text') || {}).value || ''), null, { timeout: 6000 }).catch(() => { });
             const m1 = await measure(pg, ids); const v1 = await pg.inputValue('#sms-text');
-            ok(/누름 초안입니다/.test(v1) && m1.mk.txt === '초안 다시 만들기' && !m1.send.dis && !m1.clear.dis && m1.send.txt === '이대로 보내기', `${L} 초안 = 칸 채움 · 「초안 다시 만들기」 · [이대로 보내기] 켜짐`, JSON.stringify([v1, m1.mk && m1.mk.txt, m1.send && m1.send.txt]));
+            ok(/누름 초안입니다/.test(v1) && m1.mk.txt === '초안 다시' && !m1.send.dis && !m1.clear.dis && m1.send.txt === '보내기' && await pg.getAttribute('#sms-send', 'aria-label') === '이대로 보내기', `${L} 초안 = 칸 채움 · 「초안 다시 만들기」 · [이대로 보내기] 켜짐`, JSON.stringify([v1, m1.mk && m1.mk.txt, m1.send && m1.send.txt]));
             checkRow(m1, L + ' 초안 뒤');
             const lg = (await (await fetch(B1 + '/__mock/log')).json()).log.filter(x => x.action === 'draft');
             ok(lg.length === 1 && lg[0].id === 6, `${L} 서버 요청 = draft 1번(연타 0)`, JSON.stringify(lg));
             await pg.click('#sms-clear'); await pg.waitForTimeout(500);
             const lgc = (await (await fetch(B1 + '/__mock/log')).json()).log.filter(x => x.action === 'draft-clear');
-            ok(await pg.inputValue('#sms-text') === '' && lgc.length === 1 && /누름 초안입니다/.test(lgc[0].body && lgc[0].body.seen) && await pg.evaluate(() => document.getElementById('sms-mkdraft').textContent) === '초안 만들기', `${L} [지우기] = 칸 비움 + 눌러 만든 서버 초안도 비움(draft-clear 1번 · 「초안 만들기」로)`, JSON.stringify(lgc));
+            ok(await pg.inputValue('#sms-text') === '' && lgc.length === 1 && /누름 초안입니다/.test(lgc[0].body && lgc[0].body.seen) && await pg.evaluate(() => document.getElementById('sms-mkdraft').textContent) === '초안', `${L} [지우기] = 칸 비움 + 눌러 만든 서버 초안도 비움(draft-clear 1번 · 「초안 만들기」로)`, JSON.stringify(lgc));
             if (!theme && v.w === 1280) {   // #1109-b 이 화면에서 누르지 않은 서버 초안(봇 자동 초안 · 다시 연 대화 = 실DB 끝 7376 꼴)도 [지우기] = 서버 초안 비움 · 목록 「초안」 칩 사라짐
                 await pg.locator('#sms-list .sms-item[data-id="1"] > .sms-row').click({ timeout: 5000 });
                 await pg.waitForFunction(() => /부패과가 나왔군요/.test((document.getElementById('sms-text') || {}).value || ''), null, { timeout: 6000 }).catch(() => { });

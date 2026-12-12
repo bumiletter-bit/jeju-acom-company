@@ -1,4 +1,4 @@
-// #610-E · #635 에이전트 오피스 「문자」 카드 검증 — 가짜 서버(scripts/_mock-610.js · DB·외부 호출 0)에 실제 화면을 띄워 실클릭
+// (#1439 대표 12/12: 단추 글은 짧게 · 긴 뜻은 aria-label → 이 검증은 aria-label 로 읽음) #610-E · #635 에이전트 오피스 「문자」 카드 검증 — 가짜 서버(scripts/_mock-610.js · DB·외부 호출 0)에 실제 화면을 띄워 실클릭
 //   사용: node scripts/verify-610-ui.js   (포트 PORT610 · 없으면 3461 · 다른 Playwright 검증과 동시에 돌리지 말 것)
 //   #635(대표 10/11 「폰 문자함처럼」): 안 읽은 대화만 뜸 · 열면 배지 0 · 접으면 빠짐 · 또 오면 다시 뜸 · [이전 대화 보기] · 찾기 · 옛 서버 응답 폴백
 //   PC · 폰 · PC 야간 · 폰 야간 × 목록 · 배지 · 펼침 · 사진 · 답 보내기 · 초안 보내기 · 끊김 · 챙길 일 · #633 봇 실패 · scrollWidth · 44px · Esc
@@ -276,7 +276,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
             // ⑤ 펼침 = 읽음 · 주문 · 사진 · 초안
             const g0 = P.sms.length;
             await openThread(pg, 1);
-            const th = await pg.evaluate(() => ({ bub: document.querySelectorAll('#sms-msgs .sms-bub').length, order: document.getElementById('sms-order').textContent, ta: document.getElementById('sms-text').value, btn: document.getElementById('sms-send').textContent, dis: document.getElementById('sms-send').disabled, draft: !document.getElementById('sms-draft').hidden, exp: document.querySelector('.sms-item[data-id="1"] .sms-row').getAttribute('aria-expanded'), btns: Array.from(document.querySelectorAll('#sms-reply button')).map(b => b.textContent).join('|') }));
+            const th = await pg.evaluate(() => ({ bub: document.querySelectorAll('#sms-msgs .sms-bub').length, order: document.getElementById('sms-order').textContent, ta: document.getElementById('sms-text').value, btn: document.getElementById('sms-send').getAttribute('aria-label'), dis: document.getElementById('sms-send').disabled, draft: !document.getElementById('sms-draft').hidden, exp: document.querySelector('.sms-item[data-id="1"] .sms-row').getAttribute('aria-expanded'), btns: Array.from(document.querySelectorAll('#sms-reply button')).map(b => b.getAttribute('aria-label') || b.textContent).join('|') }));
             await pg.waitForFunction(() => Array.from(document.querySelectorAll('#sms-msgs .sms-thumb img')).every(i => i.naturalWidth > 0), null, { timeout: 4000 }).catch(() => { });
             const loaded = await pg.evaluate(() => Array.from(document.querySelectorAll('#sms-msgs .sms-thumb img')).map(i => i.naturalWidth > 0));
             ok(th.bub === 2 && loaded.length === 2 && loaded.every(Boolean) && th.exp === 'true', `[${label}] 대화 펼침 · 말풍선 2 · 사진 썸네일 2장 실제로 뜸(${JSON.stringify(loaded)})`);
@@ -397,7 +397,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
             ok(await rowsAre(pg, 6) && !(await pg.locator('.sms-item[data-id="1"]').count()) && await chipIs(pg, '6'), `[${label}] 접으면 빠짐(6줄 · 알약 6)`);
             // ⑩ 직접 적어 보내기 (사람 몫 대화)
             await openThread(pg, 2);
-            ok(await pg.evaluate(() => document.getElementById('sms-send').disabled && document.getElementById('sms-send').textContent === '답 보내기' && document.getElementById('sms-draft').hidden && document.getElementById('sms-text').value === '' && document.getElementById('sms-th-badge').textContent === 'AI 판단'), `[${label}] 초안 없는 사람 몫 대화 = 머리에 사유 「AI 판단」 · 빈 답 칸 · [답 보내기] 꺼짐`);
+            ok(await pg.evaluate(() => document.getElementById('sms-send').disabled && document.getElementById('sms-send').getAttribute('aria-label') === '답 보내기' && document.getElementById('sms-draft').hidden && document.getElementById('sms-text').value === '' && document.getElementById('sms-th-badge').textContent === 'AI 판단'), `[${label}] 초안 없는 사람 몫 대화 = 머리에 사유 「AI 판단」 · 빈 답 칸 · [답 보내기] 꺼짐`);
             { const o0 = await buyOf(); ok(o0.none && /^구매이력 없음 이 번호로 찾은 최근 60일 주문이 없어요$/.test(o0.text) && !o0.title, `[${label}] #653 주문 없는 번호 = 흐린 한 줄 「${o0.text}」`); }
             await pg.fill('#sms-text', '네, 50박스 가능합니다. 담당자가 오늘 중으로 연락드릴게요.'); await pg.waitForTimeout(150);
             if (phone) await pg.click('#sms-send'); else { await pg.focus('#sms-text'); await pg.keyboard.press('Control+Enter'); }
@@ -454,7 +454,7 @@ if (phone) { await openThread(pg, 4); await pg.click('#sms-th-back'); await pg.w
             await closeThread(pg); await wake(pg);
             ok(await rowsAre(pg, 6) && !(await pg.locator('.sms-item[data-id="6"]').count()), `[${label}] 접으면 빠지고 다시 받아도 안 돌아옴(6줄)`);
             {   // ⑫-b 열어 둔 뒤에 봇 초안이 생겨도 답 칸에 채워진다(대표 폰 실물 10/11 — 종전엔 안내 띠만 뜨고 칸이 비어 [이대로 보내기]가 안 보였다)
-                const st = () => pg.evaluate(() => ({ ta: document.getElementById('sms-text').value, btn: document.getElementById('sms-send').textContent, dis: document.getElementById('sms-send').disabled, band: !document.getElementById('sms-draft').hidden }));
+                const st = () => pg.evaluate(() => ({ ta: document.getElementById('sms-text').value, btn: document.getElementById('sms-send').getAttribute('aria-label'), dis: document.getElementById('sms-send').disabled, band: !document.getElementById('sms-draft').hidden }));
                 const taIs = v => pg.waitForFunction(x => document.getElementById('sms-text').value === x, v, { timeout: 8000 }).then(() => true).catch(() => false);
                 await openThread(pg, 7);
                 const pre = await buyOf();

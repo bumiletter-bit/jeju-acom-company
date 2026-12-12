@@ -7648,6 +7648,75 @@ app.put('/api/agent-office/session-idle', authMiddleware, adminOnly, async (req,
     } catch (err) { handleAdminErr(res, err); }
 });
 
+// ===== #1439 자주 쓰는 문구 — 시작 (verify-1439-phrases.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
+// 대표 12/12: 손님 연락 창(문자·톡톡·상품문의·주문문의) 답 칸의 [자주 쓰는 문구] → 고르면 답 칸에 들어감(바로 보내지 않음 · 화면 = public/ao-phrases.js)
+//   문구는 agent_office_config 'reply_phrases' 한 덩이 = { cats:[{id,name,order}], items:[{id,cat,order,title,text}], updated_at, updated_by } (order 순 · 없으면 배열 순 · title = 문구 위 작은 제목(없어도 됨) · 코드에 문구 0 · 고칠 때 배포 없음)
+//   읽기 = 전 계정 · 고치기 = 관리자(대표·조가영) · 두 사람이 같이 고치면 먼저 저장한 쪽이 이김(base = 불러온 updated_at 이 다르면 409) · audit = 건수만(문구 원문 안 실음)
+const REPLY_PHRASE_LIMIT = { cats: 20, catName: 20, items: 200, text: 1000, title: 30 };
+const replyPhraseSort = a => a.map((x, i) => ({ x, i, o: Number.isFinite(Number(x && x.order)) && x.order !== null && x.order !== '' ? Number(x.order) : Infinity })).sort((p, q) => p.o - q.o || p.i - q.i).map(p => p.x);   // order 순 · 같거나 없으면 받은 순
+const REPLY_PHRASE_ID = /^[A-Za-z0-9_-]{1,24}$/;
+function replyPhrasesNorm(v) {
+    const o = v && typeof v === 'object' ? v : {};
+    const cats = replyPhraseSort(Array.isArray(o.cats) ? o.cats : []).filter(c => c && REPLY_PHRASE_ID.test(String(c.id || '')) && typeof c.name === 'string' && c.name.trim())
+        .slice(0, REPLY_PHRASE_LIMIT.cats).map((c, i) => ({ id: String(c.id), name: c.name.trim().slice(0, REPLY_PHRASE_LIMIT.catName), order: i }));
+    const ids = new Set(cats.map(c => c.id));
+    const items = replyPhraseSort(Array.isArray(o.items) ? o.items : []).filter(x => x && REPLY_PHRASE_ID.test(String(x.id || '')) && ids.has(String(x.cat || '')) && typeof x.text === 'string' && x.text.trim())
+        .slice(0, REPLY_PHRASE_LIMIT.items).map((x, i) => ({ id: String(x.id), cat: String(x.cat), order: i, title: typeof x.title === 'string' ? x.title.trim().slice(0, REPLY_PHRASE_LIMIT.title) : '', text: x.text.trim().slice(0, REPLY_PHRASE_LIMIT.text) }));
+    return { cats, items, updated_at: typeof o.updated_at === 'string' ? o.updated_at : '' };
+}
+function replyPhrasesCheck(b) {
+    const L = REPLY_PHRASE_LIMIT, bad = m => ({ status: 400, message: m });
+    if (!b || !Array.isArray(b.cats) || !Array.isArray(b.items)) throw bad('문구 목록 꼴이 맞지 않아요');
+    if (b.cats.length > L.cats) throw bad(`종류는 ${L.cats}개까지예요`);
+    if (b.items.length > L.items) throw bad(`문구는 ${L.items}개까지예요`);
+    const seen = new Set();
+    const cats = replyPhraseSort(b.cats).map((c, ci) => {
+        const id = String((c && c.id) || ''), name = typeof (c && c.name) === 'string' ? c.name.trim() : '';
+        if (!REPLY_PHRASE_ID.test(id) || seen.has(id)) throw bad('종류 번호가 맞지 않아요 — 다시 불러와 주세요');
+        if (!name) throw bad('종류 이름을 적어 주세요');
+        if (name.length > L.catName) throw bad(`종류 이름은 ${L.catName}자까지예요`);
+        seen.add(id); return { id, name, order: ci };
+    });
+    const cids = new Set(cats.map(c => c.id)), iseen = new Set();
+    const items = replyPhraseSort(b.items).map((x, xi) => {
+        const id = String((x && x.id) || ''), cat = String((x && x.cat) || ''), text = typeof (x && x.text) === 'string' ? x.text.trim() : '';
+        const title = x && x.title != null ? (typeof x.title === 'string' ? x.title.trim() : null) : '';
+        if (title === null) throw bad('문구 제목 꼴이 맞지 않아요');
+        if (title.length > L.title) throw bad(`문구 제목은 ${L.title}자까지예요`);
+        if (!REPLY_PHRASE_ID.test(id) || iseen.has(id)) throw bad('문구 번호가 맞지 않아요 — 다시 불러와 주세요');
+        if (!cids.has(cat)) throw bad('문구의 종류를 골라 주세요');
+        if (!text) throw bad('빈 문구는 저장하지 않아요');
+        if (text.length > L.text) throw bad(`문구 한 개는 ${L.text}자까지예요`);
+        iseen.add(id); return { id, cat, order: xi, title, text };
+    });
+    return { cats, items };
+}
+app.get('/api/agent-office/reply-phrases', authMiddleware, async (req, res) => {
+    try {
+        const r = await pool.query(`SELECT value FROM agent_office_config WHERE key = 'reply_phrases'`);
+        res.json(Object.assign({ ok: true }, replyPhrasesNorm(r.rows[0] && r.rows[0].value), { can_edit: !!(req.user && req.user.role === 'admin') }));
+    } catch (err) { handleAdminErr(res, err); }
+});
+app.put('/api/agent-office/reply-phrases', authMiddleware, adminOnly, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const { cats, items } = replyPhrasesCheck(body);
+        const prev = await pool.query(`SELECT value FROM agent_office_config WHERE key = 'reply_phrases'`);
+        const before = replyPhrasesNorm(prev.rows[0] && prev.rows[0].value);
+        const base = body.base == null ? '' : String(body.base);
+        if (prev.rows.length && base !== before.updated_at) throw { status: 409, message: '다른 분이 먼저 고쳤어요 — 다시 불러와 주세요' };
+        const val = { cats, items, updated_at: new Date().toISOString(), updated_by: Number(req.user && req.user.id) || null };
+        const w = await pool.query(`INSERT INTO agent_office_config (key, value) VALUES ('reply_phrases', $1::jsonb)
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+            WHERE COALESCE(agent_office_config.value->>'updated_at', '') = $2::text RETURNING key`, [JSON.stringify(val), prev.rows.length ? before.updated_at : '']);
+        if (!w.rows.length) throw { status: 409, message: '다른 분이 먼저 고쳤어요 — 다시 불러와 주세요' };
+        await writeAudit({ action: 'reply_phrases', targetType: 'config', targetId: null,
+            changes: { before: { cats: before.cats.length, items: before.items.length }, after: { cats: cats.length, items: items.length } }, source: 'admin_api', actor: adminActor(req) });
+        res.json(Object.assign({ ok: true }, replyPhrasesNorm(val), { can_edit: true }));
+    } catch (err) { handleAdminErr(res, err); }
+});
+// ===== #1439 자주 쓰는 문구 — 끝 =====
+
 app.get('/api/agent-office/naver/alert-settings', authMiddleware, adminOnly, async (req, res) => {
     try {
         res.json({ ok: true, settings: await telegramAlertSettings(), templates: await telegramAlertTemplates(),

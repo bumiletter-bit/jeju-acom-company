@@ -1618,6 +1618,7 @@
     }
     // 틱마다: AkmInbox 가 늦게 실려도(스크립트 순서) 숫자 알림을 한 번 걸고, 간격은 AkmInbox 가 스스로 지킨다
     function inbHook() {
+        phHook();   // #1439 문구 판 뒤로가기 칸(스크립트가 늦게 실려도 틱에서 한 번)
         const a = inbApi(); if (!a) return;
         if (!INB.bound) { INB.bound = true; try { if (a.onCounts) a.onCounts(() => { const was = INB.known; INB.known = true; inbTabs(); smsChip(); plusShorts(); if (S.board) renderBoard(); if (S.inbox) renderInbox(); if (was) boardSoon(); }); } catch (e) { /* 숫자는 다음 틱에 */ } }
         try { if (a.refresh) a.refresh(); } catch (e) { /* 다음 틱에 */ }
@@ -1635,6 +1636,8 @@
     function smsPopWin() { if (document.body.classList.contains('sms-win-open')) smsCloseCard(); }   // 창 칸까지 빠짐 → 창 닫기
     function smsPopView() { if (smsViewClose()) return; const v = document.getElementById('inb-view'), a = inbApi(); if (v && !v.hidden && a) { try { a.back(); } catch (e) { /* 그대로 */ } } }
     function inbOnView(open) { if (open) hbPush('sms-view', smsPopView, { smsWin: 'th' }); else hbDrop('sms-view'); }   // 톡톡·문의 탭의 사진 크게 보기(AkmInbox 가 부른다)
+    // #1439 자주 쓰는 문구 판 = 뒤로가기 한 칸(문자·톡톡·문의 탭 같이) · 화면에서 닫으면 hbDrop 이 칸을 되돌린다
+    function phHook() { const p = window.AkmPhrases; if (!p || p._hooked) return; p._hooked = true; try { p.setHistory({ push: close => hbPush('sms-phrase', close, { smsWin: 'th' }), drop: () => hbDrop('sms-phrase') }); } catch (e) { /* 기록 없이도 닫힌다 */ } }
     function smsPopBuy() { if (SMS.open) SMS.buyOpen.delete(SMS.open); SMS.buyShow = 5; smsBuyRender(); const bo = document.getElementById('sms-order'); if (bo) bo.scrollTop = 0; }
     function smsBuyLyr() { if (SMS.open && SMS.buyOpen.has(SMS.open) && document.querySelector('#sms-order.has-more')) hbPush('sms-buy', smsPopBuy, { smsWin: 'th' }); else hbDrop('sms-buy'); }
     function smsAfterFull(fn) { if (S.full) closeFull(); fn(); }   // 「자세히 확인하기」 전체 화면이 떠 있으면 먼저 닫는다(기록 되돌리기는 HB 가 한 줄로 세운다)
@@ -1889,7 +1892,7 @@
             + `<label class="desk-sr" for="sms-text">손님에게 보낼 답 문자</label>`
             + `<textarea class="sms-text" id="sms-text" rows="3" maxlength="1000" placeholder="손님에게 보낼 문자를 적어 주세요"></textarea>`
             + `<p class="sms-invnote" id="sms-invnote" role="status" hidden></p>`
-            + `<div class="sms-reply-row"><button type="button" class="desk-btn sms-clear" id="sms-clear" title="답 칸 글을 비워요(초안 그대로면 초안도 지워요)" disabled>지우기</button><span class="sms-len" id="sms-len"></span><button type="button" class="desk-btn sms-mkdraft" id="sms-mkdraft">초안 만들기</button><button type="submit" class="desk-btn primary" id="sms-send" disabled>답 보내기</button></div>`   // #853 [발주 메모로] 대신 [지우기](답 칸만 비움 · 서버 초안 그대로 · 같은 초안은 다시 안 채움 = SMS.filled) · 발주 메모는 말풍선 칩(#1329 꾹 누르기 = 보통 글 선택·복사)
+            + `<div class="sms-reply-row"><button type="button" class="desk-btn sms-clear" id="sms-clear" title="답 칸 글을 비워요(초안 그대로면 초안도 지워요)" disabled>지우기</button><span class="sms-len" id="sms-len"></span><button type="button" class="desk-btn sms-phrase" id="sms-phrase" aria-haspopup="dialog" aria-expanded="false" aria-label="자주 쓰는 문구(CS문구함)" title="자주 쓰는 문구를 골라 답 칸에 넣어요">CS문구함</button><button type="button" class="desk-btn sms-mkdraft" id="sms-mkdraft" aria-label="초안 만들기">초안</button><button type="submit" class="desk-btn primary" id="sms-send" aria-label="답 보내기" disabled>보내기</button></div>`   // #853 [발주 메모로] 대신 [지우기](답 칸만 비움 · 서버 초안 그대로 · 같은 초안은 다시 안 채움 = SMS.filled) · 발주 메모는 말풍선 칩(#1329 꾹 누르기 = 보통 글 선택·복사)
             + `</form>`;
         TYP.sig = ''; TYP.here = TYP.off ? [] : (TYP.others[id] || []); setTimeout(typDraw, 0);   // #683 목록에서 이미 본 입력자를 여는 즉시
         if (window.ResizeObserver) {   // #681: 구매이력 판·초안 띠·답 칸이 늦게 커져 대화 칸이 줄면 마지막 글이 아래로 잘렸다 → 맨 아래를 보고 있었으면 다시 맨 아래로(위 글을 읽는 중이면 그대로)
@@ -2155,13 +2158,14 @@
         const t = SMS.thread && SMS.thread.thread, v = ta.value, has = !!v.trim(), dr = !!(t && t.draft_text);
         const btn = $('sms-send');
         btn.disabled = !has || SMS.sending || SMS.drafting || !SMS.thread || Date.now() < (SMS.lockUntil || 0);
-        btn.textContent = smsIsDraft() ? '이대로 보내기' : dr && has ? '고쳐서 보내기' : '답 보내기';
+        { const lab = smsIsDraft() ? '이대로 보내기' : dr && has ? '고쳐서 보내기' : '답 보내기'; if (btn.textContent !== '보내기') btn.textContent = '보내기'; btn.setAttribute('aria-label', lab); btn.title = lab; }   // #1439 단추 글은 늘 「보내기」(상태는 초안 띠) · 긴 뜻은 읽기 프로그램·title
         { const band = $('sms-draft'), fresh = dr && SMS.newDraft && SMS.newDraft === t.draft_text && v.trim() !== String(t.draft_text).trim(), k = fresh ? 'new' : (dr && SMS.chgAt && Date.now() - SMS.chgAt < 8000 && v.trim() === String(t.draft_text).trim()) ? 'chg' : 'std';
             band.hidden = !dr;
             if (band.dataset.k !== k) { band.dataset.k = k; band.innerHTML = fresh ? '<span>손님 글이 더 와서 봇이 초안을 새로 만들었어요.</span><button type="button" class="desk-btn sm" id="sms-draft-new">새 초안으로 바꾸기</button>' : k === 'chg' ? '초안이 새로 바뀌었어요. 읽어 보고 보내 주세요.' : '봇이 만든 초안이에요. 그대로 보내거나 고쳐서 보낼 수 있어요.'; } }
         { const n = $('sms-invnote'), x = SMS.invNote, on = !!(x && x.id === SMS.open && dr && x.draft.trim() === String(t.draft_text).trim()); if (n) { n.hidden = !on; if (n.textContent !== (on ? x.note : '')) n.textContent = on ? x.note : ''; } }   // #1151 [초안 만들기] 송장 찾은 안내(invoice_note) = 그 초안이 남아 있는 동안만 · 지우거나 보내면 사라짐
         { const cl = $('sms-clear'); if (cl) cl.disabled = !has; }   // #853 비어 있으면 흐림
-        { const mk = $('sms-mkdraft'); if (mk) { mk.disabled = !!SMS.sending || !!SMS.drafting || !SMS.thread; mk.textContent = SMS.drafting ? '만드는 중…' : dr ? '초안 다시 만들기' : '초안 만들기'; if (SMS.drafting) mk.setAttribute('aria-busy', 'true'); else mk.removeAttribute('aria-busy'); } }   // #1109
+        { const ph = $('sms-phrase'); if (ph) ph.disabled = !!SMS.sending; }   // #1439 보내는 중에만 꺼짐
+        { const mk = $('sms-mkdraft'); if (mk) { mk.disabled = !!SMS.sending || !!SMS.drafting || !SMS.thread; mk.textContent = SMS.drafting ? '만드는 중…' : dr ? '초안 다시' : '초안'; mk.setAttribute('aria-label', SMS.drafting ? '초안 만드는 중' : dr ? '초안 다시 만들기' : '초안 만들기'); if (SMS.drafting) mk.setAttribute('aria-busy', 'true'); else mk.removeAttribute('aria-busy'); } }   // #1109
         $('sms-len').textContent = has ? smsLenText(v) : (window.matchMedia('(pointer: fine)').matches ? 'Ctrl+Enter 로 보내기' : '');
         const w = $('sms-warn'), dead = smsDead();
         w.hidden = !dead; w.textContent = dead ? '회사폰 연결이 끊겨 있어요. 지금 보낸 답은 연결이 돌아오면 나가요. 10분 넘으면 「보내지 못함」으로 바뀌어요.' : '';
@@ -2382,6 +2386,7 @@
         pane.addEventListener('click', e => {
             if (e.target.closest('#sms-tomemo')) { omFromSms(); return; }
             if (e.target.closest('#sms-mkdraft')) { smsMakeDraft(); return; }   // #1109
+            if (e.target.closest('#sms-phrase')) { if (window.AkmPhrases) window.AkmPhrases.open({ ta: $('sms-text'), from: $('sms-phrase'), ch: 'sms' }); else showToast('자주 쓰는 문구를 불러오지 못했어요. 새로고침 후 다시 눌러 주세요'); return; }   // #1439
             if (e.target.closest('#sms-clear')) { const ta = $('sms-text'); if (ta && ta.value) { smsClearManual(ta.value); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); } return; }   // #853 칸만 비움(서버 초안 무접촉)
             const c = e.target.closest('.sms-omchip'); if (!c || !SMS.open) return;   // #852 말풍선 「발주메모」 칩 = 그 글 한 개를 메모함 입력 칸에 덧붙임
             const M = window.AkmOrderMemo, ms = (SMS.thread && Array.isArray(SMS.thread.messages)) ? SMS.thread.messages : [], m = ms.find((x, i) => String(x.id != null ? x.id : 'i' + i + ':' + (x.event_at || '')) === c.dataset.ok);   // 자리 번호가 아니라 글 id 로 집음(그 사이 새 글이 와도 같은 글)

@@ -1,4 +1,4 @@
-// #658 화면 검증: 문자 전용 창의 톡톡 | 상품문의 | 주문문의 탭(public/ao-inbox.js · ao-inbox.css) — 가짜 서버(scripts/_mock-658.js) + Playwright 실클릭
+// (#1439: 단추 긴 뜻은 aria-label 로 읽음) #658 화면 검증: 문자 전용 창의 톡톡 | 상품문의 | 주문문의 탭(public/ao-inbox.js · ao-inbox.css) — 가짜 서버(scripts/_mock-658.js) + Playwright 실클릭
 //   실행: node scripts/verify-658-ui.js   (포트 3466 · PORT658 로 바꿈 · DB·외부 호출 0)
 //   시험 화면 = /__inbox.html(문자 창과 같은 틀에 탭 줄과 #inb-host 만 · ao-desk.js 없이) — ao-desk.js 탭 줄이 붙은 뒤의 합친 검증은 따로.
 const path = require('path'); const fs = require('fs'); const { spawn } = require('child_process');
@@ -41,7 +41,7 @@ const toastOf = pg => pg.evaluate(() => [...document.querySelectorAll('.toast-me
         await a.pg.click(row('t2')); await a.pg.waitForSelector('#inb-msgs .sms-msg');
         let lg = await log();
         ok(lg.log.some(x => x.op === 'get' && x.id === 't2' && !x.peek) && lg.threads.find(t => t.id === 't2').read, '대화를 열면 서버에 읽음(peek 아님)');
-        const th = await a.pg.evaluate(() => ({ msgs: document.querySelectorAll('#inb-msgs .sms-msg').length, out: document.querySelectorAll('#inb-msgs .sms-msg.out').length, who: (document.querySelector('#inb-msgs .sms-msg.out small') || {}).textContent, img: !!document.querySelector('#inb-msgs .sms-thumb img[src]'), title: document.getElementById('inb-th-title').textContent, why: document.getElementById('inb-th-badge').textContent, dot: getComputedStyle(document.querySelector('.inb-dot')).backgroundColor, un: document.querySelector('#inb-list .sms-item[data-id="t2"]').dataset.un, on: window.__on.slice(), open: AkmInbox.isOpen(), pub: !!document.getElementById('inb-public'), mk: !!document.getElementById('inb-mkdraft'), send: document.getElementById('inb-send').textContent, dis: document.getElementById('inb-send').disabled }));
+        const th = await a.pg.evaluate(() => ({ msgs: document.querySelectorAll('#inb-msgs .sms-msg').length, out: document.querySelectorAll('#inb-msgs .sms-msg.out').length, who: (document.querySelector('#inb-msgs .sms-msg.out small') || {}).textContent, img: !!document.querySelector('#inb-msgs .sms-thumb img[src]'), title: document.getElementById('inb-th-title').textContent, why: document.getElementById('inb-th-badge').textContent, dot: getComputedStyle(document.querySelector('.inb-dot')).backgroundColor, un: document.querySelector('#inb-list .sms-item[data-id="t2"]').dataset.un, on: window.__on.slice(), open: AkmInbox.isOpen(), pub: !!document.getElementById('inb-public'), mk: !!document.getElementById('inb-mkdraft'), send: document.getElementById('inb-send').getAttribute('aria-label'), dis: document.getElementById('inb-send').disabled }));
         ok(th.msgs === 4 && th.out === 1 && /^봇 · /.test(th.who) && th.img && th.title === '한라산바람' && th.why === '불만·클레임', '대화: 글 4개 · 봇 답 표시 · 사진 · 머리 이름·사유', JSON.stringify(th).slice(0, 200));
         ok(th.un === '0' && th.on.join() === 'true' && th.open, '연 줄의 배지 사라짐 · onThread(true) 1번 · isOpen()');
         ok(!th.pub && th.mk && th.send === '답 보내기' && th.dis, '톡톡 입력 칸: [초안 만들기] 있음 · 공개 게시판 줄 없음 · 빈 칸이면 보내기 꺼짐');
@@ -59,12 +59,12 @@ const toastOf = pg => pg.evaluate(() => [...document.querySelectorAll('.toast-me
         ok(s && s.ch === 'talk' && s.id === 't2' && s.text === '직접 적은 답입니다' && s.seen === '' && /톡톡으로 답을 보냈어요/.test(await toastOf(a.pg)) && await a.pg.inputValue('#inb-text') === '', '톡톡 답 보내기: 서버에 글·seen 빈 값 · 칸 비움 · 안내 · 대화에 내 답이 붙음', JSON.stringify(s));
         await a.pg.click(row('t1')); await a.pg.waitForFunction(() => document.getElementById('inb-th-title').textContent === '귤좋아'); await a.pg.waitForSelector('#inb-mkdraft:not([disabled])');
         await a.pg.click('#inb-mkdraft'); await a.pg.waitForFunction(() => document.getElementById('inb-text').value.length > 5, null, { timeout: 8000 });
-        const d1 = await a.pg.evaluate(() => ({ v: document.getElementById('inb-text').value, band: !document.getElementById('inb-draft').hidden, send: document.getElementById('inb-send').textContent, mk: document.getElementById('inb-mkdraft').textContent }));
+        const d1 = await a.pg.evaluate(() => ({ v: document.getElementById('inb-text').value, band: !document.getElementById('inb-draft').hidden, send: document.getElementById('inb-send').getAttribute('aria-label'), mk: document.getElementById('inb-mkdraft').getAttribute('aria-label') }));
         ok(/봇 초안 1/.test(d1.v) && d1.band && d1.send === '이대로 보내기' && d1.mk === '초안 다시 만들기', '[초안 만들기] → 칸에 초안 · 안내 띠 · 단추 「이대로 보내기」', JSON.stringify(d1).slice(0, 160));
-        await a.pg.fill('#inb-text', d1.v + ' 고쳐 씀'); ok(await a.pg.textContent('#inb-send') === '고쳐서 보내기', '초안을 고치면 「고쳐서 보내기」');
+        await a.pg.fill('#inb-text', d1.v + ' 고쳐 씀'); ok(await a.pg.getAttribute('#inb-send', 'aria-label') === '고쳐서 보내기', '초안을 고치면 「고쳐서 보내기」');
         await a.pg.click('#inb-mkdraft'); await a.pg.waitForSelector('#inb-draft-new', { timeout: 8000 });
         ok(/고쳐 씀$/.test(await a.pg.inputValue('#inb-text')), '적던 글이 있으면 새 초안이 덮지 않음 · [새 초안으로 바꾸기] 안내');
-        await a.pg.click('#inb-draft-new'); ok(/봇 초안 2/.test(await a.pg.inputValue('#inb-text')) && await a.pg.textContent('#inb-send') === '이대로 보내기', '[새 초안으로 바꾸기] → 칸이 새 초안으로');
+        await a.pg.click('#inb-draft-new'); ok(/봇 초안 2/.test(await a.pg.inputValue('#inb-text')) && await a.pg.getAttribute('#inb-send', 'aria-label') === '이대로 보내기', '[새 초안으로 바꾸기] → 칸이 새 초안으로');
         await post('/__mock/set', { swap: '서버에서 바뀐 초안입니다' });
         await a.pg.click('#inb-send'); await a.pg.waitForFunction(() => document.getElementById('inb-text').value === '서버에서 바뀐 초안입니다', null, { timeout: 8000 });
         lg = await log();
@@ -114,7 +114,7 @@ const toastOf = pg => pg.evaluate(() => [...document.querySelectorAll('.toast-me
         await post('/__mock/reset');
         a = await open('ch=qna');
         await a.pg.click(row('q1')); await a.pg.waitForFunction(() => (document.getElementById('inb-text') || {}).value);
-        const q1 = await a.pg.evaluate(() => ({ v: document.getElementById('inb-text').value, pub: (document.getElementById('inb-public') || {}).textContent || '', send: document.getElementById('inb-send').textContent, mk: !!document.getElementById('inb-mkdraft'), meta: document.getElementById('inb-meta').textContent, desc: document.getElementById('inb-text').getAttribute('aria-describedby') }));
+        const q1 = await a.pg.evaluate(() => ({ v: document.getElementById('inb-text').value, pub: (document.getElementById('inb-public') || {}).textContent || '', send: document.getElementById('inb-send').getAttribute('aria-label'), mk: !!document.getElementById('inb-mkdraft'), meta: document.getElementById('inb-meta').textContent, desc: document.getElementById('inb-text').getAttribute('aria-describedby') }));
         ok(/로얄과는 S~M/.test(q1.v) && q1.send === '이대로 등록' && !q1.mk && /공개 게시판에 올라가요/.test(q1.pub) && q1.desc === 'inb-public' && /공개/.test(q1.meta), '상품문의: 서버 초안이 칸에 · 「이대로 등록」 · 입력 칸 위 공개 게시판 한 줄(서버 pii_note) · [초안 만들기] 없음', JSON.stringify(q1).slice(0, 200));
         let dialogs = 0; a.pg.on('dialog', d => { dialogs++; d.dismiss(); });
         await a.pg.click('#inb-send'); await a.pg.waitForSelector('.inb-lock[data-k="done"]', { timeout: 8000 });
@@ -124,12 +124,12 @@ const toastOf = pg => pg.evaluate(() => [...document.querySelectorAll('.toast-me
         ok(/등록됨 · 수정은 스마트스토어 센터에서/.test(done.t) && !done.ta && done.badge === '답함' && done.out === 1 && /답변을 등록했어요/.test(await toastOf(a.pg)), '등록 뒤: 입력 칸 대신 「등록됨 · 수정은 스마트스토어 센터에서」 · 답함 표시 · 내 답이 대화에', done.t);
         await a.pg.click(row('q2')); await a.pg.waitForFunction(() => document.getElementById('inb-th-title').textContent === '제주 황금향 선물용 3kg'); await a.pg.waitForSelector('#inb-text');
         const q2 = await a.pg.evaluate(() => ({ warn: document.getElementById('inb-warn').hidden ? '' : document.getElementById('inb-warn').textContent, note: (document.querySelector('#inb-msgs .inb-note') || {}).textContent || '' }));
-        ok(await a.pg.inputValue('#inb-text') === '' && await a.pg.textContent('#inb-send') === '답변 등록' && await a.pg.isDisabled('#inb-send') && /자동 등록이 실패했던 문의예요: 네이버 응답 500/.test(q2.warn) && q2.note === '봇이 넘긴 글', '초안 없는 문의: 빈 칸 · 「답변 등록」 꺼짐 · 자동 등록 실패 사유 줄 · 손님 글에 봇이 안 답한 사유', JSON.stringify(q2));
+        ok(await a.pg.inputValue('#inb-text') === '' && await a.pg.getAttribute('#inb-send', 'aria-label') === '답변 등록' && await a.pg.isDisabled('#inb-send') && /자동 등록이 실패했던 문의예요: 네이버 응답 500/.test(q2.warn) && q2.note === '봇이 넘긴 글', '초안 없는 문의: 빈 칸 · 「답변 등록」 꺼짐 · 자동 등록 실패 사유 줄 · 손님 글에 봇이 안 답한 사유', JSON.stringify(q2));
         await post('/__mock/set', { fail: 'already' }); await a.pg.fill('#inb-text', '뒤늦게 적은 답'); await a.pg.click('#inb-send'); await a.pg.waitForSelector('.inb-lock[data-k="done"]', { timeout: 8000 }); await post('/__mock/set', { fail: '' });
         lg = await log(); ok(/이미 답변한 문의예요/.test(await toastOf(a.pg)) && !lg.log.some(x => x.op === 'send' && x.id === 'q2') && /스마트스토어 센터에서/.test(await a.pg.textContent('.inb-lock')), '그 사이 다른 사람이 답한 문의(409 already): 안내 · 초안 바뀜으로 오해하지 않음 · 입력 칸이 「이미 답변」으로');
         await a.pg.click('#sms-tabs [data-ch="inquiry"]'); await a.pg.waitForSelector(row('i1')); await a.pg.click(row('i1')); await a.pg.waitForFunction(() => (document.getElementById('inb-text') || {}).value);
         ok(!await a.pg.locator('#inb-public').count() && /배송 문의/.test(await a.pg.textContent('#inb-meta')), '주문문의: 공개 게시판 줄 없음 · 주문 정보 줄');
-        const iv = await a.pg.inputValue('#inb-text'); await a.pg.fill('#inb-text', iv + ' (고침)'); ok(await a.pg.textContent('#inb-send') === '고쳐서 등록', '초안을 고치면 「고쳐서 등록」');
+        const iv = await a.pg.inputValue('#inb-text'); await a.pg.fill('#inb-text', iv + ' (고침)'); ok(await a.pg.getAttribute('#inb-send', 'aria-label') === '고쳐서 등록', '초안을 고치면 「고쳐서 등록」');
         await a.pg.click('#inb-send'); await a.pg.waitForSelector('.inb-lock[data-k="done"]', { timeout: 8000 });
         lg = await log(); s = lg.log.filter(x => x.op === 'send').pop();
         ok(s.ch === 'inquiry' && s.id === 'i1' && / \(고침\)$/.test(s.text) && s.seen === iv, '주문문의 등록: 고친 글이 나가고 seen = 본 초안');
