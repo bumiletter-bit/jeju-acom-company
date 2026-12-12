@@ -2414,6 +2414,16 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .sms-reply .sms-reply-row .sms-phrase:hover:not(:disabled) { background: var(--d-accent-soft); border-color: var(--d-accent); }
 .sms-reply .sms-reply-row .sms-phrase[aria-expanded="true"] { background: var(--d-accent-soft); }
 @media (max-width: 380px) { .sms-reply .sms-reply-row .sms-len { display: none; } .sms-reply .sms-reply-row .sms-mkdraft, .sms-reply .sms-reply-row .sms-phrase { padding: 0 4px; font-size: 12px; } }
+/* #1439-3(대표 폴드 펼침 실물 12/12) 단추 줄은 화면 폭이 아니라 답 칸(.sms-reply) 폭 기준 — 두 칸 꼴(대화 칸 ≈445~500)·큰 글씨 설정에서 [보내기]가 잘리지 않게
+   답 칸 ≤520 = 폰 규칙(보내기 = 남는 폭 · 초안·CS문구함 같은 폭, 모자라면 둘이 똑같이 줄어듦) · ≤356(답 칸 안쪽 폭 = 화면 380 꼴) = 글자 수 칸 숨김 · 폭은 답 칸 안쪽(좌우 여백 뺀) 기준 · 넓은 PC 는 종전 그대로 */
+.sms-reply { container: smsreply / inline-size; }
+@container smsreply (max-width: 520px) {
+    .sms-reply .sms-reply-row { gap: 6px; }
+    .sms-reply .sms-reply-row .sms-clear { padding: 0 6px; margin-right: 4px; }
+    .sms-reply .sms-reply-row .sms-mkdraft, .sms-reply .sms-reply-row .sms-phrase { flex: 0 1 6.2em; width: auto; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+    .sms-reply .sms-reply-row .desk-btn.primary { flex: 4 1 7em; min-width: 96px; padding: 0 12px; }   /* 보내기 = 남는 폭을 가장 많이 · 모자라면 초안·CS문구함보다 덜 줄어듦(기준 7em > 6.2em) */
+}
+@container smsreply (max-width: 356px) { .sms-reply .sms-reply-row .sms-len { display: none; } }
 /* 문구 판(body 아래 · .akm-ph) — 폰 = 아래에서 올라오는 판 · PC = 단추 곁 펼침 · z 는 손님 연락 창(970)·사진 보기 위 */
 .akm-ph { position: fixed; inset: 0; z-index: 990; color: var(--d-ink); font-size: 13px; }
 .akm-ph[hidden] { display: none !important; }
@@ -2424,8 +2434,8 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph.is-sheet .akm-ph-card { left: 0; right: 0; bottom: 0; max-height: 72vh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: akm-ph-up 220ms var(--d-ease); }
 /* #1439-2 손잡이 = 진짜 단추(끌기·톡 · 보이는 높이 24 + 위아래 누름 영역 10 = 44) · PC 는 숨김 */
 .akm-ph-grip { display: none; }
-.akm-ph.is-sheet .akm-ph-grip { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none; }
-.akm-ph.is-sheet .akm-ph-grip::before { content: ""; position: absolute; inset: -10px 0 -10px; }
+.akm-ph.is-sheet .akm-ph-grip { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 34px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none; }
+.akm-ph.is-sheet .akm-ph-grip::before { content: ""; position: absolute; inset: 0 0 -10px; }   /* #1439-3 판이 overflow 를 자르므로 위쪽 누름 영역은 단추 안에(34 + 아래 10 = 44) */
 .akm-ph.is-sheet .akm-ph-grip > i { width: 40px; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--d-line); }
 .akm-ph.is-sheet .akm-ph-grip:focus-visible { outline: 2px solid var(--d-accent); outline-offset: -2px; }
 .akm-ph.is-sheet .akm-ph-head { touch-action: none; }   /* 머리 줄도 끌기 · 목록(.akm-ph-body)은 종전 스크롤 */
@@ -2447,7 +2457,7 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-warn .desk-btn.arm { border-color: var(--d-err); color: var(--d-err); }
 .akm-ph-x { flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--d-sub); font-size: 22px; line-height: 1; cursor: pointer; }
 .akm-ph-x:hover { background: var(--d-soft); color: var(--d-ink); }
-.akm-ph-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 12px; }
+.akm-ph-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 12px; scroll-padding-bottom: 64px; }   /* #1439-3 글 칸으로 스크롤할 때 아래 [취소][저장] 줄 뒤에 안 가림 */
 .akm-ph-chips { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 10px 12px; overflow-x: auto; background: var(--d-card); border-bottom: 1px solid var(--d-line); scrollbar-width: none; }
 .akm-ph-chips::-webkit-scrollbar { display: none; }
 .akm-ph-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--d-line); border-radius: 999px; background: var(--d-card); color: var(--d-ink); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
@@ -2471,7 +2481,8 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 .akm-ph-eitem > .akm-ph-in { margin: 0 12px; }
 .akm-ph-in { min-height: 44px; min-width: 0; padding: 0 10px; border: 1px solid var(--d-line); border-radius: 8px; background: var(--d-card); color: var(--d-ink); font: inherit; font-size: 14px; }
 .akm-ph-erow > .akm-ph-in { flex: 1 1 auto; }
-.akm-ph-ta { padding: 8px 10px; line-height: 1.5; resize: vertical; }
+.akm-ph-ta { padding: 8px 10px; line-height: 1.5; resize: none; overflow: hidden; min-height: 66px; }   /* #1439-3 높이는 내용 따라(JS grow) · 판 안쪽만 스크롤 */
+.akm-ph-card { overflow: hidden; contain: paint; }   /* #1439-3 판 밖으로 그려지는 것 0(둥근 모서리·안쪽 스크롤 그대로) */
 .akm-ph-mv, .akm-ph-del { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 1px solid var(--d-line); border-radius: 8px; background: var(--d-card); color: var(--d-sub); font: inherit; font-size: 13px; cursor: pointer; }
 .akm-ph-mv:disabled { opacity: .4; cursor: default; }
 .akm-ph-del.arm { border-color: var(--d-err); color: var(--d-err); font-weight: 700; }

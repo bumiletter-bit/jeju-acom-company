@@ -72,6 +72,8 @@
         el.addEventListener('click', onClick);
         el.addEventListener('keydown', onKey);
         el.addEventListener('change', onChange);
+        el.addEventListener('input', e => { if (e.target && e.target.matches && e.target.matches('[data-itext]')) grow(e.target); });   // #1439-3 칠 때 높이만 따라 늚(값은 안 건드림)
+        el.addEventListener('focusin', e => { const n = e.target; if (n && n.matches && n.matches('input, select, textarea') && n.closest('.akm-ph-body')) requestAnimationFrame(() => { try { n.scrollIntoView({ block: 'nearest' }); } catch (x) { /* 그대로 */ } }); });
         el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove, { passive: false }); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);   // #1439-2 판 높이 끌기(위임 · 처음 한 번만)   // 편집판 종류 고르기 = 그 종류 묶음으로 옮겨 다시 그림(위임 · 처음 한 번만 묶음)
         P.el = el; return el;
     }
@@ -94,6 +96,18 @@
             + d.items.filter(x => x.cat === c.id).map(x => `<button type="button" class="akm-ph-item" data-id="${esc(x.id)}">${x.title.trim() ? `<b class="akm-ph-ttl">${esc(x.title)}</b>` : ''}<span class="akm-ph-txt">${esc(x.text)}</span></button>`).join('') + '</div>').join('');
         body.innerHTML = chips + '<div class="akm-ph-list">' + groups + '</div>';
         body.scrollTop = scroll;
+    }
+    function grow(t) { const b = t.closest('.akm-ph-body'), y = b ? b.scrollTop : 0; t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; if (b && b.scrollTop !== y) b.scrollTop = y; }   // 높이를 잠깐 auto 로 둘 때 목록이 튀지 않게 스크롤 자리 되돌림   // #1439-3 편집 글 칸 = 내용 전체 높이(테두리 2)
+    // #1439-3 대화 칸·머리·답 칸 크기가 바뀌면(자판·구매이력·새 문자·창 돌림) 판 자리를 다시 잼 · 창 resize 가 안 오는 폴드 자판(시각 화면만 줄어듦)도
+    function placeSoon() { if (P.placeRaf) return; P.placeRaf = requestAnimationFrame(() => { P.placeRaf = 0; if (P.el && !P.el.hidden) place(); }); }
+    function watch(th) {
+        if (th && P.watchEl === th) return;
+        if (P.ro) { P.ro.disconnect(); P.ro = null; } P.watchEl = null;
+        if (P.vvOn && window.visualViewport) { window.visualViewport.removeEventListener('resize', placeSoon); window.visualViewport.removeEventListener('scroll', placeSoon); } P.vvOn = false;
+        if (!th) return;
+        P.watchEl = th;
+        if (typeof ResizeObserver === 'function') { P.ro = new ResizeObserver(placeSoon); P.ro.observe(th); th.querySelectorAll(':scope > .sms-th-head, .sms-reply').forEach(n => P.ro.observe(n)); }
+        if (window.visualViewport) { window.visualViewport.addEventListener('resize', placeSoon); window.visualViewport.addEventListener('scroll', placeSoon); P.vvOn = true; }
     }
     function drawEdit(body, hact) {
         const E = P.edit;
@@ -128,14 +142,16 @@
             + (P.conflict ? `<div class="akm-ph-warn" role="alert"><span>다른 분이 먼저 고쳤어요 — 최신 문구를 다시 불러와 주세요.${P.reloadArm ? ' 지금 친 고침은 버려져요.' : ''}</span><button type="button" class="desk-btn sm${P.reloadArm ? ' arm' : ''}" id="akm-ph-reload">${P.reloadArm ? '한 번 더 누르면 다시 불러옴' : '다시 불러오기'}</button></div>` : '')
             + (P.closeArm ? '<div class="akm-ph-warn" role="alert" id="akm-ph-closewarn"><span>저장 안 한 고침이 사라져요 — 한 번 더 닫으면 닫혀요.</span></div>' : '')
             + `<div class="akm-ph-foot"><button type="button" class="desk-btn" id="akm-ph-cancel">취소</button><button type="button" class="desk-btn primary" id="akm-ph-save"${P.saving ? ' disabled aria-busy="true"' : ''}>${P.saving ? '저장하는 중…' : '저장'}</button></div></div>`;
+        body.querySelectorAll('[data-itext]').forEach(grow);   // #1439-3 문구 글 칸 = 내용 전체(펼쳐 다 보며 고침)
     }
     function place() {
         const el = P.el; if (!el) return;
         const card = el.querySelector('.akm-ph-card');
         el.classList.toggle('is-sheet', phone()); el.classList.toggle('is-pop', !phone());
         ['left', 'top', 'bottom', 'right', 'width'].forEach(k => { card.style[k] = ''; });
-        if (phone()) { sheetApply(card); return; }
+        if (phone()) { watch(null); sheetApply(card); return; }   // #1439-3 폰 판 = 대화 칸 지켜보기 뗌(펼친 채 열고 접어도 끌기 중 높이가 안 튐)
         P.full = false; card.style.height = ''; card.style.maxHeight = '';
+        if ((!P.from || !P.from.isConnected) && P.fromId) { const n = document.getElementById(P.fromId); if (n) { P.from = n; n.setAttribute('aria-expanded', 'true'); } }   // #1439-3 대화가 다시 그려져 단추가 바뀌어도 같은 자리
         if (!P.from || !P.from.isConnected) return;
         // #1439-2 폴드 펼침·PC = 대화 칸(.sms-thread · 답 칸이 든 오른쪽 칸) 안에 담김 · 왼쪽 선·폭 = 그 칸 · 답 칸 바로 위 · 높이 = 칸 머리 아래 ~ 답 칸 위
         const th = P.from.closest('.sms-thread'), rp = P.from.closest('.sms-reply') || P.from;
@@ -145,7 +161,8 @@
             const left = Math.max(0, t.left), right = Math.min(innerWidth, t.right);
             card.style.left = left + 'px'; card.style.right = 'auto'; card.style.width = Math.max(0, right - left) + 'px';
             card.style.top = 'auto'; card.style.bottom = (innerHeight - r.top + 4) + 'px';
-            card.style.maxHeight = Math.max(160, r.top - 4 - top - 4) + 'px';
+            const hh = Math.max(160, r.top - 4 - top - 4); card.style.maxHeight = hh + 'px'; card.style.height = hh + 'px';   // #1439-3 머리 아래 ~ 답 칸 위를 꽉(목록·편집 같음 · 안쪽만 스크롤)
+            watch(th);
             return;
         }
         const r = P.from.getBoundingClientRect(), w = Math.min(360, innerWidth - 16), up = r.top - 8, down = innerHeight - r.bottom - 8;
@@ -207,6 +224,7 @@
         const ta = opt.ta && opt.ta.nodeType === 1 ? opt.ta : null; if (!ta) return false;
         if (P.el && !P.el.hidden) { close(); return false; }   // 같은 단추를 다시 누름 = 닫기
         P.ta = ta; P.from = opt.from || null; P.edit = null; P.delArm = ''; P.cat = ''; P.conflict = P.reloadArm = P.closeArm = false; P.full = false; P.drag = null;   /* 다시 열면 72%부터 */   // 열 때마다 「전체」(대표 12/12)
+        P.fromId = (P.from && P.from.id) || '';
         const el = root(); draw(); el.hidden = false; place();
         if (phone() && document.activeElement === ta) ta.blur();   // 자판이 판을 가리지 않게
         if (P.from) P.from.setAttribute('aria-expanded', 'true');
@@ -224,7 +242,7 @@
         el.hidden = true; P.edit = null; P.delArm = ''; P.saving = false; P.conflict = P.reloadArm = P.closeArm = false;
         P.full = false; P.drag = null; clearTimeout(P.animT); { const c = el.querySelector('.akm-ph-card'); if (c) { c.classList.remove('is-anim'); c.style.height = ''; c.style.maxHeight = ''; } }
         window.removeEventListener('keydown', onWinKey, true);
-        window.removeEventListener('resize', place);
+        window.removeEventListener('resize', place); watch(null);
         const from = P.from; if (from) from.setAttribute('aria-expanded', 'false');
         if (!fromPop && P.hist && typeof P.hist.drop === 'function') { try { P.hist.drop(); } catch (e) { /* 그대로 */ } }
         if (!put && from && from.isConnected) from.focus({ preventScroll: true });
@@ -310,5 +328,6 @@
         setHistory: h => { P.hist = h && typeof h === 'object' ? h : null; },
         refresh: () => { P.at = 0; },
         _insert: insert,   // 검증용(실화면은 판에서 누름)
+        _watching: () => !!(P.watchEl || P.ro || P.vvOn),   // 검증용(대화 칸 지켜보기가 걸려 있는지)
     };
 })();

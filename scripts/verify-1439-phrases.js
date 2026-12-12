@@ -407,10 +407,10 @@ async function stressPart(browser) {
 // ── ④ #1439-2(대표 폰 실물 뒤): 폰 판 끌어올림·내림·닫힘·톡 · 미리보기 15px 3줄 · 폴드 펼침·PC = 대화 칸 안 ──
 async function openSmsPage(browser, vp, opt) {
     const ctx = await browser.newContext(Object.assign({ viewport: vp, serviceWorkers: 'block', reducedMotion: opt.motion || 'reduce' }, opt.touch ? { isMobile: true, hasTouch: true } : {}));
-    const st = { data: JSON.parse(JSON.stringify(FAKE)), admin: false, gets: 0, puts: [] }; await fakeApi(ctx, st);
+    const st = { data: JSON.parse(JSON.stringify(FAKE)), admin: !!opt.admin, gets: 0, puts: [] }; await fakeApi(ctx, st);
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
     await pg.goto(B1 + '/', { waitUntil: 'domcontentloaded' });
-    await pg.evaluate(th => { localStorage.setItem('jwt_token', 'mock.token.610'); localStorage.setItem('jwt_user', JSON.stringify({ id: 8, name: '시험직원', position: '대리', role: 'user' })); localStorage.setItem('akm_last_page', 'agent-office'); if (th) localStorage.setItem('akm_ao_theme', th); else localStorage.removeItem('akm_ao_theme'); }, opt.theme || '');
+    await pg.evaluate(([th, adm]) => { localStorage.setItem('jwt_token', 'mock.token.610'); localStorage.setItem('jwt_user', JSON.stringify(adm ? { id: 1, name: '시험대표', position: '대표', role: 'admin' } : { id: 8, name: '시험직원', position: '대리', role: 'user' })); localStorage.setItem('akm_last_page', 'agent-office'); if (th) localStorage.setItem('akm_ao_theme', th); else localStorage.removeItem('akm_ao_theme'); }, [opt.theme || '', !!opt.admin]);
     await pg.reload({ waitUntil: 'networkidle' }).catch(() => { }); await pg.waitForTimeout(1400); await post(B1, '/__mock/reset');
     await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(800);
     if (await pg.evaluate(() => { const m = document.getElementById('desk-plus'); return !!m && m.hidden; })) { await pg.click('#desk-plus-btn'); await pg.waitForTimeout(200); }
@@ -497,6 +497,98 @@ async function sheetFoldPart(browser) {
         ok(pv.fs === '12.5px' && pv.clamp === '3' && (theme ? /174, 180, 203/.test(pv.color) : /102, 112, 133/.test(pv.color)), `${L} PC 목록 = 3줄 · 12.5px·색 종전 그대로(${pv.color})`, pv);
         ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | '));
         await ctx.close();
+    }
+    for (const vp of [{ width: 884, height: 1000 }, { width: 1280, height: 800 }]) {   // #1439-3 편집 꼴도 대화 칸 머리 아래 ~ 답 칸 위를 꽉 · 자판·새 문자·다시 열기 뒤에도
+        const L = `[문자 ${vp.width}×${vp.height} 편집 꼴 자리]`, touch = vp.width < 1000;
+        const { ctx, pg, errs } = await openSmsPage(browser, vp, { touch, admin: true });
+        const press = sel => touch ? pg.tap(sel) : pg.click(sel);
+        const fit = () => pg.evaluate(() => {
+            const el = document.getElementById('akm-ph'); if (!el || el.hidden) return null;
+            const card = el.querySelector('.akm-ph-card'), th = document.getElementById('sms-thread'), rp = th.querySelector('.sms-reply'), hd = th.querySelector('.sms-th-head');
+            const c = card.getBoundingClientRect(), r = rp.getBoundingClientRect(), hb = hd.getBoundingClientRect().bottom, want = Math.max(160, r.top - 4 - hb - 4);
+            const b = el.querySelector('.akm-ph-body');
+            return { h: Math.round(c.height), want: Math.round(want), gap: Math.round(r.top - c.bottom), top: Math.round(c.top), hb: Math.round(hb), ov: getComputedStyle(card).overflow, body: getComputedStyle(b).overflowY, edit: !!el.querySelector('#akm-ph-save') };
+        });
+        const good = x => x && Math.abs(x.h - x.want) <= 2 && x.gap >= 2 && x.gap <= 6 && x.top >= x.hb - 1 && x.ov === 'hidden' && x.body === 'auto';
+        const KB = on => pg.evaluate(([on, H]) => { const c = document.getElementById('desk-sms'); if (on) { c.style.setProperty('--sms-vh', Math.round(H * 0.55) + 'px'); c.style.setProperty('--sms-kb', Math.round(H * 0.45) + 'px'); c.style.setProperty('--sms-vt', '0px'); c.classList.add('sms-kb-on'); } else { ['--sms-vh', '--sms-kb', '--sms-vt'].forEach(k => c.style.removeProperty(k)); c.classList.remove('sms-kb-on'); } }, [on, vp.height]);
+        const steps = [];
+        await press('#sms-phrase'); await pg.waitForSelector('#akm-ph:not([hidden]) .akm-ph-item'); await pg.waitForTimeout(150); steps.push(['열림', await fit()]);
+        await press('#akm-ph-edit'); await pg.waitForSelector('#akm-ph-save'); await pg.waitForTimeout(150); steps.push(['편집 들어감', await fit()]);
+        await KB(true); await pg.waitForTimeout(300); const kbUp = await fit(); steps.push(['자판 뜸(창 크기 그대로 · 문자 창만 줄어듦)', kbUp]);
+        await KB(false); await pg.waitForTimeout(300); steps.push(['자판 내림', await fit()]);
+        await post(B1, '/__mock/push', { id: 6 }); await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(2200); steps.push(['새 문자 도착 뒤', await fit()]);
+        await press('#akm-ph-cancel'); await pg.waitForTimeout(150); steps.push(['편집 나옴', await fit()]);
+        await press('#akm-ph .akm-ph-x'); await pg.waitForTimeout(150);
+        await KB(true); await pg.waitForTimeout(300); await press('#sms-phrase'); await pg.waitForSelector('#akm-ph:not([hidden]) .akm-ph-item'); await pg.waitForTimeout(150);
+        await press('#akm-ph-edit'); await pg.waitForSelector('#akm-ph-save'); await KB(false); await pg.waitForTimeout(400); steps.push(['자판 뜬 채 열고 편집 → 자판 내림(대표 사진 꼴)', await fit()]);
+        await press('#akm-ph-cancel'); await pg.waitForTimeout(100); await press('#akm-ph .akm-ph-item[data-id="pb"]'); await pg.waitForTimeout(200);
+        await press('#sms-phrase'); await pg.waitForSelector('#akm-ph:not([hidden]) .akm-ph-item'); await pg.waitForTimeout(150); steps.push(['문구 고른 뒤 다시 열기', await fit()]);
+        await pg.goBack().catch(() => { }); await pg.waitForTimeout(400);
+        await press('#sms-phrase'); await pg.waitForSelector('#akm-ph:not([hidden]) .akm-ph-item'); await pg.waitForTimeout(150); steps.push(['뒤로가기 뒤 다시 열기', await fit()]);
+        for (const [n, x] of steps) ok(good(x) && (n === '열림' || n.startsWith('자판 뜸') || n.includes('다시 열기') || n === '편집 나옴' || x.edit), `${L} ${n} = 판 높이 ${x && x.h}(가능 높이 ${x && x.want}) · 답 칸 위 틈 ${x && x.gap}px · 판 밖 그림 0(overflow hidden · 안쪽만 스크롤)`, x);
+        if (touch) {   // 펼친 채 열고 폰 폭으로 접음 → 대화 칸 지켜보기 떼짐 · 끌기 판 그대로
+            const w0 = await pg.evaluate(() => window.AkmPhrases._watching());
+            await pg.setViewportSize({ width: 344, height: 780 }); await pg.waitForTimeout(400);
+            const w1 = await pg.evaluate(() => ({ w: window.AkmPhrases._watching(), sheet: document.getElementById('akm-ph').classList.contains('is-sheet'), open: !document.getElementById('akm-ph').hidden }));
+            ok(w0 === true && w1.w === false && w1.sheet && w1.open, `${L} 넓음 → 폰 폭(344)으로 접음 = 대화 칸 지켜보기 떼짐 · 아래 판으로`, [w0, w1]);
+            await pg.setViewportSize(vp); await pg.waitForTimeout(400);
+            ok(await pg.evaluate(() => window.AkmPhrases._watching()), `${L} 다시 펼치면 지켜보기 다시 걸림`);
+        }
+        ok(kbUp && kbUp.h < steps[1][1].h, `${L} 자판이 뜨면 판도 따라 낮아지고(${kbUp && kbUp.h}) 내리면 다시 꽉 참`);
+        ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | '));
+        await ctx.close();
+    }
+    for (const vp of [{ width: 344, height: 780 }, { width: 390, height: 844 }, { width: 884, height: 1000 }]) {   // #1439-3 편집 글 칸 = 내용 전체 높이(안쪽 스크롤 0) · 칠 때 늘어남
+        const L = `[문자 ${vp.width} 편집 글 칸]`;
+        const { ctx, pg, errs } = await openSmsPage(browser, vp, { touch: true, admin: true });
+        await pg.tap('#sms-phrase'); await pg.waitForSelector('#akm-ph-edit'); await pg.tap('#akm-ph-edit'); await pg.waitForSelector('#akm-ph-save'); await pg.waitForTimeout(150);
+        const t0 = await pg.evaluate(() => [...document.querySelectorAll('#akm-ph [data-itext]')].map(t => ({ sh: t.scrollHeight, ch: t.clientHeight, v: t.value.length })));
+        ok(t0.length === 3 && t0.every(t => t.sh <= t.ch + 1) && t0[0].ch > t0[1].ch, `${L} 글 칸 = 내용 전체(안쪽 스크롤 0 · 긴 문구 ${t0[0] && t0[0].ch}px > 짧은 문구 ${t0[1] && t0[1].ch}px)`, t0);
+        const ta = pg.locator('#akm-ph [data-itext]').nth(1); await ta.tap(); await pg.keyboard.press('End');
+        const before = await ta.evaluate(t => ({ h: t.clientHeight, v: t.value }));
+        await pg.keyboard.type('\n시험 줄 하나\n시험 줄 둘\n시험 줄 셋', { delay: 5 }); await pg.waitForTimeout(100);
+        const after = await ta.evaluate(t => ({ h: t.clientHeight, sh: t.scrollHeight, v: t.value }));
+        ok(after.h > before.h && after.sh <= after.h + 1 && after.v === before.v + '\n시험 줄 하나\n시험 줄 둘\n시험 줄 셋', `${L} 칠 때 높이만 따라 늘어남(${before.h} → ${after.h}px) · 친 글 그대로`, [before, after]);
+        const b = await pg.evaluate(() => { const x = document.querySelector('#akm-ph .akm-ph-body'); return { sh: x.scrollHeight, ch: x.clientHeight, ov: getComputedStyle(x).overflowY }; });
+        ok(b.ov === 'auto', `${L} 문구가 많아 길어지면 판 안(목록)이 스크롤 · 판 ${b.ch}/${b.sh}`, b);
+        ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | '));
+        await ctx.close();
+    }
+    // #1439-3(대표 폴드 펼침 실물 21:52) 두 칸 꼴 단추 줄 = 답 칸(.sms-reply) 폭 기준 · 보내기가 잘리지 않음
+    for (const vp of [{ width: 882, height: 1000 }, { width: 884, height: 1000 }, { width: 900, height: 1000 }, { width: 1024, height: 768 }]) for (const theme of ['', 'dark']) {
+        const touch = vp.width < 1000;
+        {   const L = `[문자 ${vp.width}×${vp.height}${theme ? ' 야간' : ''} 두 칸 단추 줄]`;
+            const { ctx, pg, errs } = await openSmsPage(browser, vp, { touch, theme });
+            const ids = { clear: 'sms-clear', len: 'sms-len', ph: 'sms-phrase', mk: 'sms-mkdraft', send: 'sms-send', ta: 'sms-text' };
+            const m = await measure(pg, ids); checkRow(m, L, { w: vp.width, phone: true }, null, true, '보내기');
+            const rr = await pg.evaluate(() => { const rp = document.querySelector('#sms-thread .sms-reply'); return { rp: Math.round(rp.getBoundingClientRect().right), send: Math.round(document.getElementById('sms-send').getBoundingClientRect().right), w: Math.round(rp.getBoundingClientRect().width) }; });
+            ok(rr.send <= rr.rp, `${L} 보내기 오른쪽 끝 ${rr.send} ≤ 답 칸 오른쪽 끝 ${rr.rp}(답 칸 폭 ${rr.w})`, rr);
+            console.log(`     ${L} 답 칸 ${rr.w} · 지우기 ${m.clear && m.clear.w} · 글자 수 ${m.len ? m.len.w : '숨김'} · CS문구함 ${m.ph && m.ph.w} · 초안 ${m.mk && m.mk.w} · 보내기 ${m.send && m.send.w}`);
+            ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | ')); await ctx.close(); }
+        for (const ch of ['talk', 'qna']) {
+            const L = `[${ch === 'talk' ? '톡톡' : '상품문의(초안 없음)'} ${vp.width}×${vp.height}${theme ? ' 야간' : ''} 두 칸 단추 줄]`;
+            const ctx = await browser.newContext(Object.assign({ viewport: vp, reducedMotion: 'reduce' }, touch ? { isMobile: true, hasTouch: true } : {}));
+            const st = { data: JSON.parse(JSON.stringify(FAKE)), admin: false, gets: 0, puts: [] }; await fakeApi(ctx, st);
+            await ctx.route('**/__inbox.html*', async route => { const r = await route.fetch(); const b = (await r.text()).replace('<script src="/ao-inbox.js"></script>', '<script src="/ao-inbox.js"></script><script src="/ao-phrases.js"></script>'); return route.fulfill({ response: r, body: b }); });
+            const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+            await post(B2, '/__mock/reset'); await pg.goto(B2 + '/__inbox.html?ch=' + ch); if (theme) await pg.evaluate(() => document.documentElement.setAttribute('data-ao-theme', 'dark'));
+            const id = ch === 'talk' ? 't1' : 'q1';
+            await pg.waitForSelector(`#inb-list .sms-item[data-id="${id}"] .sms-row`); await pg.click(`#inb-list .sms-item[data-id="${id}"] .sms-row`); await pg.waitForSelector('#inb-phrase'); await pg.waitForTimeout(250);
+            const ids = { clear: 'inb-clear', len: 'inb-len', ph: 'inb-phrase', mk: ch === 'talk' ? 'inb-mkdraft' : null, send: 'inb-send', ta: 'inb-text' };
+            const m = await measure(pg, ids); checkRow(m, L, { w: vp.width, phone: true }, null, ch === 'talk', ch === 'talk' ? '보내기' : '등록');
+            const rr = await pg.evaluate(() => { const rp = document.querySelector('#inb-thread .sms-reply'); return { rp: Math.round(rp.getBoundingClientRect().right), send: Math.round(document.getElementById('inb-send').getBoundingClientRect().right), w: Math.round(rp.getBoundingClientRect().width) }; });
+            ok(rr.send <= rr.rp, `${L} ${ch === 'talk' ? '보내기' : '등록'} 오른쪽 끝 ${rr.send} ≤ 답 칸 오른쪽 끝 ${rr.rp}(답 칸 폭 ${rr.w})`, rr);
+            console.log(`     ${L} 답 칸 ${rr.w} · CS문구함 ${m.ph && m.ph.w}${m.mk ? ' · 초안 ' + m.mk.w : ''} · ${ch === 'talk' ? '보내기' : '등록'} ${m.send && m.send.w}`);
+            ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | ')); await ctx.close();
+        }
+    }
+    {   // 큰 글씨 설정 근사(단추 글 1.3배) · 답 칸 470(900 폭) = 넘침 0 · 보내기 가장 넓음
+        const L = '[문자 900×1000 큰 글씨 1.3배 두 칸 단추 줄]';
+        const { ctx, pg, errs } = await openSmsPage(browser, { width: 900, height: 1000 }, { touch: true });
+        await pg.addStyleTag({ content: '.sms-reply-row .desk-btn{font-size:calc(1em*1.3)!important}' }); await pg.waitForTimeout(150);
+        const m = await measure(pg, { clear: 'sms-clear', len: 'sms-len', ph: 'sms-phrase', mk: 'sms-mkdraft', send: 'sms-send', ta: 'sms-text' });
+        ok(m.rowOver <= 0 && m.send && m.mk && m.send.w > m.mk.w && Math.abs(m.mk.w - m.ph.w) <= 1 && [m.clear, m.ph, m.mk, m.send].every(b => b.h >= 44 && Math.abs(b.t - m.send.t) <= 2), `${L} 넘침 0 · 한 줄 · 44px · 보내기 ${m.send && m.send.w} > 초안 ${m.mk && m.mk.w} = CS문구함 ${m.ph && m.ph.w}`, m);
+        ok(errs.length === 0, `${L} 화면 오류 0`, errs.join(' | ')); await ctx.close();
     }
     {   // 톡톡 탭(ao-inbox.js) 884 = 대화 칸 안
         const L = '[톡톡 884×1000 판 자리]';
