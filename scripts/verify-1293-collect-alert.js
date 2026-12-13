@@ -1,5 +1,6 @@
 // #1293 검증 — 쿠팡 자동수집 실패 알림 = 연속 3번째부터 · 복구 알림은 실패 알림이 나간 때만 · 다른 키는 종전
-//   #1296 = 주기(interval_min) 60분 이하 키도 연속 3번째 · 하루 1회 키·60분 초과·주기 모름 = 종전
+//   #1296 = 주기(interval_min) 60분 이하 키도 연속 3번째 · 하루 1회 키 = 종전(첫 실패 1통)
+//   #1443 = 주기 60분 초과·주기 모름 = 연속 2번째 1통(대표 12/13) · 복구는 실패 알림이 나간 때만
 //   server.js 의 「#1293 연속 실패 알림」 구간 + finishCollect 를 떼어 가짜 pool·notifyTelegram 으로 실행(실DB·텔레그램 0)
 //   node scripts/verify-1293-collect-alert.js
 'use strict';
@@ -71,8 +72,8 @@ function makeEnv(noCol) {
         await E.run(K, true);
         ok(E.sent.length === 1, '다시 3번째 = 1통');
     }
-    console.log('③ 하루 1회·주기 60분 초과·주기 모름 = 종전(1번째 실패 1통 · 복구 1통 · 연속 실패 반복 0)');
-    for (const [K, iv] of [['order', 300], ['coupon_expire_notify', 1440], ['settlement', 1440], ['product_snapshot', 1440], ['cafe24_sync', 1440], ['settlement', 5], ['claim', 61], ['cafe24_guide', undefined], ['lms_guide', null], ['qna', 'x'], ['inquiry', 0]]) {
+    console.log('③ 하루 1회 키 = 종전(1번째 실패 1통 · 복구 1통 · 연속 실패 반복 0)');
+    for (const [K, iv] of [['coupon_expire_notify', 1440], ['settlement', 1440], ['product_snapshot', 1440], ['cafe24_sync', 1440], ['settlement', 5], ['coupon_expire_notify', undefined]]) {
         const E = makeEnv(false);
         const init = { last_status: 'ok', fail_count: null }; if (iv !== undefined) init.interval_min = iv;
         const K0 = K + ' (주기 ' + (iv === undefined ? '칸 없음' : JSON.stringify(iv)) + ')';
@@ -82,6 +83,33 @@ function makeEnv(noCol) {
         ok(E.sent.length === 1, K0 + ' 2회 실패 = 더 안 옴');
         await E.run(K, false);
         ok(E.sent.length === 2 && /자동수집 복구/.test(E.sent[1]), K0 + ' 성공 = 복구 1통');
+    }
+    console.log('③-a #1443 주기 60분 초과·주기 모름 = 연속 2번째 1통 · 1번 뒤 복구 0통 · 알린 뒤 복구 1통');
+    for (const [K, iv] of [['order', 300], ['claim', 61], ['cafe24_guide', undefined], ['lms_guide', null], ['qna', 'x'], ['inquiry', 0], ['order', undefined]]) {
+        const E = makeEnv(false);
+        const init = { last_status: 'ok', fail_count: null }; if (iv !== undefined) init.interval_min = iv;
+        const K0 = K + ' (주기 ' + (iv === undefined ? '칸 없음' : JSON.stringify(iv)) + ')';
+        await E.run(K, true, init);
+        ok(E.sent.length === 0 && E.rows.get(K).fail_count === 1 && E.rows.get(K).last_status === 'fail', K0 + ' 1회 실패 = 알림 0 · 횟수 1');
+        await E.run(K, false);
+        ok(E.sent.length === 0 && E.rows.get(K).fail_count === 0, K0 + ' 1회 뒤 성공 = 복구 0통(실패 알림이 안 나갔으므로)');
+        await E.run(K, true); await E.run(K, true);
+        ok(E.sent.length === 1 && new RegExp('자동수집 실패\\(연속 2번째\\) — coupang_relay_error_504$').test(E.sent[0]), K0 + ' 연속 2회 실패 = 1통 「연속 2번째」', E.sent);
+        await E.run(K, true);
+        ok(E.sent.length === 1, K0 + ' 3번째 = 더 안 옴');
+        await E.run(K, false);
+        ok(E.sent.length === 2 && /자동수집 복구/.test(E.sent[1]), K0 + ' 성공 = 복구 1통');
+    }
+    {   // #1443 발단 사례 = [주문] order 300분 · 12/13 09:52 naver_relay_error_500 1회 → 다음 회차 정상
+        const E = makeEnv(false);
+        await E.run('order', true, { last_status: 'ok', fail_count: 0, interval_min: 300 });
+        ok(E.sent.length === 0, '#1443 [주문] 300분 1회 실패 = 알림 없음');
+        await E.run('order', true);
+        ok(E.sent.length === 1 && /\[주문\] 자동수집 실패\(연속 2번째\)/.test(E.sent[0]), '#1443 [주문] 300분 2회 연속 = 알림 1통', E.sent);
+        await E.run('order', false);
+        ok(E.sent.length === 2 && /자동수집 복구/.test(E.sent[1]), '#1443 [주문] 그 뒤 성공 = 복구 1통');
+        const d = E.ctx.collectAlertDecide;
+        ok(d({ key: 'order', interval_min: 300, last_status: 'fail', fail_count: null }, 'ok').alert === 'recover' && d({ key: 'order', interval_min: 300, last_status: 'fail', fail_count: null }, 'fail').alert === null, '#1443 칸 NULL + 직전 실패 = 이미 알린 것으로(성공 = 복구 1통 · 또 실패 = 0통)');
     }
     console.log('③-b #1296 주기 60분 이하 키 = 연속 3번째 1통 · 1~2번 뒤 복구 0통');
     for (const [K, iv] of [['qna', 3], ['inquiry', 3], ['kakao_notify', 3], ['cafe24_notify', 3], ['experience_store', 5], ['claim', 10], ['naver_mail_index', 10], ['lms_guide', 30], ['cafe24_guide', 30], ['welcome_notify', 30], ['order', 60]]) {
@@ -104,8 +132,8 @@ function makeEnv(noCol) {
         ok(d({ key: 'qna', interval_min: 3, last_status: 'fail', fail_count: null }, 'ok').alert === 'recover', '주기 짧은 키라도 칸 NULL + 직전 실패 = 이미 알린 것으로 → 복구 1통');
         ok(d({ key: 'coupang_notify', interval_min: 1440, last_status: 'ok', fail_count: 0 }, 'fail').alert === null, '쿠팡은 주기와 무관하게 3번째(종전 #1293)');
     }
-    console.log('③-c (종전 꼴 그대로 · 주기 칸 없는 줄)');
-    for (const K of ['order', 'cafe24_guide', 'coupon_expire_notify', 'lms_guide']) {
+    console.log('③-c (하루 1회 키 · 주기 칸 없는 줄 = 종전 꼴 그대로 · 다른 키의 칸 없는 줄은 ③-a)');
+    for (const K of ['coupon_expire_notify', 'cafe24_sync']) {
         const E = makeEnv(false);
         await E.run(K, true, { last_status: 'ok', fail_count: null });
         ok(E.sent.length === 1 && /자동수집 실패 — coupang_relay_error_504$/.test(E.sent[0]), K + ' 1회 실패 = 1통(「연속」 글 없음 = 종전 문구)');

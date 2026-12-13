@@ -11844,13 +11844,14 @@ const COLLECT_ALERT_AFTER = { coupang: 3 };   // 앞머리(키 '_' 앞) → 몇 
 // #1296(대표 11/25 「자사도 그렇고 이런게 너무 잦게 와」 · 발단 = 상품문의 relay timeout 1회 뒤 저절로 복구) = 자주 도는 수집(주기 60분 이하)도 연속 3번째 실패에 1통 · 복구는 그 알림이 나간 때만
 //   하루 1회 키(실행 시각 앵커 = 틱이 주기를 안 씀)·주기 60분 초과(order 300분 등)·주기 모름 = 종전 첫 실패 1통(3번을 기다리면 몇 시간~며칠 늦음)
 const COLLECT_ALERT_DAILY = new Set(['settlement', 'product_snapshot', 'cafe24_sync', 'coupon_expire_notify']);   // naverAutoCollectTick 의 하루 1회 갈래와 같은 목록
-const COLLECT_ALERT_FREQ_MAX_MIN = 60, COLLECT_ALERT_FREQ_AFTER = 3;
+// #1443(대표 12/13 「2번 연속 오류 시 알림 오도록 해 · 그게 확실하니깐」 · 발단 = [주문] naver_relay_error_500 1회) = 주기 60분 초과·주기 모름 키는 연속 2번째 실패에 1통(위 「종전 첫 실패 1통」은 낡음) · 하루 1회 키 = 1 그대로(2번째를 기다리면 하루 늦음) · 60분 이하·쿠팡 = 3 그대로
+const COLLECT_ALERT_FREQ_MAX_MIN = 60, COLLECT_ALERT_FREQ_AFTER = 3, COLLECT_ALERT_SLOW_AFTER = 2;
 function collectAlertAfter(key, intervalMin) {
     const k = String(key || ''), n = COLLECT_ALERT_AFTER[k.split('_')[0]];
     if (n > 1) return n;
     if (COLLECT_ALERT_DAILY.has(k)) return 1;
     const iv = Number(intervalMin);
-    return intervalMin != null && Number.isFinite(iv) && iv > 0 && iv <= COLLECT_ALERT_FREQ_MAX_MIN ? COLLECT_ALERT_FREQ_AFTER : 1;
+    return intervalMin != null && Number.isFinite(iv) && iv > 0 && iv <= COLLECT_ALERT_FREQ_MAX_MIN ? COLLECT_ALERT_FREQ_AFTER : COLLECT_ALERT_SLOW_AFTER;
 }
 // r = 회차 시작 때 읽은 줄(last_status·fail_count·interval_min) · status = 'ok'|'fail' → { count: 새 연속 횟수, alert: 'fail'|'recover'|null }
 function collectAlertDecide(r, status) {
