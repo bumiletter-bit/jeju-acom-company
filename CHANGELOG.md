@@ -1,3 +1,11 @@
+## v5.9.923 (2026-12-13) — #1442 배포 백업 줄이기 = DB 건드리는 배포만 백업 · 큰 표 8개는 바뀐 줄만 덧붙임
+
+- **발단**: 대표 12/13 「수정건이나 추가건이 없으면 백업하지 않아야 해」·「있는 파일에 추가만 올라가서 빨리」(922 같은 화면 배포도 백업 약 15분).
+- **A deploy.js**: 직전 배포 버전 → HEAD diff(-U3 덩어리 기준)에 initDB·CREATE/ALTER/DROP·ADD COLUMN·RENAME·TRUNCATE·UPDATE/DELETE/INSERT·DO UPDATE·naverCfgSet(·db-backup/restore/schema·package 가 있으면 백업 · 애매하면 백업 · public·docs·md·version·verify 는 안 봄 · 강제 = `npm run deploy -- --backup` / `-- --no-backup`(같이 쓰면 멈춤) · 건너뛰면 「② DB 백업 건너뜀」+까닭. 그 밖 단계 무변경.
+- **B db-backup.js·db-delta.js·db-restore.js**: 배포 백업(BACKUP_DELTA=1)일 때만 sms_images·report_files·lms_guide_log·kakao_notify_log·pending_orders·coupang_item_backups·naver_product_backups·tax_invoices = 줄 지문(id·md5 · UTC·ISO 고정)으로 지난번과 비교해 지움·바뀜·새 줄만 덧붙임(delta/ 폴더) · 사슬 sha256 확인·없거나 깨지면 새 바탕·20번 넘으면 새 바탕 · 복원은 표지 자리에서 바탕+덧붙임 같은 트랜잭션 · 매일·매주·나스 07시·손 백업은 통째 그대로(출력 바이트 같음). 🔴 delta/·base_·add_·fp_ 파일을 손으로 지우지 말 것(docs/DB_복원_절차.md).
+- **실측**: 지문 8표 55초(실DB 읽기 1회) · 첫 덧붙임 백업은 새 바탕이라 약 1분 더 김 · 그 뒤 화면 배포 = 백업 0.
+- **검증**: verify-1442 54/54(가짜 git 판정 · PGlite 덧붙임 3회+ 복원 해시 같음 · 깨짐 거절) · verify-1334 28/28 · verify-1399 19/19 · 워커1 읽기 점검(막을 것 0 · 판정 빈틈 3가지 반영). **남는 한계** = 키워드가 바뀐 줄에서 3줄 넘게 떨어진 긴 SQL 가운데 값만 바뀌면 못 잡음(그땐 --backup).
+
 ## v5.9.922 (2026-12-13) — #1441 CS문구함 [문구 편집] = 로그인한 직원 누구나
 
 - **발단**: 대표 12/13 「모든 직원이 추가 편집할 수 있도록 해 줘」(종전 = 관리자 대표·조가영만).

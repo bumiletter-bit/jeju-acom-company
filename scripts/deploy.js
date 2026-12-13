@@ -2,6 +2,7 @@
 // 사용법: npm run deploy
 // #1399 맨 앞 = 문법 확인(서버 진입 파일·그 1단계 require·public .js · 실패면 백업 전에 멈춤 · --desk-only 는 안 함)
 // 절차: ⓪직전 배포가 실서버에 반영됐는지(#1310) → ①커밋 안 된 변경 확인 → ②DB 백업 (실패 시 배포 중단) → ③버전 태그 → ④git push (Render 자동 배포) → ⑤실서버 반영 확인(#1310)
+// #1442 ② = DB 를 건드리는 배포에만(직전 배포 태그 → HEAD diff · 애매하면 백업 · --backup / --no-backup) · 할 때는 큰 표를 줄 지문 덧붙임(scripts/db-delta.js · BACKUP_DELTA=0 = 통째)
 // #1310(대표 11/27 「이런 시행착오가 안 나오도록」): 11/27 v5.9.859 가 Render 기동에서 죽었는데(DB 초기화 시간 초과) 20분 넘게 몰랐다
 //   → push 뒤 공개 버전 길(/api/public/version · 로그인 없음 · 버전 글자만)을 15초마다 최대 9분 읽어 새 버전이 떴는지 확인
 //   → 다음 배포를 시작할 때 직전 배포(origin/main 의 version.js)가 실서버에 떠 있는지 먼저 확인 · 아니면 멈춤(연달아 배포로 겹치는 것 막기)
@@ -100,6 +101,90 @@ function syntaxCheck({ root = ROOT, files = null, runner = null } = {}) {
     return { ok: bad.length === 0 && list.length > 0, files: list.length, bad };
 }
 
+// #1442(대표 12/13 「수정건이나 추가건이 없으면 백업하지 않아야 해」) ② DB 백업을 DB 를 건드리는 배포에만
+//   직전 배포 태그(origin/main 의 version.js 버전) → HEAD 의 git diff(-U3) 에서 바뀐 줄이 하나라도 있는 덩어리(hunk) 전체를 읽어 판정 · 🔴 애매하면 백업(놓치는 쪽보다 하는 쪽)
+//   덩어리 = @@ 머리의 함수 이름 + 앞뒤 맥락 3줄 + 더하고 뺀 줄을 줄바꿈으로 이어 봄 → 여러 줄 SQL 의 값 목록·WHERE 줄만 바뀜 · UPDATE 와 SET 이 다른 줄 · initDB 함수 안쪽 줄도 잡힘(워커1 점검 12/13)
+//   백업 = ①db-backup·db-restore·db-schema-dump·db-schema.sql 이 바뀜 ②package.json·package-lock.json 이 바뀜(pg 등 의존성 · 애매)
+//          ③덩어리에 initDB · CREATE/ALTER/DROP TABLE·INDEX 등 · ADD COLUMN · RENAME · TRUNCATE ④덩어리에 UPDATE … SET · DO UPDATE · DELETE FROM · INSERT INTO · naverCfgSet((기동 마이그레이션·시드·설정 쓰기인지 글로는 못 가림 = 애매 → 백업)
+//          ⑤기준 태그를 못 찾음·git diff 실패
+//   안 읽는 파일 = public/(브라우저 코드 · DB 못 씀) · docs/ · *.md · version.js · scripts/verify-*(검증 · 배포 뒤 안 돎) · 그 밖 글이 아닌 파일
+//   강제 = --backup(무조건 함) · --no-backup(무조건 건너뜀) · npm 으로는 npm run deploy -- --no-backup
+const BK_DB_FILES = /^scripts\/(db-backup\.js|db-restore\.js|db-schema-dump\.js|db-schema\.sql)$/;
+const BK_DEP_FILES = /^(package\.json|package-lock\.json)$/;
+const BK_SKIP = /^(public\/|docs\/)|\.md$|^version\.js$|^scripts\/verify-[^/]*$/i;
+const BK_RULES = [
+    ['initDB', /\binitDB\b/],
+    ['표·색인 틀', /\b(CREATE|ALTER|DROP)\s+(TABLE|(UNIQUE\s+)?INDEX|SEQUENCE|VIEW|MATERIALIZED\s+VIEW|TYPE|EXTENSION|SCHEMA|TRIGGER|FUNCTION)\b/i],
+    ['칸 더하기·이름 바꾸기', /\b(ADD|DROP|ALTER)\s+COLUMN\b|\bRENAME\s+(COLUMN|TO|CONSTRAINT)\b|\bADD\s+CONSTRAINT\b/i],
+    ['TRUNCATE', /\bTRUNCATE\b/i],
+    ['자료 고치기(UPDATE)', /\bUPDATE\s+("?[\w.]+"?)(\s+(AS\s+)?\w+)?\s+SET\b/i],
+    ['자료 고치기(DO UPDATE)', /\bDO\s+UPDATE\b/i],
+    ['설정 쓰기(naverCfgSet)', /\bnaverCfgSet\s*\(/],
+    ['자료 지우기(DELETE)', /\bDELETE\s+FROM\b/i],
+    ['자료 넣기(INSERT)', /\bINSERT\s+INTO\b/i],
+];
+
+// diff 글(-U3) → [{ file, binary, lines:[바뀐 줄만], hunks:[{ head, lines:[{ sign(' '·'+'·'-'), text }], changed }] }] · core.quotepath=false 로 한글 경로 그대로
+function parseDiff(text) {
+    const files = []; let cur = null, hunk = null;
+    for (const ln0 of String(text || '').split('\n')) {
+        const ln = ln0.replace(/\r$/, '');
+        const m = /^diff --git a\/(.*) b\/(.*)$/.exec(ln);
+        if (m) { cur = { file: m[2], lines: [], hunks: [], binary: false }; hunk = null; files.push(cur); continue; }
+        if (!cur) continue;
+        if (/^Binary files /.test(ln)) { cur.binary = true; continue; }
+        const h = /^@@ [^@]* @@ ?(.*)$/.exec(ln);
+        if (h) { hunk = { head: h[1] || '', lines: [], changed: false }; cur.hunks.push(hunk); continue; }
+        if (!hunk) continue;   // --- a/ · +++ b/ · index · mode 줄
+        if (ln[0] === '+' || ln[0] === '-') { const l = { sign: ln[0], text: ln.slice(1) }; hunk.lines.push(l); hunk.changed = true; cur.lines.push(l); }
+        else if (ln[0] === ' ') hunk.lines.push({ sign: ' ', text: ln.slice(1) });
+    }
+    return files;
+}
+
+// 판정(순수 함수) — { backup, why, hits:[{ file, rule, text }] }
+function backupDecision(files) {
+    const hits = [];
+    for (const f of files) {
+        const p = f.file.replace(/\\/g, '/');
+        if (BK_DB_FILES.test(p)) { hits.push({ file: p, rule: '백업·복원 도구·틀 파일', text: '' }); continue; }
+        if (BK_DEP_FILES.test(p)) { hits.push({ file: p, rule: '의존성(애매)', text: '' }); continue; }
+        if (BK_SKIP.test(p) || f.binary) continue;
+        // 바뀐 줄이 있는 덩어리마다 머리 + 맥락 + 바뀐 줄을 줄바꿈으로 이어 규칙을 봄(\s 가 줄바꿈도 넘음) · 파일마다 첫 덩어리만 적음
+        const hunks = f.hunks && f.hunks.length ? f.hunks : [{ head: '', lines: f.lines || [], changed: true }];
+        for (const hk of hunks) {
+            if (!hk.changed) continue;
+            const body = [hk.head, ...hk.lines.map(l => l.text)].join('\n');
+            let hit = null;
+            for (const [name, re] of BK_RULES) { const mm = re.exec(body); if (mm) { hit = { name, at: mm.index, len: mm[0].length }; break; } }
+            if (hit) {
+                hits.push({ file: p, rule: hit.name, text: body.slice(Math.max(0, hit.at - 30), hit.at + hit.len + 50).replace(/\s+/g, ' ').trim().slice(0, 120) });
+                break;
+            }
+        }
+    }
+    if (hits.length) return { backup: true, why: `DB 를 바꿀 수 있는 변경 ${hits.length}개 파일`, hits };
+    return { backup: false, why: 'DB 바꾸는 코드 없음', hits };
+}
+
+// 기준 태그 → diff 수집 → 판정 · 무엇이 실패해도 백업 쪽 · git 은 주입 가능(검증용)
+function decideBackup({ argv = process.argv, prev = null, git = cmd => run(cmd, { quiet: true, maxBuffer: 512 << 20 }), version = null } = {}) {
+    const force = argv.includes('--backup'), skip = argv.includes('--no-backup');
+    if (force && skip) return { backup: null, why: '--backup 과 --no-backup 을 같이 쓸 수 없어요' };
+    if (force) return { backup: true, why: '--backup(강제)', hits: [] };
+    if (skip) return { backup: false, why: '--no-backup(강제)', hits: [] };
+    const has = t => { try { git(`git rev-parse -q --verify "refs/tags/${t}^{commit}"`); return true; } catch (_) { return false; } };
+    let base = prev && has(prev) ? prev : null;
+    if (!base) {   // origin/main 버전의 태그가 없으면 HEAD 에서 가장 가까운 v 태그(지금 버전 태그는 뺌)
+        try { const t = String(git(`git describe --tags --abbrev=0 --match "v[0-9]*"${version ? ` --exclude "${version}"` : ''} HEAD`)).trim(); if (t) base = t; } catch (_) { /* 없음 */ }
+    }
+    if (!base) return { backup: true, why: '기준 배포 태그를 못 찾음(애매 → 백업)', hits: [] };
+    let text;
+    try { text = git(`git -c core.quotepath=false diff --no-color --no-ext-diff --no-renames -U3 "${base}" HEAD`); }
+    catch (e) { return { backup: true, why: `git diff 실패(${String((e && e.message) || e).slice(0, 80)}) → 백업`, hits: [], base }; }
+    return { ...backupDecision(parseDiff(text)), base };
+}
+
 function bigWarn(lines) {
     const bar = '🔴'.repeat(20);
     console.error('\n' + bar);
@@ -125,9 +210,11 @@ async function main() {
     console.log(`문법 확인 ${sc.files}개 통과`);
 
     // ⓪ 직전 배포가 실서버에 반영됐는지(#1310)
+    let prevV;   // #1442 ② 백업 판정의 기준 태그로도 씀
     if (process.env.DEPLOY_SKIP_LIVE_CHECK === '1') console.log('⓪ 직전 배포 반영 확인 건너뜀(DEPLOY_SKIP_LIVE_CHECK=1)');
     else {
         const prev = prevDeployedVersion();
+        prevV = prev;
         const c = prev ? await checkPrevLive(prev) : { ok: false, error: 'origin/main 의 version.js 를 못 읽음' };
         if (!c.ok) {
             bigWarn([c.error ? `실서버 버전을 못 읽었어요(${c.error})` : `직전 배포 ${prev} 가 실서버에 아직 없어요(지금 실서버 = ${c.live})`,
@@ -146,9 +233,21 @@ async function main() {
     }
 
     // ② DB 백업 — 실패하면 여기서 즉시 중단 (execSync가 throw)
+    //   #1442 DB 를 건드리는 배포에만(decideBackup) · 강제(--backup·--no-backup)면 git 을 안 읽음 · 직전 배포 버전은 ⓪ 에서 읽은 것(건너뛰었으면 여기서)
+    //   종전 줄은 그대로 두고 건너뜀은 break 로(블록 들여쓰기를 바꾸지 않음 · verify-1399 ⑤)
+    const forced = process.argv.includes('--backup') || process.argv.includes('--no-backup');
+    if (!forced && prevV === undefined) { try { prevV = prevDeployedVersion(); } catch (_) { prevV = null; /* 못 읽음 = 가까운 태그 */ } }
+    const bk = decideBackup({ prev: prevV || null, version: VERSION });
+    if (bk.backup === null) { bigWarn([bk.why]); process.exit(1); }
+    backupStep: {
+    if (!bk.backup) { console.log(`② DB 백업 건너뜀(까닭: ${bk.why}${bk.base ? ' · 기준 ' + bk.base : ''})`); break backupStep; }
     console.log('② DB 백업 실행...');
+    if (!forced) console.log(`   까닭: ${bk.why}${bk.base ? ' · 기준 ' + bk.base : ''}`);
+    for (const h of (bk.hits || []).slice(0, 6)) console.log(`   · ${h.file} — ${h.rule}${h.text ? ' : ' + h.text : ''}`);
+    if (process.env.BACKUP_DELTA !== '0') process.env.BACKUP_DELTA = '1';   // #1442 배포 백업은 큰 표를 덧붙임(scripts/db-delta.js) · 통째로 받으려면 BACKUP_DELTA=0 npm run deploy
     run(`node "${path.join(__dirname, 'db-backup.js')}" ${VERSION}`);
     if (NAS.isNas() && !process.env.BACKUP_DIR) { console.log('   💾 ' + NAS.freeLine(NAS.nasBackupDir())); const gone = NAS.pruneBackups(NAS.nasBackupDir()); if (gone.length) console.log(`   🧹 오래된 배포 백업 ${gone.length}개 지움(최근 ${NAS.KEEP}개만)`); }
+    }
 
     // ③ 버전 태그 (-dev 버전은 태그 생략, 정식 버전만)
     if (!VERSION.includes('-dev')) {
@@ -226,3 +325,4 @@ if (require.main === module && process.argv.includes('--desk-only')) {   // #131
     });
 }
 module.exports = { liveVersion, waitLive, checkPrevLive, deskPull, nasDeskPull, syntaxTargets, syntaxCheck };
+Object.assign(module.exports, { parseDiff, backupDecision, decideBackup });   // #1442

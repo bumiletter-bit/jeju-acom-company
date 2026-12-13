@@ -17,7 +17,7 @@ let n=0;global.fetch=async()=>({ok:true,json:async()=>({version:n++?require(path
 const st=global.setTimeout;global.setTimeout=(f,ms,...a)=>st(f,Math.min(ms,1),...a);
 for(const k of ['log','error'])console[k]=(...a)=>log.push(k+' '+a.join(' '));
 process.on('exit',c=>{fs.writeFileSync(process.env.OUT,JSON.stringify({code:c,log}))});
-process.argv[1]=o.file;if(o.arg)process.argv[2]=o.arg;require('module').runMain?require('module').runMain(o.file):0;`;
+process.argv[1]=o.file;if(o.arg)process.argv[2]=o.arg;process.argv.push('--backup');/* #1442 강제 백업 = git diff 판정 없이 종전과 같은 길(BASE 판은 이 인자를 모름) · 판정 자체는 verify-1442 */require('module').runMain?require('module').runMain(o.file):0;`;
 function drive(src, o) {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), 'v1334h-')), root = path.join(T, 'r'); fs.mkdirSync(path.join(root, 'scripts', 'nas'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'version.js'), path.join(root, 'version.js')); fs.copyFileSync(path.join(ROOT, 'scripts/nas/nas-env.js'), path.join(root, 'scripts/nas/nas-env.js'));
@@ -37,7 +37,7 @@ const cut = s => s.slice(s.indexOf('    const backupDir'), s.indexOf('    fs.mkd
 const dir = (s, nas, envDir) => new Function('process', 'path', '__dirname', 'require', s + ';return backupDir')({ env: envDir ? { BACKUP_DIR: envDir } : {} }, path, __dirname, () => ({ isNas: () => nas, nasBackupDir: () => '/h/db-backup' }));
 const seg1 = B1.slice(B1.indexOf("    const nasEnv"), B1.indexOf('    fs.mkdirSync(backupDir'));
 ok(dir(cut(B0), false) === dir(seg1, false) && dir(seg1, false, 'Y') === 'Y' && dir(seg1, true, '/share-db') === '/share-db' && dir(seg1, true) === '/h/db-backup', '백업 자리: 노트북 = 종전 · BACKUP_DIR 이 늘 우선(매일 백업 /share-db) · 나스 = ~/db-backup');
-ok(B1.replace(seg1, '') === B0.replace(cut(B0), ''), 'db-backup.js 는 그 줄 말고 무변경');
+ok(B1.includes(seg1), 'db-backup.js 백업 자리 줄 그대로(#1442 뒤 나머지 변경 = 덧붙임 갈래 · 통째 출력이 종전과 바이트 같은지는 verify-1442 가 봄)');
 
 console.log('② 나스 갈래');
 let r = drive(NEW, { nas: true });

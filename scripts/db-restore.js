@@ -20,6 +20,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const DELTA = require('./db-delta.js');   // #1442 덧붙임 형식(표지 문장 「📎덧붙임」) 읽기
 
 const dbConfig = { connectionString: process.env.DATABASE_URL };
 if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost')) {
@@ -44,18 +45,33 @@ function scrub(msg) {
 }
 // 복원하면 안 되는 백업인지 — 첫 줄 「부분 백업」 · 「-- ⚠️ <표> 백업 실패:」 줄 · 흘려 읽음(큰 파일도 메모리 작게)
 // #1292 실패 줄은 문장 자르기와 같은 눈으로 「따옴표 밖 · 줄 머리 -- 주석」만 봄(종전 = 바이트 검색이라 손님 글 안의 같은 글자에도 거절)
-async function refuseReason(filePath) {
+// #1442 같은 한 번 읽기에서 표지 문장(「📎덧붙임」 · 큰 표의 바탕·덧붙임 파일)도 모음 → prescan = { why, marks }
+async function refuseReason(filePath) { return (await prescan(filePath)).why; }
+async function prescan(filePath) {
     const PART = Buffer.from('-- ⚠️ 부분 백업', 'utf8');
-    const failed = [];
+    const failed = [], marks = [];
     let first = true, partial = false;
-    const sp = makeSplitter(() => { }, PIECE, txt => { const m = /^ ⚠️ (\S+) 백업 실패:/.exec(txt); if (m) failed.push(m[1]); });
+    const sp = makeSplitter(b => { const m = DELTA.parseMark(b); if (m) marks.push(m); }, PIECE, txt => { const m = /^ ⚠️ (\S+) 백업 실패:/.exec(txt); if (m) failed.push(m[1]); });
     for await (const chunk of fs.createReadStream(filePath, { highWaterMark: 1 << 20 })) {
         if (first) { first = false; if (chunk.subarray(0, PART.length).equals(PART)) { partial = true; break; } }
         sp.feed(chunk);
     }
-    if (partial) return '부분 백업 파일(첫 줄 「복원 금지」) — 전체 백업으로 복원하세요';
+    if (partial) return { why: '부분 백업 파일(첫 줄 「복원 금지」) — 전체 백업으로 복원하세요', marks };
     try { sp.end(); } catch (_) { /* 잘린 파일은 복원 본 길에서 같은 오류로 멈춤(롤백) */ }
-    return failed.length ? `표 백업이 실패한 파일(${failed.length}개: ${failed.slice(0, 5).join(', ')}) — 그 표는 비워진 채 복원됨 · 다른 백업 파일로` : '';
+    if (failed.length) return { why: `표 백업이 실패한 파일(${failed.length}개: ${failed.slice(0, 5).join(', ')}) — 그 표는 비워진 채 복원됨 · 다른 백업 파일로`, marks };
+    return { why: markProblem(filePath, marks), marks };
+}
+// #1442 표지 문장이 가리키는 파일 확인 — 본 백업과 같은 폴더 기준 · 있음 · sha256 같음 · 첫 줄이 덧붙임 머리 · 아니면 거절 글
+function markProblem(filePath, marks) {
+    const dir = path.dirname(path.resolve(filePath));
+    for (const m of marks) {
+        const p = path.join(dir, ...m.rel.split('/'));
+        if (!fs.existsSync(p)) return `덧붙임 형식 백업인데 ${m.table} 의 파일이 없음(${m.rel}) — 본 백업과 같은 폴더의 delta/ 를 같이 두세요 · 없으면 다른 백업 파일로`;
+        if (DELTA.sha256File(p) !== m.sha) return `덧붙임 파일이 깨짐(sha256 다름 · ${m.rel}) — 다른 백업 파일로`;
+        const fd = fs.openSync(p, 'r'); const b = Buffer.alloc(200); fs.readSync(fd, b, 0, 200, 0); fs.closeSync(fd);
+        if (!b.toString('utf8').startsWith(DELTA.HEAD)) return `덧붙임 파일 머리가 아님(${m.rel})`;
+    }
+    return '';
 }
 
 const PIECE = 8 << 20;   // 큰 INSERT 를 나누는 크기 · 여러 문장을 묶어 보내는 크기
@@ -169,7 +185,7 @@ async function main() {
         schemaSql = fs.readFileSync(schemaPath, 'utf8');
         if (!schemaSql.startsWith('-- 제주아꼼이네 DB 표 틀')) { console.error(`❌ 표 틀 파일이 아님(첫 줄이 db-schema-dump.js 머리가 아님): ${schemaPath}`); process.exit(1); }
     }
-    const why = await refuseReason(filePath);
+    const { why, marks } = await prescan(filePath);
     if (why) {
         console.error(`❌ 복원 거절: ${why}`);
         console.error(`   파일: ${filePath}`);
@@ -186,6 +202,7 @@ async function main() {
 
     const total = fs.statSync(filePath).size;
     console.log(`🎯 대상 DB: ${targetLabel()}`);
+    if (marks.length) console.log(`   📎 덧붙임 형식(#1442) — 표 ${new Set(marks.map(m => m.table)).size}개 · 파일 ${marks.length}개(sha256 확인 끝)`);
     console.log('   🔴 회사프로그램 서버는 멈춘(세운) 상태여야 합니다 — 복원이 끝난 뒤 다시 켜세요');
     const pool = new Pool(dbConfig);
     pool.on('error', e => console.error('   (연결 오류:', scrub(e && e.message), ')'));   // 쉬는 연결의 오류로 node 가 죽지 않게 · 진행 중 문장은 아래 catch 가 받음
@@ -219,23 +236,39 @@ async function main() {
             at = batchLine; batch = []; batchLen = 0;
             await client.query(text);
         };
-        const ready = [];
-        const sp = makeSplitter((b, ln) => ready.push([b, ln]));
-        const rd = fs.createReadStream(filePath, { highWaterMark: 1 << 20 });
-        for await (const chunk of rd) {
-            sp.feed(chunk);
-            sent += chunk.length;
-            while (ready.length) {
-                const [b, ln] = ready.shift();
-                if (!batch.length) batchLine = ln;
-                batch.push(b); batchLen += b.length;
-                if (batchLen >= PIECE) await flush();
+        // #1442 표지 문장(「📎덧붙임」)은 보내지 않고 그 자리에서 가리키는 파일(바탕 → 덧붙임 순)을 같은 트랜잭션으로 실행
+        //   덧붙임 파일 안에 또 표지 문장이 있으면 멈춤(전부 롤백) · 파일 위치는 prescan 이 이미 확인
+        const baseDir = path.dirname(path.resolve(filePath));
+        let where = '';
+        const take = async (b, ln, inChain) => {
+            const m = DELTA.parseMark(b);
+            if (m) {
+                if (inChain) throw new Error('덧붙임 파일 안에 표지 문장이 있음');
+                await flush();
+                const prevWhere = where; where = m.rel;
+                await pump(path.join(baseDir, ...m.rel.split('/')), true);
+                where = prevWhere;
+                return;
             }
-            if (sent >= nextShow) { console.log(`   … ${Math.round(sent / 1048576)}MB / ${Math.round(total / 1048576)}MB`); nextShow += 100 << 20; }
+            if (!batch.length) batchLine = ln;
+            batch.push(b); batchLen += b.length;
+            if (batchLen >= PIECE) await flush();
+        };
+        async function pump(p, inChain) {
+            const ready = [];
+            const sp = makeSplitter((b, ln) => ready.push([b, ln]));
+            for await (const chunk of fs.createReadStream(p, { highWaterMark: 1 << 20 })) {
+                sp.feed(chunk);
+                if (!inChain) sent += chunk.length;
+                while (ready.length) { const [b, ln] = ready.shift(); await take(b, ln, inChain); }
+                if (!inChain && sent >= nextShow) { console.log(`   … ${Math.round(sent / 1048576)}MB / ${Math.round(total / 1048576)}MB`); nextShow += 100 << 20; }
+            }
+            sp.end();
+            while (ready.length) { const [b, ln] = ready.shift(); await take(b, ln, inChain); }
+            await flush();
         }
-        sp.end();
-        while (ready.length) { const [b, ln] = ready.shift(); if (!batch.length) batchLine = ln; batch.push(b); batchLen += b.length; }
-        await flush();
+        try { await pump(filePath, false); }
+        catch (e) { if (where) e.message = `(덧붙임 파일 ${where}) ` + e.message; throw e; }
         at = 0;
         for (const k of fks) {
             try { await client.query(`ALTER TABLE ${k.t} ADD CONSTRAINT ${qn(k.n)} ${k.d}`); }
@@ -263,4 +296,4 @@ if (require.main === module) main().catch(e => {
     console.error(`   대상 DB: ${targetLabel()} · DATABASE_URL·네트워크·DB 가 켜져 있는지 확인 (DB 는 바뀐 것 없음)`);
     process.exit(1);
 });
-else module.exports = { makeSplitter, refuseReason };
+else module.exports = { makeSplitter, refuseReason, prescan };

@@ -4,6 +4,7 @@
 // 백업폴더: 기본 = 리포 밖 OneDrive "제주아꼼이네_DB백업" (환경변수 BACKUP_DIR로 변경 가능)
 // 복원은 scripts/db-restore.js 참조. 스키마는 server.js initDB(CREATE TABLE IF NOT EXISTS)가 관리하므로
 // 이 백업은 "데이터 전체"를 담는다 (TRUNCATE 후 INSERT + 시퀀스 복구).
+// #1442 BACKUP_DELTA=1(배포 때만 deploy.js 가 켬) = 큰 표는 delta/ 의 바탕·덧붙임 파일로(scripts/db-delta.js) · 그 밖(매일·매주·손 백업)은 종전 통째 그대로(출력 바이트 같음)
 // #1291 json·jsonb·배열 칸은 PG 원문 글자 그대로 · 생성 칸은 뺌 → 출력 바이트가 6618f4e 판과 그 칸에서만 다르다(나머지 칸·표는 같음)
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const fs = require('fs');
@@ -67,6 +68,88 @@ function appendFile(dstFd, srcPath) {
     try { while ((n = fs.readSync(src, buf, 0, buf.length, null)) > 0) fs.writeSync(dstFd, buf, 0, n); } finally { fs.closeSync(src); }
 }
 
+// #1442 표 읽기·INSERT 쓰기를 함수로 뺌(덧붙임 모듈 db-delta.js 도 같은 것으로 씀) · 쓰는 바이트는 종전과 같음
+// INSERT 쓰개 — tl = 새 줄로 · tr = 같은 줄 이어 · end() = 끝 ; 붙이고 줄 수
+function insertWriter(table_name, cols, tl, tr) {
+    const colNames = cols.map(c => `"${c.column_name}"`).join(', ');
+    let n = 0;
+    return {
+        emit(r) {
+            const v = `(${cols.map(c => sqlLiteral(r[c.column_name])).join(', ')})`;
+            if (n % INSERT_ROWS === 0) { if (n) tr(';'); tl(`INSERT INTO "${table_name}" (${colNames}) VALUES\n` + v); }
+            else tr(',\n' + v);
+            n++;
+        },
+        end() { if (n) tr(';'); return n; },
+    };
+}
+// 표 통째 읽기(서버 커서 · 큰 줄은 「크기 먼저」 #1287) — 줄마다 onRow
+async function streamTable(client, table_name, cols, total, onRow) {
+    const wide = cols.filter(c => WIDE_TYPES.includes(c.data_type));
+    const toast = wide.length && total ? Number((await client.query(
+        `SELECT COALESCE(pg_relation_size(NULLIF(reltoastrelid, 0)), 0)::bigint AS t FROM pg_class WHERE oid = to_regclass($1)`,
+        [`public."${table_name.replace(/"/g, '""')}"`])).rows[0]?.t || 0) : 0;
+    if (toast >= WIDE_TOAST_MIN) {
+        // #1287 「크기 먼저」 — 저장 크기만 먼저(toast 를 풀지 않음) → 큰 줄은 한 줄씩 + 쉼
+        const szExpr = wide.map(c => `COALESCE(pg_column_size("${c.column_name}"), 0)`).join(' + ');
+        await client.query(`DECLARE bz NO SCROLL CURSOR FOR SELECT ctid::text AS t, (${szExpr})::bigint AS z FROM "${table_name}"`);
+        const plan = [];
+        for (;;) { const { rows } = await client.query('FETCH 1000 FROM bz'); if (!rows.length) break; for (const r of rows) plan.push([r.t, Number(r.z)]); }
+        await client.query('CLOSE bz');
+        if (plan.length !== total) throw new Error(`크기 줄 ${plan.length} ≠ 셈 ${total}`);
+        await client.query(`DECLARE bk NO SCROLL CURSOR FOR SELECT ctid::text AS "__bk1287_ctid", * FROM "${table_name}"`);
+        let big = 0;
+        for (let i = 0; i < plan.length;) {
+            let k = 1;
+            const isBig = plan[i][1] > BIG_ROW;
+            if (!isBig) while (k < FETCH_N && i + k < plan.length && plan[i + k][1] <= BIG_ROW) k++;
+            const { rows } = await client.query(`FETCH ${k} FROM bk`);
+            if (rows.length !== k) throw new Error(`묶음 줄 ${rows.length} ≠ ${k}`);
+            rows.forEach((r, j) => { if (r.__bk1287_ctid !== plan[i + j][0]) throw new Error('크기 먼저 · 줄 순서 어긋남'); onRow(r); });
+            i += k;
+            if (isBig) { big++; await sleep(BIG_PAUSE_MS); }
+        }
+        if ((await client.query('FETCH 1 FROM bk')).rows.length) throw new Error('크기 먼저 · 남은 줄 있음');
+        if (big) console.log(`  🐢 ${table_name}: 큰 줄 ${big}개 한 줄씩`);
+    } else {
+        await client.query(`DECLARE bk NO SCROLL CURSOR FOR SELECT * FROM "${table_name}"`);
+        for (;;) {
+            const { rows } = await client.query(`FETCH ${FETCH_N} FROM bk`);
+            if (!rows.length) break;
+            for (const r of rows) onRow(r);
+        }
+    }
+    await client.query('CLOSE bk');
+}
+// #1442 id 목록의 줄만 읽기(덧붙임) — id 순 · 큰 칸 저장 크기를 먼저 보고 BIG_ROW 넘는 줄은 한 줄씩 + 쉼 · 묶음은 FETCH_N 줄·약 8MB 까지
+async function streamIds(client, table_name, cols, ids, onRow) {
+    const wide = cols.filter(c => WIDE_TYPES.includes(c.data_type));
+    const szExpr = wide.length ? wide.map(c => `COALESCE(pg_column_size("${c.column_name}"), 0)`).join(' + ') : '0';
+    const groups = [];
+    for (let i = 0; i < ids.length; i += 1000) {
+        const part = ids.slice(i, i + 1000);
+        const { rows } = await client.query(`SELECT "id"::text AS id, (${szExpr})::bigint AS z FROM "${table_name}" WHERE "id" = ANY($1::bigint[]) ORDER BY "id"`, [part]);
+        if (rows.length !== part.length) throw new Error(`덧붙임 크기 줄 ${rows.length} ≠ ${part.length}`);
+        let g = [], gz = 0;
+        for (const r of rows) {
+            const z = Number(r.z);
+            if (z > BIG_ROW) { if (g.length) groups.push(g); groups.push([r.id]); g = []; gz = 0; continue; }
+            if (g.length >= FETCH_N || gz + z > (8 << 20)) { groups.push(g); g = []; gz = 0; }
+            g.push(r.id); gz += z;
+        }
+        if (g.length) groups.push(g);
+    }
+    let seen = 0;
+    for (const g of groups) {
+        const { rows } = await client.query(`SELECT * FROM "${table_name}" WHERE "id" = ANY($1::bigint[]) ORDER BY "id"`, [g]);
+        if (rows.length !== g.length) throw new Error(`덧붙임 줄 ${rows.length} ≠ ${g.length}`);
+        for (const r of rows) onRow(r);
+        seen += rows.length;
+        if (g.length === 1 && wide.length) await sleep(BIG_PAUSE_MS);
+    }
+    if (seen !== ids.length) throw new Error(`덧붙임 읽은 줄 ${seen} ≠ ${ids.length}`);
+}
+
 async function main() {
     if (!process.env.DATABASE_URL) {
         console.error('❌ DATABASE_URL이 설정되지 않았습니다 (.env 확인)');
@@ -81,6 +164,9 @@ async function main() {
     const outFile = path.join(backupDir, `backup_${version}_${ymd}.sql`);
     const tmpFile = outFile + '.table.tmp';
     const only = String(process.env.BACKUP_TABLES || '').split(',').map(x => x.trim()).filter(Boolean);
+    // #1442 배포 백업(BACKUP_DELTA=1 · deploy.js 가 켬)만 큰 표 덧붙임 · 부분 백업이면 끔 · 매일·매주·손 백업은 통째(종전)
+    const stamp = `${version}_${ymd}_${String(today.getHours()).padStart(2, '0')}${String(today.getMinutes()).padStart(2, '0')}${String(today.getSeconds()).padStart(2, '0')}`;
+    const dctx = process.env.BACKUP_DELTA === '1' && !only.length ? require('./db-delta.js').open(backupDir, { stamp, version }) : null;
 
     const pool = new Pool(dbConfig);
     let lost = null;   // #1287 끊긴 연결의 첫 오류
@@ -96,12 +182,13 @@ async function main() {
     const failed = [];
     let ok = false;
     const cleanup = () => { for (const p of [tmpFile, outFile + '.part']) { try { fs.unlinkSync(p); } catch (_) { /* 없음 */ } } };
-    process.on('SIGINT', () => { try { out.close(); } catch (_) { /* 이미 닫힘 */ } cleanup(); console.error('\n❌ 백업 중단(Ctrl+C) — 임시 파일 지움'); process.exit(130); });
+    process.on('SIGINT', () => { try { out.close(); } catch (_) { /* 이미 닫힘 */ } cleanup(); if (dctx) dctx.rollback(); console.error('\n❌ 백업 중단(Ctrl+C) — 임시 파일 지움'); process.exit(130); });
     if (only.length) out.line(`-- ⚠️ 부분 백업(BACKUP_TABLES=${only.join(',')}) · 복원 금지(TRUNCATE CASCADE 가 다른 표까지 비움)`);
     out.line(`-- 제주아꼼이네 DB 백업`);
     out.line(`-- 버전: ${version} / 생성: ${today.toISOString()}`);
     out.line(`-- 복원: node scripts/db-restore.js "${path.basename(outFile)}"`);
     out.line(`-- 주의: 복원 시 기존 데이터를 TRUNCATE 후 덮어씀 (트랜잭션으로 실행됨)`);
+    if (dctx) out.line(`-- 덧붙임 형식(#1442): 큰 표는 같은 폴더 delta/ 의 바탕·덧붙임 파일을 「📎덧붙임」 줄 자리에서 실행 · db-restore.js #1442 뒤 판으로만 복원`);
     out.line('');
 
     try {
@@ -132,51 +219,19 @@ async function main() {
                     WHERE table_schema = 'public' AND table_name = $1
                       AND is_generated <> 'ALWAYS'   -- #1291 생성 칸(GENERATED ALWAYS AS … STORED)은 빼고 적음 → 복원 때 PG 가 다시 계산(넣으면 「cannot insert a non-DEFAULT value」)
                     ORDER BY ordinal_position`, [table_name]);
-                const colNames = cols.map(c => `"${c.column_name}"`).join(', ');
                 const total = Number((await client.query(`SELECT count(*)::bigint AS n FROM "${table_name}"`)).rows[0].n);
                 tl(`-- ${table_name} (${total}건)`);
-                const emit = (r) => {
-                    const v = `(${cols.map(c => sqlLiteral(r[c.column_name])).join(', ')})`;
-                    if (n % INSERT_ROWS === 0) { if (n) tr(';'); tl(`INSERT INTO "${table_name}" (${colNames}) VALUES\n` + v); }
-                    else tr(',\n' + v);
-                    n++;
-                };
-                const wide = cols.filter(c => WIDE_TYPES.includes(c.data_type));
-                const toast = wide.length && total ? Number((await client.query(
-                    `SELECT COALESCE(pg_relation_size(NULLIF(reltoastrelid, 0)), 0)::bigint AS t FROM pg_class WHERE oid = to_regclass($1)`,
-                    [`public."${table_name.replace(/"/g, '""')}"`])).rows[0]?.t || 0) : 0;
-                if (toast >= WIDE_TOAST_MIN) {
-                    // #1287 「크기 먼저」 — 저장 크기만 먼저(toast 를 풀지 않음) → 큰 줄은 한 줄씩 + 쉼
-                    const szExpr = wide.map(c => `COALESCE(pg_column_size("${c.column_name}"), 0)`).join(' + ');
-                    await client.query(`DECLARE bz NO SCROLL CURSOR FOR SELECT ctid::text AS t, (${szExpr})::bigint AS z FROM "${table_name}"`);
-                    const plan = [];
-                    for (;;) { const { rows } = await client.query('FETCH 1000 FROM bz'); if (!rows.length) break; for (const r of rows) plan.push([r.t, Number(r.z)]); }
-                    await client.query('CLOSE bz');
-                    if (plan.length !== total) throw new Error(`크기 줄 ${plan.length} ≠ 셈 ${total}`);
-                    await client.query(`DECLARE bk NO SCROLL CURSOR FOR SELECT ctid::text AS "__bk1287_ctid", * FROM "${table_name}"`);
-                    let big = 0;
-                    for (let i = 0; i < plan.length;) {
-                        let k = 1;
-                        const isBig = plan[i][1] > BIG_ROW;
-                        if (!isBig) while (k < FETCH_N && i + k < plan.length && plan[i + k][1] <= BIG_ROW) k++;
-                        const { rows } = await client.query(`FETCH ${k} FROM bk`);
-                        if (rows.length !== k) throw new Error(`묶음 줄 ${rows.length} ≠ ${k}`);
-                        rows.forEach((r, j) => { if (r.__bk1287_ctid !== plan[i + j][0]) throw new Error('크기 먼저 · 줄 순서 어긋남'); emit(r); });
-                        i += k;
-                        if (isBig) { big++; await sleep(BIG_PAUSE_MS); }
-                    }
-                    if ((await client.query('FETCH 1 FROM bk')).rows.length) throw new Error('크기 먼저 · 남은 줄 있음');
-                    if (big) console.log(`  🐢 ${table_name}: 큰 줄 ${big}개 한 줄씩`);
+                // #1442 배포 백업이면 큰 표는 덧붙임(db-delta.js) — null 이면 종전 통째
+                const d = dctx && dctx.wants(table_name) ? await dctx.dumpTable({ client, table: table_name, cols, total, tl, H: { streamTable, streamIds, insertWriter } }) : null;
+                if (d) {
+                    n = d.n;
+                    const i = d.info;
+                    console.log(`  📎 ${table_name}: ${i.mode === 'base' ? `새 바탕(${i.why})` : i.mode === 'add' ? `덧붙임 지움 ${i.gone}·바뀜 ${i.changed}·새 ${i.added}` : '바뀐 줄 없음'} · ${Math.round((i.bytes || 0) / 1024)}KB · 지문 ${Math.round(i.fpBytes / 1024)}KB`);
                 } else {
-                    await client.query(`DECLARE bk NO SCROLL CURSOR FOR SELECT * FROM "${table_name}"`);
-                    for (;;) {
-                        const { rows } = await client.query(`FETCH ${FETCH_N} FROM bk`);
-                        if (!rows.length) break;
-                        for (const r of rows) emit(r);
-                    }
+                    const w = insertWriter(table_name, cols, tl, tr);
+                    await streamTable(client, table_name, cols, total, r => w.emit(r));
+                    n = w.end();
                 }
-                if (n) tr(';');
-                await client.query('CLOSE bk');
                 if (n !== total) throw new Error(`읽은 행 ${n} ≠ 셈 ${total}`);
                 // serial/identity 시퀀스 복구
                 for (const c of cols) {
@@ -207,12 +262,16 @@ async function main() {
         try { fs.unlinkSync(tmpFile); } catch (_) { /* 없음 */ }
         fs.renameSync(outFile + '.part', outFile);
         ok = true;
+        if (dctx) {   // #1442 본 백업이 끝까지 된 뒤에만 상태 저장 · 짝 파일 · 안 쓰는 사슬 파일 정리
+            const pr = dctx.commit(outFile);
+            console.log(`  📎 덧붙임 표 ${dctx.report.length}개(${dctx.report.map(r => `${r.table}=${r.mode}`).join(' · ')})${pr.gone.length ? ` · 안 쓰는 사슬 파일 ${pr.gone.length}개 지움` : ''}${pr.skipped ? ' · ' + pr.skipped : ''}`);
+        }
         const sizeKB = Math.round(fs.statSync(outFile).size / 1024);
         console.log(`\n${failed.length ? '⚠️ 백업 끝(실패 표 있음)' : '✅ 백업 완료'}: ${outFile}`);
         console.log(`   테이블 ${tables.length}개 / 총 ${totalRows}건 / ${sizeKB}KB`);
         if (failed.length) { console.error(`❌ 실패한 표 ${failed.length}개: ${failed.join(', ')} — 그 표는 이 백업에 데이터가 없음`); process.exitCode = 1; }
     } finally {
-        if (!ok) { try { out.close(); } catch (_) { /* 이미 닫힘 */ } cleanup(); }
+        if (!ok) { try { out.close(); } catch (_) { /* 이미 닫힘 */ } cleanup(); if (dctx) dctx.rollback(); }
         if (!lost) { try { await client.query('ROLLBACK'); } catch (_) { /* 이미 끝 */ } }
         client.release(lost ? true : undefined);   // 끊긴 연결은 버림
         await pool.end().catch(() => { });
