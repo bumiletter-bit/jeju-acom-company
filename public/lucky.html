@@ -96,6 +96,75 @@ body.upday{--bg:#9E0F18;background-color:#9E0F18;background-image:linear-gradien
 .star .bgift{margin-top:10px;padding:8px 10px;border-radius:12px;background:#FFF1C9;color:#5E0A10;font-size:13.5px;font-weight:700;line-height:1.45}
 .star .bgift b{color:#B3121D}
 @media (max-width:360px){ .star .bnum{font-size:29px} .star .bq{font-size:24px} }
+/* #1444 노지귤 Up 데이 회차만 = 밤 판(.noji · .upday 와 같이 켜짐 · 워커1 시안 「한 발 1안 밤검정」 톤) — 바탕 한 색 위에 크림 글·귤색 강조·금빛 선과 번호 · 빨강은 머리 딱지 한 곳만 · 글 대비 4.5 이상
+   🔴 바탕 색은 아래 --nj-bg 한 값만 바꿈(대표 12/13 = 눈 쌓인 귤밭 밤 톤 · 어두운 것 #0B0F19(간판 그림 아래쪽 색 그대로) · 밝은 것 #18223C · 옛 후보 = 소나무 초록 #0C201A·밤 검정 #0A090A) · 간판 그림 아래쪽 색(--nj-edge = 간판 그림 맨 아래 색 · 그림을 바꾸면 같이 맞춤)에서 이 색으로 번져 이어짐 · 다른 회차 = 안 켜짐 */
+html.upday.noji{--nj-bg:#0B0F19;--nj-edge:#0B0F19;background:var(--nj-bg)}
+body.upday.noji{--bg:var(--nj-bg);--nj-o:#FF8A18;--nj-g:#D6B26A;--nj-c:#F7EEDE;--nj-m:rgba(247,238,222,.74);background-color:var(--nj-bg);background-image:radial-gradient(circle at 34px 46px,rgba(255,255,255,.5) 0,rgba(255,255,255,.5) 1.2px,transparent 1.7px),radial-gradient(circle at 150px 120px,rgba(255,255,255,.34) 0,rgba(255,255,255,.34) 1px,transparent 1.5px),radial-gradient(circle at 96px 210px,rgba(255,255,255,.42) 0,rgba(255,255,255,.42) 1.6px,transparent 2.1px),radial-gradient(circle at 210px 60px,rgba(255,255,255,.26) 0,rgba(255,255,255,.26) 1px,transparent 1.5px);background-size:230px 270px,190px 230px,270px 310px,310px 250px}   /* 크리스마스 느낌 살짝(대표 12/13 「과하진 않게」) = 남빛 바탕에 멈춰 있는 눈 점 · 움직임 없음 */
+.noji .top{background:var(--nj-bg);background-image:radial-gradient(150px 190px at 78% 200px,rgba(255,138,24,.30) 0,rgba(255,138,24,0) 100%)}
+.noji.evpub .top{background-image:none}
+.noji .evh .when{order:4;display:block;margin-top:8px;padding:0;border-radius:0;background:none;box-shadow:none;color:var(--nj-m);font-size:13.5px;font-weight:500}
+.noji .evh .when b{color:inherit;font-weight:500}
+.noji .evh h1{order:2;margin-top:12px;color:var(--nj-c);text-shadow:none;font-size:clamp(31px,10vw,50px);line-height:1.14;font-weight:900;letter-spacing:-.03em}
+.noji .evh h1 em{font-style:normal;color:var(--nj-o)}
+.noji .evh .eyebrow{order:1;margin-top:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--nj-g);font-size:21px;font-weight:800;letter-spacing:-.02em}
+.noji .evh .eyebrow[data-badge]::before{content:attr(data-badge);padding:3px 10px 4px;background:#C8202B;color:#fff;font-size:12.5px;font-weight:800;letter-spacing:.04em}
+.noji .sign{order:3;justify-content:flex-start;gap:.28em;margin:16px 0 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.noji .sign .tag,.noji .sign .tx{padding:0;border-radius:0;background:none;box-shadow:none;transform:none;color:var(--nj-c);text-shadow:none;font-size:24px;font-weight:800;letter-spacing:-.02em}
+body.noji:not(.evpub) .evh{display:grid;justify-items:start;align-content:center;text-align:left;min-height:320px;padding:8px 41% 18px 4px;border-bottom:1px solid var(--nj-g);background:url(img/ev_akkome_santa.webp) right -6px bottom 6px/auto 92% no-repeat}
+.noji.evpub .evh h1{font-size:28px;line-height:1.2;letter-spacing:-1px}
+.noji.evpub .evh .eyebrow{justify-content:center;margin-top:6px;font-size:16px;font-weight:800;letter-spacing:0}
+.noji .bcard{box-shadow:0 14px 30px -18px rgba(0,0,0,.8)}
+.noji .duo .wak{filter:drop-shadow(0 14px 12px rgba(0,0,0,.5))}
+.noji .fpill{margin:0;padding:0 4px;border-radius:0;background:none;box-shadow:none;text-align:left;color:var(--nj-c);font-size:13.5px;font-weight:600;line-height:1.5}
+.noji .foot{color:var(--nj-m)}
+.noji .foot::before{content:"\2726";display:block;margin:0 auto 10px;font-size:11px;line-height:1;color:var(--nj-g);background:linear-gradient(90deg,transparent calc(50% - 84px),rgba(214,178,106,.55) calc(50% - 84px),rgba(214,178,106,.55) calc(50% - 14px),transparent calc(50% - 14px),transparent calc(50% + 14px),rgba(214,178,106,.55) calc(50% + 14px),rgba(214,178,106,.55) calc(50% + 84px),transparent calc(50% + 84px)) center/100% 1px no-repeat}   /* 맨 아래 금빛 가는 줄 + 별 하나 */
+.noji .card .dot{background:#2F6B4F;box-shadow:0 0 0 3px rgba(214,178,106,.38)}   /* 흰 카드 머리 점 = 솔잎 초록 + 금빛 테 */
+.noji .rlist em{background:#2A1E16}
+.noji .star .bq,.noji .star .bsub b{color:#B8500A}
+.noji .star .bgift{color:#4A1D05}
+.noji .star .bgift b{color:#A8400A}
+/* 혜택 줄(.njb) = 같은 무게 세 줄 · 번호(금빛) · 글 · 큰 값(귤색) */
+.njb{padding:0 4px;text-align:left;color:var(--nj-c)}
+.njb .lead{padding-bottom:16px;font-size:17px;font-weight:700;line-height:1.4;text-wrap:balance}
+.njb .lead b{display:block;color:var(--nj-o);font-size:21px;font-weight:900;letter-spacing:-.02em}
+.njb .lead+.njl{border-top:1px solid var(--nj-g)}
+.njl{list-style:none}
+.njl li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid rgba(214,178,106,.36)}
+.njl li:first-child{padding-top:2px}
+.njb .lead+.njl li:first-child{padding-top:18px}
+.njl li:last-child{border-bottom-color:var(--nj-g)}
+.njl .no{min-width:30px;font-size:34px;font-weight:900;line-height:1;color:var(--nj-g);font-variant-numeric:tabular-nums;white-space:nowrap}
+.njl .no i{font-style:normal;font-size:.5em;font-weight:800;margin-left:1px}
+/* 간판 그림(UP3.heroImg 를 채웠을 때만) = 글 간판 대신 그림 한 장 · 글은 그림 설명(alt)로 */
+.njhero{display:block;width:100%;height:auto;border-radius:14px}
+body.njimg:not(.evpub) .evh{display:block;min-height:0;padding:0 0 16px;background:none}
+body.njimg:not(.evpub) .evh > :not(.njhero):not(.when){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.njimg:not(.evpub) .evh .when{margin-top:10px;padding:0 4px}
+/* 간판 그림에 혜택 세 장·큰 한 줄·기간까지 들어 있을 때(UP3.heroFull) = 그림을 화면 폭 가득 · 같은 내용의 글(기간 줄·혜택 세 줄·큰 한 줄)은 화면에서 숨기고 읽기 도구용으로만 남김 · 그림 아래쪽 색에서 바탕 색으로 번짐 */
+body.njfull:not(.evpub) .top{background:linear-gradient(180deg,var(--nj-edge) 0,var(--nj-edge) calc(100% - 170px),var(--nj-bg) 100%)}
+body.njfull:not(.evpub) .evh{padding:0;border-bottom:0}
+body.njfull:not(.evpub) .njhero{width:calc(100% + 32px);max-width:none;margin:-18px -16px 0;border-radius:0}
+body.njfull:not(.evpub) .evh .when,body.njfull:not(.evpub) .njb .njl,body.njfull:not(.evpub) .njb .punch{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.njfull:not(.evpub) .promo{margin-top:16px}
+body.njfull:not(.evpub) .njb .ok{margin-top:0}
+body.njfull:not(.evpub) .fpill .fb{display:none}
+@media (min-width:600px){ body.njfull:not(.evpub) .njhero{width:calc(100% + 48px);margin:-28px -24px 0;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%),linear-gradient(180deg,#000 0,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%),linear-gradient(180deg,#000 0,#000 calc(100% - 22px),transparent 100%);-webkit-mask-composite:source-in;mask-composite:intersect} body.njfull:not(.evpub) .top{background:var(--nj-bg)} }   /* 넓은 화면 = 그림이 가운데 기둥이라 좌우·아래 가장자리를 바탕 색으로 번지게(경계 안 보이게) */
+@media (min-width:720px){ body.njfull:not(.evpub) .top{margin-top:-32px} }
+body.njimg.evpub .njhero,body:not(.noji) .njhero{display:none}
+.njl .tx small{display:block;font-size:13px;line-height:1.4;color:var(--nj-m)}
+.njl .tx b{display:block;margin-top:2px;font-size:17px;font-weight:700;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere}
+.njl .v{text-align:right}
+.njl .v strong{display:block;font-size:clamp(28px,9.6vw,42px);font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--nj-o);white-space:nowrap;font-variant-numeric:tabular-nums}
+.njl .v small{display:block;margin-top:5px;font-size:12.5px;color:var(--nj-m)}
+.njl .noimg{display:block;width:46px;height:46px;object-fit:contain}
+.njb .punch{margin-top:20px;font-size:clamp(23px,7.2vw,32px);font-weight:900;line-height:1.25;letter-spacing:-.03em;color:var(--nj-c);text-wrap:balance}
+.njb .punch em{font-style:normal;color:var(--nj-o)}
+.njb .ok{margin-top:14px;font-size:13.5px;line-height:1.65;color:var(--nj-m)}
+.njb .ok b{color:var(--nj-c);font-weight:700}
+@media (max-width:360px){ body.noji:not(.evpub) .evh{min-height:270px;padding-right:38%} body.njimg:not(.evpub) .evh{min-height:0;padding-right:0} .noji .evh .eyebrow{font-size:18px} .noji .sign .tag,.noji .sign .tx{font-size:21px} .njl li{gap:9px} .njl .no{font-size:29px} .njl .tx b{font-size:15.5px} }
+@media (min-width:600px){ body.noji:not(.evpub) .evh{min-height:380px;padding-left:8px} body.njimg:not(.evpub) .evh{min-height:0;padding-left:0} .noji .evh .eyebrow{font-size:25px} .noji .sign .tag,.noji .sign .tx{font-size:30px} .noji .evh .when{font-size:15px} .njb{padding:0 8px} }
+.star .bitem{margin-top:10px;padding:7px 10px;border-radius:12px;background:#FFF5EA;color:var(--mid);font-size:13px;font-weight:700;line-height:1.45}
+.star .bitem b{color:var(--ink);font-weight:800}
 /* #1308-2 발표 뒤(PROMO on && published · body.evpub) — 머리 감사 인사 · 명단 카드 · 감사 카드 */
 .evpub .evh{min-height:0}
 .evpub .evh h1{font-size:28px;text-wrap:balance}
@@ -103,6 +172,12 @@ body.upday{--bg:#9E0F18;background-color:#9E0F18;background-image:linear-gradien
 .pubc{padding:30px 12px 14px}
 .wl.pwl{margin-top:4px;text-align:left;gap:6px}
 .pwl.fold .w:nth-child(n+13){display:none}
+.pwl .gh{grid-column:1/-1;margin-top:4px}
+.pwl .gh:first-child{margin-top:0}
+.pwl .gh .wh .n{overflow-wrap:anywhere}
+.bcard.ranks{padding-top:24px}
+.ranks .rlist{margin-top:0}
+.ranks .rlist b{font-size:15px;line-height:1.35;overflow-wrap:anywhere}
 .wl.pwl .w{justify-content:space-between;gap:6px;padding:8px 10px}
 .wl.pwl .w::before{content:none}
 .wl.pwl .w .ph{overflow:visible;text-overflow:clip}
@@ -389,19 +464,20 @@ function render(j){
   $('#promo').hidden=true; PUBC=false;
   if(applyState(e)) return;
   drawPromo(e); drawGuide(e);
+  const noDef=!!(promoAt(e)||{}).noDefImg;   /* #1444 이 회차 묶음은 경품 그림을 안 넣었으면 옛 기본 그림(황금향 상자) 대신 그림 자리를 비움 */
   $('#prizes').innerHTML=e.prizes.map((p,i)=>{
     const d=str(p.desc), n=str(p.note), cu=imgUrl(p.image);   // null = i<3 종전 그림 · 그 밖 그림 없음
-    const im=cu?`<img src="${esc(cu)}" alt=""${fbAttr(IMG[i]||'')}>`:(IMG[i]?`<img src="${IMG[i]}" alt="">`:'');
+    const im=cu?`<img src="${esc(cu)}" alt=""${fbAttr(noDef?'':(IMG[i]||''))}>`:(IMG[i]&&!noDef?`<img src="${IMG[i]}" alt="">`:'');
     return `<div class="prize${e.prizes.length===1?' one':''}"><div class="rank"><span class="cr">👑</span>${i+1}등</div><div class="info"><div class="n">${esc(p.name)}</div>${d?`<div class="d">${escMl(d)}</div>`:''}</div><div class="pimg">${im}<span class="cnt">${p.count}명</span>${n?`<span class="hand">${esc(n)}</span>`:''}</div></div>`;
   }).join('');
   const total=e.prizes.reduce((a,p)=>a+p.count,0);
-  $('#evInfo').innerHTML=e.published?`🎉 <b>당첨자 발표 완료!</b> 아래에서 확인하세요 (총 ${total}분)<br><button class="wbtn" type="button" onclick="openWinners(true)">🏆 당첨자 명단 보기</button>`:`🎁 총 <b>${total}분</b> 추첨 · 현재 접수 ${j.counts.customers}분 · 기간 내 주문 건은 자동 접수됩니다.<br><span style="color:var(--light)">(상품이 발송된 날 오전 10시부터 반영)</span>`;
-  if(PUBC) $('#evInfo').innerHTML=`🎉 <b>당첨자 발표 완료!</b> (총 ${total}분)`;   /* #1308-2 명단이 맨 위 카드에 있으니 여기 단추·「아래에서」 글은 뺌(명단 단추 두 번 막기) */
+  $('#evInfo').innerHTML=e.published?`🎉 <b>당첨자 발표 완료!</b> 아래에서 확인하세요 (총 ${total}${unitOf(e)})<br><button class="wbtn" type="button" onclick="openWinners(true)">🏆 당첨자 명단 보기</button>`:`🎁 총 <b>${total}${unitOf(e)}</b> 추첨 · 현재 접수 ${j.counts.customers}${unitOf(e)} · 기간 내 주문 건은 자동 접수됩니다.<br><span style="color:var(--light)">(상품이 발송된 날 오전 10시부터 반영)</span>`;
+  if(PUBC) $('#evInfo').innerHTML=`🎉 <b>당첨자 발표 완료!</b> (총 ${total}${unitOf(e)})`;   /* #1308-2 명단이 맨 위 카드에 있으니 여기 단추·「아래에서」 글은 뺌(명단 단추 두 번 막기) */
   if(e.published&&!PREVIEW&&!PUBC) openWinners(false);   /* #1308-2 명단을 화면에 바로 보이는 조건에선 발표 창 자동 1회도 안 띄움(중복) */
 }
 let WIN=null;
 function drawWinners(){
-  $('#wsub').textContent=`${fmtDate(WIN.announce)} 발표 · 총 ${WIN.total}분`;
+  $('#wsub').textContent=`${fmtDate(WIN.announce)} 발표 · 총 ${WIN.total}${unitOf(EV)}`;
   $('#wbody').classList.toggle('one1',WIN.groups.length===1);   /* #1254 경품 1종 = 등수 딱지 숨김 */
   $('#wbody').innerHTML=WIN.groups.map(g=>`<div class="wg"><div class="wh"><div class="rank"><span class="cr">👑</span>${g.rank}등</div><div class="n">${esc(g.prize)}</div><span class="cnt">${g.winners.length}명</span></div><div class="wl">${g.winners.map(w=>`<div class="w"><span class="nm">${esc(w.name)}</span><span class="ph">${esc(w.phone)}</span></div>`).join('')||'<div class="w" style="grid-column:1/-1;color:var(--light)">당첨자 없음</div>'}</div></div>`).join('');
   $('#wmodal').classList.add('on'); document.body.style.overflow='hidden';
@@ -540,6 +616,18 @@ if(PREVIEW){ const s=document.createElement('style'); s.id='pvHlCss'; s.textCont
    theme:'upday' = 빨강 틀(#1381-H2 · 없으면 겨울 판) · 칸: minStart·maxStart(응모 시작일 범위) · until(겨울 판 끝 날 · 발표 중이면 page_until 까지) · when·title·eyebrow·sign·pubEyebrow·period{open,pub}·outside·url·fpill·guide(응모 중)·pubGuide(발표 뒤 · [0] = 감사 카드 줄)·cards(혜택 칸 HTML)
    shipWord:true = 혜택 판이 꺼진 뒤(겨울 판 끝 날 지남·내려감)에도 머리·기간 밖 안내를 「발송분 응모」로(종전 꼴 「…주문」 글 막이 · 11/23 회차는 안 붙임 = 지난 화면 그대로)
    minimal:true = 내용이 아직 안 정해진 회차 → 혜택 판·겨울 바탕 없이 종전 꼴 + 머리 한 줄·기간 밖 안내만 「발송분 응모」로(종전 꼴 「…주문」이 발송일을 주문 기간처럼 보이게 하던 것만 막음) */
+/* #1444 노지귤 Up 데이 품목 글 = 이 한 줄만 고침 · item = 품목(예 꼴 '노지감귤 가정용 5kg') · weight = 중량 글 · 둘 다 빈 값이면 추첨 카드의 「행사 상품」 줄을 안 그림 · url = [행사 상품 보러 가기] 주소(빈 값 = 스토어 첫 화면) · win = 추첨 인원 글(경품이 한 가지일 때만 씀)
+   coupon = 쿠폰 줄(빈 값 = 안 그림) · eyebrow = 제목 아래 한 줄(빈 값 = 「아꼼이네가 준비한」) · big·q = 추첨 카드 큰 글 두 줄(빈 값 = 「한 박스 더!」「주인공은?」)
+   🔴 등수(1·2·3등) 경품 이름·인원·설명은 여기 적지 않음 = 이벤트 관리의 경품 칸(위에서부터 1등)을 그대로 읽어 등수 카드를 그림 · 경품이 2줄 이상일 때만 등수 꼴 · sub = 등수 꼴일 때 큰 글 아래 한 줄(빈 값 = 안 그림) · rankLab = 등수 카드 머리 딱지(빈 값 = 「경품 안내」)
+   지금 글(eyebrow·badge·title·rows) = 대표 12/13 확정 · badge = 머리 빨강 딱지(빈 값 = 안 그림) · title = 큰 제목(<br> 줄바꿈 · <em> 귤색 · 빈 값 = 「이제, 시작합니다.」) · lead·lead2 = 혜택 줄 위 두 줄(빈 값 = 안 그림)
+   rows = 혜택 줄 [작은 글, 굵은 글, 큰 값, 값 아래 작은 글] · {win} = win 값 · rows 가 빈 배열이면 종전 추첨 카드 꼴(한 박스 더! 주인공은?)로 그림
+   unit = 이 회차 인원 글의 끝말(대표 12/13 「100명」 · 「총 n명」 꼴 · 빈 값 = 「분」) · noUnit = 혜택 줄 번호 뒤 글(「1발·2발·3발」 · 빈 값 = 숫자만)
+   heroImg = 간판 그림 주소(예 'img/파일.webp' · 채우면 글 간판 대신 그 그림 한 장 · 빈 값 = 글 간판) · heroAlt = 그 그림의 설명 글 · heroWH = 그림 가로·세로(자리 미리 잡기)
+   heroFull = 그 그림에 혜택 세 장·큰 한 줄·기간까지 들어 있음(true 면 같은 내용의 글 세 줄·큰 한 줄·기간 줄을 화면에서 숨김 = 두 번 안 보이게 · 글은 읽기 도구용으로 남음 · 그림만 간판이면 false)
+   artImg = 글 간판일 때 오른쪽 아꼼이 그림 주소(빈 값 = 지금 산타 그림 · 웃는 아꼼이가 나오면 여기)
+   noImgs = 혜택 줄 번호 딱지 그림 주소 3개(줄 순서 · 채운 줄만 글 딱지 대신 그 그림 · 그림이 안 뜨면 글 딱지로 돌아감) · punch = 혜택 세 줄 아래 큰 한 줄(<em> 귤색 · 빈 값 = 안 그림)
+   url = 지금 스토어 귤 페이지(타이벡 회차와 같은 상품 6400134206) */
+const UP3={ item:'', weight:'', coupon:'', url:'https://brand.naver.com/jejuakkome/products/6400134206', win:'100명', unit:'명', eyebrow:'2026 아꼼이네 마지막 행사', badge:'LAST', title:'아직 한 발…<br>아니, <em>3발!</em>', heroImg:'img/ev_noji_hero.webp', heroFull:true, heroWH:[860,1720], heroAlt:'2026 아꼼이네 마지막 행사, 노지귤 Up 데이. 아직 한 발, 아니 3발 남았다. 12월 14일 월요일부터 12월 18일 금요일 오전 8시 주문까지.', artImg:'', noUnit:'발', lead:'', lead2:'', rows:[['노지귤 로얄과','3kg 값에','4kg','3kg 값 그대로'],['전 상품 구매자 중 추첨','주문하신 상품과 같은 상품 한 박스 더','{win}','12.18 발표'],['전 상품','할인 쿠폰','2,000원','할인']], noImgs:['','',''], punch:'올해 마지막, <em>세 발 다</em> 쏩니다', big:'', q:'', sub:'', rankLab:'' };
 const PROMOS=[
   { minStart:'2026-11-20', maxStart:'2026-11-30', until:'2026-11-29',   /* #1252 트리플 혜택 이벤트(11/23~11/27) — 글자 그대로 */
   when:'행사 기간 <b>11.23 (월) ~ 11.27 (금)</b> 오전 8시', title:'이제, 시작합니다.', eyebrow:'아꼼이네가 준비한', sign:['트리플','혜택 이벤트'], pubEyebrow:'트리플 혜택 이벤트 당첨자 발표',
@@ -574,9 +662,32 @@ const PROMOS=[
       <article class="bcard star"><p class="bnum">한 박스 더!</p><p class="bq">주인공은?</p><p class="bsub">행사 기간에 주문하신 모든 고객 중 <b>50분</b>을 추첨해 한 박스 더 보내드려요</p><p class="bok">✓ 주문하면 자동 응모</p><p class="bgift">🎁 당첨 상자는 원하시는 <b>다른 주소로도</b> 보내드릴 수 있어요</p></article>
     </div></div>
     <p class="fpill">${P.fpill}</p>` },
-  { minStart:'2026-12-12', maxStart:'2026-12-18', minimal:true }   /* #1381-H 다음 주 노지귤 Up 데이(응모 12/15~12/18 · 발표 12/18 · 당첨 12/20) = 내용 미정 → 자리만(혜택 글을 넣을 때 이 줄을 위 꼴의 묶음으로 바꿀 것) */
+  { minStart:'2026-12-12', maxStart:'2026-12-18', until:'2026-12-20', shipWord:true, theme:'upday', tone:'noji',   /* #1444 아꼼이네 노지귤 Up 데이(12/14~12/18 오전 8시 주문 · 12/15 발송분부터 응모 · 발표 12/18 · 당첨 12/20 발송) — 타이벡 #1381 묶음과 같은 꼴·같은 글(날짜만) · 귤빛 틀(tone noji) · 품목·중량·상품 주소·당첨 인원 = 위 UP3 한 줄 */
+  when:'행사 기간 <b>12.14 (월) ~ 12.18 (금)</b> 오전 8시', title:UP3.title||'이제, 시작합니다.', titleHtml:true, badge:UP3.badge, unit:UP3.unit, heroImg:UP3.heroImg, heroAlt:UP3.heroAlt, heroFull:UP3.heroFull, heroWH:UP3.heroWH, artImg:UP3.artImg, eyebrow:UP3.eyebrow||'아꼼이네가 준비한', noDefImg:true, sign:['노지귤','Up 데이'], pubEyebrow:'아꼼이네 노지귤 Up 데이 당첨자 발표',
+  period:{ open:'12/14(월) ~ 12/18(금) 오전 8시 주문까지 · 12/15 발송분부터 응모 · 12/18 당첨 발표', pub:'12/14(월) ~ 12/18(금) 오전 8시 주문 · 12/15~12/18 발송분 응모 · 12/18 당첨 발표 완료' },
+  outside:'주문은 확인되지만 <b>12/15 발송분부터 12/18 오전 8시 주문까지</b>가 응모 대상이에요.',
+  url:UP3.url,
+  fpill:'<span class="fa">12/15 발송분부터 응모</span><span class="fb"> · 발표 12/18(금) · 12/20(일) 발송</span>',   /* 간판 그림(heroFull)에 발표·발송 날짜가 있으면 뒤쪽(.fb)은 숨김 */
+  guide:['<b>당첨 상품</b>은 12/20(일)에 보내드려요','<b>주문 1건마다 응모 1번</b>이에요. 여러 번 주문하시면 기회가 늘어요','<b>당첨 상자</b>는 다른 주소로도 보내드릴 수 있어요'],
+  pubGuide:['<b>당첨 상품</b>은 12/20(일)에 보내드려요','<b>당첨 상자</b>는 다른 주소로도 보내드릴 수 있어요'],
+  thx:['<b>당첨 상품</b>은 12/20(일)에 보내드려요','당첨 상자는 <b>다른 주소로도</b> 보내드릴 수 있어요'],
+  /* #1444 등수 꼴: 이벤트 설정의 경품이 2줄 이상이면 추첨 카드 아래에 등수 카드(.rlist · 11/23 묶음의 줄 꼴 재사용)를 그리고, 「…50분을 추첨해 한 박스 더」 한 줄은 뺌(등수마다 경품이 달라서) · 1줄 이하 = 타이벡과 같은 한 가지 꼴 */
+  cards:(P,e)=>{ const pr=((e&&e.prizes)||[]).filter(p=>p&&str(p.name)), rk=pr.length>1;
+    const line=k=>UP3[k]?`<p class="bitem">${UP3[k]}</p>`:'';
+    const rkCard=rk?`<article class="bcard ranks"><span class="blab">${UP3.rankLab||'경품 안내'}</span><ul class="rlist">${pr.map((p,i)=>`<li><span class="rk">${i+1}등</span><b>${esc(p.name)}</b>${str(p.desc)?`<small>${escMl(str(p.desc))}</small>`:''}<em>${+p.count||0}명</em></li>`).join('')}</ul></article>`:'';
+    const rows=(UP3.rows||[]).filter(r=>r&&(r[1]||r[2]));
+    if(rows.length) return `<section class="njb">${UP3.lead||UP3.lead2?`<p class="lead">${UP3.lead||''}${UP3.lead2?`<b>${UP3.lead2}</b>`:''}</p>`:''}<ol class="njl">${rows.map((r,i)=>`<li><span class="no">${(UP3.noImgs||[])[i]?`<img class="noimg" src="${UP3.noImgs[i]}" alt="${i+1}${UP3.noUnit||''}" data-n="${i+1}" onerror="njNoFix(this)">`:`${i+1}${UP3.noUnit?`<i>${UP3.noUnit}</i>`:''}`}</span><div class="tx">${r[0]?`<small>${r[0]}</small>`:''}<b>${r[1]||''}</b></div><div class="v"><strong>${String(r[2]||'').replace('{win}',UP3.win)}</strong>${r[3]?`<small>${r[3]}</small>`:''}</div></li>`).join('')}</ol>${UP3.punch?`<p class="punch">${UP3.punch}</p>`:''}<p class="ok"><b>✓ 주문하면 자동 응모</b><br>당첨 상자는 원하시는 <b>다른 주소로도</b> 보내드릴 수 있어요</p></section>
+    ${rkCard}
+    <p class="fpill">${P.fpill}</p>`;
+    return `<div class="duo solo"><img class="wak" src="img/ev_akkome_santa.webp" alt="" width="236" height="480" loading="lazy" onerror="this.onerror=null;this.src='img/ev_akkome_winter.webp'"><div class="dcol">
+      <article class="bcard star"><p class="bnum">${UP3.big||'한 박스 더!'}</p><p class="bq">${UP3.q||'주인공은?'}</p>${rk?(UP3.sub?`<p class="bsub">${UP3.sub}</p>`:''):`<p class="bsub">행사 기간에 주문하신 모든 고객 중 <b>${UP3.win}</b>을 추첨해 한 박스 더 보내드려요</p>`}${UP3.item||UP3.weight?`<p class="bitem">행사 상품${UP3.item?` <b>${UP3.item}</b>`:''}${UP3.weight?` ${UP3.weight}`:''}</p>`:''}${line('coupon')}<p class="bok">✓ 주문하면 자동 응모</p><p class="bgift">🎁 당첨 상자는 원하시는 <b>다른 주소로도</b> 보내드릴 수 있어요</p></article>
+    </div></div>
+    ${rkCard}
+    <p class="fpill">${P.fpill}</p>`; } }
 ];
 const kstToday=()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+function njNoFix(im){ const p=im.parentNode; if(!p) return; p.innerHTML=im.dataset.n+(UP3.noUnit?`<i>${UP3.noUnit}</i>`:''); }   /* #1444 번호 딱지 그림이 안 뜨면 글 딱지로 */
+const unitOf=e=>{ const P=PROMOS.find(P=>{ const st=String((e&&e.start)||''); return st&&st>=P.minStart&&st<=P.maxStart; }); return (P&&P.unit)||'분'; };   /* #1444 인원 글 끝말 = 이 회차 묶음의 unit(없으면 종전 「분」) */
 const pubMD=d=>{ const p=String(d||'').split('-'); return p.length===3?`${+p[1]}/${+p[2]}`:''; };   /* #1308 「11/27」 꼴 */
 /* #1308-3(대표 11/27 「12월 3일까지 오늘 만든 화면 유지」) 겨울 판 끝 날 = 발표 중(published)이면 내리는 날(page_until · 서버 값 · 날짜 꼴일 때만) · 그 밖·값 없음 = 그 묶음의 until */
 const promoUntil=(e,P)=>{ const pu=String((e&&e.page_until)||''); return e&&e.published&&/^\d{4}-\d{2}-\d{2}$/.test(pu)&&pu>P.until?pu:P.until; };
@@ -589,10 +700,16 @@ function drawHead(e){
   const mini=!on&&promoMini(e);   /* #1381-H 내용 미정 회차 = 종전 꼴 + 「발송분 응모」 글 */
   document.documentElement.classList.toggle('winter',on); document.body.classList.toggle('winter',on);   /* #1261 겨울 바탕·색은 이번 행사일 때만 */
   const up=on&&P.theme==='upday'; document.documentElement.classList.toggle('upday',up); document.body.classList.toggle('upday',up);   /* #1381-H2 타이벡 Up 데이 = 빨강 틀(겨울 자리 위에 색만) */
-  { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute('content',up?'#B3121D':on?'#CFE5F7':'#FFE9D2'); }
+  const noji=up&&P.tone==='noji'; document.documentElement.classList.toggle('noji',noji); document.body.classList.toggle('noji',noji);   /* #1444 노지귤 Up 데이 = 밤 판(바탕 색 = CSS --nj-bg 한 값) */
+  { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute('content',noji?(getComputedStyle(document.documentElement).getPropertyValue('--nj-bg').trim()||'#0B0F19'):up?'#B3121D':on?'#CFE5F7':'#FFE9D2'); }
   const pub=on&&!!e.published;   /* #1308-2 발표 뒤 = 마감 공지 머리(알약 · 감사 인사 · 「… 당첨자 발표」) · 큰 판은 접음(명단이 첫 화면에 오게) */
   if(pub) $('#evWhen').textContent='이벤트가 마감되었어요'; else if(on) $('#evWhen').innerHTML=P.when; else if(mini&&e.start&&e.end) $('#evWhen').textContent=`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 발송분 응모`; else $('#evWhen').textContent=e.start&&e.end?`${fmtDate(e.start)} ~ ${fmtDate(e.end)} 주문`:'이벤트 안내';
   $('#evTitleV').textContent=pub?'참여해 주셔서 감사합니다':on?P.title:(CFG.display_title||e.title||'고객 감사 이벤트');
+  if(on&&!pub&&P.titleHtml) $('#evTitleV').innerHTML=P.title;   /* #1444 줄바꿈·강조가 든 제목(코드 상수만) */
+  { const hi=on&&!pub&&P.heroImg?P.heroImg:''; let im=$('#njHero'); document.body.classList.toggle('njimg',!!hi); document.body.classList.toggle('njfull',!!hi&&!!P.heroFull);
+    $('.evh').style.backgroundImage=on&&!pub&&!hi&&P.artImg?`url(${P.artImg})`:'';   /* #1444 간판 그림 자리(그림이 안 뜨면 글 간판으로 돌아감) */
+    if(hi){ if(!im){ im=document.createElement('img'); im.id='njHero'; im.className='njhero'; if(P.heroWH){ im.width=P.heroWH[0]; im.height=P.heroWH[1]; } im.onerror=()=>{ document.body.classList.remove('njimg','njfull'); im.remove(); }; $('.evh').insertBefore(im,$('.evh').firstChild); } if(im.getAttribute('src')!==hi) im.src=hi; im.alt=P.heroAlt||''; } else if(im) im.remove(); }
+  if(on&&!pub&&P.badge) $('#evEyebrow').dataset.badge=P.badge; else $('#evEyebrow').removeAttribute('data-badge');
   $('#evEyebrow').textContent=pub?P.pubEyebrow:on?P.eyebrow:''; $('#evEyebrow').hidden=!on; $('#evSign').hidden=!on||pub;
   if(on){ $('#evSign .tag').textContent=P.sign[0]; $('#evSign .tx').textContent=P.sign[1]; }
   document.body.classList.toggle('evpub',pub);
@@ -605,7 +722,7 @@ function drawPromo(e){
   if(on&&e.published){   /* #1308-2 발표 뒤 = 끝난 혜택 카드 대신 명단을 화면에 바로(앞 PUB_FOLD 명 · [명단 전체 보기]로 펼침) + 감사 인사 · 조회 칸은 바로 아래 「내 접수 확인」 */
     const total=(e.prizes||[]).reduce((a,p)=>a+(+p.count||0),0);
     const sk=Array.from({length:Math.min(PUB_FOLD,total||PUB_FOLD)},()=>'<div class="w sk" aria-hidden="true"><span class="nm">&nbsp;</span></div>').join('');
-    el.innerHTML=`<article class="bcard pubc"><span class="blab">당첨자 발표 · 총 ${total}분</span>
+    el.innerHTML=`<article class="bcard pubc"><span class="blab">당첨자 발표 · 총 ${total}${unitOf(e)}</span>
       <div class="wl pwl fold" id="pubList" aria-busy="true">${sk}</div>
       <button class="pmore" id="pubMore" type="button" aria-controls="pubList" aria-expanded="false" disabled${total>PUB_FOLD?'':' hidden'}>명단 전체 보기 (${total}명)</button>
       <a class="pgo" href="#q" onclick="event.preventDefault();pubGoLookup()">내 당첨 여부는 아래에서 성함·번호로 조회 ↓</a></article>
@@ -613,7 +730,7 @@ function drawPromo(e){
       <p>당첨되신 분께는 <b>개별 문자</b>로 안내드립니다</p>${(P.thx||[P.pubGuide[0]]).map(h=>`<p>${h}</p>`).join('')}</article>`;
     el.hidden=false; PUBC=true; fillPubList(e,total); return;
   }
-  el.innerHTML=on?P.cards(P):'';
+  el.innerHTML=on?P.cards(P,e):'';
   el.hidden=!on;
 }
 function drawGuide(e){
@@ -622,20 +739,23 @@ function drawGuide(e){
   if(e.announce) rows.push(`<b>당첨 발표 ${fmtDate(e.announce)}</b> · 이 화면에서 바로 확인할 수 있어요`);
   if(pub) rows.push(...P.pubGuide); else if(on) rows.push(...P.guide);
   $('#guideList').innerHTML=rows.map(h=>`<li>${h}</li>`).join('');
-  const b=$('#storeBtn'), sp=on&&!pub; b.href=sp?P.url:(CFG.store_url||STORE_URL); b.textContent=sp?'행사 상품 보러 가기 ›':'제주아꼼이네 스토어 가기 ›';
+  const b=$('#storeBtn'), sp=on&&!pub; b.href=sp&&P.url?P.url:(CFG.store_url||STORE_URL); b.textContent=sp?'행사 상품 보러 가기 ›':'제주아꼼이네 스토어 가기 ›';
 }
 /* #1308-2 발표 카드 명단 — 실화면 = /api/lucky/winners(openWinners 와 같은 WIN 캐시) · 미리보기 = 가짜 이름(PV_NAMES 돌려 씀 · 실호출 0) · 실패·미발표 = 명단 대신 [당첨자 명단 보기](발표 창) */
 const PUB_FOLD=12; let PUBC=false;
 async function fillPubList(e,total){
   const box=$('#pubList'), more=$('#pubMore'); if(!box) return;
   let list=null;
-  if(PREVIEW){ list=Array.from({length:total||PV_NAMES.length},(_,i)=>({name:PV_NAMES[i%PV_NAMES.length][0],phone:PV_NAMES[i%PV_NAMES.length][1]})); }
-  else{ try{ if(!WIN){ const r=await fetch('/api/lucky/winners'+(PK?'?pk='+encodeURIComponent(PK):'')); WIN=await r.json(); } if(WIN&&WIN.published) list=(WIN.groups||[]).flatMap(g=>g.winners||[]); }catch(_){ WIN=null; }
+  let groups=null;   /* #1444 경품이 2종 이상 = 등수 머리(「1등 <경품> n명」)를 끼워 그림 · 1종 = 종전 한 목록 그대로 */
+  if(PREVIEW){ list=Array.from({length:total||PV_NAMES.length},(_,i)=>({name:PV_NAMES[i%PV_NAMES.length][0],phone:PV_NAMES[i%PV_NAMES.length][1]}));
+    if((e.prizes||[]).length>1){ let k=0; groups=e.prizes.map((p,i)=>({rank:i+1,prize:p.name,winners:list.slice(k,k+=(+p.count||0))})); } }
+  else{ try{ if(!WIN){ const r=await fetch('/api/lucky/winners'+(PK?'?pk='+encodeURIComponent(PK):'')); WIN=await r.json(); } if(WIN&&WIN.published){ list=(WIN.groups||[]).flatMap(g=>g.winners||[]); if((WIN.groups||[]).length>1) groups=WIN.groups; } }catch(_){ WIN=null; }
     if(!WIN||!WIN.published) WIN=null; }   /* 오류 응답({error})을 캐시에 남기지 않음 → [당첨자 명단 보기] 가 다시 불러옴 */
   if(!document.body.contains(box)) return;   /* 그 사이 다시 그려짐 */
   box.removeAttribute('aria-busy');
   if(!list||!list.length){ more.hidden=true; box.outerHTML='<button class="wbtn" type="button" onclick="openWinners(true)">🏆 당첨자 명단 보기</button>'; return; }
-  box.innerHTML=list.map(w=>`<div class="w"><span class="nm">${esc(w.name)}</span><span class="ph">${esc(w.phone)}</span></div>`).join('');
+  const wrow=w=>`<div class="w"><span class="nm">${esc(w.name)}</span><span class="ph">${esc(w.phone)}</span></div>`;
+  box.innerHTML=groups?groups.map(g=>`<div class="wg gh"><div class="wh"><div class="rank"><span class="cr">👑</span>${+g.rank}등</div><div class="n">${esc(g.prize)}</div><span class="cnt">${(g.winners||[]).length}명</span></div></div>${(g.winners||[]).map(wrow).join('')}`).join(''):list.map(wrow).join('');
   more.disabled=false;   /* 펼침 단추는 처음부터 자리를 잡아 둠(명단이 늦게 와도 아래가 안 밀리게) */
   if(list.length>PUB_FOLD){ more.hidden=false; more.textContent=`명단 전체 보기 (${list.length}명)`; more.onclick=()=>{ const open=box.classList.toggle('fold')===false; more.setAttribute('aria-expanded',String(open)); more.textContent=open?'명단 접기':`명단 전체 보기 (${list.length}명)`; if(!open) box.scrollIntoView({block:'nearest'}); }; }
   else { more.hidden=true; box.classList.remove('fold'); }
