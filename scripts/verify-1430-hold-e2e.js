@@ -352,7 +352,12 @@ const logRows = async (W) => (await W.pool.query(`SELECT order_key, product_name
     const { ctx, pg, errs } = await openNotify();
     const SUN = await expShip('tomorrow');
     console.log('    「내일 발송」 안내 글(휴무 없음) = ' + SUN);
-    ok(/일\)|일요일/.test(SUN), '금요일 「내일」 = 토요일 건너뛰고 일요일', SUN);
+    { const h = await NOW.fns.loadShippingHolidayInfo(); const d = new Date(TODAY + 'T00:00:00Z');   // 기대값 = 오늘(KST) 다음 날부터 토요일·발송휴무일을 건너뛴 첫 날(어느 요일에 돌려도 맞게)
+        do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 6 || (h.set && h.set.has(d.toISOString().slice(0, 10))));
+        const dw = '일월화수목금토'[d.getUTCDay()];
+        ok(SUN.includes(dw + '요일') || SUN.includes(dw + ')'), '「내일」 = 다음 출고일(' + d.toISOString().slice(0, 10) + ' ' + dw + ')', SUN); }
+    { const FRI = SHIP.computeShipping(Date.parse('2026-12-11T10:00:00+09:00'), new Set(), new Map(), { forceDay: 'tomorrow' }).text;   // 고정 날짜 = 12/11(금)
+        ok(/일\)|일요일/.test(FRI), '금요일 「내일」 = 토요일 건너뛰고 일요일(고정 12/11)', FRI); }
     // ③ 내일 · 스토어
     { const r = await clickHold(pg, '2026121100000001', 'tomorrow'); const row = await rowOf('2026121100000001');
         ok(r.status === 200 && r.sends.length === 1 && r.sends[0].fn === 'alimtalk' && r.sends[0].message.includes(SUN), '③ 스토어 「내일」 = 알림톡 1번 · 글 = 다음 출고일(' + SUN + ')', r);
