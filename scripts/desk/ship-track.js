@@ -20,21 +20,24 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // ── 색인에서 그 날짜 운송장 모으기 ──
 function collect() {
     const idx = JSON.parse(fs.readFileSync(INV_JSON, 'utf8'));
-    let addr = null; try { addr = JSON.parse(fs.readFileSync(ADDR_JSON, 'utf8')).addr || null; } catch (e) { /* 주소 없이 진행 */ }
+    // #1445 주소는 순번(addr[i])으로 붙이지 않는다 — share-index attachAddr 가 같은 회차·같은 줄로 확인된 엑셀에만 r.ad 를 붙임(나머지는 주소 없이 · addr_unverified 로 셈)
+    let A = null; try { A = JSON.parse(fs.readFileSync(ADDR_JSON, 'utf8')); } catch (e) { /* 주소 없이 진행 */ }
+    require('./share-index.js').attachAddr(idx, A); const unv = new Set();
     const rows = []; let noTr = 0;
     idx.rows.forEach((r, i) => {
         if (r.d !== opt.date) return;
+        if (r.ad === undefined) unv.add(r.f);
         if (opt.partner && !String(r.pt || '').includes(opt.partner)) return;
         // 한 분께 상자가 여럿이면 운송장도 여럿(trs · #582-b) — 운송장마다 한 줄로 센다
         const trList = (r.trs && r.trs.length ? r.trs : [r.tr]).map(x => String(x || '').replace(/\D/g, '')).filter(x => /^\d{10}(\d{2})?$/.test(x));
         if (!trList.length) { noTr++; return; }
-        for (const tr of trList) rows.push({ tr, nm: r.nm || '', t1: r.t1 || '', pt: r.pt || '', op: r.op || '', q: r.q, ad: addr ? (addr[i] || '') : '' });
+        for (const tr of trList) rows.push({ tr, nm: r.nm || '', t1: r.t1 || '', pt: r.pt || '', op: r.op || '', q: r.q, ad: r.ad || '' });
     });
     // 같은 운송장이 여러 줄(한 상자에 주문 줄 여럿)이면 한 번만 조회 · 같은 받는 분에게 송장이 여럿이면 「중복」으로 센다
     const byTr = new Map(); rows.forEach(r => { if (!byTr.has(r.tr)) byTr.set(r.tr, r); });
     const uniq = [...byTr.values()];
     const partners = {}; uniq.forEach(r => { partners[r.pt] = (partners[r.pt] || 0) + 1; });
-    return { indexed_at: idx.at, rowsN: rows.length, noTr, uniq, sameTrRows: rows.length - uniq.length, partners };
+    return { indexed_at: idx.at, addr_unverified_files: unv.size, rowsN: rows.length, noTr, uniq, sameTrRows: rows.length - uniq.length, partners };
 }
 // 「중복」 = 조회한 집합 안에서 같은 곳으로 가는 송장이 여럿인 것. 두 가지로 센다(직원 기준 확인 전): 같은 받는 분(이름+번호) / 같은 주소
 function dupCount(list) {
@@ -52,7 +55,7 @@ if (MAIN) (async () => {
     const t0 = Date.now(); const c = collect();
     let list = c.uniq; if (opt.offset) list = list.slice(opt.offset); if (opt.limit > 0) list = list.slice(0, opt.limit);
     const dup = dupCount(list);
-    const base = { ok: true, date: opt.date, partner: opt.partner || '전체', provider: 'cjweb', indexed_at: c.indexed_at, index: { rows: c.rowsN, tracking_unique: c.uniq.length, same_tracking_rows: c.sameTrRows, no_tracking_rows: c.noTr, by_partner: c.partners }, dup };
+    const base = { ok: true, date: opt.date, partner: opt.partner || '전체', provider: 'cjweb', indexed_at: c.indexed_at, addr_unverified_files: c.addr_unverified_files || undefined, index: { rows: c.rowsN, tracking_unique: c.uniq.length, same_tracking_rows: c.sameTrRows, no_tracking_rows: c.noTr, by_partner: c.partners }, dup };
     if (opt.dry) { out(base); return; }
     if (!list.length) { out(Object.assign(base, { ok: false, error: '그 날짜 운송장이 색인에 없습니다(파일 이름 날짜·Sheet2 운송장 확인)' })); return; }
     // 저장해 둔 결과(날짜별 · 운송장별) — 이미 「배송완료」로 확정된 운송장은 다시 묻지 않는다(--no-cache 면 전부 다시)

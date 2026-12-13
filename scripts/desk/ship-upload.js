@@ -23,13 +23,15 @@ const DDL = [
 async function ensureTables(pool) { for (const q of DDL) await pool.query(q); }
 
 // ── 색인 흘려 읽기 ──  invoices.json = {"at":…,"files":{…},"rows":[{…},{…},…]} 한 줄짜리. 글자열 밖의 괄호 깊이만 세어 rows 안의 객체를 하나씩 꺼낸다.
-//   want(buf) 가 참인 객체만 JSON.parse 해서 onRow(row, 순번) 에 넘긴다(순번 = rows 안 자리 · 주소 파일과 같은 순서). UTF-8 여러 바이트 글자는 " { } [ ] \ 와 겹치지 않아 바이트로 세어도 안전하다.
+//   want(buf) 가 참인 객체만 JSON.parse 해서 onRow(row, 순번) 에 넘긴다(순번 = rows 안 자리 · #1445 주소 파일의 그 자리는 share-index fileAddrSlot 로 확인된 엑셀에서만 씀). UTF-8 여러 바이트 글자는 " { } [ ] \ 와 겹치지 않아 바이트로 세어도 안전하다.
 function scanRows(want, onRow) {
     return new Promise((resolve, reject) => {
         let depth = 0, inStr = false, esc = false, inRows = false, idx = -1, total = 0;
         let carry = null, start = -1;   // 열려 있는 객체의 앞부분(청크 경계를 넘을 때)
         const rs = fs.createReadStream(INV_JSON, { highWaterMark: 4 << 20 });
+        let first = true; scanRows.gen = null;
         rs.on('data', chunk => {
+            if (first) { first = false; const m = /"gen":"([^"]+)"/.exec(chunk.subarray(0, 4096).toString('utf8')); scanRows.gen = m ? m[1] : null; }   // #1445 본 파일 회차 = 지금 읽는 바로 그 흐름에서(따로 다시 열면 그 사이 바뀔 수 있음)
             let buf = chunk, i = 0;
             if (carry) { buf = Buffer.concat([carry, chunk]); i = carry.length; start = 0; carry = null; }
             for (const n = buf.length; i < n; i++) {
@@ -49,12 +51,17 @@ function scanRows(want, onRow) {
         rs.on('end', () => resolve(total)); rs.on('error', reject);
     });
 }
-// invoices-addr.json = {"addr":["주소","주소",…]} — 순번이 need(Set) 에 든 것만 꺼낸다. 돌려주는 값 = Map(순번 → 주소)
-function readAddrs(need) {
+// invoices-addr.json = {"gen","v":2,"files":{…},"addr":["주소",…]} — 순번이 need(Set) 에 든 것만 꺼낸다(need 는 fileAddrSlot 로 확인된 엑셀 줄만 · #1445). 돌려주는 값 = Map(순번 → 주소)
+function readAddrs(need, expectGen) {   // #1445 expectGen = 짝 확인 때 본 주소 파일 gen · 연 파일의 gen 이 다르면(그 사이 새 회차로 바뀜) 빈 결과
     return new Promise(resolve => {
         const got = new Map(); if (!need.size || !fs.existsSync(ADDR_JSON)) return resolve(got);
+        let fd; try { fd = fs.openSync(ADDR_JSON, 'r'); } catch (e) { return resolve(got); }
+        if (expectGen !== undefined) {   // 같은 fd 로 앞머리(gen)만 먼저 — 이름 바꾸기로 파일이 바뀌어도 연 fd 는 옛 내용 그대로라 앞머리와 본문이 같은 회차
+            let head = ''; try { const b = Buffer.alloc(4096); const n = fs.readSync(fd, b, 0, b.length, 0); head = b.subarray(0, n).toString('utf8'); } catch (_) { /* 아래에서 빈 결과 */ }
+            const m = /"gen":"([^"]+)"/.exec(head); if (!m || m[1] !== expectGen) { try { fs.closeSync(fd); } catch (_) { } return resolve(got); }
+        }
         let depth = 0, inStr = false, esc = false, inArr = false, idx = 0, parts = null;
-        const rs = fs.createReadStream(ADDR_JSON, { highWaterMark: 4 << 20 });
+        const rs = fs.createReadStream(null, { fd, start: 0, highWaterMark: 4 << 20 });
         rs.on('data', buf => {
             let s = parts ? 0 : -1;
             for (let i = 0, n = buf.length; i < n; i++) {
@@ -78,7 +85,16 @@ function readAddrs(need) {
 function refreshIndex(force) {
     const old = !fs.existsSync(INV_JSON) || Date.now() - fs.statSync(INV_JSON).mtimeMs > 60 * 60 * 1000;
     if (!old && !force) return { refreshed: false };
-    try { execFileSync(process.execPath, [path.join(__dirname, 'share-index.js')], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 30 * 60 * 1000, windowsHide: true }); return { refreshed: true }; }
+    // #1445 다른 갱신이 잠금을 쥐고 있으면 share-index 는 건너뛰고 끝남(skipped) → 그 갱신이 끝날 때까지(잠금이 없어질 때까지 · 25분까지) 기다렸다가 판정
+    try {
+        const outTxt = execFileSync(process.execPath, [path.join(__dirname, 'share-index.js')], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30 * 60 * 1000, windowsHide: true });
+        let o = {}; try { o = JSON.parse(String(outTxt).trim().split('\n').pop()); } catch (_) { /* 마지막 줄이 JSON 이 아님 */ }
+        if (!o.skipped) return o.ok === false ? { refreshed: false, index_error: String(o.error || '').slice(0, 160) } : { refreshed: true };
+        const lock = path.join(OUT, 'share-index.lock'), m0 = fs.existsSync(INV_JSON) ? fs.statSync(INV_JSON).mtimeMs : 0, until = Date.now() + (Number(process.env.AKM_WAIT_LOCK_MS) || 25 * 60 * 1000);
+        while (fs.existsSync(lock) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+        const m1 = fs.existsSync(INV_JSON) ? fs.statSync(INV_JSON).mtimeMs : 0;
+        return m1 > m0 ? { refreshed: true, waited_other: true } : { refreshed: false, index_note: fs.existsSync(lock) ? '다른 색인 갱신이 아직 도는 중 — 있던 색인으로 올림' : '다른 색인 갱신이 끝났지만 색인이 안 바뀜 — 있던 색인으로 올림' };
+    }
     catch (e) { return { refreshed: false, index_error: String(e && e.message || e).slice(0, 160) }; }   // 공유폴더에 못 닿아도 있던 색인으로 계속
 }
 // 송장 엑셀의 둘째 시트(택배사 접수 목록)를 직접 읽는다 — 운송장 한 줄 = 상자 하나.
@@ -121,12 +137,14 @@ if (require.main === module) (async () => {
     if (!fs.existsSync(INV_JSON)) { say({ ok: false, error: '송장 색인이 없습니다 — 공유폴더(사무실 네트워크) 연결을 확인하고 node scripts/desk/share-index.js 를 먼저 실행하세요', detail: idxInfo.index_error }); process.exit(2); }
     const needles = dates.map(d => Buffer.from('"d":"' + d + '"')); const set = new Set(dates);
     const byTr = new Map(); const perDate = {}; let rows = 0, noTr = 0; const files = new Map();   // 파일 → { d, pt }
+    const fileRows = {};
     const bidx = makeBuyerIndex();   // #610-C 파일 안에서 「받는 분 번호 + 이름 → 구매자 번호」
     await scanRows(ob => needles.some(nd => ob.includes(nd)), (r, i) => {
         if (!set.has(r.d)) return;
         rows++; const pd = perDate[r.d] = perDate[r.d] || { rows: 0, tracking: 0, no_tracking: 0 }; pd.rows++;
         if (r.f && !files.has(r.f)) files.set(r.f, { d: r.d, pt: r.pt || null });
         bidx.add(r.f, r.t1, r.nm, r.tb);
+        (fileRows[r.f] = fileRows[r.f] || []).push({ i, r });   /* #1445 주소 확인용 = 그 엑셀 줄 전부(날짜는 파일마다 하나라 그 파일 줄이 다 걸림) */
         // 색인 줄의 운송장: trs(한 분께 상자 여럿 · #582-b) 가 있으면 전부, 없으면 tr 하나. 여럿이면 수량은 상자마다 1로 본다
         const trList = (r.trs && r.trs.length ? r.trs : [r.tr]).map(x => String(x || '').replace(/\D/g, '')).filter(x => /^\d{10}(\d{2})?$/.test(x));
         if (!trList.length) { noTr++; pd.no_tracking++; return; }
@@ -157,8 +175,12 @@ if (require.main === module) (async () => {
         if (/^050/.test(String(x.ph || ''))) { buyer.safe_recipient++; if (x.bp) buyer.safe_recipient_with_buyer++; }
     }
     buyer.filled_pct = list.length ? +(buyer.one / list.length * 100).toFixed(1) : 0;
-    const addrs = await readAddrs(new Set(list.filter(x => x.i >= 0).map(x => x.i)));
-    const base = { ok: true, dates, index_refreshed: !!idxInfo.refreshed, index_error: idxInfo.index_error, rows, tracking: list.length, no_tracking_rows: noTr, by_date: perDate, files: fileInfo };
+    // #1445 색인 주소는 순번만 믿고 꺼내지 않는다 — 주소 파일이 이 본 파일과 같은 회차(gen)이고 그 엑셀 줄 지문이 같을 때만(아니면 주소 없이 올림 · addr_unverified 로 셈)
+    //   (대부분은 위에서 둘째 시트 「받는분주소」를 직접 읽어 x.ad 가 있다 · 색인 주소는 둘째 시트가 없는 파일의 대신 길뿐)
+    const SI = require('./share-index.js'); const aHead = SI.addrHead(ADDR_JSON), iGen = scanRows.gen; const okSlot = new Map(); let addrUnverified = 0;
+    for (const x of list) { if (x.i < 0 || x.ad) continue; if (!okSlot.has(x.f)) okSlot.set(x.f, SI.fileAddrSlot(aHead, iGen, x.f, fileRows[x.f] || [])); if (!okSlot.get(x.f)) { x.i = -2; addrUnverified++; } }
+    const addrs = await readAddrs(new Set(list.filter(x => x.i >= 0 && !x.ad).map(x => x.i)), aHead ? aHead.gen : null);
+    const base = { ok: true, dates, index_refreshed: !!idxInfo.refreshed, index_error: idxInfo.index_error, index_note: idxInfo.index_note, index_waited_other: idxInfo.waited_other || undefined, addr_unverified: addrUnverified || undefined, rows, tracking: list.length, no_tracking_rows: noTr, by_date: perDate, files: fileInfo };
     base.buyer = buyer;
     const legacy = x => [x.tr, x.d, x.pt, x.nm, x.ph, x.ad || addrs.get(x.i) || null, x.opts.join(' + ') || null, x.qty, x.ms];   // 종전 9칸(올리는 값 그대로)
     if (opt.dry) {

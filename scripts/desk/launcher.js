@@ -26,6 +26,7 @@ const fast = require('./fast');
 const clobe = require('./clobe');   // #1401-D 클로브AI — 설정 clobe_desk 가 꺼져 있으면(기본) 아무 일도 안 함
 const trust = require('./trust-desk');
 const scratchClean = require('./scratch-clean');   // #827-B
+const orph = require('./orphans');   // #1446 나스 창구 = 지시가 띄운 프로세스 정리 + 남은 작업 안전망(Windows 는 아무 일도 안 함)
 
 const DESK_DIR = path.join(ROOT, '★에이전트오피스');
 const KEY_FILE = path.join(os.homedir(), '.akkome', 'desk-api-key.txt');
@@ -333,7 +334,7 @@ function killTree(child, dep) {
     if (!child || child.exitCode != null) return false;
     try {
         // #916 리눅스(나스 창구) = spawnG 로 띄운 자식은 프로세스 그룹 우두머리 → 그룹째(claude 가 띄운 node·bash 손자까지) 끔 · 그룹이 없으면 아래 종전 길
-        if ((d.platform || process.platform) !== 'win32' && child.pid && child._akmGroup) { try { (d.kill || process.kill)(-child.pid, 'SIGKILL'); return true; } catch (_) { /* 종전 길로 */ } }
+        if ((d.platform || process.platform) !== 'win32' && child.pid && child._akmGroup) { const pre = orph.descNow(child, d); try { (d.kill || process.kill)(-child.pid, 'SIGKILL'); try { orph.killPre(pre, d); } catch (_) { /* 무시 */ } return true; } catch (_) { /* 종전 길로 */ } }   // #1446 그룹 밖(Bash 도구 셸 = 새 세션)으로 빠진 손자도 끄기 직전에 찍어 두고 끔
         if ((d.platform || process.platform) === 'win32' && child.pid) (d.spawn || spawn)('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => { try { child.kill(); } catch (_) { } });
         else child.kill('SIGKILL');
         return true;
@@ -512,6 +513,7 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
         }
         const child = spawnG(exe, args, { cwd: DESK_DIR, env, stdio: ['pipe', opt.stream ? 'pipe' : out, out], windowsHide: true });
         kids.set(order.id, child); kidsSave();   // #799 · #829 pid 파일
+        orph.track(child);   // #1446 그 아래 프로세스를 몇 초마다 적어 둠(claude 가 죽으면 손자가 tini 밑으로 옮겨 가 나무가 끊김)
         child.stdin.on('error', () => { /* 바로 죽은 자식에 쓰려 한 경우 — exit 가 처리한다 */ });
         try { child.stdin.end(promptText); } catch (e) { /* 위 error 핸들러로 */ }   // #829 문장 전체를 넣고 닫는다 — 닫아야 -p 가 읽기를 끝내고 시작한다
         let done = false;
@@ -543,7 +545,7 @@ function runDesk(order, key, opt) {  // key 가 null 이면 콘솔 키 없이(�
                 while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); try { watcher.line(line); } catch (e) { /* 한 줄 해석 실패는 무시 */ } }
             });
         }
-        const finish = r => { if (done) return; done = true; clearTimeout(timer); mv.stop(); if (kids.get(order.id) === child) { kids.delete(order.id); kidsSave(); } try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve(r); };
+        const finish = r => { if (done) return; done = true; clearTimeout(timer); mv.stop(); try { orph.reap(child, '#' + order.id, { log }); } catch (e) { log('정리 실패(무시): ' + e.message); } if (kids.get(order.id) === child) { kids.delete(order.id); kidsSave(); } try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ } resolve(r); };
         const timer = opt.noTimeout && opt.stream ? null : setTimeout(() => {   // #1334 no_timeout = 총 시간 제한 없음(흘려 보기를 끄면 움직임을 못 보므로 종전 25분)
             log(`#${order.id} 25분을 넘겨 중단`);
             try { child.kill(); } catch (e) { /* 이미 끝남 */ }
@@ -615,6 +617,7 @@ function runWarm(order, key, opt) {
         const mv = mover(order, opt);   // #1334
         const finish = code => {
             if (done) return; done = true; clearTimeout(timer); mv.stop(); w.onOut = null;
+            try { orph.reap(w.child, '#' + order.id, { log }); } catch (e) { log('정리 실패(무시): ' + e.message); }   // #1446 켜 둔 창구는 지시 시작 때 있던 것(base)은 두고 그 뒤 생긴 것만
             if (kids.get(order.id) === w.child) { kids.delete(order.id); kidsSave(); }   // #799 · #829
             try { fs.closeSync(out); } catch (_) { /* 이미 닫힘 */ }
             w.onExit = null;
@@ -639,6 +642,7 @@ function runWarm(order, key, opt) {
         w.onOut = () => mv.out();
         w.busy = true;
         kids.set(order.id, w.child); kidsSave();   // #799 · #829
+        orph.track(w.child, { base: orph.baseOf(w.child) });   // #1446
         w.onLine = line => { try { fs.writeSync(out, line + '\n'); } catch (_) { /* 무시 */ } watcher.line(line); };
         w.onExit = () => finish(-1);
         try { warmSend(w, opt.prompt); } catch (e) { finish(-1); }
@@ -1479,6 +1483,7 @@ async function main() {
     try { const k = killOrphanKids(); deadIds = k.order_ids; if (k.killed.length || k.order_ids.length) log('기동 복구: 앞 창구 자식 ' + k.killed.length + '개 끔 · 끊긴 지시 ' + k.order_ids.join(',')); } catch (e) { log('기동 복구: 앞 창구 자식 끄기 실패(무시): ' + e.message); }
     try { const ids = await recoverOrphans({ dead: deadIds }); if (!ids.length) log('기동 복구: 되돌릴 「처리중」 없음'); } catch (e) { log('기동 복구 실패(무시 · 다음 기동 때 다시): ' + e.message); }   // #701 보완
     log('대기 프로그램 시작 host=' + os.hostname() + ' model=' + (FORCED_MODEL || '자동(sonnet/opus)') + ' #498 · 동시 ' + PARALLEL + '개 #503' + (process.env.DESK_GUARDED ? ' · 감시자 아래(pid ' + process.pid + ') #701' : ' · 감시자 없음(pid ' + process.pid + ')'));
+    orph.startSweep({ log, cfgGet, cfgSet });   // #1446 부모 잃은 창구 프로세스 묶음이 10분 넘게 CPU 를 쓰면 끔(설정 desk_orphan · 기록 desk_orphan_last)
     for (;;) {
         let ok = true;
         try { await tick(null); } catch (e) { ok = false; loopFail(e); }

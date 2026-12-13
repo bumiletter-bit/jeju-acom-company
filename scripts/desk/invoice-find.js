@@ -19,9 +19,16 @@ if (!opt.noUpdate) {
 }
 if (!fs.existsSync(INV_JSON)) { console.log(JSON.stringify({ ok: false, error: '송장 색인이 없습니다 — node scripts/desk/share-index.js 를 먼저 실행하세요(첫 실행 10~20분)' })); process.exit(2); }
 const idx = JSON.parse(fs.readFileSync(INV_JSON, 'utf8'));
-if (opt.addr) {   // 주소는 따로 둔 파일에서(같은 순서) · --addr 일 때만 읽는다
+const ADDR_NG = '주소 확인 불가 — 원본 엑셀 확인';
+let addrNote;
+if (opt.addr) {   // 주소는 따로 둔 파일에서 · --addr 일 때만 읽는다
+    // #1445 순번만 믿고 붙이던 것(idx.rows[i] ← addr[i])을 바꿈: 두 파일이 같은 회차(gen)이고 그 엑셀 줄들의 지문이 같을 때만 붙인다 · 아니면 그 줄 주소 = ADDR_NG
     const ap = path.join(OUT, 'invoices-addr.json');
-    if (fs.existsSync(ap)) { const addr = JSON.parse(fs.readFileSync(ap, 'utf8')).addr || []; idx.rows.forEach((r, i) => { if (r.ad === undefined) r.ad = addr[i] || ''; }); }
+    let A = null; try { A = fs.existsSync(ap) ? JSON.parse(fs.readFileSync(ap, 'utf8')) : null; } catch (e) { A = null; }
+    const chk = require('./share-index.js').attachAddr(idx, A);
+    if (!chk.ok) addrNote = '주소 파일이 이 색인과 짝이 안 맞아 주소를 내지 않았어요(색인 갱신 중이거나 옛 형식) — 원본 엑셀(file 칸)에서 확인하세요';
+    else if (chk.bad.size) addrNote = `주소를 확인 못 한 엑셀 ${chk.bad.size}개 — 그 줄은 「${ADDR_NG}」`;
+    idx.rows.forEach(r => { if (r.ad === undefined) r.ad = ADDR_NG; });
 }
 const dg = term.replace(/\D/g, '');
 const numOnly = dg.length >= 4 && dg.length >= term.replace(/[\s\-()]/g, '').length;   // 숫자뿐
@@ -48,4 +55,4 @@ const limit = opt.limit || 40;
 const fullTel = t => { const d = String(t || '').replace(/\D/g, ''); if (d.length === 11) return d.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3'); if (d.length === 12) return d.replace(/^(\d{4})(\d{4})(\d{4})$/, '$1-$2-$3'); if (d.length === 10) return d.startsWith('02') ? d.replace(/^(02)(\d{4})(\d{4})$/, '$1-$2-$3') : d.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3'); if (d.length === 9 && d.startsWith('02')) return d.replace(/^(02)(\d{3})(\d{4})$/, '$1-$2-$3'); return d; };
 const items = hits.slice(0, limit).map(r => Object.assign({ date: r.d, partner: r.pt, name: r.nm, option: r.op, qty: r.q, matched: r.how, phone: fullTel(r.how === '구매자' ? r.tb : r.t1), phone_hint: fullTel(r.how === '구매자' ? r.tb : r.t1),tracking: (r.trs && r.trs.length ? r.trs.join(', ') : r.tr) || '', memo: r.ms, file: path.join('★송장', r.f.replace(/^★송장\\/, '')) }, byTrack ? { buyer_phone: fullTel(r.tb), sender: r.sn || '', carrier: /한진/.test(String(r.pt || '')) ? '한진택배' : undefined } : {}, opt.addr ? { address: r.ad } : {}));   /* #1432 송장번호로 찾으면 구매자 번호·보내는 분·택배사도(다시 열어 보지 않게) */
 const people = new Set(hits.map(r => r.nm + '|' + (r.t1 || r.tb)));
-console.log(JSON.stringify({ ok: true, query: term, by: byTrack ? '송장번호' : byPhone ? '전화번호' : '이름', total: hits.length, shown: items.length, distinct_people: people.size, indexed_at: idx.at, note: byPhone && dg.length < 9 ? '끝자리만으로 찾아 여러 손님이 섞일 수 있어요 — 전체 번호로 다시 찾는 것이 정확합니다' : undefined, items }, null, 1));
+console.log(JSON.stringify({ ok: true, query: term, by: byTrack ? '송장번호' : byPhone ? '전화번호' : '이름', total: hits.length, shown: items.length, distinct_people: people.size, indexed_at: idx.at, addr_note: addrNote, note: byPhone && dg.length < 9 ? '끝자리만으로 찾아 여러 손님이 섞일 수 있어요 — 전체 번호로 다시 찾는 것이 정확합니다' : undefined, items }, null, 1));

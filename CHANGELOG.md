@@ -1,3 +1,13 @@
+## v5.9.925 (2026-12-13) — #1445 송장 찾기 주소 = 순번으로 붙이지 않음 · #1446 창구가 남긴 헛도는 작업 정리(처음엔 기록만)
+
+- **#1445 발단**: 12/13 창구가 invoice-find --addr 로 다른 손님 주소를 답함(재발송 메모함까지 들어감 · 대표가 고침). 원인 = share-index.js 가 본 파일(invoices.json)과 주소 파일(invoices-addr.json)을 따로 쓰고 잠금이 없어, 겹친 갱신이 「옛 본 파일 + 새 주소 파일」로 읽어 순번대로 밀려 붙임 → 밀린 주소가 이후 갱신마다 보존. 직원이 올린 원본 엑셀은 맞았음.
+- **#1445 고침**(scripts/desk/share-index.js·invoice-find.js·ship-track.js·ship-upload.js): 두 파일에 같은 회차 표시(gen) + 엑셀 파일마다 시작 순번·줄 수·줄 지문 → 맞을 때만 주소를 붙이고 아니면 「주소 확인 불가 — 원본 엑셀 확인」(invoice-find addr_note · ship-upload addr_unverified · ship-track addr_unverified_files) · 갱신 잠금(5분마다 새로 씀 · 40분 넘게 멈춘 잠금만 넘겨받음) · 임시 파일 → 이름 바꾸기 · 오래된 임시 파일 청소 · ship-upload 는 다른 갱신이 끝나길 기다리고 같은 fd 로 회차 확인 뒤 읽음.
+- **#1445 실물**: 나스 창구 색인을 새 코드로 통째 다시 만듦(830,379줄 · 엑셀 3,606개 · 17분) · 원본 엑셀 대조 51/51(그 송장 + 무작위 30 + 어긋났던 구간 20) · delivery_shipments 11/1~ 35,092줄 중 남의 주소 0 · 지난 --addr 답 5번(52줄) 중 틀린 4줄 = 지시 3963(조회만 2줄)·3966(답엔 안 나감 1줄)·4554(메모함 1494 → 대표가 고침). 검증 verify-1445-addr-index 37/37(가짜 엑셀 · TZ=UTC 도).
+- **#1445 문서**: ★에이전트오피스/업무지식.md 송장 찾기 = 주소를 재발송·메모함·손님 안내에 쓸 때 원본 엑셀 한 번 확인 · 색인 파일을 직접 읽어 주소를 꺼내지 말 것.
+- **#1446 발단**: 12/11 12:42 지시 4507(한글 파일 다시 만들기)이 띄운 python 이 끝없는 반복에 빠진 채, 채팅 종료 뒤에도 12/13 14시까지 CPU 한 개·메모리 2.6GB 로 헛돎(총괄이 손으로 종료). 원인 = Claude 의 Bash 셸이 다른 프로세스 그룹이라 launcher 의 그룹 끄기에 안 걸림 + 정상 끝·오류·시간 초과 길엔 손자 정리가 없었음.
+- **#1446 고침**(새 scripts/desk/orphans.js · launcher.js +7 −2): 지시가 도는 동안 그 지시가 띄운 프로세스를 적어 두고 끝나면 정리(reap) + 주인 없이 떨어진 창구 묶음이 10분 넘게 CPU 50% 이상이면 정리(sweep) · 예외 = share-index·handover·launcher(-guard)·tini·sessions.sh·tmux·remote-control·memory-sync 와 그 아래 · 살아 있는 지시의 작업. 🔴 **기본 = 기록만**(설정 desk_orphan.mode log · 아무것도 안 끄고 「껐을 것」만 launcher.log·설정 desk_orphan_last 에) · 실제로 끄기 = desk_orphan {mode:"kill"} · 완전 끔 = {enabled:false}. Windows 길 무변경.
+- **#1446 검증**: verify-1446-desk-orphans 52/52 · verify-799-desk-end 32/32 · verify-1378-slim 61/61. 못 본 것 = 실제 나스 컨테이너에서의 동작(배포 뒤 launcher.log 로) · 텔레그램 알림 갈래(서버 쪽 · 아직 없음).
+
 ## v5.9.924 (2026-12-13) — #1443 자동수집 실패 텔레그램 = 주기 긴 수집은 연속 2번째 실패에
 
 - **발단**: 12/13 09:52 [주문] naver_relay_error_500 1회(같은 시각 다른 네이버 수집은 정상) · 대표 「2번 연속 오류 시 알림 오도록 해 · 그게 확실하니깐」.

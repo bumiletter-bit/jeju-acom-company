@@ -11,7 +11,7 @@ const SHARE = process.env.AKM_SHARE || '\\\\192.168.0.22\\아꼼';
 const INV_DIR = path.join(SHARE, '★송장');
 // 🔴 색인은 OneDrive 밖(로컬 앱 데이터)에 둔다 — 손님 이름·번호·주소 78만 줄이라 클라우드 동기화·저장소 어디에도 올리지 않는다(워커2 지적 10/8)
 const OUT = path.join(process.env.LOCALAPPDATA || require('os').homedir(), 'akkome', '공유폴더_색인');
-const FILES_JSON = path.join(OUT, 'files.json'), INV_JSON = path.join(OUT, 'invoices.json'), INV_ADDR_JSON = path.join(OUT, 'invoices-addr.json');   // 주소는 따로(invoice-find 가 --addr 일 때만 읽음 · 색인 400MB → 절반)
+const FILES_JSON = path.join(OUT, 'files.json'), INV_JSON = path.join(OUT, 'invoices.json'), INV_ADDR_JSON = path.join(OUT, 'invoices-addr.json');   // 주소는 따로(색인 400MB → 절반) · #1445 주소 파일은 gen + 엑셀마다 시작 순번·줄 수·줄 지문으로 본 파일과 짝을 확인한 뒤에만 씀(attachAddr · fileAddrSlot)
 const digits = s => String(s == null ? '' : s).replace(/\D/g, '');
 const cellStr = v => { if (v == null) return ''; if (typeof v === 'object') { if (v.richText) return v.richText.map(t => t.text).join(''); if (v.result !== undefined) return cellStr(v.result); if (v.text) return String(v.text); if (v instanceof Date) return v.toISOString().slice(0, 10); } return String(v).trim(); };
 
@@ -115,28 +115,100 @@ async function main() {
     const out = { ok: true, files: files.length, files_ms: Date.now() - t0 };
     if (!args.includes('--files-only')) {
         const prev = fs.existsSync(INV_JSON) ? JSON.parse(fs.readFileSync(INV_JSON, 'utf8')) : { files: {}, rows: [] };
-        const prevAddr = fs.existsSync(INV_ADDR_JSON) ? JSON.parse(fs.readFileSync(INV_ADDR_JSON, 'utf8')).addr : [];
-        prev.rows.forEach((r, i) => { if (r.ad === undefined) r.ad = prevAddr[i] || ''; });   // 주소를 다시 붙여 파일별 보존
+        const prevAddr = fs.existsSync(INV_ADDR_JSON) ? JSON.parse(fs.readFileSync(INV_ADDR_JSON, 'utf8')) : null;
+        // #1445 주소는 「파일마다 확인된 것」만 이어 쓴다 — 종전엔 prevAddr[i] 를 순번으로 붙여, 두 파일이 다른 회차의 것이면(갱신 두 개가 겹침) 밀린 주소가 영영 이어졌다
+        const okAddr = attachAddr(prev, prevAddr);   // 확인된 파일은 r.ad 가 붙고, 아닌 파일 목록은 okAddr.bad
         const keep = {}, rowsByFile = {};
         for (const r of prev.rows) (rowsByFile[r.f] = rowsByFile[r.f] || []).push(r);
+        prev.rows = null;   /* #1445 메모리: 옛 줄은 파일별 묶음에만 두고, 파일을 처리하면 바로 놓는다(전부 다시 읽을 때 옛 줄 + 새 줄이 겹쳐 나스에서 메모리 부족으로 죽음) */
+        let reAddr = 0;
         const xl = files.filter(f => f.p.startsWith('★송장\\') && /\.xlsx$/i.test(f.n));
         let read = 0, failed = 0, newRows = [];
         for (const f of xl) {
             const old = prev.files[f.p];
+            const prevRows = rowsByFile[f.p] || []; delete rowsByFile[f.p];
             // 형식 v2(#582-b 운송장 전부): 옛 형식으로 읽어 둔 파일 중 운송장이 붙어 있던 파일만 한 번 다시 읽는다(운송장 없는 파일은 달라질 것이 없어 그대로)
-            const same = old && old.m === f.m && old.s === f.s;
+            const sameFile = old && old.m === f.m && old.s === f.s;
+            const same = sameFile && !okAddr.bad.has(f.p);   /* #1445 주소를 확인 못 한 파일은 바뀐 파일처럼 다시 읽는다 */
+            if (sameFile && !same) reAddr++;
             const need = needFmt(f.n);
-            if (same && need === FMT && (old.v === FMT || !(rowsByFile[f.p] || []).some(r => r.tr))) { keep[f.p] = Object.assign({}, old, { v: FMT }); newRows.push(...(rowsByFile[f.p] || [])); continue; }
-            if (same && need !== FMT && old.v === need) { keep[f.p] = old; newRows.push(...(rowsByFile[f.p] || [])); continue; }   /* #1432 안성 파일 = 새 형식으로 읽어 둔 것만 그대로 */
+            if (same && need === FMT && (old.v === FMT || !prevRows.some(r => r.tr))) { keep[f.p] = Object.assign({}, old, { v: FMT }); newRows.push(...prevRows); continue; }
+            if (same && need !== FMT && old.v === need) { keep[f.p] = old; newRows.push(...prevRows); continue; }   /* #1432 안성 파일 = 새 형식으로 읽어 둔 것만 그대로 */
             try { const rows = await readInvoice(path.join(SHARE, ...f.p.split('\\')), f.p); keep[f.p] = { m: f.m, s: f.s, n: rows.length, v: need }; newRows.push(...rows); read++; }
-            catch (e) { if (same) { keep[f.p] = old; newRows.push(...(rowsByFile[f.p] || [])); } else keep[f.p] = { m: f.m, s: f.s, n: 0, err: String(e.message).slice(0, 80) }; failed++; }
+            catch (e) { if (sameFile) { keep[f.p] = Object.assign({}, old, same ? {} : { noAddr: true }); newRows.push(...prevRows); } else keep[f.p] = { m: f.m, s: f.s, n: 0, err: String(e.message).slice(0, 80) }; failed++; }
             if (read && read % 200 === 0) process.stderr.write(`  …송장 ${read}개 읽음\n`);
         }
-        const addr = newRows.map(r => r.ad || ''); const slim = newRows.map(r => { const { ad, ...rest } = r; return rest; });
-        fs.writeFileSync(INV_ADDR_JSON, JSON.stringify({ at: new Date().toISOString(), addr }));
-        fs.writeFileSync(INV_JSON, JSON.stringify({ at: new Date().toISOString(), files: keep, rows: slim }));
-        Object.assign(out, { invoice_files: xl.length, invoice_read_now: read, invoice_failed: failed, invoice_rows: newRows.length, total_ms: Date.now() - t0 });
+        // #1445 두 파일에 같은 gen · 파일마다 시작 순번·줄 수·줄 지문(h) → 읽는 쪽이 같은 회차·같은 줄인지 확인한 뒤에만 주소를 붙인다
+        const gen = Date.now().toString(36) + '-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
+        const addr = [], afiles = {}; let s0 = 0, last = null;
+        newRows.forEach((r, i) => { if (r.f !== last) { s0 = i; last = r.f; } addr.push(r.ad || ''); });
+        const byF = {}; newRows.forEach((r, i) => { (byF[r.f] = byF[r.f] || { s: i, rows: [] }).rows.push(r); });
+        for (const [f, b] of Object.entries(byF)) { const h = rowsHash(b.rows); if (keep[f]) keep[f].h = h; if (!(keep[f] && keep[f].noAddr)) afiles[f] = { s: b.s, n: b.rows.length, h }; }
+        const slim = newRows.map(r => { const { ad, ...rest } = r; return rest; });
+        const at = new Date().toISOString();
+        // 주소 파일 = { at, gen, v:2, files:{ 엑셀: {s 시작 순번, n 줄 수, h 줄 지문} }, addr:[…] } · addr 배열은 주소를 담는 자리일 뿐 — 읽는 쪽은 files 로 확인한 뒤에만 그 칸을 씀(attachAddr · fileAddrSlot) · files 를 addr 앞에 둬야 ship-upload 가 앞머리만 읽음
+        writeAtomic(INV_ADDR_JSON, JSON.stringify({ at, gen, v: 2, files: afiles, addr }));   // 주소 먼저 · 둘 다 임시 파일 → 이름 바꾸기(반쯤 쓴 파일을 남이 읽지 않게)
+        writeAtomic(INV_JSON, JSON.stringify({ at, gen, files: keep, rows: slim }));
+        Object.assign(out, { invoice_files: xl.length, invoice_read_now: read, invoice_reread_for_addr: reAddr, invoice_failed: failed, invoice_rows: newRows.length, total_ms: Date.now() - t0 });
     }
     console.log(JSON.stringify(out));
 }
-main().catch(e => { console.log(JSON.stringify({ ok: false, error: e.message })); process.exit(1); });
+// ── #1445 주소 파일 확인 · 잠금 · 통째 쓰기 ─────────────────────────────────────────
+//   줄 지문 = 그 파일 줄들의 수취인·연락처·옵션·수량·송장(주소 빼고) → 주소 파일과 본 파일이 같은 줄을 가리키는지 확인
+function rowsHash(rows) { const h = require('crypto').createHash('sha1'); for (const r of rows) h.update([r.nm, r.t1, r.t2, r.tb, r.op, r.q, r.tr, (r.trs || []).join(',')].join('\u0001') + '\n'); return h.digest('hex').slice(0, 16); }
+// idx(본 파일) 줄에 주소를 붙인다(r.ad) · 확인된 파일만 · 돌려주는 값 = { ok(주소 파일이 이 본 파일과 같은 회차), bad(Set · 주소를 못 붙인 파일) }
+//   못 붙인 줄은 r.ad 를 건드리지 않는다(undefined) — 읽는 쪽이 「주소 확인 불가」로 낸다
+function attachAddr(idx, A) {
+    const bad = new Set(), byF = {};
+    idx.rows.forEach((r, i) => { (byF[r.f] = byF[r.f] || []).push(i); });
+    const genOk = !!(A && A.v === 2 && A.gen && idx.gen && A.gen === idx.gen && A.files && Array.isArray(A.addr) && A.addr.length === idx.rows.length);
+    for (const [f, list] of Object.entries(byF)) {
+        const af = genOk ? A.files[f] : null, meta = idx.files ? idx.files[f] : null;
+        const rows = list.map(i => idx.rows[i]);
+        const contiguous = list.length && list[list.length - 1] - list[0] === list.length - 1;
+        if (!af || !contiguous || af.s !== list[0] || af.n !== list.length || !meta || meta.h !== af.h || rowsHash(rows) !== af.h) { bad.add(f); continue; }
+        list.forEach((i, j) => { idx.rows[i].ad = A.addr[af.s + j] || ''; });
+    }
+    return { ok: genOk, bad };
+}
+// 큰 파일을 통째로 읽지 않는 도구(ship-upload)용 — 본 파일 앞머리의 gen · 주소 파일 앞머리(gen·v·files = 주소 배열 앞)만 읽는다
+function readHead(file, stopAt, maxBytes) {
+    const fd = fs.openSync(file, 'r'); const bufs = []; let got = 0; const chunk = Buffer.alloc(1 << 20);
+    try { for (;;) { const n = fs.readSync(fd, chunk, 0, chunk.length, got); if (!n) break; bufs.push(Buffer.from(chunk.subarray(0, n))); got += n; const s = Buffer.concat(bufs); const k = s.indexOf(stopAt); if (k >= 0) return s.subarray(0, k).toString('utf8'); if (got >= maxBytes) break; } }
+    finally { fs.closeSync(fd); }
+    return null;
+}
+function invGen(file) { try { const h = readHead(file || INV_JSON, '"files"', 4096); const m = h && h.match(/"gen":"([^"]+)"/); return m ? m[1] : null; } catch (e) { return null; } }
+function addrHead(file) {   // { gen, v, files } 또는 null(옛 형식 · 없음)
+    try { const h = readHead(file || INV_ADDR_JSON, ',"addr":[', 64 << 20); if (!h) return null; const o = JSON.parse(h + '}'); return o.v === 2 && o.gen && o.files ? o : null; } catch (e) { return null; }
+}
+// 한 엑셀 파일의 본 파일 줄(순번 i 포함 · 그 파일 줄 전부)이 주소 파일과 같은 줄인지 — 맞으면 { s, n } (주소 배열 자리) · 아니면 null
+function fileAddrSlot(head, gen, f, rowsWithI) {
+    if (!head || !gen || head.gen !== gen) return null; const af = head.files[f]; if (!af || !rowsWithI.length) return null;
+    const ii = rowsWithI.map(x => x.i).sort((a, b) => a - b); if (ii[0] !== af.s || ii.length !== af.n || ii[ii.length - 1] - ii[0] !== ii.length - 1) return null;
+    const rows = rowsWithI.slice().sort((a, b) => a.i - b.i).map(x => x.r); return rowsHash(rows) === af.h ? { s: af.s, n: af.n } : null;
+}
+function writeAtomic(file, text) { const tmp = file + '.tmp-' + process.pid; try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch (_) { /* 없음 */ } throw e; } }   // 실패하면 임시 파일을 남기지 않음
+// 시작 때 = 1시간 넘은 임시 파일(죽은 갱신이 남긴 것) 지우기
+function cleanTmp() { try { for (const n of fs.readdirSync(OUT)) if (/^(invoices(-addr)?|files)\.json\.tmp-\d+$/.test(n)) { const p = path.join(OUT, n); try { if (Date.now() - fs.statSync(p).mtimeMs > 3600e3) fs.unlinkSync(p); } catch (_) { /* 남이 지움 */ } } } catch (_) { /* 폴더 없음 */ } }
+// 갱신은 한 번에 하나(invoice-find·share-find·ship-status·ship-upload 가 저마다 뒤에서 부른다) — 잠금 파일 · 40분 넘은 잠금은 죽은 것으로 봄
+const LOCK = path.join(OUT, 'share-index.lock');
+function takeLock() {
+    try { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx' }); return true; }
+    catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        let st = null; try { st = JSON.parse(fs.readFileSync(LOCK, 'utf8')); } catch (_) { /* 깨진 잠금 */ }
+        let alive = false; if (st && st.pid) { try { process.kill(st.pid, 0); alive = true; } catch (k) { alive = k.code === 'EPERM'; } }   // EPERM = 있는데 남의 것 = 살아 있음
+        if (st && alive && Date.now() - st.at < 40 * 60 * 1000) return false;   // 도는 갱신은 5분마다 at 을 새로 씀(beatLock) → 40분 넘게 안 바뀐 것만 멈춘 것으로 보고 넘겨받음
+        try { fs.unlinkSync(LOCK); } catch (_) { /* 남이 먼저 지움 */ }
+        try { fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx' }); return true; } catch (_) { return false; }
+    }
+}
+function beatLock() { const t = setInterval(() => { try { const st = JSON.parse(fs.readFileSync(LOCK, 'utf8')); if (st.pid === process.pid) writeAtomic(LOCK, JSON.stringify({ pid: process.pid, at: Date.now() })); } catch (_) { /* 무시 */ } }, Number(process.env.AKM_LOCK_BEAT_MS) || 5 * 60 * 1000); if (t.unref) t.unref(); return t; }
+function dropLock() { try { const st = JSON.parse(fs.readFileSync(LOCK, 'utf8')); if (st.pid === process.pid) fs.unlinkSync(LOCK); } catch (_) { /* 없음 */ } }
+module.exports = { attachAddr, rowsHash, invGen, addrHead, fileAddrSlot, INV_JSON, INV_ADDR_JSON, OUT };
+if (require.main === module) {
+    const statusOnly = process.argv.includes('--status');
+    if (!statusOnly && !takeLock()) { console.log(JSON.stringify({ ok: true, skipped: '다른 색인 갱신이 도는 중이에요(끝나면 새 색인) — 이번엔 건너뜀' })); }
+    else { if (!statusOnly) { cleanTmp(); beatLock(); } main().then(() => { if (!statusOnly) dropLock(); }, e => { if (!statusOnly) dropLock(); console.log(JSON.stringify({ ok: false, error: e.message })); process.exit(1); }); }
+}
