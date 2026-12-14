@@ -119,7 +119,7 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
         { const a = await call(O.app, 'GET /api/inbox/counts', {}), b = await call(N.app, 'GET /api/inbox/counts', {}); ok(same(a.body.counts, b.body.counts), '/api/inbox/counts 같음'); }
 
         console.log('④ 목록이 숫자 셈을 기다리지 않음(기억 30초 설정) · 쓰기 뒤에는 바로 비움');
-        const L = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000 }); await L.m.ensure();
+        const L = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000, doneWaitMs: 60000 }); await L.m.ensure();   /* #1449 이 장착은 [확인] 응답의 숫자를 바로 읽음 → 기다림 한도를 넉넉히 */
         slowRe = /FROM v1433_qnas WHERE collected_at/; slowMs = 700;
         let t0 = Date.now(); const r1 = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'talk', scope: 'all' } }); const d1 = Date.now() - t0;
         ok(r1.body.ok && r1.body.threads.length === 200 && r1.body.counts === null && d1 < 500, `숫자 셈이 0.7초 걸리게 해도 목록은 먼저 옴(${d1}ms) · counts = null`, { d1, counts: r1.body.counts });
@@ -139,6 +139,13 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
         const dn = await call(L.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id } });
         ok(dn.body.ok && dn.body.counts && dn.body.counts.talk.open === cntOld.talk.open - 1, '[확인] 응답의 숫자 = 바로 새로 센 값(미처리 1 줄어듦)', { was: cntOld.talk.open, now: dn.body.counts && dn.body.counts.talk });
         const dn2 = await call(L.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id, undo: true } }); ok(dn2.body.counts.talk.open === cntOld.talk.open, '[확인] 되돌리기도 바로 새 숫자');
+        // #1449 [확인] 응답은 새 숫자를 한도(doneWaitMs · 라이브 800ms)까지만 기다림 — 넘으면 counts null 로 먼저 답하고 화면이 /counts 로 채운다(같은 숫자)
+        { const keep = [slowRe, slowMs]; slowRe = /FROM v1433_qnas WHERE collected_at/; slowMs = 700; const Z = mk(NEWF, T1, { cntMs: 30000, cacheMs: 30000, doneWaitMs: 100 }); await Z.m.ensure();
+          const tz = Date.now(); const dz = await call(Z.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id } }); const msz = Date.now() - tz; const cz = await call(Z.app, 'GET /api/inbox/counts', {});
+          ok(dz.body.ok && dz.body.done === true && dz.body.counts === null && msz < 600, `셈이 0.7초 걸리면 [확인]은 한도에서 먼저 답함(${msz}ms) · counts = null`, { msz, counts: dz.body.counts });
+          ok(cz.body.counts && cz.body.counts.talk.open === cntOld.talk.open - 1 && same(Object.assign({}, cz.body.counts, { talk: null }), Object.assign({}, cntOld, { talk: null })), '그 뒤 /counts = 새로 센 바른 숫자(미처리 1 줄어듦 · 다른 채널 그대로)', cz.body.counts);
+          const uz = await call(Z.app, 'POST /api/inbox/done', { body: { ch: 'talk', id: openTh.id, undo: true } }); const cu = await call(Z.app, 'GET /api/inbox/counts', {}); ok(uz.body.done === false && cu.body.counts.talk.open === cntOld.talk.open, '되돌리기도 같은 길(/counts 가 원래 숫자)', cu.body.counts);
+          slowRe = keep[0]; slowMs = keep[1]; }
         await call(L.app, 'GET /api/inbox/counts', {}); L.m.invalidate(); await afterNull('서버의 invalidate()(새 문의 수집)');
         const qOpen = (await N.m._postThreads('qna', { scope: 'open' }))[0];
         await call(L.app, 'GET /api/inbox/counts', {}); await call(L.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'qna', id: (await N.m._postThreads('qna', { scope: 'active' }))[0].id } }); await afterNull('문의를 열어 읽음 처리');

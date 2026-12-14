@@ -16,7 +16,7 @@
 | `GET /api/inbox/threads/:ch/:id?peek=1` | 대화. **열면 읽음**(peek=1 이면 안 바꿈). 응답 `{ thread, messages[], draft, can_send, cannot_why, can_draft, post_error, limits }` |
 | `POST …/:ch/:id/send { text, seen? }` | 보내기(확인 단계 없음 · 누르면 바로). 성공 `{ ok:true, state }` · 실패 `{ ok:false, error(한국어), code? }` |
 | `POST …/:ch/:id/read` · `…/unread` | 읽음 · 안 읽음으로 되돌리기 |
-| `POST /api/inbox/done { ch, id, undo? }` | **확인(#660)** — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(`needs_reply:false` · `unread:0` · `done:true`). `undo:true` = 되돌림. 응답 `{ ok, done, counts }`(바뀐 탭 숫자 · 바로 반영). 없는 대화 404 · 채널 틀림 400 |
+| `POST /api/inbox/done { ch, id, undo? }` | **확인(#660)** — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(`needs_reply:false` · `unread:0` · `done:true`). `undo:true` = 되돌림. 응답 `{ ok, done, counts }`(바뀐 탭 숫자 · 바로 반영 · #1449 새 숫자 셈이 0.8초를 넘으면 `counts: null` 로 먼저 답함 → 화면이 `GET /api/inbox/counts` 로 채움). 없는 대화 404 · 채널 틀림 400 |
 | `POST …/talk/:id/draft` | 톡톡 초안 만들기(버튼을 눌렀을 때만 · AI 1회). `{ ok:true, draft, used_today, cap }` 또는 `{ ok:false, error, code:'no_draft' }` |
 
 ## 칸

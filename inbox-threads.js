@@ -138,13 +138,14 @@ module.exports = function mountInboxThreads(app, deps) {
     //   🔴 쓰기 뒤 즉시 무효화 = 읽음/안 읽음(setRead · 열기) · [확인](setDone) · 톡톡 답 보내기(talkSend) · 초안 만들기(talkMakeDraft · has_draft) · 카드 쪽 [확인](desk hook 'changed') — 세대(gen) 번호로, 쓰기 도중에 시작한 읽기가 옛 값을 다시 넣지 못하게 한다.
     //   톡톡봇이 message_logs 에 새로 적는 손님 글은 최대 30초 늦게 보인다(#1433 · 종전 8초 · counts 와 같은 기준). 찾기(q)가 있으면 기억을 안 쓴다. 시험 = deps.cacheMs(없으면 testMode 0 · 라이브 30000).
     const TALK_TTL = deps.cacheMs != null ? Number(deps.cacheMs) : (deps.testMode ? 0 : 30000);   // #1433 8 → 30초(쓰기 뒤 비우는 길은 그대로 · 톡톡봇이 새로 적은 손님 글만 최대 30초 늦음)
-    let _talk = null, _talkGen = 0;
+    let _talk = null, _talkGen = 0, _talkP = null;
     const talkInvalidate = () => { _talkGen++; _talk = null; };
     async function talkThreads({ scope, q }) {
         if (q) return talkThreadsRaw({ scope, q });
         let all;
         if (_talk && Date.now() - _talk.at < TALK_TTL) all = _talk.v;
-        else { const g = _talkGen; all = await talkThreadsRaw({ scope: 'all', q: '' }); if (TALK_TTL > 0 && g === _talkGen) _talk = { at: Date.now(), v: all }; }
+        else if (TALK_TTL > 0 && _talkP && _talkP.g === _talkGen) all = await _talkP.p;   /* #1449 같은 세대의 조회가 돌고 있으면 같이 기다림(목록·숫자가 겹쳐 같은 SQL 을 두 번 돌지 않게 · 쓰기 뒤엔 세대가 달라 새로 읽음) */
+        else { const g = _talkGen, p = talkThreadsRaw({ scope: 'all', q: '' }); if (TALK_TTL > 0) { const ent = { g, p }; _talkP = ent; const clear = () => { if (_talkP === ent) _talkP = null; }; p.then(clear, clear); } all = await p; if (TALK_TTL > 0 && g === _talkGen) _talk = { at: Date.now(), v: all }; }
         if (scope === 'active') return all.filter(th => th.unread > 0);     // 원래 식: unread <= 0 또는 광고면 뺌(광고는 unread 0 으로 적힘)
         if (scope === 'open') return all.filter(th => th.needs_reply);
         return all.slice();
@@ -441,6 +442,7 @@ module.exports = function mountInboxThreads(app, deps) {
     //   시험 = deps.cntMs(없으면 testMode 0 = 기억 안 씀 · 그때 목록은 종전처럼 셈을 기다려 싣는다)
     const CNT_TTL = deps.cntMs != null ? Number(deps.cntMs) : (deps.testMode ? 0 : 30000);
     let _cnt = null, _cntGen = 0, _cntP = null;
+    const DONE_WAIT = deps.doneWaitMs != null ? Number(deps.doneWaitMs) : 800;   // #1449 [확인] 응답이 새 숫자를 기다리는 한도(ms)
     const cntInvalidate = () => { _cntGen++; _cnt = null; };
     const cntWhole = v => !!(v && v.talk && v.qna && v.inquiry && (v.sms || typeof hook('sms') !== 'function'));   // 한 채널이라도 셈에 실패(null)했으면 기억에 안 넣고 돌려만 줌 — 일부 실패가 30초 굳어 그 탭 숫자가 꺼지지 않게(문자 모듈이 원래 없는 곳의 sms null 은 실패 아님)
     const countsPeek = () => (_cnt && Date.now() - _cnt.at < CNT_TTL) ? _cnt.v : null;
@@ -527,7 +529,9 @@ module.exports = function mountInboxThreads(app, deps) {
         if (c === 'talk') { const d = await talkDetail(id); talk = { uid: d.last.user_id, rowId: d.lq.id }; }
         else { if (!POST[c].okId(id)) throw bad(400, '어느 문의인지 알 수 없어요'); await postRow(c, id); }
         await setDone(c, id, who(req).name, undo, talk); cntInvalidate();
-        res.json({ ok: true, done: !undo, counts: await countsCached() });
+        // #1449 새 숫자 셈을 DONE_WAIT 까지만 기다린다 — 넘으면 counts: null 로 먼저 답함(화면은 null 이면 /api/inbox/counts 로 채움 = 돌고 있는 같은 셈을 같이 기다림 · 숫자 값·맞는 시각은 종전과 같고 [확인] 단추만 먼저 풀림)
+        const cp = countsCached(); cp.catch(() => { });
+        res.json({ ok: true, done: !undo, counts: CNT_TTL > 0 ? await Promise.race([cp, new Promise(r => { const t = setTimeout(() => r(null), DONE_WAIT); if (t.unref) t.unref(); })]) : await cp });
     }));
     app.post('/api/inbox/threads/:ch/:id/read', authMiddleware, readRoute(false));
     app.post('/api/inbox/threads/:ch/:id/unread', authMiddleware, readRoute(true));
