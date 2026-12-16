@@ -57,7 +57,11 @@ function cleanMulti(sql) {
     if (parts[0].includes(';')) throw new Error('한 번에 한 문장만 됩니다');   // 종전 한 문장 규칙과 같게 — 따옴표·이름 안 ; 도 거절(나누기 판정이 틀려도 두 문장이 못 들어가게)
     return parts[0];
 }
+// #1454 대표만 보는 표(owner_pages)는 이 도구로 읽지 않는다 — 이름이 든 문장 + 글자를 이어 붙여 돌아갈 수 있는 함수(query_to_xml 등 · U& 이름)도 거절
+const OWNER_DENY = /owner[\s"_]*pages|query_to_xml|table_to_xml|schema_to_xml|database_to_xml|cursor_to_xml|ts_stat|ts_rewrite|dblink|U&\s*["']/i;   // 글자로 받은 질의를 대신 돌리는 함수들(xml 계열 · ts_stat · ts_rewrite · dblink)
+function ownerDeny(sql) { if (OWNER_DENY.test(String(sql || ''))) throw new Error('이 조회는 창구에서 할 수 없어요 — 대표만 보는 자료입니다(대표 화면에서 직접 보세요)'); }
 async function runOne(c, sql) {
+    ownerDeny(sql);
     await c.query('BEGIN READ ONLY');
     try {
         await c.query(`SET LOCAL statement_timeout = '20s'`);
@@ -98,7 +102,7 @@ async function run(argv, io) {
     if (!okN) { err('ERR', `${n}문장 모두 실패`); return 1; }
     return 0;
 }
-module.exports = { splitSql, parseArgs, clean, run };
+module.exports = { splitSql, parseArgs, clean, run, ownerDeny };
 
 if (require.main === module) {
     const { pool } = require('./_db');

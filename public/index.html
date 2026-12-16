@@ -185,6 +185,10 @@
                     <span class="nav-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
                     <span class="nav-text">내 정보</span>
                 </a>
+                <a href="#" class="nav-item" data-page="owner-board" style="display:none"><!-- #1454 대표만(app.js updateUserUI · 서버도 대표만) -->
+                    <span class="nav-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
+                    <span class="nav-text">신호판</span>
+                </a>
             </nav>
             <div class="sidebar-footer">
                 <div class="user-info">
@@ -2316,6 +2320,9 @@
                 <div id="event-root"><p class="ev-empty">불러오는 중</p></div>
             </div>
 
+            <!-- #1454 대표 전용 화면 자리(내용은 서버에서 · owner-board.js) -->
+            <div id="page-owner-board" class="page"><style>#page-owner-board .ob-box{margin:0}#page-owner-board .ob-frame{display:block;width:100%;border:0;border-radius:12px;background:transparent}#page-owner-board .ob-msg{padding:28px 16px;text-align:center;color:var(--text-mid)}#page-owner-board .ob-msg p{margin:0 0 12px}</style></div>
+
             <!-- 내 정보 페이지 -->
             <div id="page-myinfo" class="page">
                 <h1>내 정보</h1>
@@ -2414,7 +2421,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="today-rules.js?v=2"></script>
-    <script src="app.js?v=476"></script>
+    <script src="app.js?v=477"></script>
     <script src="ao-desk.js?v=138"></script>
     <script src="ao-inbox.js?v=17"></script>
     <script src="ao-phrases.js?v=4"></script>
@@ -2423,6 +2430,7 @@
     <script src="payslip.js?v=3"></script>
     <script src="rules.js?v=1"></script>
     <script src="grievance.js?v=1"></script>
+    <script src="owner-board.js?v=1"></script><!-- #1454 대표 전용 화면 틀 -->
     <script src="card-unbilled.js?v=3"></script><!-- #1401-S 결의서 없는 카드 사용 -->
     <script src="tax-all.js?v=5"></script><!-- #1402 계산서 매입현황·매출현황(app.js siOpen 을 감쌈) -->
 

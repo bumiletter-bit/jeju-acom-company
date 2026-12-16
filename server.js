@@ -215,6 +215,17 @@ const deskIsTestUid = id => Number(id) >= DESK_TEST_UID_MIN;
 const deskNoTestSql = (alias, viewerId) => deskIsTestUid(viewerId) ? '' : ` AND COALESCE(${alias ? alias + '.' : ''}created_by_id, 0) < ${DESK_TEST_UID_MIN}`;   // SQL 조각(숫자 상수만 · 자리표 없음)
 const deskRunSameSideSql = (alias, viewerId) => ` AND (EXISTS (SELECT 1 FROM pending_orders tp WHERE tp.run_id = ${alias || 'agent_runs'}.id AND COALESCE(tp.created_by_id, 0) >= ${DESK_TEST_UID_MIN})) = ${deskIsTestUid(viewerId) ? 'TRUE' : 'FALSE'}`;   // 실행 기록도 시험은 시험끼리 · 실제는 실제끼리
 const deskSameSideSql = (alias, viewerId) => ` AND (COALESCE(${alias ? alias + '.' : ''}created_by_id, 0) >= ${DESK_TEST_UID_MIN}) = ${deskIsTestUid(viewerId) ? 'TRUE' : 'FALSE'}`;   // 「응/아니오」 짝: 시험은 시험끼리 · 실제는 실제끼리
+// #1454 대표만 보는 화면이 생겨 「대표」 판정을 지킨다 — 대표가 아닌 관리자는 ①누구도 「대표」로 만들 수 없고 ②대표 계정의 직급·권한·비밀번호를 바꿀 수 없다(그 밖의 계정 수정은 종전 그대로)
+//   actor = 누르는 사람 · before = 고치기 전 그 계정(새 계정이면 null) · patch = 요청에 든 칸(없는 칸은 undefined) → 막을 때 안내 글, 아니면 ''
+function ownerGuardUserEdit(actor, before, patch) {
+    if (isOwnerUser(actor)) return '';
+    const pos = v => String(v == null ? '' : v).trim(), p = patch || {};
+    const after = { role: p.role !== undefined ? p.role : (before ? before.role : 'user'), position: p.position !== undefined ? pos(p.position) : pos(before && before.position) };
+    const was = !!before && isOwnerUser({ role: before.role, position: pos(before.position) });
+    if (was) return (p.password || after.role !== before.role || after.position !== pos(before.position)) ? '대표 계정의 직급·권한·비밀번호는 대표만 바꿀 수 있습니다' : '';
+    if (after.position === '대표' && (!before || pos(before.position) !== '대표' || after.role !== before.role)) return '「대표」 직급은 대표만 지정할 수 있습니다';
+    return '';
+}
 function ownerOnly(req, res, next) {
     if (!isOwnerUser(req.user)) return res.status(403).json({ error: '대표만 할 수 있습니다' });
     next();
@@ -1793,6 +1804,7 @@ app.post('/api/users', authMiddleware, adminOnly, async (req, res) => {
     try {
         const { username, password, name, position, color, role, annualLeave } = req.body;
         if (!username || !password || !name) return res.status(400).json({ error: '아이디, 비밀번호, 이름은 필수입니다' });
+        { const g = ownerGuardUserEdit(req.user, null, { position, role }); if (g) return res.status(403).json({ error: g }); }   // #1454
 
         const exists = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
         if (exists.rows.length > 0) return res.status(400).json({ error: '이미 존재하는 아이디입니다' });
@@ -1889,6 +1901,11 @@ app.get('/api/users/leave-summary', authMiddleware, adminOnly, async (req, res) 
 app.put('/api/users/:id', authMiddleware, adminOnly, async (req, res) => {
     try {
         const { name, position, color, role, annualLeave, idleHours, password } = req.body;
+        if (!isOwnerUser(req.user) && (position !== undefined || role !== undefined || password)) {   // #1454 대표 판정에 닿는 칸을 대표 아닌 사람이 고칠 때만 그 계정을 읽어 본다
+            const tgt = (await pool.query('SELECT role, position FROM users WHERE id = $1', [req.params.id])).rows[0];
+            const g = tgt ? ownerGuardUserEdit(req.user, tgt, { position, role, password }) : '';
+            if (g) return res.status(403).json({ error: g });
+        }
         const fields = [];
         const values = [];
         let idx = 1;
@@ -18516,6 +18533,8 @@ require('./payslip.js')(app, { pool, authMiddleware, adminOnly, ownerOnly, write
 // #687 회사 규정(내 정보 > 회사 규정 · 표 company_rules · 급여규정·인사규정 PDF 를 전 직원이 봄 · 올리기·지우기 = 관리자 · 올리면 전 직원 알림 type 'rules')
 require('./rules.js')(app, { pool, authMiddleware, adminOnly, writeAudit, createNotification });
 // #1366 고충·제보 창구(내 정보 > 고충·제보 · 표 grievances · 접수 = 전 직원(익명 기본) · 처리 = 대표 계정만 · 익명 줄은 user_id NULL·IP 미저장·audit actor 없음 · 새 접수 = 텔레그램 한 줄)
+require('./owner-pages.js')(app, { pool, authMiddleware, ownerOnly });
+require('./owner-videos.js')(app, { pool, authMiddleware, ownerOnly });   // #1454-f 영상 [요약하기] 요청 줄(대표) ↔ 나스(토큰) — 서버는 바깥 AI 를 부르지 않음   // #1454 대표만 보는 화면 저장소(읽기 = 대표만 · 받기 = 나스 토큰) — 내용은 DB 에만
 require('./grievance.js')(app, { pool, authMiddleware, ownerOnly, writeAudit, notifyTelegram, ExcelJS: require('exceljs') });
 // #1401-S 클로브AI 자료 받기(창구 문 POST /api/clobe/ingest · 설정 clobe_desk {enabled, token_sha256, cards?, tax_scope?} · 카드 승인 → card_transactions · 계산서 → tax_invoices 빈칸 채우기) + 「결의서 없는 카드 사용」 목록(GET /api/clobe/card-unbilled)
 const clobeIntake = require('./clobe-intake.js')(app, { pool, authMiddleware, adminOrAccountant, writeAudit, cardTable: process.env.CLOBE_CT_TABLE, expenseTable: process.env.CLOBE_ER_TABLE, invoiceTable: process.env.CLOBE_TI_TABLE });

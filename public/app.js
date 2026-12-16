@@ -250,6 +250,7 @@ function updateUserUI() {
     if (cafe24Card) cafe24Card.style.display = currentUser.role === 'admin' ? '' : 'none';
     const inqHistCard = document.getElementById('inquiry-history-card'); // 대표 7/26: 문의 관리 수정 이력(관리자만)
     if (inqHistCard) inqHistCard.style.display = (currentUser?.role === 'admin' && currentUser?.position === '대표') ? '' : 'none';
+    { const ob = document.querySelector('.nav-item[data-page="owner-board"]'); if (ob) ob.style.display = (currentUser?.role === 'admin' && currentUser?.position === '대표') ? '' : 'none'; }   // #1454 신호판 = 대표만(서버도 대표만)
 
     // 관리자 전용 메뉴 숨김 (정산관리, 품목별 금액, 데이터관리, AGENT OFFICE)
     const adminOnlyPages = ['settlement', 'pricing', 'data']; // 대표 7/26 A: agent-office 직원 개방 (관리 기능은 화면 안에서 대표 전용)
@@ -356,6 +357,7 @@ function switchPage(pageName) {
         pageName = 'schedule';
     }
     if (pageName === 'data' && currentUser?.position !== '대표') pageName = 'schedule';   // #561: 데이터관리는 대표만
+    if (pageName === 'owner-board' && !(currentUser?.role === 'admin' && currentUser?.position === '대표')) pageName = 'schedule';   // #1454 신호판 = 대표만
     if (pageName === 'cs-room') pageName = 'schedule';   // #563(대표 10/6): CS처리방 메뉴 제거 — 저장된 마지막 화면 등으로 들어와도 일정표로(서버 라우트·자료·숨긴 마크업은 그대로)
     // 세무사: 지출결의서 외엔 모두 expense로
     if (currentUser?.role === 'accountant' && pageName !== 'expense') {

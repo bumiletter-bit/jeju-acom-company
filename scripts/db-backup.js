@@ -199,6 +199,7 @@ async function main() {
             WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
             ORDER BY table_name`);
         if (only.length) tables = tables.filter(t => only.includes(t.table_name));
+        tables = tables.filter(t => t.table_name !== 'owner_pages');   // #1454 대표만 보는 화면 저장소 = 백업에 안 담음(나스가 다시 밀어 넣는 자료 · 백업 파일이 직원 공유폴더에도 놓이므로) · 표는 서버가 처음 쓸 때 다시 만듦
         if (tables.length === 0) throw new Error('public 스키마에 테이블이 없습니다');
 
         let totalRows = 0;
