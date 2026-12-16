@@ -57,7 +57,8 @@ async function fillPosts(db, T) {
         await ins(T.inquiries, 'inquiry_id', String(5000 + i), { title: '주문 문의 ' + i, content: '내용 ' + i, product_name: '황금향 ' + i, product_option: '선물용 3kg', category: pick(['배송', '교환', '']), registered_at: iso, answer_content: done ? '답 내용 ' + i : '' });
     }
 }
-const shape = l => l.map(th => Object.assign({}, th, { _card: th._card, _bot: th._bot }));
+const shape = l => l.map(th => { const o = Object.assign({}, th, { _card: th._card, _bot: th._bot }); delete o.read_upto; return o; });   // #1453 새 칸 read_upto(안 읽은 줄에만 · [읽음 표시] 기준 시각)는 종전에 없던 것 → 빼고 견줌
+const noUpto = body => { if (body && Array.isArray(body.threads)) body.threads.forEach(t => { delete t.read_upto; }); return body; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function fakeApp() { const routes = {}; const reg = m => (p, ...h) => { routes[m + ' ' + p] = h[h.length - 1]; }; return { get: reg('GET'), post: reg('POST'), put: reg('PUT'), delete: reg('DELETE'), use() { }, routes }; }
 const call = (app, key, req) => new Promise((resolve, reject) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(o) { resolve({ code: this.code, body: o }); } }; Promise.resolve(app.routes[key](Object.assign({ query: {}, params: {}, body: {}, user: { id: 1, name: '시험', role: 'admin' } }, req), res)).catch(reject); });
@@ -115,7 +116,7 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
         ok(same(await O.m._botFails({}), await N.m._botFails({})), '봇 실패 줄 같음');
         const cntOld = await O.m.counts(); ok(same(cntOld, await N.m.counts()) && cntOld.talk && cntOld.qna && cntOld.inquiry, '탭 숫자 같음', cntOld);
         ok(Object.values(cntOld).filter(Boolean).some(v => v.unread > 0) && Object.values(cntOld).filter(Boolean).some(v => v.open > 0), '숫자가 0 이 아닌 자료', cntOld);
-        for (const ch of ['talk', 'qna', 'inquiry']) for (const scope of ['all', 'open', 'active']) { const a = await call(O.app, 'GET /api/inbox/threads', { query: { ch, scope } }), b = await call(N.app, 'GET /api/inbox/threads', { query: { ch, scope } }); delete a.body.at; delete b.body.at; ok(same(a.body, b.body) && b.body.counts && same(b.body.counts, cntOld), `기억을 안 쓰는 설정(시험 기본)에서는 목록 응답 전체가 종전과 같음 · ${ch}/${scope}`); }
+        for (const ch of ['talk', 'qna', 'inquiry']) for (const scope of ['all', 'open', 'active']) { const a = await call(O.app, 'GET /api/inbox/threads', { query: { ch, scope } }), b = await call(N.app, 'GET /api/inbox/threads', { query: { ch, scope } }); delete a.body.at; delete b.body.at; noUpto(b.body); ok(same(a.body, b.body) && b.body.counts && same(b.body.counts, cntOld), `기억을 안 쓰는 설정(시험 기본)에서는 목록 응답 전체가 종전과 같음 · ${ch}/${scope}`); }
         { const a = await call(O.app, 'GET /api/inbox/counts', {}), b = await call(N.app, 'GET /api/inbox/counts', {}); ok(same(a.body.counts, b.body.counts), '/api/inbox/counts 같음'); }
 
         console.log('④ 목록이 숫자 셈을 기다리지 않음(기억 30초 설정) · 쓰기 뒤에는 바로 비움');
@@ -148,7 +149,12 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
           slowRe = keep[0]; slowMs = keep[1]; }
         await call(L.app, 'GET /api/inbox/counts', {}); L.m.invalidate(); await afterNull('서버의 invalidate()(새 문의 수집)');
         const qOpen = (await N.m._postThreads('qna', { scope: 'open' }))[0];
-        await call(L.app, 'GET /api/inbox/counts', {}); await call(L.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'qna', id: (await N.m._postThreads('qna', { scope: 'active' }))[0].id } }); await afterNull('문의를 열어 읽음 처리');
+        await call(L.app, 'GET /api/inbox/counts', {}); { const qa = (await N.m._postThreads('qna', { scope: 'active' }))[0];   // #1453 열기만 해서는 읽음이 아님 → 숫자 기억 그대로 · [읽음 표시]가 읽음으로 넘기고 기억을 비움
+          await call(L.app, 'GET /api/inbox/threads/:ch/:id', { params: { ch: 'qna', id: qa.id } });
+          const r0 = await call(L.app, 'GET /api/inbox/threads', { query: { ch: 'inquiry', scope: 'all' } }); ok(r0.body.counts && r0.body.counts.qna.unread === cntOld.qna.unread, '#1453 문의를 열기만 함 → 숫자 기억 그대로(안 읽음 수 안 줄어듦)', r0.body.counts);
+          const rm = await call(L.app, 'POST /api/inbox/read-many', { body: { ch: 'qna', items: [{ id: qa.id, upto: null }] } }); ok(rm.body.ok && rm.body.n === 1 && rm.body.counts && rm.body.counts.qna.unread === cntOld.qna.unread - 1, '#1453 [읽음 표시] 응답의 숫자 = 바로 새로 센 값(안 읽음 1 줄어듦)', rm.body);
+          L.m.invalidate(); await call(L.app, 'GET /api/inbox/counts', {});
+          const ru = await call(L.app, 'POST /api/inbox/read-undo', { body: { ch: 'qna', items: rm.body.undo } }); ok(ru.body.ok && ru.body.counts && ru.body.counts.qna.unread === cntOld.qna.unread, '#1453 [되돌리기] → 숫자 원래대로', ru.body); }
         // 세대 번호: 셈이 도는 중에 비우면 그 셈 결과를 기억에 넣지 않음
         L.m.invalidate(); const pSlow = call(L.app, 'GET /api/inbox/counts', {}); await sleep(100); L.m.invalidate(); await pSlow;
         sqls.length = 0; await call(L.app, 'GET /api/inbox/counts', {}); ok(sqls.some(s => slowRe.test(s)), '셈 도중에 비워지면 그 결과를 기억에 안 넣음(다음 요청이 새로 셈)');
@@ -174,7 +180,7 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
         console.log('⑥ 느린 조회 기록 · 알림(server.js 구간을 떼어 실행)');
         const slowSrc = cut(SRV, '// ===== #1433 느린 화면 조회 기록 — 시작', '// ===== #1433 느린 화면 조회 기록 — 끝');
         const mkSlow = (o) => { const cfg = {}; const sent = []; const st = Object.assign({ on: true, quiet: false, sets: 0 }, o);
-            const f = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', slowSrc + '\nreturn { slowApiNote, slowApiWrite, reset: () => { _slowApi = null; } };');
+            const f = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', 'const ownerSms = { alert: (k, t) => notifyTelegram(t) };\n' + slowSrc + '\nreturn { slowApiNote, slowApiWrite, reset: () => { _slowApi = null; } };');
             const api = f({ env: { RENDER: st.render === false ? '' : '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, v) => { st.sets++; cfg[k] = JSON.parse(JSON.stringify(v)); }, async k => { st.asked = k; return st.on; }, async () => st.quiet, async t => { sent.push(t); return 'sent'; }, { error() { }, log() { } });
             return { api, cfg, sent, st }; };
         { const S = mkSlow(); await S.api.slowApiNote('손님 연락 목록', 2999); ok(S.st.sets === 0 && !S.cfg.slow_api, '기준(3초) 아래는 안 적음');
@@ -220,7 +226,10 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
             ok(SMS.split(NSQL).length - 1 === 2 && SMS_OLD.split(NSQL).length - 1 === 1, '숫자 조회 글 = 카드 묶음 것과 글자까지 같은 것이 2곳(종전 1곳 + 새 고리)');
             const a0 = SMS.indexOf('    // #1436(대표 12/12) 손님 연락 창 「숫자」 전용 고리'), a1 = SMS.indexOf("    try { require('../desk-inbox.js').hook('sms_count', () => _countSms()); } catch (e) { }\n", a0);
             const added = SMS.slice(a0, a1 + "    try { require('../desk-inbox.js').hook('sms_count', () => _countSms()); } catch (e) { }\n".length);
-            ok(a0 > 0 && a1 > a0 && SMS.split(added).join('') === SMS_OLD, 'sms/index.js = 종전(ddcb49f) + 새 고리 덩이(카드 고리·목록·fillHints·OPEN/ACTIVE 뜻 0글자 변경)');
+            { const lineOf = (src, head) => { const i = src.indexOf(head); return i < 0 ? null : src.slice(i, src.indexOf('\n', i)); };   // #1453 이 sms/index.js 를 고침(본 시각 칸·[읽음 표시]) → 「통째 같음」 대신 고리 덩이·셈 조각 줄이 그대로인지
+              const SMS_1436 = lfx(cp.execSync('git show 5e083d7:sms/index.js', { cwd: RT, maxBuffer: 1 << 28 }).toString('utf8')); const b0 = SMS_1436.indexOf('    // #1436(대표 12/12) 손님 연락 창 「숫자」 전용 고리');
+              ok(a0 > 0 && a1 > a0 && b0 > 0 && SMS_1436.slice(b0, b0 + added.length) === added, 'sms/index.js 새 고리 덩이 = #1436 배포 판(5e083d7)과 글자까지 같음');
+              ok(['    const UNREAD_SQL = ', '    const ACTIVE_SQL = ', '    const OPEN_SQL = ', '    const HUMAN_SQL = '].every(h => { const x = lineOf(SMS, h); return x && x === lineOf(SMS_OLD, h); }), 'UNREAD·ACTIVE·OPEN·HUMAN 셈 조각 줄 = 종전(ddcb49f)과 글자까지 같음(뜻 0글자 변경)'); }
             // 새 고리 실행 — 조회 1개 · fillHints 0
             const qs = []; let hints = 0, reg = null;
             const body = added.split("require('../desk-inbox.js')").join('DESK');
@@ -296,7 +305,7 @@ const call = (app, key, req) => new Promise((resolve, reject) => { const res = {
             { const HEAD = 'function slowApiAlertText(name, b, times) {'; ok(slowSrc.split(HEAD).length === 2, '#1438 글 함수 머리 1개');
               const bad = slowSrc.split(HEAD).join(HEAD + " throw new Error('글 실패 흉내');");
               const cfg = {}; const sent = []; let sets = 0;
-              const api = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', bad + '\nreturn { slowApiWrite };')({ env: { RENDER: '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, val) => { sets++; cfg[k] = JSON.parse(JSON.stringify(val)); }, async () => true, async () => false, async t => { sent.push(t); }, { error() { }, log() { } });
+              const api = new Function('process', 'naverCfgGet', 'naverCfgSet', 'alertEnabled', 'alertQuietNow', 'notifyTelegram', 'console', 'const ownerSms = { alert: (k, t) => notifyTelegram(t) };\n' + bad + '\nreturn { slowApiWrite };')({ env: { RENDER: '1' } }, async k => cfg[k] ? JSON.parse(JSON.stringify(cfg[k])) : null, async (k, val) => { sets++; cfg[k] = JSON.parse(JSON.stringify(val)); }, async () => true, async () => false, async t => { sent.push(t); }, { error() { }, log() { } });
               let threw = false; try { for (let i = 0; i < 30; i++) await api.slowApiWrite('손님 연락 숫자', i === 5 ? 4491 : 3100, base + i * 1000, { talk: 1, qna: 1, inquiry: 1, sms: 1 }); } catch (e) { threw = true; }
               ok(!threw && sent.length === 1 && sent[0] === '화면 조회가 느려요 — 손님 연락 숫자 30번·최대 4.5초', '#1438 글 만들기가 던지면 = 종전 한 줄 글로 1통(조회는 안 막힘)', sent);
               ok(sets === 30 && cfg.slow_api.by['손님 연락 숫자'].n === 30 && cfg.slow_api.alerted === true, '#1438 그때도 기록(slow_api)은 늘 남음 · 알림 표시', [sets, cfg.slow_api && cfg.slow_api.by]); }

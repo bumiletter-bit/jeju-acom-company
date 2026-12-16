@@ -8,7 +8,8 @@
  * · 읽는 표 = message_logs(톡톡봇과 같은 DB) · naver_qnas · naver_inquiries — 「확인 필요 문의」 칸(desk-inbox.js)·문의 관리 화면과 같은 reviewed_at 을 쓴다
  *   reviewed_at([확인] 버튼 · 「확인 필요 문의」 칸·아침 정리가 보는 칸) = 이 창의 [확인](/api/inbox/done)과 **같은 표식**(#661 — 어느 쪽에서 눌러도 양쪽에서 빠진다) · 이 창에서 답을 보내 성공해도 찍는다.
  *   「확인 필요 문의」 칸(desk-inbox.js GET)은 이 모듈의 판정(cardData = scope=open 과 같은 줄)을 불러 쓴다 — 판정은 한 곳.
- *   이 창의 「열면 읽음」은 따로 둔 표식(inbox_thread_reads)이다 — 열어만 보고 답 안 한 글이 다른 화면에서 조용히 사라지지 않게(교차 점검 ②).
+ *   이 창의 읽음 표식(inbox_thread_reads)은 따로다 — 🔴 #1453(대표 12/16): 열기만 해서는 읽음이 안 된다(종전 「열면 읽음」) · 답을 보냄·[확인]·[읽음 표시](한 건·여럿)로만 안 읽음이 없어진다.
+ *   [읽음 표시](POST /api/inbox/read-many)는 안 읽음 숫자만 없앤다 — 답이 필요한 건의 미처리(needs_reply · reviewed_at)는 그대로. 읽음 시각 = 화면이 본 마지막 손님 글 시각(upto · now 로 덮지 않음 = 그 뒤 온 글은 안 읽음).
  * · 톡톡 보내기 = talk_outbox 에 넣고 배달 결과(sent/failed)를 최대 30초 기다린다. 카카오(kakao:)·자사몰(mall:) 손님은 볼 수만 있다.
  * · 상품문의·주문문의 보내기 = 누르면 바로 등록(대표 확정 — 고칠 때는 스마트스토어 센터). 둘이 같은 순간 눌러도 한 번만(posting_at 집기).
  * · 손님 식별값(톡톡 user_id)은 응답에 싣지 않는다 — 가린 열쇠(16자)로만 주고받는다.
@@ -100,6 +101,8 @@ module.exports = function mountInboxThreads(app, deps) {
         }
         if (!undo) await setRead(ch, key, name, false);
     }
+    const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;   // 이 모듈이 내주는 시각 글자 꼴(iso()) — 읽음 표시의 upto·되돌리기 prev 가 이 꼴일 때만 받는다
+    const tsOf = v => (typeof v === 'string' && ISO_RE.test(v)) ? v.slice(0, 19).replace('T', ' ') : null;   // → timestamp(시간대 없음 · UTC 값) 글자
     async function setRead(ch, key, name, undo) {
         await pool.query(`INSERT INTO ${T.reads} (ch, tkey, read_at, read_by, forced_unread) VALUES ($1, $2, NOW(), $3, $4) ON CONFLICT (ch, tkey) DO UPDATE SET ${undo ? '' : 'read_at = NOW(), read_by = EXCLUDED.read_by, '}forced_unread = EXCLUDED.forced_unread`, [ch, String(key), clip(name, 50), !!undo]);
         if (ch === 'talk') talkInvalidate();   // #702 읽음 표식이 바뀌면 톡톡 목록 기억 비움
@@ -178,7 +181,8 @@ module.exports = function mountInboxThreads(app, deps) {
             const handled = staff.length > 0 || STAFF_FIRST.test(String(x.bot_response || ''));          // #660 직원이 답함(이 줄에 붙었거나 · 먼저 답해 봇이 접은 줄)
             const entry = !handled && !x.answered && entryOnly(msg);                                      // #660 입장 글뿐
             const done = Number(x.rid) >= Number(x.id);                                                   // #660·#661 「확인」(reviewed_at — 카드의 [확인]과 같은 표식) · 그 뒤 손님 새 글이 오면 새 줄이라 풀린다
-            x.unread = (x.cand || []).filter(t => !mk || t > mk.at).length;                               // 이 창에서 마지막으로 읽은 뒤(또는 [확인]한 줄 뒤)에 온 손님 글
+            const cu = (x.cand || []).filter(t => !mk || t > mk.at); x.unread = cu.length;                // 이 창에서 마지막으로 읽은 뒤(또는 [확인]한 줄 뒤)에 온 손님 글
+            const upto = cu.length ? cu.reduce((a, b) => (a > b ? a : b)) : null;                         // #1453 화면이 본 마지막 안 읽은 손님 글 시각([읽음 표시]의 기준)
             if (handled || entry || done || !fresh(x.answered ? 'ai' : 'open', age)) x.unread = 0;        // 마지막 글에 직원이 이미 답했으면(센터에서 친 답 포함) 안 읽음으로 세지 않는다
             if (mk && mk.forced) x.unread = Math.max(1, x.unread);                                        // 「안 읽음으로」 되돌린 대화
             const needs = !ad && !x.answered && !handled && !entry && !done && c === 'talk' && !!msg && msg !== STAFF_ONLY && age <= OPEN_DAYS;   // 답이 필요한데 아직 아무도 안 답함(읽음과 무관) · 카카오·자사몰은 보낼 길이 없어 세지 않는다
@@ -188,6 +192,7 @@ module.exports = function mountInboxThreads(app, deps) {
                 last_text: clip(staff.length ? staff[staff.length - 1].body : (bot || (msg === PHOTO_ONLY ? '사진' : msg)), 120), last_at: staff.length ? (x.lat || x.at) : x.at, last_dir: (staff.length || bot) ? 'out' : 'in',
                 unread: ad ? 0 : x.unread, state: handled ? 'staff' : x.answered ? 'ai' : 'open', why: (x.answered || staff.length) ? '' : entry ? '상품 페이지에서 들어온 자동 글' : botSilent(x.bot_response),
                 needs_reply: needs, done, has_draft: dk.has(x.tkey), can_send: !talkCannot(x.user_id, Number(x.sage) || age) };
+            if (th.unread > 0 && upto) th.read_upto = upto;   // #1453 안 읽은 글이 있을 때만
             if (c === 'talk' && x.ts === 'biz') th.store = 'biz';   // #1201 직영몰(사업자몰) 손님 = 판정 줄(l)의 talk_store(톡톡봇이 적음) · 아니면 칸 없음 = 종전 응답 그대로
             // 「확인 필요 문의」 칸이 쓰는 줄(응답 JSON 에는 안 실림 — 셀 수 없는 칸)
             Object.defineProperty(th, '_bot', { value: { b: String(x.bot_response || ''), msg } });   // #676 봇 실패 판정 재료(응답 JSON 에는 안 실림)
@@ -223,11 +228,14 @@ module.exports = function mountInboxThreads(app, deps) {
         const entry = !staffN && !lq.answered && entryOnly(lqMsg);
         const rid = rows.reduce((m, x) => x.reviewed_at && x.id > m ? x.id : m, 0); const mk = await readMark('talk', tkey);
         const done = rid >= lq.id;   // 목록과 같은 규칙(확인 = reviewed_at)
-        let unread = rows.filter(x => x.id > rid && !x.reviewed_at && !['', STAFF_ONLY, ENTRY, ENTRY2].includes(String(x.message || '').trim()) && (!mk || x.at > mk.at)).length * ((staffN || entry || done || !fresh(lq.answered ? 'ai' : 'open', lqAge)) ? 0 : 1);   // 목록의 셈과 같은 규칙
+        const cu = rows.filter(x => x.id > rid && !x.reviewed_at && !['', STAFF_ONLY, ENTRY, ENTRY2].includes(String(x.message || '').trim()) && (!mk || x.at > mk.at));
+        let unread = cu.length * ((staffN || entry || done || !fresh(lq.answered ? 'ai' : 'open', lqAge)) ? 0 : 1);   // 목록의 셈과 같은 규칙
+        const upto = cu.length ? cu.map(x => x.at).reduce((a, b) => (a > b ? a : b)) : null;   // #1453
         if (mk && mk.forced) unread = Math.max(1, unread);
         const needs = !lq.answered && !staffN && !entry && !done && c === 'talk' && !!lqMsg && lqMsg !== STAFF_ONLY && !AD_RE.test(lqMsg) && lqAge <= OPEN_DAYS;
         return { rows, last, lq,
             thread: { ch: 'talk', id: tkey, sub_ch: c, title: CH_NAME[c] + ' 손님 ' + tkey.slice(-4), sub: last.item && last.item !== '기타' ? clip(last.item, 40) : '', state: staffN ? 'staff' : lq.answered ? 'ai' : 'open', unread, needs_reply: needs, done, last_at: (lq.sat && lq.sat > lq.at && staffParts(lq.staff_response).length) ? lq.sat : lq.at,
+                ...(unread > 0 && upto ? { read_upto: upto } : {}),   // #1453
                 ...(c === 'talk' && lq.ts === 'biz' ? { store: 'biz' } : {}) },   // #1201 직영몰 손님(목록과 같은 판정 줄 lq) · 아니면 칸 없음
             messages, draft: await talkDraft(tkey, rows), can_send: !cannot, cannot_why: cannot, can_draft: !cannot, limits: { max_chars: TALK_MAX, confirm: false, time_note: '봇 답과 시각이 없는 옛 직원 답은 손님 글 시각으로 보여요' } };
     }
@@ -514,7 +522,7 @@ module.exports = function mountInboxThreads(app, deps) {
     app.get('/api/inbox/threads/:ch/:id', authMiddleware, wrap(async (req, res) => {
         const c = chOf(req.params.ch), id = String(req.params.id || ''), peek = req.query.peek === '1';
         const d = c === 'talk' ? await talkDetail(id) : await postDetail(c, id);
-        if (!peek && d.thread.unread > 0) { cntInvalidate(); if (c === 'talk') await talkRead(id, who(req).name, false); else await postRead(c, id, who(req).name, false); d.thread.unread = 0; }
+        void peek;   // #1453 열기만 해서는 읽음으로 안 바꾼다(종전 = 안 읽은 글이 있으면 여는 순간 읽음 표식) — 안 읽음은 답·[확인]·[읽음 표시]로만 없어짐 · ?peek=1 은 옛 화면용으로 받기만
         res.json({ ok: true, thread: d.thread, messages: d.messages, draft: d.draft, can_send: d.can_send, cannot_why: d.cannot_why, can_draft: d.can_draft, post_error: d.post_error || '', limits: d.limits });
     }));
     const readRoute = undo => wrap(async (req, res) => {
@@ -522,6 +530,48 @@ module.exports = function mountInboxThreads(app, deps) {
         if (c === 'talk') await talkRead(id, who(req).name, undo); else await postRead(c, id, who(req).name, undo);
         cntInvalidate(); res.json({ ok: true });
     });
+    // #1453 [읽음 표시](한 건·여럿) — 안 읽음 숫자만 없앤다(reviewed_at 무접촉 = 답이 필요한 건은 미처리에 남음) · 직원 누구나 · 한 번에 READ_MAX 건
+    //   body { ch, items [{ id, upto }] } · upto = 화면이 본 마지막 안 읽은 손님 글 시각(톡톡 목록·대화의 read_upto · 없으면 지금) → 읽음 시각 = 그 시각(지금보다 늦지 않게 · 이미 더 늦게 읽은 표식이면 그대로)
+    //   지금 안 읽음이 아닌 대화는 건너뜀 · 응답 { n, needs(그중 답이 필요한 건), undo [{ id, prev }] (되돌리기 재료 = 전 표식 · 없었으면 null), counts }
+    const READ_MAX = 200;
+    const cntSoon = async () => { const cp = countsCached(); cp.catch(() => { }); return CNT_TTL > 0 ? Promise.race([cp, new Promise(r => { const t = setTimeout(() => r(null), DONE_WAIT); if (t.unref) t.unref(); })]) : cp; };   // [확인](#1449)과 같은 기다림
+    const readIdOk = (c, v) => c === 'talk' ? /^[0-9a-f]{16}$/.test(v) : POST[c].okId(v);
+    app.post('/api/inbox/read-many', authMiddleware, wrap(async (req, res) => {
+        const b = req.body || {}; const c = chOf(b.ch); const raw = Array.isArray(b.items) ? b.items : [];
+        if (!raw.length) throw bad(400, '읽음으로 표시할 대화를 골라 주세요');
+        if (raw.length > READ_MAX) throw bad(400, `한 번에 ${READ_MAX}건까지 할 수 있어요`);
+        const want = new Map(); for (const x of raw) { const id = String(x && x.id != null ? x.id : ''); if (readIdOk(c, id)) want.set(id, tsOf(x.upto)); }
+        if (!want.size) throw bad(400, '읽음으로 표시할 대화를 골라 주세요');
+        const list = c === 'talk' ? await talkThreads({ scope: 'all' }) : await postThreads(c, { scope: 'all' });
+        const by = new Map(list.map(th => [String(th.id), th]));
+        let far = 0; for (const id of want.keys()) { if (by.has(id) || far >= 5) continue; far++; try { const d = c === 'talk' ? await talkDetail(id) : await postDetail(c, id); by.set(id, d.thread); } catch (e) { /* 없는 대화 = 건너뜀 */ } }   // 목록 건수 밖의 대화(알림으로 연 것)는 몇 건만 따로 확인
+        const marks = await readMarks(c); const ids = [], ups = [], undo = []; let needs = 0;
+        for (const [id, up] of want) { const th = by.get(id); if (!th || !(th.unread > 0)) continue; ids.push(id); ups.push(up); undo.push({ id, prev: marks.get(id) || null }); if (th.needs_reply) needs++; }
+        if (ids.length) {
+            const got = await pool.query(`INSERT INTO ${T.reads} (ch, tkey, read_at, read_by, forced_unread) SELECT $1, v.k, LEAST(NOW()::timestamp, COALESCE(v.u::timestamp, NOW()::timestamp)), $2, false FROM unnest($3::text[], $4::text[]) AS v(k, u)
+                ON CONFLICT (ch, tkey) DO UPDATE SET read_at = GREATEST(${T.reads}.read_at, EXCLUDED.read_at), read_by = EXCLUDED.read_by, forced_unread = false RETURNING tkey, read_at::text AS set`, [c, clip(who(req).name, 50), ids, ups]);
+            const setOf = new Map(got.rows.map(x => [x.tkey, x.set])); for (const u of undo) u.set = setOf.get(u.id) || null;   // 되돌리기 재료 = 우리가 찍은 값(마이크로초까지 글자 그대로)
+            if (c === 'talk') talkInvalidate(); cntInvalidate();
+            if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, read_mark: ids.length, needs_left: needs, ids: ids.slice(0, 20) } }, source: 'inbox_threads', actor: who(req) }).catch(() => { });
+        }
+        res.json({ ok: true, n: ids.length, needs, undo, counts: ids.length ? await cntSoon() : countsPeek() });
+    }));
+    // 되돌리기 = 전 표식 그대로(없었으면 표식 줄을 지움) · [확인]·답(reviewed_at)은 건드리지 않는다
+    app.post('/api/inbox/read-undo', authMiddleware, wrap(async (req, res) => {
+        const b = req.body || {}; const c = chOf(b.ch); const raw = Array.isArray(b.items) ? b.items : [];
+        if (!raw.length || raw.length > READ_MAX) throw bad(400, '되돌릴 것이 없어요');
+        // #1453 점검: 지금 표식이 [읽음 표시]가 찍은 값(set) 그대로이고 「안 읽음으로」가 아닐 때만 되돌림 — 그 사이 다른 읽음(답·[확인] 뒤 표식 · 다른 직원의 읽음 표시)이 찍혔으면 그대로 둠(문자 read-undo 와 같은 뜻)
+        const TS_TXT = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d{1,6})?$/;
+        const del = [], dset = [], ids = [], ats = [], fs2 = [], sets = []; let total = 0;
+        for (const x of raw) { const id = String(x && x.id != null ? x.id : ''); if (!readIdOk(c, id)) continue; const st = String((x && x.set) || ''); if (!TS_TXT.test(st)) continue; const p = x.prev; total++; if (p == null) { del.push(id); dset.push(st); } else { const at = tsOf(p.at); if (at) { ids.push(id); ats.push(at); fs2.push(!!p.forced); sets.push(st); } else total--; } }
+        if (!del.length && !ids.length) throw bad(400, '되돌릴 것이 없어요');
+        let n = 0;
+        if (del.length) n += (await pool.query(`DELETE FROM ${T.reads} r USING unnest($2::text[], $3::text[]) AS v(k, st) WHERE r.ch = $1 AND r.tkey = v.k AND r.read_at = v.st::timestamp AND NOT r.forced_unread`, [c, del, dset])).rowCount;
+        if (ids.length) n += (await pool.query(`UPDATE ${T.reads} r SET read_at = v.at::timestamp, forced_unread = v.f FROM unnest($2::text[], $3::text[], $4::boolean[], $5::text[]) AS v(k, at, f, st) WHERE r.ch = $1 AND r.tkey = v.k AND r.read_at = v.st::timestamp AND NOT r.forced_unread`, [c, ids, ats, fs2, sets])).rowCount;
+        if (n) { if (c === 'talk') talkInvalidate(); cntInvalidate(); }
+        if (n && writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, read_mark_undo: n, ids: del.concat(ids).slice(0, 20) } }, source: 'inbox_threads', actor: who(req) }).catch(() => { });
+        res.json({ ok: true, n, skipped: total - n, counts: n ? await cntSoon() : countsPeek() });
+    }));
     // #660 「확인」 — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(undo = 되돌림). 응답에 바뀐 탭 숫자를 같이 준다
     app.post('/api/inbox/done', authMiddleware, wrap(async (req, res) => {
         const b = req.body || {}; const c = chOf(b.ch), id = String(b.id == null ? '' : b.id), undo = b.undo === true || b.undo === 'true' || b.undo === 1;

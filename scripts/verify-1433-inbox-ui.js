@@ -128,8 +128,10 @@ async function runScenario(W, br, client, vp) {
     out.w_send = { before: i0, ms: await wait4(async () => (await badge('inquiry')) === i0 - 1, 6000), posts: W.posts.slice() };
     await backList(); await tap('#sms-tabs .sms-tab[data-ch="talk"]'); await pg.waitForFunction(() => document.querySelector('#inb-list .sms-item'), null, { timeout: 15000 }).catch(() => { }); await pg.waitForTimeout(500);
     const unread0 = await pg.evaluate(() => (window.AkmInbox.counts() || {}).talk ? window.AkmInbox.counts().talk.unread : -1);
-    const firstUn = await pg.evaluate(() => { const li = document.querySelector('#inb-list .sms-item.unread'); return li ? li.dataset.id : ''; });
-    if (firstUn) { await tap(`#inb-list .sms-item[data-id="${firstUn}"] .sms-row`); }
+    const firstUn = await pg.evaluate(() => { const li = document.querySelector('#inb-list .sms-item.unread:not(.needs)'); return li ? li.dataset.id : ''; });   // #1453 봇이 답한 안 읽은 대화(머리 단추 = [읽음 표시])
+    if (firstUn) { await tap(`#inb-list .sms-item[data-id="${firstUn}"] .sms-row`); await pg.waitForTimeout(1500); }
+    out.w_open = { same: await pg.evaluate(() => (window.AkmInbox.counts() || {}).talk ? window.AkmInbox.counts().talk.unread : -1) === unread0, btn: await pg.evaluate(() => { const b = document.getElementById('inb-done'); return b && !b.hidden ? b.textContent.trim() : ''; }) };   // #1453 열기만 = 숫자 그대로
+    if (firstUn && out.w_open.btn === '읽음 표시') await tap('#inb-done');
     out.w_read = { before: unread0, id: !!firstUn, ms: await wait4(async () => { const c = await pg.evaluate(() => window.AkmInbox.counts()); return c && c.talk && c.talk.unread === unread0 - 1; }, 8000) };
     // ③ 30초 안 탭 오가기 — 셈 실행이 겹치지 않음
     await backList(); await pg.waitForTimeout(2500);
@@ -173,7 +175,8 @@ const flicker = tl => { const seen = [false, false, false], bad = []; for (const
             // ② 쓰기 뒤
             ok(r.w_done.ms >= 0 && r.w_done.ms < 5000, P + '② 상품문의 [확인] → 탭 숫자 ' + r.w_done.before + ' → ' + (r.w_done.before - 1) + ' 가 ' + r.w_done.ms + 'ms 만에', r.w_done);
             ok(r.w_send.ms >= 0 && r.w_send.ms < 5000 && r.w_send.posts.some(p => p.id === '5001'), P + '② 주문문의 답 등록 → 탭 숫자 ' + r.w_send.before + ' → ' + (r.w_send.before - 1) + ' 가 ' + r.w_send.ms + 'ms 만에(등록 함수 1번)', r.w_send);
-            ok(r.w_read.id && r.w_read.ms >= 0 && r.w_read.ms < 7000, P + '② 톡톡 안 읽은 대화 열기(읽음) → 안 읽음 숫자 ' + r.w_read.before + ' → ' + (r.w_read.before - 1) + ' 가 ' + r.w_read.ms + 'ms 만에', r.w_read);
+            ok(r.w_open.same && r.w_open.btn === '읽음 표시', P + '② #1453 톡톡 안 읽은 대화를 열기만 함 → 안 읽음 숫자 그대로 · 머리 단추 「읽음 표시」', r.w_open);
+            ok(r.w_read.id && r.w_read.ms >= 0 && r.w_read.ms < 7000, P + '② 톡톡 대화 머리 [읽음 표시] → 안 읽음 숫자 ' + r.w_read.before + ' → ' + (r.w_read.before - 1) + ' 가 ' + r.w_read.ms + 'ms 만에', r.w_read);
             // ③ 겹치지 않음
             ok(r.sw.runs <= 1 && r.sw.overlapAll === 0, P + '③ ' + r.sw.secs + '초 동안 탭 36번 오감 = 숫자 셈 실행 ' + r.sw.runs + '번(목록 요청 ' + r.sw.thReq + ' · /counts 요청 ' + r.sw.cnReq + ') · 전 과정 셈 ' + r.sw.runsAll + '번 중 겹친 것 0', r.sw);
             // HEAD 와 같은 결과

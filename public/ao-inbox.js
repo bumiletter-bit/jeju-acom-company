@@ -4,6 +4,8 @@
 //   서버 계약 = docs/inbox-threads-spec.md: GET /api/inbox/counts · GET /api/inbox/threads?ch=&scope=&q= · GET /api/inbox/threads/:ch/:id(?peek=1) · POST …/send { text, seen } · …/read · …/unread · …/draft(톡톡)
 //   #660(대표 10/12 「이전 대화를 기본으로 · 미답변 건을 볼 수 있게 · 확인 누르면 0이 되게」): 기본 목록 = 전체 대화(scope=all) · [미처리 n](scope=open · 탭별 기억 · #664 이름 바꿈 — 종전 「답 안 한 것만」) · 대화 머리 [확인](POST /api/inbox/done { ch, id, undo } — 답할 필요 없는 글 · 다시 누르면 되돌림)
 //   타이머를 따로 두지 않는다 — ao-desk.js 의 틱이 AkmInbox.refresh() 를 부르고, 간격은 여기서 지킨다.
+//   #1453(대표 12/16 「열기만 해도 안 읽음이 0 이 돼 놓친다」): 열어도 안 읽음 숫자는 그대로 — 답을 보냄·[확인]·[읽음 표시]로만 없어진다
+//     대화 머리 = 미처리면 종전 [확인] · 미처리는 아닌데 안 읽음만 있으면 [읽음 표시] · 목록 [선택] → 줄 체크·[전체 선택 n]·[읽음 표시 n](POST /api/inbox/read-many · 안 읽음 숫자만 없앰 = 답이 필요한 건은 미처리에 남음) · 토스트 [되돌리기](…/read-undo)
 (function () {
     'use strict';
     const CH = {
@@ -30,7 +32,7 @@
     const I = {
         host: null, ch: '', onThread: null, scope: 'all', q: '', items: null, itemsAt: 0, err: '', sig: '', lbusy: false, lseq: 0, listAt: 0,
         open: '', openRow: null, openAt: 0, thread: null, tsig: '', tseq: 0, tbusy: false, thAt: 0, readAt: 0, actAt: Date.now(), sending: false, drafting: false, doneBusy: false, noDone: false,
-        filled: '', fillText: '', newDraft: '', lockUntil: 0, texts: new Map(),
+        filled: '', fillText: '', newDraft: '', lockUntil: 0, texts: new Map(), pick: false, sel: new Map(), readBusy: false,   /* #1453 pick = 여럿 고르는 중 · sel = 고른 대화 id → 고른 순간 화면이 본 마지막 글 시각(read_upto) */
         counts: null, cbs: new Set(), cAt: 0, cbusy: false, avail: null, vvSig: '', vvRaf: 0, qTimer: 0,
     };
     const away = () => document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()) || Date.now() - I.actAt > 120000;
@@ -79,7 +81,9 @@
         I.host.innerHTML = `<div class="sms-cols inb-cols" data-ch="${I.ch}"><div class="sms-left">`
             + `<div class="sms-bar"><label class="desk-sr" for="inb-q">${c.label} 찾기</label><input type="search" class="ship-q sms-q" id="inb-q" maxlength="40" autocomplete="off" placeholder="${esc(c.find)}">`
             + `<button type="button" class="desk-btn sm sms-done-btn sms-staff-btn" id="inb-open" aria-pressed="false" title="아직 답하거나 확인하지 않은 대화만 봐요. 다시 누르면 전체 대화">미처리 <b id="inb-open-n"></b></button>`
+            + `<button type="button" class="desk-btn sm sms-done-btn sms-pick-btn" id="inb-pick" aria-pressed="false" title="안 읽은 대화를 여럿 골라 한 번에 읽음으로 표시해요">선택</button>`
             + `<span class="sms-count" id="inb-count" role="status"></span></div>`
+            + `<div class="sms-pickbar" id="inb-pickbar" role="group" aria-label="여럿 골라 읽음 표시" hidden><button type="button" class="desk-btn sm" id="inb-pick-all">전체 선택</button><button type="button" class="desk-btn sm primary" id="inb-pick-read" disabled>읽음 표시</button><span class="sms-pick-note" id="inb-pick-note" role="status"></span></div>`
             + `<ul class="sms-list" id="inb-list" aria-label="${c.label} 목록"></ul>`
             + `</div><div class="sms-pane" id="inb-pane"><div class="sms-pane-empty">왼쪽 목록에서 대화를 골라 주세요.</div></div></div>`
             + `<div class="sms-view" id="inb-view" role="dialog" aria-modal="true" aria-label="사진 크게 보기" hidden><button type="button" class="desk-btn sm sms-view-x" id="inb-view-x">닫기</button><img id="inb-view-img" alt="손님이 보낸 사진" referrerpolicy="no-referrer"></div>`;
@@ -87,11 +91,12 @@
     const BIZ_PILL = ' <span class="pill pill-ch pill-ch-biz inb-biz">직영몰</span>';   // #1201 사업자몰 직영몰 톡톡 손님(문의 표 #1198 알약과 같은 색)
     function rowHtml(x) {
         const k = key(x.ch || I.ch, x.id), open = I.open === k, out = x.last_dir === 'out';
-        const un = (open && I.readAt >= I.itemsAt) ? 0 : (Number(x.unread) || 0);
+        const un = Number(x.unread) || 0;   // #1453 열어 둔 대화도 안 읽음 숫자 그대로(종전 = 연 줄은 0)
+        const pk = I.pick, can = pk && un > 0, on = can && I.sel.has(String(x.id));
         const done = x.state === 'done' || x.state === 'staff', ai = x.state === 'ai', conf = isConf(x);
         const needs = needsOf(x), why = conf ? '' : (x.why || (needs ? '답 필요' : ''));
-        return `<li class="sms-item${open ? ' open' : ''}${un > 0 ? ' unread' : ''}${needs ? ' needs' : ''}" data-id="${esc(x.id)}" data-un="${un}">`
-            + `<button type="button" class="sms-row" aria-expanded="${String(open)}" aria-controls="inb-thread">`
+        return `<li class="sms-item${open ? ' open' : ''}${un > 0 ? ' unread' : ''}${needs ? ' needs' : ''}${on ? ' picked' : ''}${pk && !can ? ' nopick' : ''}" data-id="${esc(x.id)}" data-un="${un}">`
+            + (pk ? `<button type="button" class="sms-row" role="checkbox" aria-checked="${String(on)}"${can ? '' : ' aria-disabled="true"'}><i class="sms-ck" aria-hidden="true"></i>` : `<button type="button" class="sms-row" aria-expanded="${String(open)}" aria-controls="inb-thread">`)
             + `<span class="sms-tail inb-title">${needs ? '<i class="inb-need" aria-hidden="true"></i>' : ''}${esc(x.title || '(이름 없음)')}${x.store === 'biz' ? BIZ_PILL : ''}</span>`
             + (un > 0 ? `<i class="sms-n sms-un" aria-label="안 읽은 글 ${un}개">${un > 99 ? '99+' : un}</i>` : conf ? '<span class="desk-badge inb-conf" data-k="mute">확인함</span>' : done ? '<span class="desk-badge" data-k="done">답함</span>' : ai ? '<span class="desk-badge" data-k="mute">봇 답</span>' : '')
             + `<time class="sms-time">${esc(when(x.last_at))}</time>`
@@ -109,7 +114,8 @@
             else if (I.openRow) items.splice(Math.min(I.openAt, items.length), 0, I.openRow);
         }
         const cnt = $('inb-count'); if (cnt) cnt.textContent = I.err || I.items == null ? '' : (I.scope === 'open' ? '미처리 · ' : '') + (items.length >= 200 ? '최근 ' + nfmt(items.length) + '건까지 보여요. 이름이나 글로 찾아보세요.' : nfmt(items.length) + '건');
-        const sig = JSON.stringify([items, I.scope, I.q, I.open, I.err, I.items == null]);
+        pickSync();
+        const sig = JSON.stringify([items, I.scope, I.q, I.open, I.err, I.items == null, I.pick, [...I.sel.keys()]]);
         if (sig === I.sig && ul.firstChild) return;
         I.sig = sig;
         let html = items.map(rowHtml).join('');
@@ -144,7 +150,7 @@
     function setScope(v) {
         v = v === 'open' ? 'open' : 'all';
         if (v === I.scope) return;
-        I.scope = v; scopePut(I.ch, v); I.items = null; I.sig = ''; renderList(); loadList();
+        I.scope = v; scopePut(I.ch, v); I.items = null; I.sig = ''; pickOff(); renderList(); loadList();
     }
 
     // ── 대화 ─────────────────────────────────────────────
@@ -168,7 +174,7 @@
             + `<form class="sms-reply" id="inb-reply" autocomplete="off"></form>`;
         document.querySelectorAll('#inb-list .sms-item.open').forEach(o => { o.classList.remove('open'); o.querySelector('.sms-row').setAttribute('aria-expanded', 'false'); });
         const li = document.querySelector('#inb-list .sms-item[data-id="' + (window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id)) + '"]');
-        if (li) { li.classList.add('open'); li.classList.remove('unread'); li.dataset.un = '0'; li.querySelector('.sms-row').setAttribute('aria-expanded', 'true'); const un = li.querySelector('.sms-un'); if (un) un.remove(); }
+        if (li) { li.classList.add('open'); li.querySelector('.sms-row').setAttribute('aria-expanded', 'true'); }   // #1453 안 읽음 표시는 그대로 둔다
         $('inb-pane').replaceChildren(th);
         I.host.classList.add('inb-open');
         if (!moved && !silent && I.onThread) { try { I.onThread(true); } catch (e) { /* 기록 없이도 접기·Esc 로 닫힌다 */ } }
@@ -252,7 +258,7 @@
         const d = r.body, first = !I.thread;
         I.thread = d;
         if (!peek) I.readAt = Date.now();
-        { const it = (I.items || []).find(i => String(i.id) === id); if (it) Object.assign(it, d.thread, peek ? {} : { unread: 0 }); else I.openRow = Object.assign({}, I.openRow, d.thread); }
+        { const it = (I.items || []).find(i => String(i.id) === id); if (it) Object.assign(it, d.thread); else I.openRow = Object.assign({}, I.openRow, d.thread); }   // #1453 서버가 준 안 읽음 수 그대로
         if (first) { I.cAt = 0; }   // 읽음이 됐으니 탭 숫자를 다음 틱에 새로
         const sig = JSON.stringify([d.thread, d.messages, d.draft, d.can_send, d.cannot_why, d.can_draft, d.post_error]);
         if (sig === I.tsig) return;
@@ -345,9 +351,11 @@
     function doneSync() {
         const b = $('inb-done'); if (!b) return;
         const t = I.thread && I.thread.thread, conf = isConf(t);
-        b.hidden = I.noDone || !(conf || needsOf(t)); b.setAttribute('aria-pressed', String(conf)); b.disabled = I.doneBusy;
-        b.textContent = conf ? '확인함' : '확인';
-        b.title = conf ? '다시 누르면 미처리로 되돌려요' : '답할 필요가 없는 글이면 눌러 주세요. 미처리에서 빠져요';
+        const rd = !!t && !conf && !needsOf(t) && (Number(t.unread) || 0) > 0 && !I.noRead;   // #1453 미처리는 아닌데 안 읽음만 있는 대화 = [읽음 표시]
+        b.dataset.act = rd ? 'read' : 'done';
+        b.hidden = rd ? false : (I.noDone || !(conf || needsOf(t))); b.setAttribute('aria-pressed', String(!rd && conf)); b.disabled = rd ? I.readBusy : I.doneBusy;
+        b.textContent = rd ? '읽음 표시' : conf ? '확인함' : '확인';
+        b.title = rd ? '다 봤으면 눌러 주세요. 안 읽은 숫자가 없어져요' : conf ? '다시 누르면 미처리로 되돌려요' : '답할 필요가 없는 글이면 눌러 주세요. 미처리에서 빠져요';
     }
     async function markDone() {
         const k = I.open; if (!k || !I.thread || I.doneBusy) return;
@@ -368,6 +376,65 @@
         doneSync(); $('inb-th-badge').innerHTML = needsOf(I.thread && I.thread.thread) ? `<i class="sms-why${I.thread.thread.why ? '' : ' inb-gen'}">${esc(I.thread.thread.why || '답 필요')}</i>` : '';
         I.sig = ''; renderList();
         I.tsig = ''; await loadThread(true); loadList(true);
+    }
+    // ── #1453 여럿 골라 읽음 표시 · 대화 머리 [읽음 표시] ─────────────
+    const unreadRows = () => (I.items || []).filter(x => (Number(x.unread) || 0) > 0);
+    function pickSync() {
+        const bar = $('inb-pickbar'), pb = $('inb-pick'); if (!bar || !pb) return;
+        const rows = unreadRows(), ids = new Set(rows.map(x => String(x.id)));
+        for (const k of [...I.sel.keys()]) if (!ids.has(k)) I.sel.delete(k);   // 그 사이 읽음이 됐거나 목록에서 빠진 줄
+        const n = I.sel.size, all = rows.length > 0 && n === rows.length;
+        pb.hidden = !!I.noRead; pb.setAttribute('aria-pressed', String(I.pick)); pb.textContent = I.pick ? '선택 끝' : '선택'; bar.hidden = !I.pick;
+        const a = $('inb-pick-all'), r = $('inb-pick-read');
+        a.textContent = all ? '선택 해제' : '전체 선택' + (rows.length ? ' ' + nfmt(rows.length) : ''); a.disabled = !rows.length || I.readBusy;
+        r.textContent = '읽음 표시' + (n ? ' ' + nfmt(n) : ''); r.disabled = !n || I.readBusy; if (I.readBusy) r.setAttribute('aria-busy', 'true'); else r.removeAttribute('aria-busy');
+        $('inb-pick-note').textContent = I.items == null ? '' : rows.length ? '불러온 목록에서 안 읽은 대화만 골라요' : '안 읽은 대화가 없어요';
+        const ul = $('inb-list'); if (ul) ul.classList.toggle('picking', I.pick);
+    }
+    function pickOff() { I.pick = false; I.sel.clear(); }
+    function pickSet(on) { I.pick = !!on; I.sel.clear(); I.sig = ''; renderList(); }
+    function pickToggle(id) {
+        const k = String(id), x = (I.items || []).find(i => String(i.id) === k);
+        if (!x || !((Number(x.unread) || 0) > 0)) { toast('안 읽은 글이 없는 대화예요'); return; }
+        if (I.sel.has(k)) I.sel.delete(k); else I.sel.set(k, x.read_upto || null);   // 고른 순간 화면이 본 마지막 글 — 그 뒤 온 새 글은 안 읽음으로 남는다
+        I.sig = ''; renderList();
+    }
+    function pickAll() {
+        const rows = unreadRows();
+        if (rows.length && I.sel.size === rows.length) I.sel.clear(); else rows.forEach(x => { const k = String(x.id); if (!I.sel.has(k)) I.sel.set(k, x.read_upto || null); });
+        I.sig = ''; renderList();
+    }
+    const undoToast = (m, fn) => { if (fn && typeof window.AkmUndoToast === 'function') window.AkmUndoToast(m, fn); else toast(m, 4000); };
+    async function readMark(items, many) {   // items [{ id, upto }]
+        if (I.readBusy || !items.length) return;
+        const ch = I.ch; I.readBusy = true; pickSync(); doneSync();
+        let n = 0, needs = 0, undo = [], msg = '', counts = null;
+        try {
+            for (let i = 0; i < items.length; i += 200) {
+                const r = await call('/api/inbox/read-many', 'POST', { ch, items: items.slice(i, i + 200) });
+                if (r.status === 404 && !(r.body && r.body.ok === false)) { I.noRead = true; msg = '이 서버에서는 아직 [읽음 표시]를 쓸 수 없어요'; break; }
+                if (!r.ok || r.body.ok === false) { msg = errText(r); break; }
+                n += Number(r.body.n) || 0; needs += Number(r.body.needs) || 0; undo = undo.concat(Array.isArray(r.body.undo) ? r.body.undo : []); counts = r.body.counts || null;
+            }
+        } catch (e) { msg = '통신이 끊겼어요. 다시 눌러 주세요'; }
+        I.readBusy = false;
+        const here = ch === I.ch && mounted();
+        if (here) { if (counts) { setCounts(counts, true); I.cAt = Date.now(); } else I.cAt = 0; }
+        if (msg && !n) { toast('읽음으로 표시하지 못했어요: ' + msg, 5000); if (here) { pickSync(); doneSync(); } return; }
+        const text = !n ? '이미 읽음으로 표시된 대화예요' : (many ? nfmt(n) + '건을 읽음으로 표시했어요' : '읽음으로 표시했어요') + (needs ? ' · 답이 필요한 ' + nfmt(needs) + '건은 미처리에 남아 있어요' : '') + (msg ? ' · 나머지는 하지 못했어요' : '');
+        undoToast(text, n && undo.length ? () => readUndo(ch, undo) : null);
+        if (!here) return;
+        if (many) pickOff();
+        I.sig = ''; renderList(); doneSync();
+        await loadList(true); if (I.open) { I.tsig = ''; loadThread(true); }
+    }
+    async function readUndo(ch, undo) {
+        let ok = true, counts = null;
+        try { for (let i = 0; i < undo.length; i += 200) { const r = await call('/api/inbox/read-undo', 'POST', { ch, items: undo.slice(i, i + 200) }); if (!r.ok || r.body.ok === false) { ok = false; break; } counts = r.body.counts || null; } } catch (e) { ok = false; }
+        toast(ok ? '안 읽음으로 되돌렸어요' : '되돌리지 못했어요. 다시 해 주세요', ok ? undefined : 5000);
+        if (ch !== I.ch || !mounted()) { I.cAt = 0; return; }
+        if (counts) { setCounts(counts, true); I.cAt = Date.now(); } else I.cAt = 0;
+        I.sig = ''; loadList(true); if (I.open) { I.tsig = ''; loadThread(true); }
     }
     function viewOpen(u, from) { const v = $('inb-view'); if (!v) return; $('inb-view-img').src = u; v.hidden = false; v._from = from || null; $('inb-view-x').focus({ preventScroll: true }); if (I.onView) { try { I.onView(true); } catch (e) { /* 기록 없이도 닫힌다 */ } } }
     function viewClose() { const v = $('inb-view'); if (!v || v.hidden) return false; v.hidden = true; if (I.onView) { try { I.onView(false); } catch (e) { /* 그대로 */ } } $('inb-view-img').removeAttribute('src'); const f = v._from; v._from = null; if (f && f.isConnected) f.focus({ preventScroll: true }); return true; }
@@ -390,11 +457,14 @@
         host.addEventListener('click', e => {
             I.actAt = Date.now();
             const t = e.target;
-            const row = t.closest('.sms-row'); if (row && host.contains(row)) { threadOpen(row.parentNode.dataset.id); return; }
+            const row = t.closest('.sms-row'); if (row && host.contains(row)) { if (I.pick) pickToggle(row.parentNode.dataset.id); else threadOpen(row.parentNode.dataset.id); return; }   // #1453 고르는 중 = 줄 누름이 체크
+            if (t.closest('#inb-pick')) { pickSet(!I.pick); return; }
+            if (t.closest('#inb-pick-all')) { pickAll(); return; }
+            if (t.closest('#inb-pick-read')) { readMark([...I.sel].map(([id, upto]) => ({ id, upto })), true); return; }
             if (t.closest('#inb-open')) { setScope(I.scope === 'open' ? 'all' : 'open'); return; }
             if (t.closest('#inb-empty-go')) { setScope('all'); return; }
             if (t.closest('#inb-back') || t.closest('#inb-x')) { threadClose(true); return; }
-            if (t.closest('#inb-done')) { markDone(); return; }
+            if (t.closest('#inb-done')) { const th = I.thread && I.thread.thread; if ($('inb-done').dataset.act === 'read') { if (th) readMark([{ id: String(th.id), upto: th.read_upto || null }], false); } else markDone(); return; }
             if (t.closest('#inb-mkdraft')) { makeDraft(); return; }
             if (t.closest('#inb-phrase')) { if (window.AkmPhrases) window.AkmPhrases.open({ ta: $('inb-text'), from: $('inb-phrase'), ch: I.ch }); else toast('자주 쓰는 문구를 불러오지 못했어요. 새로고침 후 다시 눌러 주세요'); return; }   // #1439
             if (t.closest('#inb-clear')) { const ta = $('inb-text'); if (ta && ta.value) { clearServerDraft(ta.value); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus({ preventScroll: true }); } return; }   // #1109 칸만 비움(문자 #853 과 같은 꼴)
@@ -406,13 +476,13 @@
         host.addEventListener('input', e => {
             I.actAt = Date.now();
             if (e.target.id === 'inb-text') { sync(); return; }
-            if (e.target.id === 'inb-q') { clearTimeout(I.qTimer); I.qTimer = setTimeout(() => { const v = ($('inb-q') || {}).value || ''; if (v.trim() === I.q) return; I.q = v.trim(); I.items = null; I.sig = ''; renderList(); loadList(); }, 300); }
+            if (e.target.id === 'inb-q') { clearTimeout(I.qTimer); I.qTimer = setTimeout(() => { const v = ($('inb-q') || {}).value || ''; if (v.trim() === I.q) return; I.q = v.trim(); I.items = null; I.sig = ''; pickOff(); renderList(); loadList(); }, 300); }
         });
         host.addEventListener('keydown', e => {
             I.actAt = Date.now();
             const ime = e.isComposing || e.keyCode === 229;   // 한글 조합 중 Enter 는 글자 확정 — 보내기·찾기로 읽지 않는다
             if (e.target.id === 'inb-text' && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !ime) { e.preventDefault(); send(); }
-            if (e.target.id === 'inb-q' && e.key === 'Enter' && !ime) { e.preventDefault(); clearTimeout(I.qTimer); I.q = e.target.value.trim(); I.items = null; I.sig = ''; renderList(); loadList(); }
+            if (e.target.id === 'inb-q' && e.key === 'Enter' && !ime) { e.preventDefault(); clearTimeout(I.qTimer); I.q = e.target.value.trim(); I.items = null; I.sig = ''; pickOff(); renderList(); loadList(); }
         });
         host.addEventListener('error', e => { const im = e.target; if (im && im.tagName === 'IMG' && im.closest('.sms-thumb')) { const b = im.closest('.sms-thumb'); b.classList.add('fail'); b.disabled = true; b.removeAttribute('data-view'); b.textContent = '사진을 불러오지 못했어요'; } }, true);
         ['pointerdown', 'wheel', 'touchstart'].forEach(ev => host.addEventListener(ev, () => { I.actAt = Date.now(); }, { passive: true }));
@@ -430,7 +500,7 @@
         bind(host);
         if (!same) {
             if (I.open) threadClose(false, true);
-            I.ch = ch; I.scope = scopeGet(ch); I.q = ''; I.items = null; I.err = ''; I.sig = ''; I.lseq++;
+            I.ch = ch; I.scope = scopeGet(ch); I.q = ''; I.items = null; I.err = ''; I.sig = ''; I.lseq++; pickOff();
             host.dataset.ch = ch; skeleton(); renderList(); loadList();
         }
         if (opt.openId != null && opt.openId !== '') openById(String(opt.openId));
@@ -449,7 +519,7 @@
         clearTimeout(I.qTimer);
         ['--sms-vh', '--sms-kb', '--sms-vt'].forEach(p => I.host.style.removeProperty(p)); I.vvSig = '';
         I.host.classList.remove('inb-open'); I.host.innerHTML = ''; I.lseq++; I.tseq++;
-        I.host = null; I.ch = ''; I.items = null; I.sig = ''; I.onThread = null; I.onView = null;
+        I.host = null; I.ch = ''; I.items = null; I.sig = ''; I.onThread = null; I.onView = null; pickOff();
     }
     function back() { if (viewClose()) return true; if (I.open) { threadClose(true, true); return true; } return false; }   // 기록(history)에서 부르는 용 — onThread 는 안 부른다
     function refresh(now) {
@@ -551,3 +621,25 @@ window.AkmPoint = (function () {
     }
     return { show, amountOf, reasonOf, pickLine };
 })();
+
+// ── #1453 [되돌리기]가 달린 토스트 — 톡톡·문의·문자의 [읽음 표시] 뒤(잘못 눌렀을 때) · 7초 · 한 번에 하나
+window.AkmUndoToast = function (msg, onUndo, ms) {
+    const old = document.querySelector('.akm-undo'); if (old) old.remove();
+    const box = document.createElement('div'); box.className = 'toast-message akm-undo'; box.setAttribute('role', 'status');
+    const sp = document.createElement('span'); sp.textContent = String(msg == null ? '' : msg);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'akm-undo-btn'; b.textContent = '되돌리기';
+    box.append(sp, b); document.body.appendChild(box);
+    // 자리 = 답 칸·보내기 단추를 가리지 않게(총괄 12/16) — 목록이 옆에 같이 보이는 넓은 화면 = 목록 칸 아래쪽 · 한 칸 화면에서 답 칸이 보이면 답 칸 바로 위 · 아니면 기본(화면 아래)
+    try {
+        const vis = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? r : null; };
+        const side = [...document.querySelectorAll('.sms-left')].map(vis).find(r => r && r.width < innerWidth * 0.75);
+        const form = [...document.querySelectorAll('#sms-reply, #inb-reply')].map(vis).find(Boolean);
+        if (side) { box.style.left = Math.round(side.left + side.width / 2) + 'px'; box.style.bottom = Math.round(innerHeight - Math.min(side.bottom, innerHeight) + 16) + 'px'; box.style.maxWidth = Math.round(side.width - 16) + 'px'; }
+        else if (form) box.style.bottom = Math.round(innerHeight - form.top + 8) + 'px';
+    } catch (e) { /* 자리 계산 실패 = 기본 자리 */ }
+    requestAnimationFrame(() => box.classList.add('show'));
+    const close = () => { clearTimeout(tm); box.classList.remove('show'); setTimeout(() => box.remove(), 300); };
+    const tm = setTimeout(close, ms || 7000);
+    b.addEventListener('click', () => { b.disabled = true; close(); try { onUndo(); } catch (e) { /* 되돌리기 쪽 오류는 그쪽 안내로 */ } });
+    return close;
+};

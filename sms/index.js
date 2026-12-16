@@ -19,6 +19,7 @@ const crypto = require('crypto');
 // #625(대표 「고」 10/10 저녁): 봇은 앞 대화를 읽고 답한다 · 하루 3번 · 쿨다운 10분(그 안 둘째 글만 직원) · 같은 질문 되풀이 = 직원 · 직원 몫(staff_needed)도 staff_open_hours 지나면 저절로 끝남(종전 = 하루 1번 · 30분 · 직원 몫은 사람이 풀 때까지)
 const TYPING_TTL_MS = 30000;   // #683 「입력 중」 표시 = 마지막 신호 뒤 30초(설정 sms_gateway.typing_ttl_sec 5~120)
 const DEFAULT_CFG = { enabled: false, mode: 'record', cooldown_min: 30, daily_cap: 3, hourly_send_cap: 30, hold_sec: 75, staff_ids: [], ping_alert_hours: 3, image_days: 30, lookup_days: 14, max_chars: 70, ttl_sec: 600, staff_lock_hours: 24, staff_open_hours: 6, draft_open_hours: 1, context_msgs: 6, draft_daily_cap: 20, history_days: 60, staff_notify: true, auto_draft_ai: true, auto_draft_rule: true };   // staff_notify = 문자 대화의 직원 알림(알림 종 + 폰 푸시 · type 'sms')을 보낼지(#837 대표 10/24 「회사프로그램에 문자 알림 안 뜨게 · 승인 알림이 묻힘 · 미처리는 에이전트 오피스에서 봄」 → 실DB false · 에이전트 오피스 카드·미처리 집계·텔레그램은 무관)   // draft_daily_cap = 자동 발송이 막힌 갈래에서 AI 초안을 만드는 번호당 하루 횟수(#652 · 0 = 상한 없음) · history_days = 직원 화면 구매이력 기간(#654)   // staff_open_hours = 직원 몫(아무도 안 답함)이 손님 마지막 글 뒤 그 시간 지나면 저절로 끝남(0 = 안 품) · context_msgs = AI 에 같이 주는 앞 대화 통 수(0 = 안 줌)   // staff_lock_hours = 직원이 답한 대화가 그 시간 지나면 저절로 「끝남」(대표 확정 10/10 · 0 이면 안 품)
+// #1453(12/16) 아래 「열면 0」은 낡음 = 안 읽음은 답·[처리함]·[읽음 표시]로만 없어짐(열면 staff_seen_at 만 · 답할 일 없는 글뿐이면 종전대로 읽음)
 // #635(대표 「고」 10/11 · 폰 문자함 구도): 목록 = 안 읽은 글이 있는 대화(staff_read_at 뒤 들어온 글 수) · 열면 0 · 초안은 손님 글이 올 때마다 새로(쿨다운·하루 상한·잠금·되풀이는 자동 발송만 막는다) · 쿨다운 기본 30분
 const WEBHOOK_EVENTS = ['sms:received', 'sms:sent', 'sms:delivered', 'sms:failed', 'sms:cancelled', 'mms:received', 'mms:downloaded', 'system:ping', 'app:started'];
 const MODES = ['record', 'draft', 'auto'];
@@ -158,6 +159,7 @@ module.exports = function mountSms(app, deps) {
         const had635 = (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'sms_threads' AND column_name = 'staff_read_at'`)).rowCount > 0;
         await pool.query(`ALTER TABLE sms_threads ADD COLUMN IF NOT EXISTS staff_read_at timestamptz, ADD COLUMN IF NOT EXISTS staff_why text`);
         await pool.query(`ALTER TABLE sms_threads ADD COLUMN IF NOT EXISTS done_json jsonb`);   // #675 [처리함](전화 등으로 처리) — 되돌리기용으로 그때의 사유·상태·초안을 적어 둔다
+        await pool.query(`ALTER TABLE sms_threads ADD COLUMN IF NOT EXISTS staff_seen_at timestamptz`);   // #1453 대화를 연(본) 시각 = 문자 앱 알림 닫기용 · 안 읽음(staff_read_at)과 따로 — 열기만 해서는 안 읽음이 안 없어짐
         if (!had635) {
             await pool.query(`UPDATE sms_threads SET staff_read_at = now() WHERE status NOT IN ('staff_needed','draft')`);
             await pool.query(`UPDATE sms_threads SET staff_why = 'staff' WHERE status = 'staff_needed' AND draft_text IS NULL`);
@@ -263,7 +265,7 @@ module.exports = function mountSms(app, deps) {
     }
     // 이 대화의 안 읽은 손님 글 수(staff_read_at 뒤 · 제목 「(n)」) · 300ms 넘거나 실패 = null(「(n)」 없이)
     async function appThreadUnread(threadId, ms) {
-        const q = pool.query(`SELECT ${UNREAD_SQL} AS un FROM sms_threads t WHERE t.id = $1`, [threadId]).then(r => (r.rows[0] ? Number(r.rows[0].un) || 0 : null), () => null);
+        const q = pool.query(`SELECT ${NOTI_UNREAD_SQL} AS un FROM sms_threads t WHERE t.id = $1`, [threadId]).then(r => (r.rows[0] ? Number(r.rows[0].un) || 0 : null), () => null);
         let tm; const v = await Promise.race([q, new Promise(ok => { tm = setTimeout(() => ok(null), ms || 300); })]); clearTimeout(tm); return v;
     }
     // #1062-B 새 번호 첫 문자(대화 줄에 order_hint 가 아직 없음) = 발송 전 주문 표(order_memo_preorders · 발주 메모함 표 · 수집기가 이미 받아 둔 줄 · 추가 API 0)를 1번 SELECT
@@ -287,7 +289,7 @@ module.exports = function mountSms(app, deps) {
                 (SELECT count(*)::int FROM sms_images i WHERE i.message_id = m.id) AS nimg,
                 count(*) OVER (PARTITION BY m.thread_id) AS tun, count(*) OVER () AS total
             FROM sms_messages m JOIN sms_threads t ON t.id = m.thread_id
-            WHERE m.direction = 'in' AND m.created_at > COALESCE(t.staff_read_at, 'epoch'::timestamptz) ${TEST_HIDE_T2}
+            WHERE m.direction = 'in' AND m.created_at > ${NOTI_SINCE} ${TEST_HIDE_T2}
             ORDER BY m.id DESC LIMIT ${APP_UNREAD_N}`).then(r => {
             const rows = r.rows || [], n = rows.length ? Number(rows[0].total) || rows.length : 0;
             const unread = rows.map(x => {
@@ -952,7 +954,7 @@ module.exports = function mountSms(app, deps) {
         const bodyText = String(ev.body || '').trim() || '(전달 앱이 보낸 글 · 내용 없음)';
         const m = await addMessage({ thread_id: thread.id, direction: 'out', kind: 'sms', body: bodyText, sender: 'gateway_other', state: ev.state === 'failed' ? 'failed' : 'sent', gateway_id: ev.gateway_id || null, sim_number: ev.sim_number, event_at: ev.event_at });
         const cancelled = await cancelPending(thread.id, 'gateway_other');
-        await setThread(thread.id, { status: ev.state === 'failed' ? 'staff_needed' : 'staff_replied', last_out_at: m.event_at, last_out_text: bodyText.slice(0, 300), handled_at: new Date(), staff_name: '전달 앱', draft_text: null, draft_kind: null, ask_kind: null, ask_at: null, staff_why: ev.state === 'failed' ? 'send_failed' : null });
+        await setThread(thread.id, { status: ev.state === 'failed' ? 'staff_needed' : 'staff_replied', last_out_at: m.event_at, last_out_text: bodyText.slice(0, 300), handled_at: new Date(), staff_name: '전달 앱', draft_text: null, draft_kind: null, ask_kind: null, ask_at: null, staff_why: ev.state === 'failed' ? 'send_failed' : null, ...(ev.state === 'failed' ? {} : { staff_read_at: SQL_NOW }) });   // #1453 회사폰·전달 앱에서 나간 답도 「답함」 = 안 읽음 없어짐(실패는 그대로)
         return { matched: 'gateway_other', message_id: m.id, cancelled };
     }
     async function cancelPending(threadId, by) {
@@ -1251,11 +1253,20 @@ module.exports = function mountSms(app, deps) {
         last_in_text: String(t.last_in_text || '').slice(0, 120), last_in_at: t.last_in_at, last_out_text: String(t.last_out_text || '').slice(0, 120), last_out_at: t.last_out_at,
         has_image: !!t.has_image, draft_text: t.draft_text || null, draft_kind: t.draft_kind || null,
         done: !!(t.done_json && t.status === 'staff_replied' && !t.staff_why), done_by: (t.done_json && t.done_json.by) || null, done_at: (t.done_json && t.done_json.at) || null,   // #675 [처리함]으로 넘긴 대화(손님 새 글이 오면 상태가 바뀌어 false)
+        last_in_id: t.last_in_id != null ? Number(t.last_in_id) : null,   // #1453 화면이 본 마지막 손님 글 id(읽음 표시의 기준 · 목록·대화 조회에만 실림)
         unread: Number(t.unread) || 0, needs_staff: humanOf(t), staff_why: t.staff_why || null, staff_why_label: t.staff_why ? labelWhy(t.staff_why) : (humanOf(t) ? DRAFT_LABEL : null), staff_read_at: t.staff_read_at || null,   // #635 폰 문자함 구도 · #695 초안만 남은 대화 = needs_staff true + 「초안 확인(보내기 전)」(화면 [처리함]·사유 칩이 그대로 먹음)
         last_dir: (t.last_out_at && (!t.last_in_at || new Date(t.last_out_at) > new Date(t.last_in_at))) ? 'out' : (t.last_in_at ? 'in' : null),
         last_at: (t.last_out_at && (!t.last_in_at || new Date(t.last_out_at) > new Date(t.last_in_at))) ? t.last_out_at : (t.last_in_at || null), staff_name: t.staff_name || null, handled_at: t.handled_at, bot_count_today: botCountToday(t), last_out_state: t.last_out_state || null });
     // #635: 안 읽음 = 직원이 마지막으로 연 뒤(staff_read_at) 들어온 손님 글 수 — 서버가 받은 시각(created_at) 기준(폰 시계·늦은 재시도와 무관)
     const UNREAD_SQL = `(SELECT count(*)::int FROM sms_messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND m.created_at > COALESCE(t.staff_read_at, 'epoch'::timestamptz))`;
+    // #1453(대표 12/16 「열기만 해도 안 읽음이 0 이 돼 놓친다」): 안 읽음(staff_read_at)은 답을 보냄·[처리함]·[읽음 표시]로만 없어진다 · 대화를 열면 staff_seen_at(본 시각)만 찍는다
+    //   문자 앱 알림·아이콘 숫자(unreadInfo)는 「읽음 또는 봄」 뒤 글만 = 연 대화의 폰 알림은 종전처럼 닫히고 조용히 되살아나지 않음(목록의 안 읽음 숫자만 남음)
+    const NOTI_SINCE = `COALESCE(GREATEST(t.staff_read_at, t.staff_seen_at), 'epoch'::timestamptz)`;
+    const NOTI_UNREAD_SQL = `(SELECT count(*)::int FROM sms_messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND m.created_at > ${NOTI_SINCE})`;
+    const LAST_IN_SQL = `(SELECT max(m.id) FROM sms_messages m WHERE m.thread_id = t.id AND m.direction = 'in')`;
+    // 답할 일 없는 글만 안 읽음으로 남은 대화(무시 대화 · 인증번호·광고·통신사 글뿐)는 종전대로 여는 순간 읽음
+    const UNREAD_M = `m.thread_id = t.id AND m.direction = 'in' AND m.created_at > COALESCE(t.staff_read_at, 'epoch'::timestamptz)`;
+    const AUTO_READ_SQL = `(EXISTS (SELECT 1 FROM sms_messages m WHERE ${UNREAD_M}) AND (t.status = 'ignored' OR NOT EXISTS (SELECT 1 FROM sms_messages m WHERE ${UNREAD_M} AND COALESCE(m.bucket, 'other') NOT IN ('otp','ad','carrier'))))`;
     const ACTIVE_SQL = `t.status <> 'ignored' AND ${UNREAD_SQL} > 0 ${TEST_HIDE_T2}`;   // 목록(scope=active): 안 읽은 글이 있는 대화 · 인증번호·광고·통신사만 온 번호(ignored)는 뺀다
     // #695(대표 「고」 10/14): 「초안만 있고 사람이 보내야 하는 대화」(draft_text 있음 · 사유 없음 — status draft 또는 잠금 안 초안 staff_needed)도 미처리 — 10/14 09:25 대화 6555(주문 못 찾은 손님 「내일까지 배달될까요」 · AI 초안 · 자동 발송 5갈래 밖 · 초안만 + 알림)가
     //   status draft · staff_why NULL 이라 「손님 n」·카드 칩·봇 실패 어디에도 안 잡힌 실사고. 자동 발송 유예 중인 봇 답(큐 queued·sending)은 초안이 아니다 — queueBotAnswer 가 draft_text 를 비우고 status bot_replied 로 두므로 저절로 미처리 밖.
@@ -1307,7 +1318,7 @@ module.exports = function mountSms(app, deps) {
             (SELECT count(*)::int FROM sms_threads WHERE draft_text IS NOT NULL AND status NOT IN ('closed','ignored') ${TEST_HIDE}) AS drafts,
             (SELECT count(*)::int FROM sms_threads t WHERE t.status NOT IN ('closed','ignored') AND ${HUMAN_SQL} ${TEST_HIDE_T2}) AS staff_open,   /* #695 보완: [직원 확인 n] 단추 숫자 = 그 단추로 거른 목록(needs_staff · 초안만 남은 대화 포함) */
             (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL}) AS unread_threads,
-            (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open_threads, true AS done_route, true AS send_route,
+            (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open_threads, true AS done_route, true AS send_route, true AS read_route,
             (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL} AND ${HUMAN_SQL} AND t.status <> 'closed') AS needs_staff,   /* #695: 초안만 남은 대화도 사람 몫 */
             (SELECT count(*)::int FROM sms_messages WHERE direction = 'in' AND event_at >= ($1::date::timestamptz - interval '9 hours') AND event_at < ($1::date::timestamptz + interval '1 day' - interval '9 hours') ${TEST_HIDE_MSG}) AS today_in,   /* #1113-4 시각 범위(색인) · 뜻 = 종전 (event_at+9h)::date = 오늘 */
             (SELECT count(*)::int FROM sms_messages WHERE direction = 'out' AND sender = 'bot' AND state IN ('sent','delivered') AND sent_at >= ($1::date::timestamptz - interval '9 hours') AND sent_at < ($1::date::timestamptz + interval '1 day' - interval '9 hours') ${TEST_HIDE_MSG}) AS today_bot,
@@ -1360,17 +1371,17 @@ module.exports = function mountSms(app, deps) {
         // #730(대표 10/18 「나머지도 다 보여야」): offset = 앞에서 본 줄 수(「더 보기」 · 0~5000) · 한 줄 더 읽어 more(다음 쪽 있음)를 알린다 · 같은 정렬(시각 → id)이라 이어 붙여도 겹침 없음(사이에 새 글이 오면 한 줄 겹칠 수 있어 화면이 id 로 거른다)
         const offset = Math.min(5000, Math.max(0, parseInt(req.query.offset, 10) || 0));
         args.push(limit + 1); const limI = args.length; args.push(offset);
-        const got = (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread FROM sms_threads t WHERE ${where.join(' AND ')} ORDER BY COALESCE(GREATEST(t.last_in_at, t.last_out_at), t.updated_at) DESC, t.id DESC LIMIT $${limI} OFFSET $${args.length}`, args)).rows;
+        const got = (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE ${where.join(' AND ')} ORDER BY COALESCE(GREATEST(t.last_in_at, t.last_out_at), t.updated_at) DESC, t.id DESC LIMIT $${limI} OFFSET $${args.length}`, args)).rows;
         const more = got.length > limit, rows = more ? got.slice(0, limit) : got;
         await fillHints(rows);   // #672 「주문을 찾지 못한 번호」가 낡았으면 구매이력으로 고쳐 보여 준다
         res.json({ scope: (hasStatus && status !== 'all') ? 'status' : q ? 'all' : (scope || 'legacy'), items: await markBiz(rows.map(pub), rows), offset, more });   // #1201 biz_order
     }));
     app.get('/api/sms/threads/:id', authMiddleware, wrap(async (req, res) => {
         const id = parseInt(req.params.id, 10); if (!id) return res.status(400).json({ ok: false, error: 'id' });
-        // #635: 여는 순간 읽음(staff_read_at = now · updated_at 은 안 건드림) — ?peek=1 이면 읽음으로 안 바꿈(상태만 다시 볼 때)
+        // #1453: 열기만 해서는 안 읽음이 안 없어진다(종전 #635 = 여는 순간 읽음) — 여는 순간 = 본 시각(staff_seen_at)만 · 답할 일 없는 글뿐인 대화(AUTO_READ_SQL)만 종전대로 읽음 · ?peek=1 = 아무것도 안 바꿈
         const peek = String(req.query.peek || '') === '1';
         const pt0 = process.hrtime.bigint(), pms = a => Number(process.hrtime.bigint() - a) / 1e6;   // #1095 단계별 시간(응답 머리 Server-Timing 만 · JSON 은 그대로)
-        const t = (await pool.query(peek ? `SELECT t.*, ${UNREAD_SQL} AS unread FROM sms_threads t WHERE t.id = $1` : `UPDATE sms_threads SET staff_read_at = now() WHERE id = $1 RETURNING *, 0 AS unread`, [id])).rows[0]; if (!t) return res.status(404).json({ ok: false, error: '없는 대화예요' });
+        const t = (await pool.query(peek ? `SELECT t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE t.id = $1` : `UPDATE sms_threads t SET staff_seen_at = now(), staff_read_at = CASE WHEN ${AUTO_READ_SQL} THEN now() ELSE t.staff_read_at END WHERE t.id = $1 RETURNING t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id`, [id])).rows[0]; if (!t) return res.status(404).json({ ok: false, error: '없는 대화예요' });
         const ms = (await pool.query(`SELECT m.id, m.direction, m.kind, m.body, m.sender, m.state, m.bucket, m.rule_kind, m.event_at, m.sent_at, m.fail_reason, m.send_after,
             COALESCE((SELECT array_agg(i.id ORDER BY i.id) FROM sms_images i WHERE i.message_id = m.id AND i.purged_at IS NULL AND i.data IS NOT NULL), '{}') AS image_ids
             FROM sms_messages m WHERE m.thread_id = $1 ORDER BY m.id DESC LIMIT 300`, [id])).rows.reverse();   // #1113-5 최근 300통(종전 = 오래된 300통이라 긴 대화에서 새 글이 안 보였음) · 화면 순서는 종전대로 오래된 → 최신
@@ -1557,7 +1568,7 @@ module.exports = function mountSms(app, deps) {
         const t = await threadFor(digits);
         const m = await queueStaffReply(t, text, req, 'staff_new'); if (!m) return res.status(400).json({ ok: false, error: '문자로 보낼 글자가 없어요(이모지만 있으면 지워져요)' });
         const parts = Number(m.ai_json && m.ai_json.parts) || 1;
-        const fresh = (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread FROM sms_threads t WHERE t.id = $1`, [t.id])).rows[0] || t;
+        const fresh = (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE t.id = $1`, [t.id])).rows[0] || t;   // #1453 last_in_id = [읽음 표시] 기준
         res.json({ ok: true, thread_id: t.id, message_id: m.id, created: !before, parts, phone_tail: phoneTail(digits), thread: pub(fresh), dup: !!m.dup });   // thread = 목록 줄과 같은 꼴(워커2 화면 계약)
     }));
     app.post('/api/sms/threads/:id/send-draft', authMiddleware, wrap(async (req, res) => {
@@ -1687,7 +1698,7 @@ module.exports = function mountSms(app, deps) {
     //   처리함 = 종전 [처리함](handled)과 같은 잠금(staff_replied · 봇 침묵 · staff_lock_hours 뒤 저절로 끝) + 그때의 사유·상태·초안을 done_json 에 적어 둔다.
     //   손님이 새 글을 보내면 평소대로 다시 판정된다(잠금 중 재수신 길) — 그 뒤에는 되돌릴 수 없다(409).
     const openCount = async () => (await pool.query(`SELECT count(*)::int AS n FROM sms_threads t WHERE ${OPEN_SQL}`)).rows[0].n;
-    const withUnread = async id => (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread FROM sms_threads t WHERE t.id = $1`, [id])).rows[0];
+    const withUnread = async id => (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE t.id = $1`, [id])).rows[0];   // #1453 last_in_id = [읽음 표시] 기준(처리함·초안 응답도 목록 줄과 같은 꼴)
     app.post('/api/sms/threads/:id/done', authMiddleware, wrap(async (req, res) => {
         const t = await loadThread(req, res); if (!t) return;
         const undo = !!(req.body && req.body.undo === true);
@@ -1707,6 +1718,34 @@ module.exports = function mountSms(app, deps) {
         await setThread(t.id, { status: k.status || 'staff_needed', staff_why: k.why || null, draft_text: k.draft_text || null, draft_kind: k.draft_kind || null, done_json: null });
         await writeAudit({ action: 'update', targetType: 'sms_thread', targetId: t.id, changes: { after: { done: false, why: k.why } }, source: 'sms', actor: who(req) });
         res.json({ ok: true, done: false, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled: 0 });
+    }));
+    // #1453 [읽음 표시](한 건·여럿) — 안 읽음 숫자만 없앤다(상태·사유·초안·봇 무접촉 = 답이 필요한 대화의 미처리 표시는 그대로) · 직원 누구나 · 한 번에 READ_MAX 건
+    //   items [{ id, upto }] · upto = 화면이 본 마지막 손님 글 id → staff_read_at = 그 글을 받은 시각(now 로 덮지 않음 = 고르는 사이 온 새 글은 안 읽음으로 남음) · 뒤로는 안 감
+    //   응답 undo [{ id, prev, set }] = 되돌리기 재료(시각 글자 그대로 · 마이크로초까지) → POST /api/sms/read-undo 가 「아직 우리가 찍은 값 그대로」일 때만 되돌림(그 사이 답·처리함이 있었으면 그대로 둠)
+    const READ_MAX = 200, TS_TXT = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d{1,6})?[+-]\d\d(:\d\d)?$/;
+    app.post('/api/sms/read-many', authMiddleware, wrap(async (req, res) => {
+        const raw = req.body && Array.isArray(req.body.items) ? req.body.items : [];
+        if (!raw.length) return res.status(400).json({ ok: false, error: '읽음으로 표시할 대화를 골라 주세요' });
+        if (raw.length > READ_MAX) return res.status(400).json({ ok: false, error: `한 번에 ${READ_MAX}건까지 할 수 있어요` });
+        const m = new Map(); for (const x of raw) { const id = Number(x && x.id), up = Number(x && x.upto); if (Number.isInteger(id) && id > 0 && Number.isInteger(up) && up > 0) m.set(id, up); }
+        if (!m.size) return res.status(400).json({ ok: false, error: '읽음으로 표시할 대화를 골라 주세요' });
+        const r = await pool.query(`UPDATE sms_threads t SET staff_read_at = v.at
+            FROM (SELECT x.id, (SELECT max(mm.created_at) FROM sms_messages mm WHERE mm.thread_id = x.id AND mm.direction = 'in' AND mm.id <= x.upto) AS at FROM unnest($1::int[], $2::bigint[]) AS x(id, upto)) v, sms_threads o
+            WHERE t.id = v.id AND o.id = t.id AND v.at IS NOT NULL AND v.at > COALESCE(t.staff_read_at, 'epoch'::timestamptz)
+            RETURNING t.id, o.staff_read_at::text AS prev, t.staff_read_at::text AS set, (${OPEN_SQL}) AS is_open`, [[...m.keys()], [...m.values()]]);
+        const needs = r.rows.filter(x => x.is_open).length;
+        if (r.rowCount) await writeAudit({ action: 'update', targetType: 'sms_thread', targetId: r.rows.length === 1 ? r.rows[0].id : null, changes: { after: { read_mark: r.rowCount, needs_left: needs, ids: r.rows.slice(0, 20).map(x => x.id) } }, source: 'sms', actor: who(req) }).catch(() => { });
+        res.json({ ok: true, n: r.rowCount, needs, undo: r.rows.map(x => ({ id: x.id, prev: x.prev, set: x.set })) });
+    }));
+    app.post('/api/sms/read-undo', authMiddleware, wrap(async (req, res) => {
+        const raw = req.body && Array.isArray(req.body.items) ? req.body.items : [];
+        if (!raw.length || raw.length > READ_MAX) return res.status(400).json({ ok: false, error: '되돌릴 것이 없어요' });
+        const ids = [], prevs = [], sets = [];
+        for (const x of raw) { const id = Number(x && x.id), p = x && x.prev == null ? null : String(x.prev), st = String((x && x.set) || ''); if (Number.isInteger(id) && id > 0 && TS_TXT.test(st) && (p === null || TS_TXT.test(p))) { ids.push(id); prevs.push(p); sets.push(st); } }
+        if (!ids.length) return res.status(400).json({ ok: false, error: '되돌릴 것이 없어요' });
+        const r = await pool.query(`UPDATE sms_threads t SET staff_read_at = v.prev::timestamptz FROM unnest($1::int[], $2::text[], $3::text[]) AS v(id, prev, set) WHERE t.id = v.id AND t.staff_read_at = v.set::timestamptz RETURNING t.id`, [ids, prevs, sets]);
+        if (r.rowCount) await writeAudit({ action: 'update', targetType: 'sms_thread', targetId: r.rows.length === 1 ? r.rows[0].id : null, changes: { after: { read_mark_undo: r.rowCount, ids: r.rows.slice(0, 20).map(x => x.id) } }, source: 'sms', actor: who(req) }).catch(() => { });
+        res.json({ ok: true, n: r.rowCount, skipped: ids.length - r.rowCount });
     }));
     app.post('/api/sms/threads/:id/close', authMiddleware, wrap(async (req, res) => {
         const t = await loadThread(req, res); if (!t) return;
