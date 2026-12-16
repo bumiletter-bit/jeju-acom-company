@@ -121,7 +121,15 @@ const seedToken = w => w.rows.set('push_token_hash', { key: 'push_token_hash', b
     const denied = s => { try { q.ownerDeny(s); return false; } catch (_) { return true; } };
     for (const s of ['SELECT * FROM owner_pages', 'select body from "owner_pages" where key = \'signals\'', 'WITH x AS (SELECT 1) SELECT * FROM public.Owner_Pages', "SELECT query_to_xml('select * from own'||'er_pages', true, false, '')", 'SELECT * FROM U&"owner\\005Fpages"', "SELECT table_to_xml('x'::regclass, true, false, '')", "SELECT * FROM dblink('x','y')", "SELECT * FROM ts_stat('select to_tsvector(body) from own'||'er_pages')", "SELECT ts_rewrite('a'::tsquery, 'select 1')"]) ok(denied(s), '창구 조회 거절: ' + s.slice(0, 50));
     for (const s of ['SELECT 1', 'SELECT * FROM pending_orders LIMIT 1', "SELECT key FROM agent_office_config WHERE key = 'owner_sms'", 'SELECT owner, pages FROM t']) ok(!denied(s), '그 밖 조회는 그대로: ' + s.slice(0, 40));
-    ok(Q.includes('async function runOne(c, sql) {\n    ownerDeny(sql);'), 'q.js = 돌리기 직전에 거절(한 문장·여러 문장·--file·--cols 모두 이 함수를 지남)');
+    ok(Q.includes('async function runOne(c, sql) {\n    ownerDeny(sql);') && Q.includes('sql = clean(P.sqls[0]); ownerDeny(sql);'), 'q.js = 한 문장 길·여러 문장 길 둘 다 돌리기 직전에 거절');
+    // 실제로 돌려 봄(가짜 DB) — 934 에서 한 문장 꼴이 거절 없이 돌던 것의 재발 막이
+    { const mk = () => { const sent = []; const c = { query: async q => { sent.push(typeof q === 'string' ? q : q.text); return { rows: [{ key: 'x' }], rowCount: 1 }; }, release() {} }; return { sent, io: { pool: { connect: async () => c }, log: () => {}, err: () => {}, readFile: () => 'SELECT 1; SELECT key FROM owner_pages' } }; };
+      const hit = w => w.sent.some(x => /owner/i.test(x));
+      let w = mk(), code = await q.run(['SELECT key FROM owner_pages'], w.io); ok(code === 1 && !hit(w), '실행: 한 문장 꼴 = 거절·DB 로 안 감');
+      w = mk(); code = await q.run(['SELECT 1', 'SELECT key FROM owner_pages'], w.io); ok(!hit(w), '실행: 여러 문장 꼴 = 그 문장만 DB 로 안 감');
+      w = mk(); code = await q.run(['--cols', 'owner_pages'], w.io); ok(code === 1 && !hit(w), '실행: --cols owner_pages = 거절');
+      w = mk(); code = await q.run(['--file', 'x.sql'], w.io); ok(!hit(w), '실행: --file 묶음 = 그 문장만 DB 로 안 감');
+      w = mk(); code = await q.run(['SELECT 1'], w.io); ok(code === 0 && w.sent.includes('SELECT 1'), '실행: 보통 조회는 그대로'); }
     ok(B.includes("tables = tables.filter(t => t.table_name !== 'owner_pages');"), '백업 = 이 표는 안 담음');
 
     console.log(`\n합계 ${pass}/${pass + fail}${fail ? ' · 실패 ' + fail : ''}`);

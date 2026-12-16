@@ -76,7 +76,7 @@ async function run(argv, io) {
     let P;
     try { P = parseArgs(argv, io.readFile); } catch (e) { err('ERR', e.message); return 1; }
     if (!P.multi) {   // 종전 한 문장 — 순서·글자 그대로
-        let sql; try { sql = clean(P.sqls[0]); } catch (e) { err('ERR', e.message); return 1; }
+        let sql; try { sql = clean(P.sqls[0]); ownerDeny(sql); } catch (e) { err('ERR', e.message); return 1; }   // #1454 한 문장 꼴도 거절(934 에서는 여러 문장 꼴만 막혀 있었음)
         const c = await pool.connect();
         try {
             await c.query('BEGIN READ ONLY');

@@ -52,7 +52,7 @@ const HEAD_NAV = navOf(headIdx);
     const br = await chromium.launch();
     console.log(`화면 html = ${REAL ? '노트북 신호판 시험판' : '작은 가짜 판'}`);
     const NOW_NAV = navOf(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
-    ok(JSON.stringify(NOW_NAV) === JSON.stringify(HEAD_NAV.concat('owner-board')), '메뉴 순서 = 종전 그대로 + 맨 끝(내 정보 밑) 신호판 1줄', { HEAD_NAV, NOW_NAV });
+    ok(JSON.stringify(NOW_NAV) === JSON.stringify(HEAD_NAV.includes('owner-board') ? HEAD_NAV : HEAD_NAV.concat('owner-board')), '메뉴 순서 = 종전 그대로 + 맨 끝(내 정보 밑) 신호판 1줄', { HEAD_NAV, NOW_NAV });
     try {
         const open = async (user, w, h, dark, last) => {
             const ctx = await br.newContext({ viewport: { width: w, height: h }, hasTouch: w < 500, isMobile: w < 500 });
