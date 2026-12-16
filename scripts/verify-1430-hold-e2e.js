@@ -174,7 +174,7 @@ async function bootWorld(label, sv) {
     const deps = {
         pool, app, naverRelay: W.naverRelay, cafe24: W.cafe24, kakaoNotify: W.kakaoNotify, shippingSchedule: SHIP,
         authMiddleware: (q, s, n) => n(), adminOnly: (q, s, n) => n(), ownerOnly: (q, s, n) => n(),
-        notifyTelegram: async (t) => { W.S.tele.push(String(t)); return true; }, writeAudit: async () => {}, createNotification: async () => {},
+        notifyTelegram: async (t) => { W.S.tele.push(String(t)); return true; }, ownerSms: { alert: async (k, t) => { W.S.tele.push(String(t)); return true; }, also: async () => 'off', on: async () => false, direct: async () => false },   /* #1452 대표 문자 꺼짐 꼴 = 종전 텔레그램과 같음 */ writeAudit: async () => {}, createNotification: async () => {},
         handleAdminErr: (res, e) => { console.log('    [' + label + ' handleAdminErr] ' + String((e && e.stack) || e).slice(0, 300)); res.status(e.status || 500).json({ error: String(e.message || e) }); },
         console: { log() {}, error() {}, warn() {}, info() {} },
     };

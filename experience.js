@@ -1064,7 +1064,8 @@ module.exports = function mountExperience(app, deps) {
                 const nowMs = typeof deps.now === 'function' ? deps.now() : Date.now();
                 const prevPv = await cfgGet(KEY_AUTO_PRIVACY);
                 const pn = body.pending == null || body.pending === '' ? NaN : Number(body.pending), pend = Number.isFinite(pn) ? pn : 1;   // 워커2 점검 = pending 을 안 보내는 VM 코드(#1312 1차)는 「모름 = 1건 이상」으로 · 0 을 실제로 보낸 때만 0통
-                pv = privacyTellStep(prevPv, nowMs, pend, c);
+                const ownerDirect = !!(deps.ownerSms && typeof deps.ownerSms.direct === 'function' && await deps.ownerSms.direct('privacy'));   // #1452-b 대표 문자가 밤에도 바로 가는 설정이면 되풀이 알림의 밤 쉼(privacy_quiet)을 안 봄
+                pv = privacyTellStep(prevPv, nowMs, pend, ownerDirect ? { ...c, privacy_quiet: [0, 0] } : c);
                 if (pv.tell && deps.notifyTelegram) {
                     try { ownerTell('privacy', missTgText(row, kind, reason) + (pv.nth > 1 ? ` · ${pv.nth}번째 알림 · 가림 ${pv.hours}시간째` : '')); told = true; } catch (_) { }
                     if (!told && pv.nth === 1) pv.next = null;   // 첫 통이 안 나갔으면 다음 틱에 다시 첫 통

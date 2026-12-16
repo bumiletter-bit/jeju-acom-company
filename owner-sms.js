@@ -9,7 +9,8 @@
 //     C = 급하지 않은 시스템 글 = 텔레그램 X · 다음 아침 문자 1통에 묶음(없으면 0통)
 //     N = 켜져 있으면 안 보냄(정상 변경 보고)
 //   되풀이 = 새 억제 없음(호출부의 지금 간격 그대로 · 대표 「같은 문제 또 와도 돼」) · 예외 하나 = 주문 수집 실패가 order_fetch 와 collect_fail(order) 로 겹치면 한 통
-//   밤(alert_quiet night_start~night_end) = 아침 한 통으로 묶음 · 그 사이 풀린 것은 뺌 · 주문 수집 실패는 밤에도 바로
+//   밤 = #1452-b(대표 12/16 「밤에도 모으지 말고 그냥 계속 오도록」) 설정 owner_sms.night 'now'(기본 · 없어도) = A·B 갈래는 밤에도 바로 · 'morning' = 종전처럼 아침 한 통으로 묶음(그 사이 풀린 것은 뺌 · 주문 수집 실패는 밤에도 바로)
+//     C 갈래(급하지 않은 글)는 어느 쪽이든 다음 날 아침 한 통 · 텔레그램 쪽 밤 설정(alert_quiet)은 시각만 빌려 씀(무변경) · 'now' 로 바뀐 때 이미 모여 있던 것은 다음 1분 확인 때 바로 나감
 //   직원 화면·문자함·알림 발송 이력에 남지 않음(kakaoNotify.sendLms 를 바로 부름 · 이력 표에 안 씀)
 const KEY = 'owner_sms', KEY_STATE = 'owner_sms_state', TITLE = '제주아꼼이네 확인 필요';
 const LANE = {
@@ -73,7 +74,7 @@ module.exports = function createOwnerSms(deps) {
         if (now() - _cfg.at < CFG_TTL_MS && now() >= _cfg.at) return _cfg.v;
         try {
             const c = await deps.cfgGet(KEY);
-            const v = c && typeof c === 'object' && c.enabled === true && /^01\d{8,9}$/.test(String(c.phone || '').replace(/[^0-9]/g, '')) ? { phone: String(c.phone).replace(/[^0-9]/g, ''), kinds: Array.isArray(c.kinds) ? c.kinds.map(String) : null } : null;
+            const v = c && typeof c === 'object' && c.enabled === true && /^01\d{8,9}$/.test(String(c.phone || '').replace(/[^0-9]/g, '')) ? { phone: String(c.phone).replace(/[^0-9]/g, ''), kinds: Array.isArray(c.kinds) ? c.kinds.map(String) : null, night: c.night === 'morning' ? 'morning' : 'now' } : null;
             _cfg = { at: now(), v }; _cfgKnown = true;
         } catch (e) { _cfg = { at: now(), v: _cfg.v }; log('설정 읽기 실패 — ' + (_cfgKnown ? '마지막 값으로' : '아직 모름(텔레그램으로)') + ':', String((e && e.message) || e).slice(0, 80)); }
         return _cfg.v;
@@ -145,7 +146,7 @@ module.exports = function createOwnerSms(deps) {
         }
         const sms = smsOf(kind, meta);
         if (!sms) return tg(text, opts);
-        if (!nightPass(kind, meta) && await quiet()) {
+        if (c.night === 'morning' && !nightPass(kind, meta) && await quiet()) {
             await mut(async s => { s.queue.push({ kind, key, sms, tg: masked(text, opts), ...(opts !== undefined ? { opts } : {}), at: now() }); if (s.queue.length > QUEUE_MAX) s.queue = s.queue.slice(-QUEUE_MAX); if (kind === 'collect_fail') s.fail[key] = 'queued'; await save(); });
             return 'sent';
         }
@@ -161,7 +162,7 @@ module.exports = function createOwnerSms(deps) {
         try {
             const c = await cfg(); if (!kindOn(c, kind) || LANE[kind] !== 'B') return 'off';
             const m = slim(meta), sms = smsOf(kind, m); if (!sms) return 'off';
-            if (!nightPass(kind, m) && await quiet()) { await mut(async s => { s.queue.push({ kind, key: m.key || '', sms, at: now() }); if (s.queue.length > QUEUE_MAX) s.queue = s.queue.slice(-QUEUE_MAX); await save(); }); return 'queued'; }
+            if (c.night === 'morning' && !nightPass(kind, m) && await quiet()) { await mut(async s => { s.queue.push({ kind, key: m.key || '', sms, at: now() }); if (s.queue.length > QUEUE_MAX) s.queue = s.queue.slice(-QUEUE_MAX); await save(); }); return 'queued'; }
             return (await sendNow(c.phone, sms)) ? 'sent' : 'failed';
         } catch (e) { log('also 오류(무시):', kind, String((e && e.message) || e).slice(0, 80)); return 'error'; }
     }
@@ -210,8 +211,9 @@ module.exports = function createOwnerSms(deps) {
                 for (const x of d) if (x) await origTg(x);
                 return -1;
             }
-            if (await quiet()) return 0;
-            const newDay = s.digest_day !== day, digestDue = hasDigest && newDay;   // 급하지 않은 글 = 밤이 끝난 뒤 첫 확인 때 하루 한 번(그 뒤에 생긴 것은 다음 날 아침)
+            const night = await quiet();
+            if (night && (c.night === 'morning' || !s.queue.length)) return 0;   // 'now' = 모여 있던 급한 것은 밤에도 바로 내보냄 · 급하지 않은 글은 밤엔 안 보냄
+            const newDay = !night && s.digest_day !== day, digestDue = hasDigest && newDay;   // 급하지 않은 글 = 밤이 끝난 뒤 첫 확인 때 하루 한 번(그 뒤에 생긴 것은 다음 날 아침)
             if (!s.queue.length && !digestDue) { if (newDay) { s.digest_day = day; await save(); } return 0; }
             if (s.sending && now() - s.sending < SENDING_HOLD_MS && now() >= s.sending) return 0;   // 보내던 중 꺼졌다 켜진 때 = 10분 기다린 뒤 다시(잃지 않게)
             const urgent = [];
@@ -221,7 +223,7 @@ module.exports = function createOwnerSms(deps) {
                 if (!gone) urgent.push(x); else if (x.kind === 'collect_fail') delete s.fail[x.key];
             }
             const digest = digestDue ? Object.keys(s.digest).map(k => ({ kind: k, n: Number(s.digest[k].n) || 1, text: s.digest[k].text || '', at: s.digest[k].at || null })) : [];
-            if (!urgent.length && !digest.length) { s.queue = []; s.digest_day = day; await save(); return 0; }
+            if (!urgent.length && !digest.length) { s.queue = []; if (!night) s.digest_day = day; await save(); return 0; }
             s.sending = now(); await save();
             const pl = plan(urgent, digest), bySms = new Set();
             for (const part of pl.parts) {
@@ -230,13 +232,14 @@ module.exports = function createOwnerSms(deps) {
             }
             for (const x of pl.left) await origTg(x);   // 2통에도 못 실은 것 = 원문을 텔레그램으로(버리지 않음)
             for (const x of urgent) if (x.kind === 'collect_fail') s.fail[x.key] = bySms.has(x) ? 'sms' : 'tg';
-            s.queue = []; s.sending = null; s.digest_day = day;
+            s.queue = []; s.sending = null; if (!night) s.digest_day = day;
             if (digest.length) { s.digest = {}; s.last_digest = { at: new Date(now()).toISOString(), via: digest.every(x => bySms.has(x)) ? 'sms' : (digest.some(x => bySms.has(x)) ? 'sms+telegram' : 'telegram'), items: digest }; }
             await save();
             return urgent.length + digest.length;
         });
     }
     const on = async kind => { try { const c = await cfg(); return kindOn(c, kind) && !!LANE[kind]; } catch (_) { return false; } };
-    return { alert, also, tick, on, _state: () => _st, _reset: () => { _st = null; _cfg = { at: -Infinity, v: null }; _orderFetchAt = -Infinity; } };
+    const direct = async kind => { try { const c = await cfg(); return kindOn(c, kind) && !!LANE[kind] && LANE[kind] !== 'C' && LANE[kind] !== 'N' && c.night !== 'morning'; } catch (_) { return false; } };   // 켜져 있고 밤에도 바로 보내는 종류인지(호출부가 자기 밤 쉼을 풀 때 물음)
+    return { alert, also, tick, on, direct, _state: () => _st, _reset: () => { _st = null; _cfg = { at: -Infinity, v: null }; _orderFetchAt = -Infinity; } };
 };
 module.exports.LANE = LANE; module.exports.SMS = SMS; module.exports.DIGEST = DIGEST; module.exports.DIGEST_TAIL = DIGEST_TAIL; module.exports.KEY = KEY; module.exports.KEY_STATE = KEY_STATE; module.exports.TITLE = TITLE;

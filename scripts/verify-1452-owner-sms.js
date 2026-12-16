@@ -29,6 +29,7 @@ function world(o = {}) {
     return w;
 }
 const ON = { enabled: true, phone: '010-0000-0000' };
+const ONM = { ...ON, night: 'morning' };   /* 종전 꼴(밤이면 아침 묶음) — #1452-b 뒤 기본은 밤에도 바로 */
 const A_KINDS = ['center_store', 'center_unknown', 'vm_mem', 'vm_oom', 'vm_alert', 'aside_stop', 'relay_err', 'privacy', 'center_login', 'collect_fail', 'collect_recover', 'collect_slow', 'order_fetch', 'biz_order', 'biz_collect', 'desk_login', 'confirmneed', 'exp_confirm', 'exp_dispatch'];
 const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
 
@@ -122,7 +123,7 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
 
     sec('7. 밤(21:30~07:30) = 아침 한 통으로 묶음 · 풀린 것은 뺌 · 주문 수집은 밤에도 바로');
     { const gone = new Set();
-      const w = world({ cfg: ON, t: kstMs('2026-12-16', '23:10'), probes: { privacy: async () => gone.has('privacy'), center_login: async () => gone.has('center') } });
+      const w = world({ cfg: ONM, t: kstMs('2026-12-16', '23:10'), probes: { privacy: async () => gone.has('privacy'), center_login: async () => gone.has('center') } });
       await w.o.alert('privacy', 'P'); await w.o.alert('center_login', 'C'); await w.o.alert('desk_login', 'D');
       await w.o.alert('biz_collect', 'B', undefined, { label: '발송안내' }); await w.o.alert('biz_collect', 'B', undefined, { label: '발송안내' });
       await w.o.alert('confirmneed', 'N'); await w.o.alert('collect_fail', 'Q', undefined, { key: 'qna', label: '상품문의' });
@@ -145,21 +146,21 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       ok(!m.includes('상품문의 자동수집'), '복구된 상품문의 수집은 없음');
       await o2.tick(); w.t += 60000; await o2.tick(); ok(w.sms.length === 5, '다시 tick = 중복 0');
       ok(!JSON.stringify(w.store.owner_sms_state).includes('0000'), '상태 줄에 번호 없음'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00'), probes: { privacy: async () => true } });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00'), probes: { privacy: async () => true } });
       await w.o.alert('privacy', 'P'); w.at('2026-12-17', '07:30'); await w.o.tick();
       ok(w.sms.length === 0 && w.tg.length === 0 && w.store.owner_sms_state.queue.length === 0, '모아 둔 것이 전부 풀렸으면 아침 0통'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });
       await w.o.alert('desk_login', 'D'); w.at('2026-12-17', '08:00'); await w.o.tick();
       ok(w.sms.length === 1 && w.sms[0].message === create.SMS.desk_login(), '한 가지뿐이면 그 글 그대로 한 통'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });
       await w.o.alert('desk_login', 'D원문'); await w.o.alert('privacy', 'P원문');
       w.lms = async () => ({ status: 'failed' }); w.at('2026-12-17', '08:00'); await w.o.tick();
       ok(w.tg.length === 2 && w.tg[0][0] === 'D원문' && w.tg[1][0] === 'P원문', '아침 문자가 안 나가면 원래 글들을 텔레그램으로');
       await w.o.tick(); ok(w.tg.length === 2 && w.sms.length === 1, '그 뒤 중복 0'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });
       await w.o.alert('desk_login', 'D원문'); w.store.owner_sms = { enabled: false }; const o2 = w.make();
       await o2.tick(); ok(w.tg.length === 1 && w.tg[0][0] === 'D원문' && w.sms.length === 0, '모아 둔 사이 꺼짐 = 버리지 않고 텔레그램으로'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });
       await w.o.alert('desk_login', 'D'); w.at('2026-12-17', '08:00');
       w.store.owner_sms_state.sending = w.t - 60000;   /* 보내던 중 꺼진 꼴 */
       const o2 = w.make(); await o2.tick(); ok(w.sms.length === 0, '보내던 중 재시작 = 10분 동안은 다시 안 보냄(겹침 막이)');
@@ -183,7 +184,7 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       w.at('2026-12-17', '09:00'); const o3 = w.make(); await o3.alert('db_size', '또'); await o3.tick();   /* 서버는 한 대 = 앞 인스턴스(w.o)는 더 안 씀 */ w.at('2026-12-17', '20:00'); await o3.tick();
       ok(w.sms.length === 1, '아침 문자 뒤에 생긴 것 = 그날은 안 보냄');
       w.at('2026-12-18', '07:31'); await o3.tick(); ok(w.sms.length === 2, '그다음 날 아침 1통'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });
       await w.o.alert('desk_login', 'D'); await w.o.alert('db_size', 'S원문'); w.at('2026-12-17', '07:40'); await w.o.tick();
       ok(w.sms.length === 1 && w.sms[0].message.includes('밤사이 확인할 것이 1가지') && w.sms[0].message.includes('그 밖(급하지 않음)') && w.sms[0].message.includes('DB 용량'), '밤 묶음 + 급하지 않은 글 = 한 통에 같이'); }
     { const w = world({ cfg: ON, t: kstMs('2026-12-16', '14:00'), lms: async () => ({ status: 'failed' }) });
@@ -234,14 +235,14 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       const f2 = new Function('deps', E.match(/const ownerTellWith = [^\n]+/)[0] + '\nreturn ownerTellWith(deps);'); let got = null; f2({ notifyTelegram: t => { got = t; } })('privacy', '글'); ok(got === '글', 'ownerSms 를 안 넘긴 장착(옛 검증) = 종전 텔레그램'); }
 
     sec('11. 점검 보완 — 읽기 오류·긴 묶음·주문 수집 30분·가림');
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });   /* ① 상태 읽기 오류 = 빈 상태로 굳히지 않음 */
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* ① 상태 읽기 오류 = 빈 상태로 굳히지 않음 */
       await w.o.alert('desk_login', 'D원문'); const o2 = w.make(); w.failGet = new Set(['owner_sms_state']);
       const r = await o2.alert('privacy', 'P원문');
       ok(r === 'sent' && w.tg.length === 1 && w.tg[0][0] === 'P원문' && w.sms.length === 0, '상태 읽기 오류 = 그 글은 텔레그램으로');
       ok(w.store.owner_sms_state.queue.length === 1, 'DB 의 묶음은 안 덮임');
       let threw = false; w.at('2026-12-17', '08:00'); try { await o2.tick(); } catch (_) { threw = true; } ok(threw && w.sms.length === 0, 'tick = 던지고 쉼(호출부가 로그만)');
       w.failGet = null; await o2.tick(); ok(w.sms.length === 1 && w.sms[0].message === create.SMS.desk_login(), '다음 분에 읽히면 모아 둔 것 그대로 보냄'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });   /* ① 적기 실패 = 메모리에 남고 다음에 다시 적음 */
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* ① 적기 실패 = 메모리에 남고 다음에 다시 적음 */
       w.failSet = true; await w.o.alert('desk_login', 'D'); ok(w.store.owner_sms_state === undefined && w.o._state().queue.length === 1, '적기 실패 = 메모리에는 남음');
       w.failSet = false; w.at('2026-12-17', '03:00'); await w.o.tick(); ok(w.store.owner_sms_state.queue.length === 1, '다음 tick 이 통째로 다시 적음(밤이라 보내진 않음)'); }
     { const w = world({ t: kstMs('2026-12-16', '22:00') }); w.failGet = new Set(['owner_sms']);   /* ⑥ 설정 읽기 오류 ≠ 꺼짐 */
@@ -250,12 +251,12 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       w.t += 60000; await w.o.tick(); ok(w.tg.length === 1 && w.store.owner_sms_state.queue.length === 1, '한 번도 못 읽음 = tick 쉼(묶음을 텔레그램으로 쏟지 않음)'); }
     { const w = world({ cfg: ON }); await w.o.alert('desk_login', 'D'); w.failGet = new Set(['owner_sms']); w.t += 5 * 60000;
       await w.o.alert('desk_login', 'D2'); ok(w.sms.length === 2 && w.tg.length === 0, '읽기 오류 = 마지막으로 읽은 값(켜짐)으로 계속 문자'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });   /* ⑥ 꺼져서 쏟을 때 실패 표시도 tg */
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* ⑥ 꺼져서 쏟을 때 실패 표시도 tg */
       await w.o.alert('collect_fail', 'F', undefined, { key: 'qna', label: '상품문의' }); w.store.owner_sms = { enabled: false }; w.t += 60000; await w.o.tick();
       ok(w.tg.length === 1 && w.store.owner_sms_state.fail.qna === 'tg', '꺼져서 텔레그램으로 쏟음 = 실패 표시 tg');
       w.store.owner_sms = ON; w.t += 60000; await w.o.alert('collect_recover', 'R', undefined, { key: 'qna', label: '상품문의' });
       ok(w.tg.length === 2 && w.tg[1][0] === 'R' && w.sms.length === 0, '그 복구도 텔레그램'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });   /* ③ 긴 묶음 = 2통까지 나눔 · 남으면 원문 텔레그램 */
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* ③ 긴 묶음 = 2통까지 나눔 · 남으면 원문 텔레그램 */
       const N = 40; for (let i = 0; i < N; i++) await w.o.alert('collect_slow', '원문' + i, undefined, { key: 'k' + i, label: '아주 긴 이름의 수집 종류 ' + i });
       await w.o.alert('db_size', 'DB원문'); w.at('2026-12-17', '07:31'); await w.o.tick();
       ok(w.sms.length === 2 && w.sms.every(x => x.message.length <= 900), '2통 · 각 900자 안(' + w.sms.map(x => x.message.length).join('·') + ')');
@@ -263,7 +264,7 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       ok(cntIn > 0 && cntIn < N && w.tg.length === N - cntIn + 1 && w.tg.some(a => a[0] === 'DB원문') && w.tg.every(a => /원문/.test(a[0])), '못 실은 ' + (N - cntIn) + '개 + 급하지 않은 글 = 원문 텔레그램(버린 것 0)');
       ok(/^\[확인 필요\] 밤사이 확인할 것이 40가지/.test(w.sms[0].message) && /^\[확인 필요\] 밤사이 확인할 것\(이어서\)/.test(w.sms[1].message), '둘째 통 머리 = (이어서)');
       ok(w.store.owner_sms_state.queue.length === 0 && Object.keys(w.store.owner_sms_state.digest).length === 0, '묶음 비움'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') }); let k = 0; w.lms = async () => ({ status: ++k === 1 ? 'sent' : 'failed' });
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') }); let k = 0; w.lms = async () => ({ status: ++k === 1 ? 'sent' : 'failed' });
       for (let i = 0; i < 20; i++) await w.o.alert('collect_slow', '원문' + i, undefined, { key: 'k' + i, label: '아주 긴 이름의 수집 종류 ' + i });
       w.at('2026-12-17', '07:31'); await w.o.tick();
       const in1 = Array.from({ length: 20 }, (_, i) => i).filter(i => w.sms[0].message.includes('종류 ' + i + ' 수집')).length;
@@ -279,11 +280,36 @@ const C_KINDS = ['slowapi', 'sms_app', 'memory_sync', 'db_size', 'cafe24_sync'];
       const p1 = w.o.alert('order_fetch', 'O1'), p2 = w.o.alert('order_fetch', 'O2'), p3 = w.o.alert('collect_fail', 'F', undefined, { key: 'order', label: '주문' });
       await new Promise(r => setTimeout(r, 20)); rel(); await Promise.all([p1, p2, p3]);
       ok(w.sms.length === 1 && w.tg.length === 0, '동시에 셋(8081 둘 + 자동수집 [주문]) = 한 통'); }
-    { const w = world({ cfg: ON, t: kstMs('2026-12-16', '22:00') });   /* ⑨ 남기는 원문 = 가림을 거친 글 */
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* ⑨ 남기는 원문 = 가림을 거친 글 */
       await w.o.alert('desk_login', '번호 01012345678 금액 1234567'); await w.o.alert('db_size', '주문 2026121612345 건');
       const st = JSON.stringify(w.store.owner_sms_state);
       ok(!/\d{5,}/.test(st.replace(/"at":\d+/g, '').replace(/"sending":\d+/g, '')) && st.includes('●●●'), '큐·묶음 원문에 긴 숫자 없음(가림)');
       w.at('2026-12-17', '07:31'); await w.o.tick(); ok(!/\d{5,}/.test(JSON.stringify(w.store.owner_sms_state.last_digest.items)), 'last_digest 원문도 가림'); }
+
+    sec('12. #1452-b 밤에도 바로(기본) — night 없음·now = 모으지 않음 · C 갈래만 아침 한 통');
+    for (const [name, cfg] of [['night 없음', ON], ['night now', { ...ON, night: 'now' }], ['night 모르는 값', { ...ON, night: 'x' }]]) {
+      const w = world({ cfg, t: kstMs('2026-12-16', '23:10') });
+      for (const k of A_KINDS.filter(k => k !== 'collect_recover')) await w.o.alert(k, '원문 ' + k, undefined, { key: 'qna', label: '상품문의' });
+      ok(w.sms.length === A_KINDS.length - 1 && w.tg.length === 0, name + ': 밤 23:10 A 갈래 전부 = 바로 문자(' + w.sms.length + '통) · 텔레그램 0');
+      ok(!w.store.owner_sms_state || w.store.owner_sms_state.queue.length === 0, name + ': 모아 둔 것 0');
+      await w.o.alert('collect_recover', 'R', undefined, { key: 'qna', label: '상품문의' }); ok(/^\[다시 정상\]/.test(w.sms[w.sms.length - 1].message), name + ': 밤 복구도 바로');
+      ok(await w.o.also('kakao_broken') === 'sent', name + ': 알림톡 고장 의심 문자도 밤에 바로');
+      ok(await w.o.direct('privacy') === true && await w.o.direct('db_size') === false && await w.o.direct('nope') === false, name + ': direct() = A·B 만 true');
+      const n0 = w.sms.length; await w.o.alert('db_size', 'S원문'); w.at('2026-12-17', '03:00'); await w.o.tick();
+      ok(w.sms.length === n0 && w.tg.length === 0, name + ': 급하지 않은 글은 밤에 안 보냄');
+      w.at('2026-12-17', '07:31'); await w.o.tick(); ok(w.sms.length === n0 + 1 && /^\[알림\] 급하지 않은/.test(w.sms[n0].message), name + ': 아침 한 통');
+      w.at('2026-12-17', '23:00'); await w.o.alert('order_fetch', 'O1'); w.t += 10 * 60000; await w.o.alert('order_fetch', 'O2'); ok(w.sms.length === n0 + 2, name + ': 주문 수집 실패 30분 1통 유지'); }
+    ok(await world({ cfg: ONM }).o.direct('privacy') === false && await world({}).o.direct('privacy') === false, 'direct() = morning·꺼짐이면 false');
+    { const w = world({ cfg: ONM, t: kstMs('2026-12-16', '22:00') });   /* 바꾸는 순간 이미 모여 있던 것 */
+      await w.o.alert('desk_login', 'D'); await w.o.alert('privacy', 'P'); await w.o.alert('db_size', 'S'); ok(w.sms.length === 0, 'morning: 밤엔 모음');
+      w.store.owner_sms = ON; const o2 = w.make(); w.at('2026-12-17', '00:30'); await o2.tick();
+      ok(w.sms.length === 1 && w.sms[0].message.includes('밤사이 확인할 것이 2가지') && !w.sms[0].message.includes('DB 용량') && w.tg.length === 0, 'now 로 바뀐 뒤 첫 확인 = 모여 있던 급한 것 한 통으로 바로(밤이어도) · 급하지 않은 글은 빼고');
+      await o2.tick(); ok(w.sms.length === 1 && Object.keys(w.store.owner_sms_state.digest).length === 1, '중복 0 · 급하지 않은 글은 남음');
+      w.at('2026-12-17', '07:31'); await o2.tick(); ok(w.sms.length === 2 && w.sms[1].message.includes('DB 용량'), '아침 = 급하지 않은 글 한 통'); }
+    { const E2 = fs.readFileSync(path.join(ROOT, 'experience.js'), 'utf8').split('\r\n').join('\n');
+      ok(E2.includes("pv = privacyTellStep(prevPv, nowMs, pend, ownerDirect ? { ...c, privacy_quiet: [0, 0] } : c);") && E2.includes("await deps.ownerSms.direct('privacy')"), '체험 인증 되풀이 알림 = 대표 문자가 바로 가는 설정이면 밤 쉼 안 봄');
+      const step = require(path.join(ROOT, 'experience.js'))._auto.privacyTellStep, t0 = kstMs('2026-12-16', '21:00'), st = step(null, t0, 1, {}).next, t1 = kstMs('2026-12-17', '02:00');
+      ok(step({ ...st, seen_at: new Date(t1 - 60000).toISOString() }, t1, 1, {}).why === 'quiet' && step({ ...st, seen_at: new Date(t1 - 60000).toISOString() }, t1, 1, { privacy_quiet: [0, 0] }).tell === true, 'privacy_quiet [0,0] = 새벽 2시에도 되풀이 알림(종전 설정이면 쉼)'); }
 
     console.log(`\n합계 ${pass}/${pass + fail}${fail ? ' · 실패 ' + fail : ''}`);
     process.exit(fail ? 1 : 0);

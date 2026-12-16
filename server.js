@@ -9126,7 +9126,7 @@ async function confirmNeedSecond(store) {
             AND status IS DISTINCT FROM 'sent' AND confirm_status = 'manual-needed'`, [keys]);
         const n = Number(r.rows[0] && r.rows[0].n) || 0;
         if (n > 0 && await alertEnabled('confirmneed')) {
-            if (await ownerSms.on('confirmneed')) ownerSms.alert('confirmneed', await alertText('confirmneed', { '건수': n }));   // #1452 켜짐 = 대표 문자만(밤이면 아침 묶음)
+            if (await ownerSms.on('confirmneed')) ownerSms.alert('confirmneed', await alertText('confirmneed', { '건수': n }));   // #1452 켜짐 = 대표 문자만(#1452-b 밤에도 바로 · 설정 night 'morning' 이면 아침 묶음)
             else if (await alertQuietNow()) await alertNightAcc('confirmneed', n);
             else notifyTelegram(await alertText('confirmneed', { '건수': n }));
         }
