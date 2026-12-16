@@ -452,7 +452,7 @@ const ENV = { NAVER_MAIL_USER: 'u@naver.com', NAVER_MAIL_APP_PW: 's3cret' };
         const c2 = await R2.dbRetentionTick(AT);
         ok(c2 && c2.targets.mail === 7 && !c2.queued.length && (await R2.dbRetentionRunJob('mail', R2.dbRetentionCfg({}))) === 0 && !P2.sq.some(x => /^DELETE/.test(x.s)), '꺼져 있으면 세기만(지우기 0)');
         const L813 = cut('// ── #813 창구 로그인 만료 알림 시작', '// ── #813 창구 로그인 만료 알림 끝');
-        const mk813 = (store, tg) => new Function('naverCfgGet', 'naverCfgSet', 'notifyTelegram', 'setInterval', 'console', L813 + '\nreturn deskLoginExpiredTick;')(
+        const mk813 = (store, tg) => new Function('naverCfgGet', 'naverCfgSet', 'notifyTelegram', 'setInterval', 'console', 'const ownerSms = { alert: (k, t) => notifyTelegram(t) };\n' + L813 + '\nreturn deskLoginExpiredTick;')(
             async k => { if (store.__fail) throw new Error('연결 지연'); return k in store ? JSON.parse(JSON.stringify(store[k])) : null; }, async (k, v) => { store[k] = v; }, async (x) => { tg.push(x); }, () => ({}), { error() { } });
         const tg = [], s0 = {}; ok((await mk813(s0, tg)()) === 0 && !tg.length, '#813 값 없음 = 알림 0');
         const s1 = { desk_login_expired: { at: 'x', done: false, notified: false, todo_n: 2 } }, f1 = mk813(s1, tg);

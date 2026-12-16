@@ -14,6 +14,19 @@ const { parseExplicitDate, parseExplicitMonth, hasExplicitDay, periodRangeOf, ne
 const naverRelay = require('./naver-relay.js');
 const SHIPEX = require('./ship-except.js');   // #1383 택배예외 정산 도우미(이름 꼬리 「 [안성]」 줄 = 예외 단가 · 택배비 제외) // 대표 7/24: 네이버 커머스API 중계서버 호출 클라이언트
 const kakaoNotify = require('./kakao-notify.js');       // 지시 #68 C4: 알림톡 뼈대 (KAKAO_NOTIFY=off 기본 — dry-run만)
+// #1452 대표 문자 알림 — 오류·고장 알림을 텔레그램 대신 대표 폰 문자로(설정 owner_sms 가 켜졌을 때만 · 꺼짐 = 종전 텔레그램 그대로 · 갈래·글 = owner-sms.js)
+//   probes = 밤에 모아 둔 것이 아침에 이미 풀렸는지(풀렸으면 아침 문자에서 뺌) · 읽기만
+const ownerSms = require('./owner-sms.js')({
+    cfgGet: k => naverCfgGet(k), cfgSet: (k, v) => naverCfgSet(k, v), mask: (t, o) => (o && o.html ? tgMask(t, 4096, !!o.keepNums) : tgMask(t)), telegram: (...a) => notifyTelegram(...a), sendLms: a => kakaoNotify.sendLms(a), quietCfg: () => alertQuietCfg(),
+    probes: {
+        collect_fail: async x => { const r = await pool.query('SELECT last_status FROM naver_auto_collect WHERE key = $1', [x.key]); return !!r.rows.length && r.rows[0].last_status !== 'fail'; },
+        privacy: async () => { const v = await naverCfgGet('experience_auto_privacy'); return !v || typeof v !== 'object' || !Object.keys(v).length; },
+        center_login: async x => { const v = await naverCfgGet('vm_heartbeat'), c = v && v.center; return !!c && c.state === 'ok' && Date.parse(c.at) > Number(x.at); },
+        center_store: async x => { const v = await naverCfgGet('vm_heartbeat'), c = v && v.center; return !!c && c.state === 'ok' && Date.parse(c.at) > Number(x.at); },
+        center_unknown: async x => { const v = await naverCfgGet('vm_heartbeat'), c = v && v.center; return !!c && c.state === 'ok' && Date.parse(c.at) > Number(x.at); },
+        desk_login: async () => { const v = await naverCfgGet('desk_login_expired'); return !v || typeof v !== 'object' || !!v.done; },
+    },
+});
 const mallApi = require('./mall-api.js');               // 지시 #85: 자사몰 게임 백엔드 (MALL_API=off 기본 — 전 라우트 503)
 const shippingSchedule = require('./shipping-schedule.js'); // 지시 #68 C3: 발송일·도착예정일 계산 (독립 모듈)
 
@@ -73,7 +86,7 @@ function smsAppHtml() {
     if (miss.length) {
         const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
         console.warn('[sms-app] index.html 에서 못 찾은 자리(그 자리 빼고 보냄):', miss.join(','));
-        if (SMS_APP_HTML.warnDay !== day) { SMS_APP_HTML.warnDay = day; if (process.env.RENDER) { const WHY = { html: '문자 모드 안 켜짐', head: '화면 파일 경로(base) 빠짐', manifest: '앱 설치가 본 앱으로 잡힘', sw: '알림이 본 앱 쪽으로 붙음', cdn: '엑셀·PDF 도구가 첫 화면을 늦춤(defer 못 붙임)' }; notifyTelegram(`⚠️ 문자 앱(/sms/) 화면: index.html 에서 못 찾은 자리 = ${miss.map(x => x + '(' + WHY[x] + ')').join(', ')} · 화면은 그대로 보냄 · server.js smsAppHtml 손질 필요`).catch(() => { }); } }
+        if (SMS_APP_HTML.warnDay !== day) { SMS_APP_HTML.warnDay = day; if (process.env.RENDER) { const WHY = { html: '문자 모드 안 켜짐', head: '화면 파일 경로(base) 빠짐', manifest: '앱 설치가 본 앱으로 잡힘', sw: '알림이 본 앱 쪽으로 붙음', cdn: '엑셀·PDF 도구가 첫 화면을 늦춤(defer 못 붙임)' }; ownerSms.alert('sms_app', `⚠️ 문자 앱(/sms/) 화면: index.html 에서 못 찾은 자리 = ${miss.map(x => x + '(' + WHY[x] + ')').join(', ')} · 화면은 그대로 보냄 · server.js smsAppHtml 손질 필요`).catch(() => { }); } }
     }
     SMS_APP_HTML.mtime = st.mtimeMs; SMS_APP_HTML.html = h; return h;
 }
@@ -6769,7 +6782,7 @@ async function slowApiWrite(name, ms, nowMs, parts) {
     if (!_slowApi.alerted && b.n >= SLOW_API_ALERT_N && await alertEnabled('slowapi') && !(await alertQuietNow())) { _slowApi.alerted = true;
         try { text = slowApiAlertText(name, b, _slowApi.times); } catch (e) { text = `화면 조회가 느려요 — ${name} ${b.n}번·최대 ${(Math.round(Number(b.max_ms) / 100) / 10).toFixed(1)}초`; }   /* #1438 글 만들기가 실패해도 종전 한 줄 글 · 기록은 늘 남김 */ }
     await naverCfgSet('slow_api', _slowApi);
-    if (text) { try { await notifyTelegram(text); } catch (e) { console.error('[느림 기록] 알림 실패(무시):', e && e.message); } }
+    if (text) { try { await ownerSms.alert('slowapi', text); } catch (e) { console.error('[느림 기록] 알림 실패(무시):', e && e.message); } }
     return { name, n: b.n, alerted: !!text };
 }
 // ===== #1433 느린 화면 조회 기록 — 끝 =====
@@ -7944,7 +7957,7 @@ app.get('/api/agent-office/naver/test', authMiddleware, adminOnly, async (req, r
                 method: 'GET',
                 path: '/external/v1/pay-order/seller/product-orders/last-changed-statuses',
                 query: { lastChangedFrom: kstIso(-3600 * 1000), lastChangedTo: kstIso(0) },
-            }, notifyTelegram);
+            }, t => { ownerSms.alert('relay_err', t).catch(() => { }); });   /* #1452 중계서버 오류 = 대표 문자(사람이 누른 연결 테스트·정산 조회 길 · 누를 때 1통) */
             chain = { ok: true, reached: true, http: 200, note: '주문 조회 왕복 성공' };
         } catch (e) {
             const relayAuthFail = e.status === 401 && e.data && e.data.error === 'unauthorized';
@@ -7987,7 +8000,7 @@ app.get('/api/agent-office/naver/settlements', authMiddleware, adminOnly, async 
             const r = await naverRelay.callNaver({
                 method: 'GET', path: '/external/v1/pay-settle/settle/daily',
                 query: { startDate: from, endDate: to, pageNumber, pageSize },
-            }, notifyTelegram);
+            }, t => { ownerSms.alert('relay_err', t).catch(() => { }); });   /* #1452 중계서버 오류 = 대표 문자(사람이 누른 연결 테스트·정산 조회 길 · 누를 때 1통) */
             if (pageNumber === 1) firstRawKeys = r ? Object.keys(r) : [];
             const body = (r && r.data) ? r.data : r;                 // 네이버 래퍼(data) 방어
             const els = pick(body, 'elements', 'contents', 'list') || [];
@@ -8064,8 +8077,8 @@ async function _naverFetchInvoiceOrdersOne(days, opts, store) {
                 return await naverRelay.callNaver(store ? { ...req, store } : req, null);   // #1197-B store 없으면 종전 요청 그대로
             } catch (e) {
                 if (e && e.status === 429 && attempt < 5) { await sleep(1000 * Math.pow(2, attempt)); continue; }
-                if (store === 'biz') await naverBizAlert(`🛰️ 네이버 직영몰 주문 수집 실패 — ${e.status || ''} ${e.message || e}`);   // #1197-B 직영몰은 30분에 1통
-                else { try { await notifyTelegram(`🛰️ 네이버 주문 수집 실패 — ${e.status || ''} ${e.message || e}`); } catch (_) {} }
+                if (store === 'biz') await naverBizAlert(`🛰️ 네이버 직영몰 주문 수집 실패 — ${e.status || ''} ${e.message || e}`, 'biz_order');   // #1197-B 직영몰은 30분에 1통
+                else ownerSms.alert('order_fetch', `🛰️ 네이버 주문 수집 실패 — ${e.status || ''} ${e.message || e}`).catch(() => { });   /* #1452 문자를 기다리지 않음(불러오기 실패 안내가 늦지 않게) · 30분에 1통 */
                 throw e;
             }
         }
@@ -8286,10 +8299,10 @@ function naverReqIds(reqObj) {
 }
 // 직영몰 쪽 실패 텔레그램 = 30분에 1통(스마트스토어 알림은 종전 그대로)
 let _naverBizAlertAt = 0;
-async function naverBizAlert(text) {
+async function naverBizAlert(text, kind, label) {   // #1452 kind·label = 대표 문자 갈래(없으면 biz_collect)
     if (Date.now() - _naverBizAlertAt < 30 * 60 * 1000) { console.error('[#1197-B] 직영몰 알림 30분 안 재발 — 로그만:', String(text).slice(0, 200)); return false; }
     _naverBizAlertAt = Date.now();
-    try { await notifyTelegram(text); } catch (_) { /* 알림 실패 무시 */ }
+    ownerSms.alert(kind || 'biz_collect', text, undefined, label ? { label } : undefined).catch(() => { /* 알림 실패 무시 · #1452 기다리지 않음 */ });
     return true;
 }
 // 확실히 안 보낸(부르지 않았거나 채널·중계서버가 4xx 로 거절한) 쪽 = 쓰기 요청이면 실패 목록으로(자동 송장 「실패 · 다시 보낼 수 있음」) · 읽기(query)면 빈 목록
@@ -9084,6 +9097,7 @@ async function kakaoBrokenAlert(key, text, opts) {
         if (opts && opts.daily) st.stall_day = today;
         await naverCfgSet('kakao_broken_alert', st);   // 먼저 적고 보냄(틱 겹쳐도 두 번 안 감)
         notifyTelegram(`🚨 알림톡 고장 의심 — ${text} · [알림 발송 이력] 확인`);
+        ownerSms.also('kakao_broken');   // #1452 문자도(알리고 자체가 고장일 수 있어 텔레그램은 그대로)
         return 'sent';
     } catch (e) { console.error('[알림톡 고장 알림] 실패:', e.message); return 'err'; }
 }
@@ -9112,7 +9126,8 @@ async function confirmNeedSecond(store) {
             AND status IS DISTINCT FROM 'sent' AND confirm_status = 'manual-needed'`, [keys]);
         const n = Number(r.rows[0] && r.rows[0].n) || 0;
         if (n > 0 && await alertEnabled('confirmneed')) {
-            if (await alertQuietNow()) await alertNightAcc('confirmneed', n);
+            if (await ownerSms.on('confirmneed')) ownerSms.alert('confirmneed', await alertText('confirmneed', { '건수': n }));   // #1452 켜짐 = 대표 문자만(밤이면 아침 묶음)
+            else if (await alertQuietNow()) await alertNightAcc('confirmneed', n);
             else notifyTelegram(await alertText('confirmneed', { '건수': n }));
         }
         return n;
@@ -9153,7 +9168,7 @@ async function collectKakaoNotify() {
     if ((await naverBizCfg()).on) {
         let biz;
         try { biz = await collectKakaoNotifyStore('biz', { mainIds: ctx.ids || new Set() }); }
-        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 주문안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`); }
+        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 주문안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '주문안내'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
     }
@@ -9584,7 +9599,7 @@ async function collectLmsGuide() {
     if ((await naverBizCfg()).on) {
         let biz;
         try { biz = await collectLmsGuideStore('biz', { mainIds: ctx.ids || new Set() }); }
-        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 발송안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`); }
+        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 발송안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '발송안내'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
     }
@@ -9703,7 +9718,7 @@ async function collectInquiry() {
     if ((await naverBizCfg()).on) {
         let biz;
         try { biz = await collectInquiryStore('biz'); }
-        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 고객문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`); }
+        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 고객문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '고객문의'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
     }
@@ -10523,7 +10538,7 @@ async function collectQna() {
     if ((await naverBizCfg()).on) {
         let biz;
         try { biz = await collectQnaStore('biz'); }
-        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 상품문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`); }
+        catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 상품문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '상품문의'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
     }
@@ -11881,11 +11896,11 @@ async function finishCollect(r, res, lateMin) {
     }
     if (dec.alert === 'fail') {
         // 연속 실패 스팸 방지 — 정상→실패 전환 시에만 1회 알림
-        notifyTelegram(`🛰️ [${NAVER_TIMER_LABELS[r.key] || r.key}] 자동수집 실패${dec.count > 1 ? `(연속 ${dec.count}번째)` : ''} — ${errMsg}`);
+        ownerSms.alert('collect_fail', `🛰️ [${NAVER_TIMER_LABELS[r.key] || r.key}] 자동수집 실패${dec.count > 1 ? `(연속 ${dec.count}번째)` : ''} — ${errMsg}`, undefined, { key: r.key, label: NAVER_TIMER_LABELS[r.key] || r.key });
     } else if (dec.alert === 'recover') {
         // #599(대표 10/9 텔레그램 「쿠팡 자동수집 실패 coupang_relay_error_500」): 실패 알림만 오고 저절로 복구돼도 알 길이 없었다 → 실패→정상 전환 때 1회 복구 알림
         //   (실패분은 다음 회차가 같은 기간을 다시 읽어 따라잡는다 — 주문안내 2일 · 발송안내 7일 · 처리 이력(order_key)으로 중복 없음)
-        notifyTelegram(`✅ [${NAVER_TIMER_LABELS[r.key] || r.key}] 자동수집 복구 — 다시 정상${summary ? ' (' + String(summary).slice(0, 80) + ')' : ''}`);
+        ownerSms.alert('collect_recover', `✅ [${NAVER_TIMER_LABELS[r.key] || r.key}] 자동수집 복구 — 다시 정상${summary ? ' (' + String(summary).slice(0, 80) + ')' : ''}`, undefined, { key: r.key, label: NAVER_TIMER_LABELS[r.key] || r.key });
     }
     console.log(`[자동수집] ${r.key}: ${status}${summary ? ' — ' + summary : ''}${errMsg ? ' — ' + errMsg : ''}`);
 }
@@ -11924,7 +11939,7 @@ async function naverAutoCollectTick() {
         if (typeof fn !== 'function') return;   // #775 모르는 키(새 키를 옛 코드가 만났을 때 · #467 함정)는 건너뜀
         const label = NAVER_TIMER_LABELS[r.key] || r.key;
         const limitMs = collectLimitMs(r.key), t0 = Date.now();   // #796
-        const out = await runCollectorLimited(r.key, fn, limitMs, (min) => notifyTelegram(`⏳ [${label}] 수집이 ${min}분째 안 끝남 — 확인 필요(끊지 않고 계속 기다려요 · 이 수집만 멈춰 있고 다른 수집은 돌아요)${COLLECT_GROUP[r.key] === 'aligo' ? ' · 알리고 발송 묶음(주문안내·발송안내 등)도 같이 기다리는 중' : ''}`));
+        const out = await runCollectorLimited(r.key, fn, limitMs, (min) => ownerSms.alert('collect_slow', `⏳ [${label}] 수집이 ${min}분째 안 끝남 — 확인 필요(끊지 않고 계속 기다려요 · 이 수집만 멈춰 있고 다른 수집은 돌아요)${COLLECT_GROUP[r.key] === 'aligo' ? ' · 알리고 발송 묶음(주문안내·발송안내 등)도 같이 기다리는 중' : ''}`, undefined, { key: r.key, label }));
         if (out.slow) {
             // #796 실패 아님 — 상태는 그대로 · 메모만 · 알림 0 · 끝나면 그때 기록
             const min = Math.max(1, Math.round((Date.now() - t0) / 60000));
@@ -12123,7 +12138,7 @@ async function dbSizeAlertMaybe(dbBytes, top, today) {
     const text = `💾 DB 용량 ${mb}MB — 상한 ${limitMb}MB 넘음\n큰 표: ${lines.join(' · ') || '-'}\n→ 보관 정리(db_retention)·보관 정리 밖 표(그림·PDF·보관본) 점검 필요`;
     await naverCfgSet('db_size_alert_last', { date: today, mb, limitMb });   // 먼저 적어 같은 날 두 번 안 보낸다(알림이 실패해도 내일 다시)
     let tg = 'skip';
-    try { tg = await notifyTelegram(text); } catch (e) { tg = 'fail:' + e.message; }
+    try { tg = await ownerSms.alert('db_size', text); } catch (e) { tg = 'fail:' + e.message; }
     // 대표 할 일 — 같은 머리글의 열린 항목이 있으면 더 안 넣는다(scripts/owner-todo.js 와 같은 꼴 · n = 최대 + 1)
     const head = 'DB 용량 상한 넘음';
     let todoN = null;
@@ -13551,7 +13566,7 @@ app.get('/api/agent-office/coupang/test', authMiddleware, adminOnly, async (req,
             await naverRelay.callCoupang({
                 method: 'GET', path: COUPANG_ORDERSHEETS_PATH,
                 query: { createdAtFrom: kstToday + '+09:00', createdAtTo: kstToday + '+09:00', status: 'INSTRUCT', maxPerPage: 50 },
-            }, notifyTelegram);
+            }, t => { ownerSms.alert('relay_err', t).catch(() => { }); });   /* #1452 중계서버 오류 = 대표 문자(사람이 누른 연결 테스트·정산 조회 길 · 누를 때 1통) */
             chain = { ok: true, reached: true, http: 200, note: '쿠팡 왕복 성공' };
         } catch (e) {
             const relayAuthFail = e.status === 401 && e.data && e.data.error === 'unauthorized';
@@ -14828,7 +14843,7 @@ app.get('/api/agent-office/config', authMiddleware, adminOnly, async (req, res) 
     try {
         const r = await pool.query(`SELECT key, value, updated_at FROM agent_office_config ORDER BY key`);
         const HIDE = { experience_auto: 'token', order_memo_desk: 'token', webpush_vapid: 'privateKey', tax_invoice: 'pdf_password' };   // #1040·#765 비밀 칸은 응답에 안 냄(읽어 다시 저장하는 화면·도구 없음 · 쓰는 곳은 DB 를 바로 읽음)
-        res.json({ config: Object.fromEntries(r.rows.map(row => { const f = HIDE[row.key], v = row.value; return [row.key, f && v && typeof v === 'object' && !Array.isArray(v) ? { ...v, [f]: v[f] ? '***' : '' } : v]; })) });
+        res.json({ config: Object.fromEntries(r.rows.filter(row => row.key !== 'owner_sms' && row.key !== 'owner_sms_state').map(row => {   /* #1452 대표 문자 설정·상태 줄은 안 냄 */ const f = HIDE[row.key], v = row.value; return [row.key, f && v && typeof v === 'object' && !Array.isArray(v) ? { ...v, [f]: v[f] ? '***' : '' } : v]; })) });
     } catch (err) { handleAdminErr(res, err); }
 });
 
@@ -14977,16 +14992,18 @@ setInterval(async () => {
 async function deskLoginExpiredTick() {
     let v; try { v = await naverCfgGet('desk_login_expired'); } catch (e) { console.error('[#813 창구 로그인 만료] 읽기 실패:', String(e.message || e).slice(0, 120)); return 0; }
     if (!v || typeof v !== 'object' || v.done || v.notified) return 0;
-    await notifyTelegram('🔑 창구 대표 요금제 로그인 만료 — 대표 PC 터미널에서 /login · 그동안 대표 지시는 콘솔 키로 대신 처리 중');
+    await ownerSms.alert('desk_login', '🔑 창구 대표 요금제 로그인 만료 — 대표 PC 터미널에서 /login · 그동안 대표 지시는 콘솔 키로 대신 처리 중');
     await naverCfgSet('desk_login_expired', Object.assign({}, v, { notified: true, notified_at: new Date().toISOString() }));
     return 1;
 }
 setInterval(() => { deskLoginExpiredTick().catch(e => console.error('[#813 창구 로그인 만료] 알림 실패:', String(e.message || e).slice(0, 120))); }, 60000);
 // ── #813 창구 로그인 만료 알림 끝
+// #1452 대표 문자 = 밤에 모아 둔 것·급하지 않은 시스템 글을 아침에 한 통으로(1분마다 확인 · 렌더에서만 = 로컬 기동이 실DB 묶음을 먹지 않게)
+if (process.env.RENDER) setInterval(() => { ownerSms.tick().catch(e => console.error('[#1452 대표 문자] 묶음 실패:', String(e.message || e).slice(0, 120))); }, 60000);
 // ── #1043-b 총괄 메모리 맞추기 확인필요 알림 시작 — 노트북 scripts/desk/memory-sync.js 가 'memory_sync_alert' {at, host, count, files(≤10)} 를 넣으면 텔레그램 1통 → 키 지움
 //   파일 이름만(내용 0) · 보내기 실패('sent' 아님)면 value.fails+1 로 남겨 다음 틱 재시도 · 3번 넘게 실패하면 지움 · 렌더에서만(로컬 기동이 실DB 표식을 먹지 않게)
 async function memorySyncAlertTick(d) {
-    d = d || { get: naverCfgGet, query: (s, p) => pool.query(s, p), send: notifyTelegram };
+    d = d || { get: naverCfgGet, query: (s, p) => pool.query(s, p), send: t => ownerSms.alert('memory_sync', t) };   // #1452 켜짐 = 아침 문자 묶음에 실림('sent')
     const v = await d.get('memory_sync_alert');
     if (!v || typeof v !== 'object') return 0;
     const files = (Array.isArray(v.files) ? v.files : []).slice(0, 10).map(x => String(x).slice(0, 80));
@@ -15463,7 +15480,7 @@ async function collectCafe24Sync(modeOverride, opt) {
     if (rep.optMissing && rep.optMissing.length) parts.push(`🟠 [옵션명 불일치 ${rep.optMissing.length}상품 — 네이버 옵션이 카페24 판매 옵션에 없음: 자사몰 담기가 확인창으로 빠지거나 다른 옵션으로 결제될 수 있음] ` + rep.optMissing.map(i => `${i.tag} ${i.name}: 「${i.opts.join('」「')}」`).join(' · ') + '  → 카페24 관리자에서 해당 상품 옵션명을 네이버와 동일하게(구성 차이가 맞으면 cafe24_sync_ignore_opts에 등록)');
     if (rep.errors.length) parts.push(`⚠️ 오류 ${rep.errors.length}건: ` + rep.errors.join(' / '));
     if (rep.missing.length) parts.push(`❓ 대조 불가 ${rep.missing.length}건: ` + rep.missing.join(', '));
-    if (parts.length && !quiet) notifyTelegram(`🔄 [카페24 동기화 · ${mode}] 신규 세트 ${rep.checked}종 대조\n` + parts.join('\n'));
+    if (parts.length && !quiet) ownerSms.alert((rep.diffs.length || rep.blocked.length || (mode !== 'fix' && rep.sellState.length) || rep.optSkip.length || (rep.optMismatch && rep.optMismatch.length) || (rep.optMissing && rep.optMissing.length) || rep.errors.length || rep.missing.length) ? 'cafe24_sync' : 'cafe24_sync_ok',   /* #1452 정상 변경만(가격 보정·fix 품절 동기·기준값 갱신) = _ok */ `🔄 [카페24 동기화 · ${mode}] 신규 세트 ${rep.checked}종 대조\n` + parts.join('\n'));
     return `${mode} — ${rep.checked}종 대조 · 가격 차이 ${rep.diffs.length + rep.fixed.length + rep.blocked.length}건(보정 ${rep.fixed.length}·보류 ${rep.blocked.length}) · 품절 대상 ${rep.sellState.length}건 · 기준값 갱신 ${rep.baseMoved.length}건${rep.optSkip.length ? ` · 옵션미수집 ${rep.optSkip.length}` : ''}${rep.optMismatch && rep.optMismatch.length ? ` · 🔴옵션고객판매가불일치 ${rep.optMismatch.length}` : ''}${rep.optMissing && rep.optMissing.length ? ` · 🟠옵션명불일치 ${rep.optMissing.length}` : ''}${rep.errors.length ? ` · 오류 ${rep.errors.length}` : ''}`;
 }
 
@@ -18505,7 +18522,7 @@ const clobeIntake = require('./clobe-intake.js')(app, { pool, authMiddleware, ad
 // #658 문의 대화 창(톡톡 · 상품문의 · 주문문의 — 문자 전용 창과 같은 꼴) — 등록은 위 naverPost* 함수 그대로 · 톡톡은 talk_outbox → 배달부 · 초안은 버튼을 눌렀을 때만
 // #775 감귤체험 예약 관리(표 experience_bookings · 스토어 주문 + 플레이스 예약 메일 · 손님 문자 = 설정 꺼짐 · 화면 = public/ao-exp.js) — 타이머 키 experience_store/place/sms
 const EXPERIENCE = require('./experience.js')(app, { pool, authMiddleware, adminOnly, writeAudit, naverCfgGet, naverCfgSet, naverFetchChanges, naverKstIso, naverCall: naverCallWithRetry,
-    experienceProductIds, isExperienceOrder, resolveReceiver, isMaskedTel, kakaoNotify, notifyTelegram,
+    experienceProductIds, isExperienceOrder, resolveReceiver, isMaskedTel, kakaoNotify, notifyTelegram, ownerSms,
     naverConfirmOrders, naverConfirmIsAlready });   // #780 체험 주문 자동 발주확인 = #92 와 같은 함수·같은 중계
 // #814 계산서 발행현황(정산관리 탭 · 표 tax_invoices · 채우기 = 창구 invoice-month.js · 확인 전 숫자는 어느 합계에도 안 섞음)
 require('./tax-invoices.js').mount(app, { pool, authMiddleware, adminOnly, writeAudit, matchItemToPricing, fetchSettlements: require('./agents/세미.js')._fetchSettlements });

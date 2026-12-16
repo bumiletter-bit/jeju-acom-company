@@ -31,7 +31,7 @@ function makeEnv(noCol) {
             throw new Error('예상 밖 쿼리: ' + sql.slice(0, 60));
         },
     };
-    const ctx = { pool, notifyTelegram: (t) => sent.push(t), NAVER_TIMER_LABELS: { coupang_guide: '쿠팡 발송안내(#401·LMS)', coupang_notify: '쿠팡 주문안내', order: '주문' }, console: { log() { } }, Number, Math, String };
+    const ctx = { pool, notifyTelegram: (t) => sent.push(t), ownerSms: { alert: (k, t) => sent.push(t) }, NAVER_TIMER_LABELS: { coupang_guide: '쿠팡 발송안내(#401·LMS)', coupang_notify: '쿠팡 주문안내', order: '주문' }, console: { log() { } }, Number, Math, String };
     vm.createContext(ctx); vm.runInContext(code, ctx);
     // 틱처럼: 회차마다 그 순간 줄을 복사해 r 로 넘김
     const run = async (key, isFail, init) => {

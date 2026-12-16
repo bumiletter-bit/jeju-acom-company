@@ -34,7 +34,7 @@ function makeEnv(opt) {
         alertQuietNow: async () => quiet,
         alertNightAcc: async (kind, n) => { night[kind] = (night[kind] || 0) + n; },
         alertText: async (kind, v) => `🛒 알림톡 발송 실패 ${v['건수']}건 — 수기 발주확인 필요`,
-        notifyTelegram: (t) => sent.push(t),
+        notifyTelegram: (t) => sent.push(t), ownerSms: { alert: (k, t) => sent.push(t), on: async () => false, also: async () => 'off' },   /* #1452 대표 문자 꺼짐 꼴 = 종전 텔레그램과 같음 */
     };
     vm.createContext(ctx); vm.runInContext(code, ctx);
     // 한 회차 = 시작에 second → (그 회차 새 실패 줄 기록) → 끝에 hold(manualKeys)

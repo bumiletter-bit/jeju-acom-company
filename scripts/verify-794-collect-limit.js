@@ -40,7 +40,7 @@ const keep = setInterval(() => { }, 1000);   // 상한 타이머가 unref 라 �
         };
         const fns = names.map(n => keyOf[n] ? fake(keyOf[n]) : (async () => { throw new Error('부르면 안 됨 ' + n); }));
         const make = new Function('pool', 'naverRelay', 'notifyTelegram', 'NAVER_TIMER_LABELS', 'EXPERIENCE', 'console', ...names,
-            limitBlock.replace(/const COLLECT_LIMIT_MIN = \{[\s\S]*?\};/, 'const COLLECT_LIMIT_MIN = { default: 0.004 };').replace(/const COLLECT_WARN_MIN = \d+;/, 'const COLLECT_WARN_MIN = 0.006;') + tickBlock +
+            'const ownerSms = { alert: (k, t) => notifyTelegram(t) };\n' + limitBlock.replace(/const COLLECT_LIMIT_MIN = \{[\s\S]*?\};/, 'const COLLECT_LIMIT_MIN = { default: 0.004 };').replace(/const COLLECT_WARN_MIN = \d+;/, 'const COLLECT_WARN_MIN = 0.006;') + tickBlock +
             '\nreturn { tick: naverAutoCollectTick, running: _collectRunning };');
         Object.assign(W, make(pool, { configured: () => true }, async (t) => { W.tg.push(t); return 'sent'; }, {}, {}, con, ...fns));
         W.due = (k) => { W.rows.forEach(r => { r.last_run_at = new Date(); }); W.rows.find(r => r.key === k).last_run_at = new Date(Date.now() - 3600e3); };
@@ -99,7 +99,7 @@ const keep = setInterval(() => { }, 1000);   // 상한 타이머가 unref 라 �
     C.hold.qna.release('ok'); await sleep(30);
     ok(C.updates[0] && C.updates[0].status === 'ok' && C.tg.length === 1 && /복구/.test(C.tg[0]), '직전 실패 → 늦게 정상 = 복구 알림 1번');
     // D. 보통 실패·동기 실패·정상 = 종전과 같음
-    const T2 = new Function('pool', 'naverRelay', 'notifyTelegram', 'NAVER_TIMER_LABELS', 'EXPERIENCE', 'console', ...names, limitBlock + tickBlock + '\nreturn { tick: naverAutoCollectTick, running: _collectRunning };');
+    const T2 = new Function('pool', 'naverRelay', 'notifyTelegram', 'NAVER_TIMER_LABELS', 'EXPERIENCE', 'console', ...names, 'const ownerSms = { alert: (k, t) => notifyTelegram(t) };\n' + limitBlock + tickBlock + '\nreturn { tick: naverAutoCollectTick, running: _collectRunning };');
     const rows = [{ key: 'qna', enabled: true, interval_min: 3, run_at_time: null, last_run_at: null, last_status: 'ok' }], updates = [];
     const pool = { query: async (sql, p) => {
         if (/SELECT \* FROM naver_auto_collect/.test(sql)) return { rows: rows.map(r => Object.assign({}, r)) };

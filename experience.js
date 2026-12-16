@@ -51,6 +51,16 @@ const DOW = '일월화수목금토';
 const dowOf = ymd => DOW[new Date(ymd + 'T00:00:00Z').getUTCDay()];
 // #1231(대표 「알림 머리말도 헷갈리니까 고쳐줘」 11/22) /auto/0/miss 텔레그램 글 — VM 센터 로그인 유지 갈래(예약 id 없음)만 머리말을 「VM 스마트스토어센터」로 · 그 밖(예약 id 있음·다른 kind)은 종전 글자 그대로
 const MISS_CENTER_KINDS = new Set(['center_login', 'center_store', 'center_unknown']);
+// #1452 대표 문자 갈래(owner-sms.js) — kind 가 있고 deps.ownerSms 가 있으면 그 길(꺼져 있으면 그 안에서 종전 텔레그램) · 없으면 종전 텔레그램 그대로
+const ownerTellWith = deps => (kind, text) => (kind && deps.ownerSms && typeof deps.ownerSms.alert === 'function' ? deps.ownerSms.alert(kind, text) : deps.notifyTelegram(text));
+// 예약 id 없는 miss = VM·센터·어사이드 쪽 고장 → 대표 문자 종류 · 예약별 「번호 자동 입력 못 함」(row 있음)은 '' = 종전 텔레그램(직원 몫)
+function ownerMissKind(row, kind) {
+    if (row) return '';
+    if (MISS_CENTER_KINDS.has(kind)) return kind;
+    if (kind === 'vm_mem' || kind === 'vm_oom') return kind;
+    if (/^vm_/.test(String(kind || ''))) return 'vm_alert';
+    return kind === 'privacy' ? 'privacy' : 'aside_stop';
+}
 function missTgText(row, kind, reason) {
     if (!row && MISS_CENTER_KINDS.has(kind)) return `🖥️ VM 스마트스토어센터 확인 필요 · ${reason}`;
     if (!row && /^vm_/.test(String(kind || ''))) return `🖥️ VM 확인 필요 · ${reason}`;   /* #1242 VM 자체 알림(vm_mem 메모리 여유 · vm_oom Claude 메모리 부족) = 체험 번호 머리말을 쓰지 않음 */
@@ -311,6 +321,7 @@ function autoInWindow(c, k) {
 
 module.exports = function mountExperience(app, deps) {
     const { pool, authMiddleware, adminOnly, writeAudit } = deps;
+    const ownerTell = ownerTellWith(deps);   // #1452
     const env = deps.env || process.env;
     const audit = (action, id, changes, actor) => { try { return writeAudit({ action, targetType: 'experience', targetId: id || null, changes, source: 'experience', actor }); } catch (e) { return null; } };
     const cfgGet = async (k) => { const r = await pool.query('SELECT value FROM agent_office_config WHERE key=$1', [k]); return r.rows.length ? r.rows[0].value : null; };
@@ -433,7 +444,7 @@ module.exports = function mountExperience(app, deps) {
             bad++; if (st === 'failed') dead++;
         }
         await audit('experience_auto_confirm', null, { after: { asked: all.length, success: (cr.success || []).length, already: already.length, fail: failMap.size, bookings_done: ok, bookings_failed: bad, gave_up: dead } }, { id: null, name: '체험 예약 수집' });
-        if (dead && deps.notifyTelegram) deps.notifyTelegram(`🍊 체험 주문 발주확인 ${dead}건이 3번 실패했어요 — 스마트스토어센터에서 직접 발주확인해 주세요(에이전트 오피스 · 체험 예약 「발주확인 실패」)`);
+        if (dead && deps.notifyTelegram) ownerTell('exp_confirm', `🍊 체험 주문 발주확인 ${dead}건이 3번 실패했어요 — 스마트스토어센터에서 직접 발주확인해 주세요(에이전트 오피스 · 체험 예약 「발주확인 실패」)`);
         return ` · 발주확인 ${ok}${bad ? ' · 발주확인 실패 ' + bad : ''}`;
     }
     // #782(대표 10/20 「센터에서도 발주확인 → 발송처리를 해야 배송완료」) — 발주확인이 끝난 체험 주문(우리가 했거나 네이버가 이미 OK)을 「배송 없음」으로 발송처리
@@ -481,7 +492,7 @@ module.exports = function mountExperience(app, deps) {
             bad++; if (gave) dead++;
         }
         await audit('experience_auto_dispatch', null, { after: { asked: all.length, success: okSet.size, fail: failMap.size, bookings_done: ok, bookings_failed: bad, gave_up: dead } }, { id: null, name: '체험 예약 수집' });
-        if (dead && deps.notifyTelegram) deps.notifyTelegram(`🍊 체험 주문 발송처리(배송 없음) ${dead}건이 3번 실패했어요 — 스마트스토어센터에서 직접 발송처리해 주세요(에이전트 오피스 · 체험 예약 「발송처리 실패」)`);
+        if (dead && deps.notifyTelegram) ownerTell('exp_dispatch', `🍊 체험 주문 발송처리(배송 없음) ${dead}건이 3번 실패했어요 — 스마트스토어센터에서 직접 발송처리해 주세요(에이전트 오피스 · 체험 예약 「발송처리 실패」)`);
         return ` · 발송처리 ${ok}${bad ? ' · 발송처리 실패 ' + bad : ''}`;
     }
     async function collectStore() {
@@ -1055,14 +1066,14 @@ module.exports = function mountExperience(app, deps) {
                 const pn = body.pending == null || body.pending === '' ? NaN : Number(body.pending), pend = Number.isFinite(pn) ? pn : 1;   // 워커2 점검 = pending 을 안 보내는 VM 코드(#1312 1차)는 「모름 = 1건 이상」으로 · 0 을 실제로 보낸 때만 0통
                 pv = privacyTellStep(prevPv, nowMs, pend, c);
                 if (pv.tell && deps.notifyTelegram) {
-                    try { deps.notifyTelegram(missTgText(row, kind, reason) + (pv.nth > 1 ? ` · ${pv.nth}번째 알림 · 가림 ${pv.hours}시간째` : '')); told = true; } catch (_) { }
+                    try { ownerTell('privacy', missTgText(row, kind, reason) + (pv.nth > 1 ? ` · ${pv.nth}번째 알림 · 가림 ${pv.hours}시간째` : '')); told = true; } catch (_) { }
                     if (!told && pv.nth === 1) pv.next = null;   // 첫 통이 안 나갔으면 다음 틱에 다시 첫 통
                 }
                 const seenFresh = prevPv && prevPv.seen_at && nowMs - Date.parse(prevPv.seen_at) < 30 * 60000;
                 if (!(!pv.tell && (pv.why === 'wait' || pv.why === 'quiet') && seenFresh)) await cfgSet(KEY_AUTO_PRIVACY, pv.next || {});   // 기다림·밤 틱은 seen_at 이 30분 넘었을 때만 씀(10분 틱마다 쓰지 않게 · 12시간 끊김 판정엔 충분)
                 cur.notified = cur.notified || told;
             } else if (!cur.notified && deps.notifyTelegram) {
-                try { deps.notifyTelegram(missTgText(row, kind, reason)); told = true; } catch (_) { }
+                try { ownerTell(ownerMissKind(row, kind), missTgText(row, kind, reason)); told = true; } catch (_) { }
                 cur.notified = told;
             }
             m[key] = cur; await cfgSet(KEY_AUTO_MISS, m);
