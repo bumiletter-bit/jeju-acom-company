@@ -590,10 +590,14 @@ const pre0 = new Set(tabs); let retried = false;   /* pre0 = 이 틱이 손대�
 if (!t) { try { t = await openTab(HOME); } catch (e) { retried = true; await wait(5000); t = await openTab(HOME); } opened = true; }   /* #1242 어사이드가 막 켜지는 중이면 새 탭이 사라짐(재부팅 직후 실례) → 5초 뒤 1번 더 */
 else { try { await t.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }); } catch (e) { try { await t.evaluate(() => location.reload()); } catch (_) {} } }
 /* #1230 화면 읽기 = 주소 + 머리 글(로그아웃 글자 = 로그인됨 · 「로그인하기」 단추 = 로그인 안 된 첫 화면 · 로그아웃 아래 줄 = 지금 스토어 이름 · VM #3765 실측 꼴) */
-const look = async () => { let u = '', r = null; try { u = t.url(); } catch (e) {} try { r = await t.evaluate(() => { const b = document.body && document.body.innerText || ''; const h = b.slice(0, 3000); const m = /로그아웃\\s*\\n\\s*좌측 내비게이션 펼쳐보기\\s*\\n\\s*([^\\n]{1,40})/.exec(h); return { txt: b.slice(0, 2000), out: /로그아웃/.test(h), first: [...document.querySelectorAll('button, a, [role=button]')].some(e => /^\\s*로그인하기\\s*$/.test(e.innerText || e.textContent || '')), store: m ? m[1].trim() : '' }; }); } catch (e) {} r = r || {}; return { u, txt: r.txt || '', out: !!r.out, first: !!r.first, store: r.store || '' }; };
+const look = async () => { let u = '', r = null; try { u = t.url(); } catch (e) {} try { r = await t.evaluate(() => { const b = document.body && document.body.innerText || ''; const h = b.slice(0, 3000); const m = /로그아웃\\s*\\n\\s*좌측 내비게이션 펼쳐보기\\s*\\n\\s*([^\\n]{1,40})/.exec(h); return { txt: b.slice(0, 2000), out: /로그아웃/.test(h), first: [...document.querySelectorAll('button, a, [role=button]')].some(e => /^\\s*로그인하기\\s*$/.test(e.innerText || e.textContent || '')), easy: [...document.querySelectorAll('button, a, [role=button]')].some(e => { if (!/간편\\s*로그인/.test(e.innerText || e.textContent || '')) return false; try { const b = e.getBoundingClientRect(), c = getComputedStyle(e); return b.width > 0 && b.height > 0 && c.display !== 'none' && c.visibility !== 'hidden'; } catch (_) { return false; } }), store: m ? m[1].trim() : '' }; }); } catch (e) {} r = r || {}; return { u, txt: r.txt || '', out: !!r.out, first: !!r.first, easy: !!r.easy, store: r.store || '' }; };   /* #1451 easy = 「간편 로그인」 단추가 보임(= 아직 누르기 전의 보통 로그인 화면) */
 const isLogin = s => /nid\\.naver\\.com|accounts\\.commerce\\.naver\\.com|\\/login/i.test(s.u);
 const isSell = s => /sell\\.smartstore\\.naver\\.com/.test(s.u);
-const isPhone = s => /2단계|인증번호|본인\\s*확인|보안\\s*확인|기기\\s*등록|새로운\\s*기기|승인\\s*요청|휴대폰으로/.test(s.txt);
+/* #1451(12/15·12/16 헛 need_phone 2번) 커머스ID 보통 로그인 화면 아래 안내문 「이용자의 개인 정보를 조회할 수 있는 서비스에 로그인할 경우 … 2단계 인증 절차가 필수로 진행됩니다.」의 「2단계」가 걸려 간편 로그인을 안 누르고 텔레그램을 보냄
+   → ① 「간편 로그인」 단추가 보이는 화면은 폰 승인으로 치지 않음(종전 길대로 1번 누름) ② 그 안내문 한 줄은 낱말 검사에서 뺌(단추가 없는 로그인 화면도 헛 폰 승인 알림 0 = 종전 login_fail 길) · 누른 뒤의 진짜 2단계·폰 승인·보안 확인 화면(단추 없음)은 종전 그대로 need_phone */
+const PHONE_NOTE = /이용자의 개인\\s*정보를 조회할 수 있는 서비스에 로그인할 경우[^\\n]*/g;
+let PRE = true;   /* 워커1 점검 = 단추 예외(①)는 누르기 전 판정에만 · 누른 뒤(PRE false)는 단추가 남아 있어도 낱말 검사 그대로(누른 뒤 같은 화면에 진짜 승인 글이 겹쳐 뜨는 때를 login_fail 로 놓치지 않게 · 안내문 줄 빼기 ②는 앞뒤 모두) · easy = 실제로 보이는 단추만(크기 0·숨김 제외) */
+const isPhone = s => !(PRE && s.easy) && /2단계|인증번호|본인\\s*확인|보안\\s*확인|기기\\s*등록|새로운\\s*기기|승인\\s*요청|휴대폰으로/.test(String(s.txt || '').replace(PHONE_NOTE, ''));
 const t0 = t; let tPop = null;   /* tPop = 「로그인하기」를 눌러 새로 뜬 로그인 탭(뒷정리 때 닫음) */
 const pre2 = new Set(); let waited = 0;   /* #1266 pre2 = 간편 로그인 누르기 전 탭 · waited = 로그인 창이 닫히길 기다린 횟수 */
 const pops = () => { const o = []; for (const x of tabs) { try { if (!pre2.has(x) && x !== t0 && /nid\\.naver\\.com|accounts\\.commerce\\.naver\\.com/.test(x.url())) o.push(x); } catch (e) {} } return o; };   /* 간편 로그인 뒤 새로 뜬 로그인 창(닫힌 탭은 url() 이 던져 빠짐) */
@@ -632,6 +636,7 @@ if (RO) {   /* #1281 읽기만 = 누름·새 로그인 0 · 로그인돼 있으�
     }
     if (!clicked) state = isPhone(a) ? 'need_phone' : !isLogin(a) && isSell(a) && a.out ? 'relogin' : 'login_fail';
     else {
+      PRE = false;   /* #1451 여기부터 = 누른 뒤 판정 */
       await wait(8000); a = await look();
       if (t !== t0 && !isSell(a) && !isPhone(a)) { t = t0; try { await t.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }); } catch (e) {} await wait(5000); a = await look(); }   /* 로그인 탭이 닫혔으면 처음 탭에서 다시 봄 */
       /* #1266 아직 로그인 전으로 보이면(11/22·11/23 실례 = 손으로는 간편 로그인 1번에 되는데 여기서만 실패) = 간편 로그인이 따로 띄운 로그인 창이 닫힐 때까지 기다림(5초씩 최대 6번 = 30초 · 단추는 더 누르지 않음)

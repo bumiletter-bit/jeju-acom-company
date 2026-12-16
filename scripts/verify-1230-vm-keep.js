@@ -37,12 +37,12 @@ function mkTab(start, plan, log, name) {
             const src = String(fn), S = SCREENS[t.screen];
             if (/location\.reload/.test(src)) { log.push(name + ':reload2'); return; }
             if (/el\.click\(\)/.test(src) && /로그인하기/.test(src)) { const hit = !!S.first && !plan.firstDead; log.push(name + ':tap로그인하기=' + hit); if (hit && plan.onFirst) plan.onFirst(t); return hit; }
-            if (/getBoundingClientRect/.test(src) && /간편/.test(src)) { if (!S.simple) log.push(name + ':tap간편=false'); return S.simple ? { x: 640, y: 420, w: 260, h: 48, covered: !!plan.covered } : null; }   /* #1315 단추 좌표 구하기 */
+            if (/scrollIntoView/.test(src) && /간편/.test(src)) {   /* #1451 화면 읽기(look)도 getBoundingClientRect 를 쓰게 돼(보이는 단추만) 좌표 구하기는 scrollIntoView 로 가름 */ if (!S.simple) log.push(name + ':tap간편=false'); return S.simple ? { x: 640, y: 420, w: 260, h: 48, covered: !!plan.covered } : null; }   /* #1315 단추 좌표 구하기 */
             if (/el\.click\(\)/.test(src) && /간편/.test(src)) { const hit = !!S.simple && !plan.jsDead; log.push(name + ':tap간편=' + hit); log.push(name + ':how=js'); if (hit && plan.onSimple) plan.onSimple(t); return !!S.simple; }   /* #1315 jsDead = 스크립트 click 이 안 먹는 화면(실제 증상 · 찾기는 됨) */
             t.looks++; if (plan.onLook) plan.onLook(t);
             const N = SCREENS[t.screen];   /* 실제 화면처럼 = 머리 글에서 스토어 이름을 정규식으로 읽음(JS_KEEP 안 정규식과 같은 꼴을 여기서 다시 돌려 봄) */
             const m = /로그아웃\s*\n\s*좌측 내비게이션 펼쳐보기\s*\n\s*([^\n]{1,40})/.exec(N.txt.slice(0, 1500));
-            return { txt: N.txt.slice(0, 2000), out: /로그아웃/.test(N.txt.slice(0, 1500)), first: !!N.first, store: m ? m[1].trim() : '' };
+            return { txt: N.txt.slice(0, 2000), out: /로그아웃/.test(N.txt.slice(0, 1500)), first: !!N.first, easy: !!N.simple && /간편\s*로그인/.test(N.txt), store: m ? m[1].trim() : '' };   /* #1451 easy = 화면에 「간편 로그인」 단추가 보임(가짜 = 단추 있음 표식 + 그 글자) */
         },
         mouse: {   /* #1315 좌표 누름 = 실제 마우스 꼴 · mouseDead = 안 먹음 · mouseThrow = 던짐 */
             async move(x, y) { log.push(name + ':move'); },
@@ -118,6 +118,55 @@ async function runKeep(tabs, openTab, code) {
 
     log = []; const nf = mkTab('first2', { onFirst: x => { x.screen = 'login'; }, onSimple: x => { x.screen = 'dash'; } }, log, 'N'); r = await runKeep([], async () => nf);
     ok('탭 없음 → 새 탭이 첫 화면(주소가 대시보드 아님)으로 열림 → 「로그인하기」 → 간편 로그인 → relogin', r.state === 'relogin' && r.opened && r.first && r.clicked, JSON.stringify(r) + log);
+
+    console.log('── #1451 보통 로그인 화면 안내문의 「2단계」 = 폰 승인 아님(12/15·12/16 헛 알림)');
+    {   /* 실제 글(12/16 공개 로그인 화면에서 읽음) = 맨 아래 안내문 한 줄에 「2단계」 */
+        const NOTE = '이용자의 개인 정보를 조회할 수 있는 서비스에 로그인할 경우, 계정 도용 시 이용자 개인 정보 보호 등을 위하여 2단계 인증 절차가 필수로 진행됩니다.';
+        const LG = '로그인\n네이버 커머스 ID로 로그인해 주세요.\n네이버 커머스 ID 알아보기\n이메일/판매자 아이디로 로그인\n';
+        SCREENS.loginNote = { u: LOGIN, txt: LG + '네이버 아이디로 간편 로그인\n로그인\n아이디 찾기\n비밀번호 찾기\n' + NOTE + '\n개인정보 처리방침', out: false, first: false, store: '', simple: true };
+        SCREENS.loginNoteNoBtn = { u: LOGIN, txt: LG + '네이버 아이디로 로그인\n로그인\n아이디 찾기\n비밀번호 찾기\n' + NOTE + '\n개인정보 처리방침', out: false, first: false, store: '' };
+        SCREENS.loginWord = { u: LOGIN, txt: LG + '네이버 아이디로 간편 로그인\n로그인\n본인 확인이 필요한 서비스입니다', out: false, first: false, store: '', simple: true };   /* 안내문 글이 바뀌어도 = 단추가 보이면 누름 */
+        SCREENS.phoneNote = { u: 'https://nid.naver.com/login/ext/deviceConfirm', txt: '새로운 기기 로그인 · 2단계 인증 · 휴대폰으로 승인 요청을 보냈습니다\n' + NOTE, out: false, first: false, store: '' };
+        const taps = l => l.filter(x => /tap간편=true/.test(x)).length;
+        log = []; t = mkTab('dash', { onReload: () => 'loginNote', onSimple: x => { x.screen = 'dash'; } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 단추 있는 로그인 화면 + 안내문 「2단계」 = 간편 로그인 1번 → relogin(need_phone 아님)', r.state === 'relogin' && r.clicked && taps(log) === 1 && r.store === '제주아꼼이네', JSON.stringify(r) + log);
+        log = []; t = mkTab('first', { onFirst: x => { x.screen = 'loginNote'; }, onSimple: x => { x.screen = 'dash'; } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 첫 화면 → 「로그인하기」 → 안내문 있는 로그인 화면 = 간편 로그인 1번 → relogin(12/15·12/16 실제 길 first=1)', r.state === 'relogin' && r.first && r.clicked && taps(log) === 1, JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'loginWord', onSimple: x => { x.screen = 'dash'; } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 단추 있는 로그인 화면에 다른 걸린 낱말(본인 확인) = 그래도 1번 누름 → relogin', r.state === 'relogin' && r.clicked && taps(log) === 1, JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'phoneNote' }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 진짜 폰 승인 화면(단추 없음 · 안내문이 같이 있어도) = need_phone · 누름 0 · 탭 남김', r.state === 'need_phone' && !r.clicked && !log.some(x => /tap간편=true|how=/.test(x)) && r.closed === 0, JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'loginNote', onSimple: x => { x.screen = 'phone'; } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 간편 로그인 누른 뒤 폰 승인 화면 = need_phone · 누름 1번뿐', r.state === 'need_phone' && r.clicked && taps(log) === 1, JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'loginNote', onSimple: () => { } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 눌러도 안내문 있는 로그인 화면 그대로 = login_fail(헛 need_phone 아님) · 누름 1번뿐', r.state === 'login_fail' && r.clicked && taps(log) === 1, JSON.stringify(r) + log);
+        /* 워커1 점검 = 누른 뒤 단추가 남은 같은 화면에 진짜 승인 글이 겹쳐 뜸 → need_phone(단추 예외는 누르기 전에만) */
+        SCREENS.loginPhoneBtn = { u: LOGIN, txt: LG + '네이버 아이디로 간편 로그인\n로그인\n2단계 인증 · 휴대폰으로 승인 요청을 보냈습니다\n' + NOTE, out: false, first: false, store: '', simple: true };
+        log = []; t = mkTab('dash', { onReload: () => 'loginNote', onSimple: x => { x.screen = 'loginPhoneBtn'; } }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 누른 뒤 단추가 남은 화면 + 진짜 승인 글 = need_phone · 누름 1번뿐 · 탭 남김', r.state === 'need_phone' && r.clicked && taps(log) === 1 && r.closed === 0 && !t.closed, JSON.stringify(r) + log);
+        ok('#1451 유지 코드 = 단추 예외는 누르기 전에만(PRE) · 보이는 단추만(크기·숨김)', /let PRE = true;/.test(W.JS_KEEP) && (W.JS_KEEP.match(/PRE = false;/g) || []).length === 1 && /!\(PRE && s\.easy\)/.test(W.JS_KEEP) && /getComputedStyle\(e\)/.test(W.JS_KEEP));
+        log = []; t = mkTab('dash', { onReload: () => 'loginNoteNoBtn' }, log, 'A'); r = await runKeep([t], noOpen);
+        ok('#1451 단추 없는 로그인 화면 + 안내문 = login_fail(헛 need_phone 아님) · 누름 0', r.state === 'login_fail' && !r.clicked && taps(log) === 0, JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'loginNote', onSimple: x => { x.screen = 'dash'; } }, log, 'A'); r = await runKeep([t], noOpen, W.JS_KEEP_RO);
+        ok('#1451 읽기만 틱 · 안내문 있는 로그인 화면 = logged_out · 누름 0', r.state === 'logged_out' && r.ro === true && !r.clicked && !log.some(x => /tap|how=/.test(x)), JSON.stringify(r) + log);
+        log = []; t = mkTab('dash', { onReload: () => 'phoneNote' }, log, 'A'); r = await runKeep([t], noOpen, W.JS_KEEP_RO);
+        ok('#1451 읽기만 틱 · 진짜 폰 승인 화면 = need_phone · 누름 0', r.state === 'need_phone' && !log.some(x => /tap|how=/.test(x)), JSON.stringify(r) + log);
+        /* 알림 = 유지 틱 결과가 need_phone 일 때만 1통(relogin 0) */
+        const told51 = []; let next51 = null;
+        W._setKeep(() => ({ start: async () => ({}), replJson: async () => next51, stop: async () => { } }), async (reason, kind) => { told51.push({ reason, kind }); return true; });
+        try { fs.unlinkSync(W.KEEP_STATE); } catch (e) { /* 없음 */ }
+        next51 = { state: 'relogin', clicked: true, first: true, where: 'sell.smartstore.naver.com/', store: '제주아꼼이네' }; let k51 = await W.keepMaybe(true);
+        const s51 = JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8'));
+        ok('#1451 저절로 풀림(relogin) = 알림 0 · 3시간 쉼 0', k51 && k51.state === 'relogin' && told51.length === 0 && !s51.phone_at, JSON.stringify(s51));
+        next51 = { state: 'need_phone', clicked: true, where: 'nid.naver.com/login/ext/deviceConfirm' }; k51 = await W.keepMaybe(true);
+        const s52 = JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8'));
+        ok('#1451 누른 뒤 폰 승인 = 알림 1통 · 3시간 쉼', k51 && k51.state === 'need_phone' && told51.length === 1 && /폰 승인/.test(told51[0].reason) && !!s52.phone_at, JSON.stringify(told51));
+        try { fs.unlinkSync(W.KEEP_STATE); } catch (e) { /* 없음 */ } told51.length = 0;
+        next51 = { state: 'login_fail', clicked: true, where: 'accounts.commerce.naver.com/login' }; k51 = await W.keepMaybe(true);
+        const s53 = JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8'));
+        ok('#1451 누른 뒤 단추 + 안내문만(login_fail) = 알림 0 · 쉼 0', k51 && k51.state === 'login_fail' && told51.length === 0 && !s53.phone_at, JSON.stringify(s53));
+        W._setKeep(null, null); try { fs.unlinkSync(W.KEEP_STATE); } catch (e) { /* 없음 */ }
+    }
 
     console.log('── ok 판정 강화');
     log = []; t = mkTab('blank', {}, log, 'A'); r = await runKeep([t], noOpen);
@@ -348,7 +397,7 @@ async function runKeep(tabs, openTab, code) {
           const a12 = mkTab('dash', { onReload: () => 'login', onSimple: x => { tabs12.push(pop12); x.screen = 'dash'; } }, lg, 'A'); tabs12.push(old12, a12);
           const r12 = await runKeep(tabs12, noOpen3);
           ok('바로 로그인됐는데 로그인 창이 남음 = relogin · 그 창만 닫음 · 전부터 있던 로그인 탭·센터 탭은 안 닫음', r12.state === 'relogin' && pop12.closed && !old12.closed && !a12.closed && r12.closed === 1, JSON.stringify(r12) + CLOSED); }
-        ok('유지 코드 = 간편 로그인 단추 찾는 곳 2곳(#1315 좌표 구하기 + 종전 click 대비 · 같은 단추 · 누름은 1번) · 비밀번호·금고 낱말 0 · 기다림 상한 6번', (W.JS_KEEP.match(/간편\\s\*로그인/g) || []).length === 2 && !/password|비밀번호|금고|vault|fill\(|\.type\(/i.test(W.JS_KEEP) && /i < 6/.test(W.JS_KEEP));
+        ok('유지 코드 = 간편 로그인 단추 찾는 곳 2곳(#1315 좌표 구하기 + 종전 click 대비 · 같은 단추 · 누름은 1번) + #1451 화면 읽기 1곳(누름 없음) · 비밀번호·금고 낱말 0 · 기다림 상한 6번', (W.JS_KEEP.match(/간편\\s\*로그인/g) || []).length === 3 && (W.JS_KEEP.match(/mouse\.click\(/g) || []).length === 1 && !/password|비밀번호|금고|vault|fill\(|\.type\(/i.test(W.JS_KEEP) && /i < 6/.test(W.JS_KEEP));
         /* heartbeat 센터 결과 */
         const st5 = () => { try { return JSON.parse(fs.readFileSync(W.KEEP_STATE, 'utf8')); } catch (e) { return {}; } };
         try { fs.unlinkSync(W.KEEP_STATE); } catch (e) { /* 없음 */ }
