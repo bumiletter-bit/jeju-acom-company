@@ -24,20 +24,26 @@ const USERS = {
     staff: { id: 3, username: 'stf', name: '시험직원', position: '사원', color: '#ea580c', role: 'user', annualLeave: 0 }
 };
 let boardMode = 'ok';
+// 영상 요약 상태(가짜) · SUMST[id] = 'done'|'run'|'hold'|'fail' · 맡긴 것 MADE
+let SUMST = {}; const MADE = [];
+const VIDEOS = { checked_at: '2026-12-16 18:05', ok: true, people: { lee: [{ id: 'AAAAAAAAAA1', title: '옛 영상', date: '2026-12-10' }, { id: 'BBBBBBBBBB2', title: '최신 영상', date: '2026-12-15' }], kim: [] } };
+const SUMRES = s => s === 'done' ? { status: 'done', done_at: '2026-12-16 18:00', result: { gist: '요지 글', stance: '입장 글', caution: '조심 글', is_self: true } } : s === 'fail' ? { status: 'fail', error: '실패함' } : { status: s, retry_at: null };
 const calls = [];
 const who = req => { const m = /Bearer (\w+)/.exec(req.headers.authorization || ''); return m && USERS[m[1]]; };
+// 종목 목록(가짜 3천 줄 + 이름 몇 개 · 이름은 남의 글이라 태그가 든 이름도 하나)
+const STOCKS = Array.from({ length: 3000 }, (_, i) => [String(100000 + i * 7).slice(0, 6), '가짜종목' + i, i % 2 ? 'KS' : 'KQ']).concat([['005930', '삼성전자', 'KS'], ['005935', '삼성전자우', 'KS'], ['028260', '삼성물산', 'KS'], ['000660', 'SK하이닉스', 'KS'], ['035720', '카카오', 'KS'], ['323410', '카카오뱅크', 'KS'], ['086520', '에코프로', 'KQ'], ['0001A0', '영문코드종목', 'KS'], ['999990', '<img src=x onerror=alert(1)>', 'KQ']]);
 const app = express(); app.use(express.json());
 app.get('/api/auth/me', (req, res) => { const u = who(req); if (!u) return res.status(401).json({ error: '인증' }); res.json(u); });
 const ownerOnly = (req, res, next) => { const u = who(req); calls.push([req.method, req.path, u && u.username]); if (!u) return res.status(401).json({ error: '인증' }); if (!(u.role === 'admin' && u.position === '대표')) return res.status(403).json({ error: '대표만' }); next(); };
 app.get('/api/owner/board', ownerOnly, (req, res) => {
     if (boardMode === 'err') return res.status(500).json({ error: '불러오지 못했어요' });
     if (boardMode === 'empty') return res.json({ html: '', signals: null, experts: null, videos: null, meta: {} });
-    res.json({ html: BOARD_HTML, signals: SIGNALS, experts: null, videos: null, meta: { signals: { updated_at: '2026-12-16T03:00:00Z' } } });
+    res.json({ html: BOARD_HTML, signals: SIGNALS, experts: null, videos: VIDEOS, stocks: STOCKS, meta: { signals: { updated_at: '2026-12-16T03:00:00Z' } } });
 });
 app.get('/api/owner/stock/search', ownerOnly, (req, res) => res.json({ items: [{ code: '005930', name: '시험종목', market: 'KS' }], count: 1 }));
-app.get('/api/owner/stock', ownerOnly, (req, res) => res.json({ code: req.query.code, name: '시험종목', price: 1 }));
-app.get('/api/owner/video/summaries', ownerOnly, (req, res) => res.json({ items: {}, left: 10, cap: 10 }));
-app.post('/api/owner/video/summary', ownerOnly, (req, res) => res.json({ ok: true, again: false, status: 'wait', id: req.body && req.body.id }));
+app.get('/api/owner/stock', ownerOnly, (req, res) => res.json({ code: req.query.code, name: req.query.code === '086520' ? '' : '시험종목', price: 1 }));
+app.get('/api/owner/video/summaries', ownerOnly, (req, res) => res.json({ items: Object.fromEntries(Object.entries(SUMST).map(([k, v]) => [k, SUMRES(v)])), left: 10, cap: 10 }));
+app.post('/api/owner/video/summary', ownerOnly, (req, res) => { const id = req.body && req.body.id; MADE.push(id); if (/^[A-Z]{10}\d$/.test(id || '')) SUMST[id] = 'done'; res.json({ ok: true, again: false, status: 'wait', id }); });
 app.use('/api', (req, res) => res.json({}));
 app.use(express.static(path.join(ROOT, 'public')));
 
@@ -94,11 +100,31 @@ const HEAD_NAV = navOf(headIdx);
             await pg.waitForTimeout(1500);
             const F = await pg.evaluate(() => { const f = document.querySelector('#page-owner-board iframe'); const r = f && f.getBoundingClientRect();
                 return { n: document.querySelectorAll('#page-owner-board iframe').length, sb: f && f.getAttribute('sandbox'), src: f && f.getAttribute('src'), h: r && Math.round(r.height), bottom: r && Math.round(innerHeight - r.bottom), over: document.documentElement.scrollWidth - innerWidth, act: (document.querySelector('.page.active') || {}).id }; });
-            const fh = await pg.$('#page-owner-board iframe'); const frame = fh ? await fh.contentFrame() : null;
+            const fh = await pg.$('#page-owner-board iframe'); let frame = fh ? await fh.contentFrame() : null;
             const inner = frame ? await frame.evaluate(() => ({ verdict: !!document.getElementById('verdict'), theme: document.documentElement.dataset.theme || '', over: document.documentElement.scrollWidth - document.documentElement.clientWidth, load: (document.getElementById('load') || {}).innerText || '' })).catch(e => ({ err: String(e) })) : null;
             ok(shown && before[before.length - 1] === 'owner-board' && F.n === 1 && F.sb === 'allow-scripts' && !F.src && F.act === 'page-owner-board' && F.h >= 300 && F.bottom >= 0 && F.over <= 1 && inner && inner.verdict && inner.theme === (dark ? 'dark' : 'light') && inner.over <= 1,
                 `${tag} = 메뉴 맨 끝에 보임 · 누르면 iframe 1개(sandbox allow-scripts 만 · 주소 없음 srcdoc) · 높이 ${F.h} · 가로 넘침 0 · 판이 그려짐 · 테마 ${dark ? '야간' : '밝음'}`, { shown, before, F, inner });
 
+            {   // #1454 종목 이름 치는 동안 연관 목록(화면 안에서 거름 · 서버 안 부름) · 한글 조합 중에도 · 입력 칸 값 무변경
+                await frame.evaluate(() => [...document.querySelectorAll('[role=tab]')].find(b => b.innerText.includes('종목')).click());
+                const inp = await frame.$('#sqi'); if (w < 500) await inp.tap(); else await inp.click();
+                const n0 = calls.length; const cdp = await ctx.newCDPSession(pg);
+                await cdp.send('Input.imeSetComposition', { text: 'ㅅ', selectionStart: 1, selectionEnd: 1 }); await cdp.send('Input.imeSetComposition', { text: '사', selectionStart: 1, selectionEnd: 1 });
+                await cdp.send('Input.insertText', { text: '삼' }); await cdp.send('Input.imeSetComposition', { text: '서', selectionStart: 1, selectionEnd: 1 }); await pg.waitForTimeout(200);
+                const L = () => frame.evaluate(() => { const s = document.getElementById('sac'); return { hid: s.hidden, items: [...s.querySelectorAll('.ac-i b')].map(b => b.textContent), h: Math.min(...[...s.querySelectorAll('.ac-i')].map(li => li.getBoundingClientRect().height)), val: document.getElementById('sqi').value, bot: s.getBoundingClientRect().bottom, vh: innerHeight, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+                const a = await L();
+                await cdp.send('Input.insertText', { text: '성' }); await pg.waitForTimeout(150); const b = await L();
+                await frame.evaluate(() => { const i = document.getElementById('sqi'); i.value = 'ㅅㅅㅈㅈ'; i.dispatchEvent(new Event('input')); }); await pg.waitForTimeout(150); const c = await L();
+                await frame.evaluate(() => { const i = document.getElementById('sqi'); i.value = 'img'; i.dispatchEvent(new Event('input')); }); await pg.waitForTimeout(150); const x = await L();
+                await frame.evaluate(() => { const i = document.getElementById('sqi'); i.value = '에코'; i.dispatchEvent(new Event('input')); }); await pg.waitForTimeout(100);
+                const li = await frame.$('#sac .ac-i'); if (w < 500) await li.tap(); else await li.click(); await pg.waitForTimeout(400);
+                const d = await L(); const nm = await frame.evaluate(() => (document.querySelector('#sview .sv-name') || {}).textContent);
+                const got = calls.slice(n0).map(q => q[0] + ' ' + q[1]);
+                ok(!a.hid && a.items[0] && a.items[0].startsWith('삼성') && a.val === '삼서' && b.val === '삼성' && b.items.length >= 3 && b.h >= 44 && c.items[0] === '삼성전자' && x.items[0] === '<img src=x onerror=alert(1)>' && d.hid && d.val === '에코프로' && nm === '에코프로' && d.over <= 1 && !got.includes('GET /api/owner/stock/search') && got.filter(g => g === 'GET /api/owner/stock').length === 1 && !errs.length,
+                    `${tag} 종목 = 한글 조합 중에도 연관 목록 · 입력 칸 값은 친 그대로 · 초성 · 이름 글자 그대로 · 누르면 종목 화면(이름 나옴)·목록 닫힘 · 치는 동안 서버 부름 0`, { a, b: b.items, c: c.items[0], x: x.items[0], d, nm, got });
+                await frame.evaluate(() => [...document.querySelectorAll('[role=tab]')].find(b => b.innerText.includes('지금')).click());
+                calls.length = 0;   // 아래 중계 검사는 이 뒤 부름만 셈
+            }
             if (w === 390 && !dark) {
                 // 중계: 우리 iframe 의 부탁만 · 4종
                 const relay = await frame.evaluate(async () => {
@@ -109,6 +135,39 @@ const HEAD_NAV = navOf(headIdx);
                 ok(relay.s.ok && relay.s.data.items[0].code === '005930' && relay.q.ok && relay.q.data.code === '005930' && !relay.bad.ok && relay.v.ok && relay.v.data.cap === 10 && relay.m.ok && relay.m.data.id === 'dpAhhOYGt2I' && !relay.mbad.ok && !relay.nope.ok
                     && paths.includes('GET /api/owner/stock/search') && paths.includes('GET /api/owner/stock') && paths.includes('GET /api/owner/video/summaries') && paths.includes('POST /api/owner/video/summary') && calls.filter(c => c[1] === '/api/owner/stock').length === 1,
                     '중계 = 종목 찾기·보기·요약 상태·요약 만들기 4종만 · 이상한 코드·영상 번호·모르는 부탁은 서버로 안 감', { relay, paths });
+                {   // 영문 섞인 새 코드(서버와 같은 꼴 /^[0-9][0-9A-Z]{5}$/) = 중계 통과 · 이상한 꼴은 막음 · 판에서 소문자로 쳐도 찾음
+                    const n1 = calls.length;
+                    const rr = await frame.evaluate(async () => { const ask = (kind, extra) => new Promise(res => { const id = 'c' + Math.random().toString(36).slice(2); const h = e => { if (e.data && e.data.type === 'akm-board-res' && e.data.id === id) { removeEventListener('message', h); res(e.data.ok); } }; addEventListener('message', h); parent.postMessage(Object.assign({ type: 'akm-board-req', id, kind }, extra), '*'); setTimeout(() => res('timeout'), 6000); });
+                        return { a: await ask('quote', { code: '0001A0' }), low: await ask('quote', { code: '0001a0' }), lead: await ask('quote', { code: 'A00010' }), long: await ask('quote', { code: '0001A00' }) }; });
+                    const sent = calls.slice(n1).filter(c => c[1] === '/api/owner/stock').length;
+                    await frame.evaluate(() => [...document.querySelectorAll('[role=tab]')].find(b => b.innerText.includes('종목')).click());
+                    await frame.evaluate(() => { const i = document.getElementById('sqi'); i.focus(); i.value = '0001a'; i.dispatchEvent(new Event('input')); }); await pg.waitForTimeout(150);
+                    const top = await frame.evaluate(() => { const b = document.querySelector('#sac .ac-i b'); return b && b.textContent; });
+                    await frame.evaluate(() => [...document.querySelectorAll('[role=tab]')].find(b => b.innerText.includes('지금')).click());
+                    ok(rr.a === true && rr.low === false && rr.lead === false && rr.long === false && sent === 1 && top === '영문코드종목', '영문 섞인 종목 코드(0001A0) = 서버와 같은 꼴로 통과 · 소문자·영문 시작·7자리는 막음 · 판에서 「0001a」로 쳐도 그 종목', { rr, sent, top });
+                    calls.length = 0;
+                }
+                {   // #1454 [새 영상 요약하기] 네 경우 = 이미 요약됨(서버에 안 맡김) · 도는 중 · 안 됨/실패(가장 최근 한 편만) · 목록 빔
+                    const res4 = {};
+                    for (const [nm, st] of [['done', { BBBBBBBBBB2: 'done' }], ['run', { BBBBBBBBBB2: 'run' }], ['none', { AAAAAAAAAA1: 'done' }], ['fail', { BBBBBBBBBB2: 'fail' }]]) {
+                        SUMST = Object.assign({}, st); MADE.length = 0;
+                        await pg.evaluate(() => { window.AkmOwnerBoard.clear(); window.AkmOwnerBoard.open(); }); await pg.waitForTimeout(1800);
+                        const fr = await (await pg.$('#page-owner-board iframe')).contentFrame();
+                        await fr.evaluate(() => { for (const d of document.querySelectorAll('.ex-p')) d.open = true; });
+                        const nb = await fr.$('.ex-p .ex-new'); await nb.tap(); await pg.waitForTimeout(nm === 'none' || nm === 'fail' ? 7000 : 800);
+                        res4[nm] = await fr.evaluate(() => { const c = document.querySelectorAll('.ex-p')[0]; const b = c.querySelector('.ex-sb[data-vid="BBBBBBBBBB2"]'); return { msg: c.querySelector('.ex-newmsg').textContent, shown: !!b && !b.nextElementSibling.hidden && b.nextElementSibling.textContent.includes('요지 글') }; });
+                        res4[nm].made = MADE.slice();
+                        if (nm === 'done') { await fr.evaluate(() => document.querySelectorAll('.ex-p')[1].querySelector('.ex-new').click()); await pg.waitForTimeout(300); res4.empty = { msg: await fr.evaluate(() => document.querySelectorAll('.ex-p')[1].querySelector('.ex-newmsg').textContent), made: MADE.length }; }
+                    }
+                    ok(res4.done.made.length === 0 && res4.done.msg.startsWith('새 영상이 없어요 · 마지막 영상 12월 15일') && res4.done.shown
+                        && res4.run.made.length === 0 && res4.run.msg.startsWith('요약 중이에요')
+                        && JSON.stringify(res4.none.made) === '["BBBBBBBBBB2"]' && res4.none.msg === '12월 15일 영상 · 최신 영상' && res4.none.shown
+                        && JSON.stringify(res4.fail.made) === '["BBBBBBBBBB2"]' && res4.fail.shown
+                        && res4.empty.msg === '최근 올라온 영상이 없어요.' && res4.empty.made === 0 && !errs.length,
+                        '새 영상 요약하기 = 이미 요약됨이면 서버에 안 맡기고 「새 영상이 없어요」+요약 펼침 · 도는 중이면 「요약 중」만 · 안 됨·실패면 가장 최근 한 편만 맡김 · 목록 빔이면 「최근 올라온 영상이 없어요」', res4);
+                    SUMST = {}; await pg.evaluate(() => { window.AkmOwnerBoard.clear(); window.AkmOwnerBoard.open(); }); await pg.waitForTimeout(1500);
+                    frame = await (await pg.$('#page-owner-board iframe')).contentFrame(); calls.length = 0;
+                }
                 // 남의 창(부모 자신)이 보낸 부탁은 무시 · 링크는 유튜브만
                 const n0 = calls.length;
                 const other = await pg.evaluate(async () => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; window.postMessage({ type: 'akm-board-req', id: 'zz', kind: 'search', q: '1' }, '*'); await new Promise(r => setTimeout(r, 600)); return window.__opened.length; });

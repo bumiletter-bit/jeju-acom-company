@@ -1,5 +1,5 @@
 // #1454-c 종목 「검색해서 보기」 검증 — owner-pages.js 의 두 길을 가짜 app·가짜 fetch 로 · 실DB·실서버 0
-//   기본 = 네트워크 0(가짜 목록·가짜 차트) · `--live` 를 붙이면 끝에 실제 목록 1번·실제 차트 2번을 받아 꼴만 확인
+//   기본 = 네트워크 0(가짜 목록 줄·가짜 차트) · `--live` 를 붙이면 끝에 실제 차트 2번을 받아 꼴만 확인(목록은 나스가 넣는 줄이라 서버는 거래소를 안 부름)
 //   돌리기 = node scripts/verify-1454-owner-stock.js [--live]   (마지막 줄 = 합계 n/n)
 'use strict';
 const path = require('path');
@@ -12,7 +12,6 @@ const isOwner = u => !!u && u.position === '대표';
 
 // 가짜 목록(표 꼴) — euc-kr 대신 utf-8 바이트를 주고 TextDecoder 를 그대로 지나게 영문·숫자 줄 + 한글 줄은 parseKind 직접 검증으로
 const row = (name, code) => `<tr><td>${name}</td><td> 유가 </td><td style="mso-number-format:'@';text-align:center;">${code}</td><td>x</td></tr>`;
-const fakeListHtml = n => '<table><tr><th>회사명</th><th>시장구분</th><th>종목코드</th></tr>' + Array.from({ length: n }, (_, i) => row('Corp' + i, String(100000 + i))).join('') + row('Alpha &amp; Beta', '0220W0') + '</table>';
 // 가짜 차트 — 2년 일별(평일만) · 값은 날마다 +1
 function fakeChart(endSec, opts) {
     opts = opts || {};
@@ -22,14 +21,16 @@ function fakeChart(endSec, opts) {
     return { chart: { result: [{ meta: { currency: 'KRW', regularMarketPrice: opts.price || last, regularMarketTime: opts.at || ts[ts.length - 1] }, timestamp: ts, indicators: { quote: [{ close: cl }] } }] } };
 }
 function world() {
-    const w = { t: Date.parse('2026-12-16T05:00:00Z'), routes: {}, logs: [], calls: [], listFail: false, chartFail: {}, listN: 300 };
+    const w = { t: Date.parse('2026-12-16T05:00:00Z'), routes: {}, logs: [], calls: [], sql: [], chartFail: {}, listN: 2500, listBody: undefined };
+    w.items = () => Array.from({ length: w.listN }, (_, i) => [String(100000 + i), 'Corp' + i, i % 2 ? 'KQ' : 'KS']).concat([['0220W0', 'Alpha & Beta', 'KS'], ['069500', 'KODEX 200', 'ETF']]);
     const app = { get: (p, ...f) => { w.routes['GET ' + p] = f; }, post: (p, ...f) => { w.routes['POST ' + p] = f; } };
-    const pool = { query: async () => { w.db = (w.db || 0) + 1; return { rows: [] }; } };
+    const pool = { query: async (text, p) => { const q = String(text).replace(/\s+/g, ' ').trim(); w.sql.push(q);
+        if (/^SELECT body FROM owner_pages WHERE key = \$1/.test(q) && p[0] === 'stock_list') { const b = w.listBody !== undefined ? w.listBody : JSON.stringify({ at: '2026-12-16 06:31', items: w.items() }); return { rows: b === null ? [] : [{ body: b }] }; }
+        return { rows: [] }; } };
     const authMiddleware = (req, res, next) => { if (!req.user) return res.status(401).json({ error: '인증' }); return next(); };
     const ownerOnly = (req, res, next) => { if (!isOwner(req.user)) return res.status(403).json({ error: '대표만' }); return next(); };
     const fetchFake = async url => {
         w.calls.push(url);
-        if (url.includes('kind.krx.co.kr')) { if (w.listFail) return { ok: false, status: 500 }; const b = Buffer.from(fakeListHtml(w.listN), 'utf8'); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
         const sym = decodeURIComponent(url.split('/chart/')[1].split('?')[0]);
         if (w.chartFail[sym]) return { ok: false, status: 404 };
         return { ok: true, status: 200, json: async () => fakeChart(Math.floor(w.t / 1000) - 600) };
@@ -89,19 +90,24 @@ function world() {
           let r = await w.call('GET /api/owner/stock/search', { user: u, query: { q: 'Corp1' } }); ok(r.code === code, who + ' 찾기 = ' + code);
           r = await w.call('GET /api/owner/stock', { user: u, query: { code: '100001' } }); ok(r.code === code, who + ' 보기 = ' + code); }
       ok(w.calls.length === 0, '막힌 요청은 밖으로 안 나감');
+      ok(w.calls.length === 0 && w.sql.length === 0, '막힌 요청은 DB 도 안 읽음');
       let r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'corp12' } });
-      ok(r.code === 200 && r.body.items.length === 20 && r.body.items[0].code === '100012' && r.body.count === 602 && /no-store/.test(r.headers['cache-control']), '대표 찾기 = 결과(가짜 두 시장에 같은 줄 = 22건 → 20건까지) · no-store');
-      ok(w.calls.filter(u => u.includes('kind.krx')).length === 2, '목록 = 두 시장 1번씩');
-      r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'alpha&beta' } }); ok(r.body.items.length === 2 && r.body.items[0].name === 'Alpha & Beta' && w.calls.filter(u => u.includes('kind.krx')).length === 2, '두 번째 찾기 = 기억한 목록(다시 안 받음) · &amp; 풀림');
-      w.t += 25 * 3600000; w.listFail = true;
-      r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp7' } }); ok(r.code === 200 && r.body.items.length > 0, '하루 뒤 새로 받기 실패 = 마지막 목록으로 답');
-      const c1 = w.calls.length; r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp7' } }); ok(w.calls.length === c1, '실패 직후 10분은 다시 안 받음');
-      w.t += 11 * 60000; w.listFail = false; r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp7' } }); ok(w.calls.length === c1 + 2 && r.body.list_at === new Date(w.t).toISOString(), '10분 뒤 다시 받아 새 목록'); }
-    { const w = world(); w.listFail = true; const r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'a' } }); ok(r.code === 502 && /목록/.test(r.body.error), '목록을 한 번도 못 받음 = 502 안내'); }
-    { const w = world(); w.listN = 5; const r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp' } }); ok(r.code === 502, '너무 짧은 목록(막힘 화면 등) = 목록으로 안 삼음'); }
+      ok(r.code === 200 && r.body.items.length === 20 && r.body.items[0].code === '100012' && r.body.count === 2502 && r.body.list_at === '2026-12-16 06:31' && /no-store/.test(r.headers['cache-control']), '대표 찾기 = 결과 20건까지 · 목록 받은 때 · no-store');
+      const reads = () => w.sql.filter(q => q.startsWith('SELECT body FROM owner_pages')).length;
+      ok(w.calls.length === 0 && reads() === 1, '목록 = 표에서 1번 읽음 · 바깥 호출 0(거래소를 안 부름)');
+      r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'alpha&beta' } }); ok(r.body.items.length === 1 && r.body.items[0].name === 'Alpha & Beta' && reads() === 1, '두 번째 찾기 = 기억한 목록(다시 안 읽음)');
+      r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'kodex' } }); ok(r.body.items.length === 1 && r.body.items[0].market === 'ETF', '목록에 ETF 줄이 있으면 이름으로 나옴');
+      w.t += 11 * 60000; w.listN = 2600; r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp7' } }); ok(reads() === 2 && r.body.count === 2602, '10분 뒤 = 표를 다시 읽어 새 목록');
+      ok(!w.sql.some(q => /^(INSERT|UPDATE|DELETE)/i.test(q)), 'DB 쓰기 0'); }
+    { const w = world(); w.listBody = null; const r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'a' } }); ok(r.code === 502 && /목록/.test(r.body.error) && w.calls.length === 0, '목록 줄이 아직 없음 = 502 안내 · 바깥 호출 0'); }
+    { const w = world(); w.listN = 5; const r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp' } }); ok(r.code === 502, '너무 짧은 목록 = 목록으로 안 삼음'); }
+    { const w = world(); w.listBody = '{깨짐'; const r = await w.call('GET /api/owner/stock/search', { user: OWNER, query: { q: 'Corp' } }); ok(r.code === 502, '깨진 목록 줄 = 502'); }
+    { const S = mount.stockRows, big = n => ({ items: Array.from({ length: n }, (_, i) => [String(100000 + i), 'C' + i, 'KS']) });
+      ok(S(big(2000)) && !S(big(1999)) && !S(null) && !S({}) && !S({ items: 'x' }), '목록 꼴 = 2,000줄부터');
+      for (const [bad, n] of [[['12', 'a', 'KS'], '코드 꼴'], [['100000', '', 'KS'], '빈 이름'], [['100000', 'a', 'XX'], '모르는 시장'], [['100000', 'a'], '칸 수'], [['100000', 'x'.repeat(61), 'KS'], '긴 이름'], [{ code: '1' }, '객체 줄']]) { const o = big(2000); o.items[777] = bad; ok(!S(o), '한 줄이라도 틀리면 거절: ' + n); } }
     { const w = world();
       let r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '100001' } });
-      ok(r.code === 200 && r.body.code === '100001' && r.body.name === 'Corp1' && r.body.market === 'KS' && r.body.price > 0 && Array.isArray(r.body.series) && /no-store/.test(r.headers['cache-control']), '대표 보기 = 숫자·이름·시장 · no-store');
+      ok(r.code === 200 && r.body.code === '100001' && r.body.name === 'Corp1' && r.body.market === 'KQ' && r.body.price > 0 && Array.isArray(r.body.series) && /no-store/.test(r.headers['cache-control']), '대표 보기 = 숫자·이름·시장 · no-store');
       ok(r.body.kospi && typeof r.body.kospi.chg_12m === 'number' && Array.isArray(r.body.kospi.series) && r.body.fetched_at, '같은 기간 KOSPI 변화 같이');
       const charts = () => w.calls.filter(u => u.includes('/chart/')).length; ok(charts() === 2, '차트 호출 = 종목 1 + KOSPI 1');
       r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '100001' } }); ok(charts() === 2, '5분 안 다시 보기 = 기억한 값');
@@ -113,7 +119,8 @@ function world() {
       w.chartFail['888888.KS'] = w.chartFail['888888.KQ'] = true; r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '888888' } }); ok(r.code === 502 && r.body.error === '지금 자료를 못 받았어요', '둘 다 실패 = 「지금 자료를 못 받았어요」');
       const c = charts(); r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '888888' } }); ok(r.code === 502 && charts() === c, '실패 직후 30초는 다시 안 두드림');
       w.t += 6 * 60000; w.chartFail['^KS11'] = true; r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '100002' } }); ok(r.code === 200 && r.body.kospi === null, 'KOSPI 만 실패 = 종목 값은 답(kospi null)');
-      ok(!w.db, 'DB 쓰기·읽기 0');
+      r = await w.call('GET /api/owner/stock', { user: OWNER, query: { code: '069500' } }); ok(r.code === 200 && r.body.name === 'KODEX 200' && r.body.market === 'ETF', '목록의 ETF = 이름 채움 · 시장 칸 ETF(차트는 두 시장 차례로)');
+      ok(!w.sql.some(q => /^(INSERT|UPDATE|DELETE)/i.test(q)), 'DB 쓰기 0');
       ok(!w.logs.join(' ').match(/100001|100002|888888|999999|Corp|0220W0/), '로그에 찾은 말·코드 없음'); }
 
     if (process.argv.includes('--live')) {
@@ -121,9 +128,7 @@ function world() {
         const routes = {}, app = { get: (p, ...f) => { routes[p] = f; }, post: () => { } };
         mount(app, { pool: { query: async () => ({ rows: [] }) }, authMiddleware: (q, s, n) => n(), ownerOnly: (q, s, n) => n(), log: (...a) => console.log('   로그:', a.join(' ')) });
         const call = async (p, query) => { const res = { set() { return this; }, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; }, code: 200 }; const ch = routes[p]; let i = 0; const next = async () => { const f = ch[i++]; if (f) await f({ query, headers: {} }, res, next); }; await next(); return res; };
-        let r = await call('/api/owner/stock/search', { q: '삼성전자' });
-        ok(r.code === 200 && r.body.items[0] && r.body.items[0].code === '005930' && r.body.count > 2000, '실제 목록 = 한글 이름으로 찾음(전체 ' + (r.body && r.body.count) + '줄)');
-        r = await call('/api/owner/stock/search', { q: 'KODEX' }); console.log('   ETF(KODEX) 찾기 = ' + (r.body.items || []).length + '건');
+        let r;
         r = await call('/api/owner/stock', { code: '005930' });
         ok(r.code === 200 && r.body.market === 'KS' && r.body.price > 0 && r.body.series.length > 200 && r.body.kospi && r.body.kospi.series.length > 200, '실제 차트(유가 종목) = 숫자·1년 줄·KOSPI');
         console.log('   꼴 = ' + JSON.stringify({ ...r.body, series: '[' + r.body.series.length + '줄]', kospi: { ...r.body.kospi, series: '[' + r.body.kospi.series.length + '줄]' } }).slice(0, 700));

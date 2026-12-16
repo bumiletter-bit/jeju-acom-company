@@ -49,7 +49,7 @@
             const html = d && typeof d.html === 'string' ? d.html : '';
             if (!html) { msg('아직 화면이 올라오지 않았어요. 노트북에서 올리면 여기에 보여요.', true); return; }
             const asof = (d.meta && d.meta.signals && d.meta.signals.updated_at) || '';
-            const extra = { experts: d.experts || null, videos: d.videos || null };
+            const extra = { experts: d.experts || null, videos: d.videos || null, stocks: d.stocks || null };
             const doc = html
                 .replace('/*__BOARD_DATA__*/null', () => jsonIn(d.signals || null))
                 .replace("/*__BOARD_THEME__*/''", () => JSON.stringify(theme()))
@@ -74,7 +74,7 @@
     /* iframe 부탁 대신 부르기 · 우리 iframe 에서 온 것만 */
     const KINDS = {
         search: d => '/api/owner/stock/search?q=' + encodeURIComponent(String(d.q || '').slice(0, 40)),
-        quote: d => (/^\d{6}$/.test(String(d.code || '')) ? '/api/owner/stock?code=' + d.code : null),
+        quote: d => (/^[0-9][0-9A-Z]{5}$/.test(String(d.code || '')) ? '/api/owner/stock?code=' + d.code : null),
         vsums: () => '/api/owner/video/summaries'
     };
     window.addEventListener('message', async e => {

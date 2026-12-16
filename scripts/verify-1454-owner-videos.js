@@ -13,12 +13,14 @@ const V = n => ('vid' + n + '________').slice(0, 11);   // 11자 가짜 영상 �
 
 function world(opts) {
     opts = opts || {};
-    const w = { rows: new Map(), t: Date.parse('2026-12-16T05:00:00Z'), logs: [], routes: {}, q: 0 };
+    const w = { rows: new Map(), t: Date.parse('2026-12-16T05:00:00Z'), logs: [], routes: {}, q: 0, metaReads: 0, bodyReads: 0 };
     const pool = { query: async (text, p) => {
         const q = String(text).replace(/\s+/g, ' ').trim(); w.q++;
         if (/^CREATE TABLE IF NOT EXISTS owner_pages/.test(q)) return { rows: [] };
+        if (/^SELECT body, meta FROM owner_pages WHERE key = \$1/.test(q)) { const r = w.rows.get(p[0]); return { rows: r ? [{ body: r.body, meta: JSON.parse(JSON.stringify(r.meta)) }] : [] }; }
         if (/^SELECT body FROM owner_pages WHERE key = \$1/.test(q)) { const r = w.rows.get(p[0]); return { rows: r ? [{ body: r.body }] : [] }; }
-        if (/^SELECT key, body, meta FROM owner_pages WHERE key LIKE 'vjob:%' ORDER BY updated_at DESC LIMIT 300/.test(q)) return { rows: [...w.rows.values()].filter(r => r.key.startsWith('vjob:')).map(r => ({ key: r.key, body: r.body, meta: JSON.parse(JSON.stringify(r.meta)) })) };
+        if (/^SELECT key, meta FROM owner_pages WHERE key LIKE 'vjob:%' ORDER BY updated_at DESC LIMIT 300/.test(q)) { w.metaReads++; return { rows: (w.jobLimit === 0 ? [] : [...w.rows.values()]).filter(r => r.key.startsWith('vjob:')).map(r => ({ key: r.key, meta: JSON.parse(JSON.stringify(r.meta)) })) }; }
+        if (/^SELECT key, body, meta FROM owner_pages WHERE key LIKE 'vjob:%' ORDER BY updated_at DESC LIMIT 300/.test(q)) { w.bodyReads++; } if (/^SELECT key, body, meta FROM owner_pages WHERE key LIKE 'vjob:%' ORDER BY updated_at DESC LIMIT 300/.test(q)) return { rows: [...w.rows.values()].filter(r => r.key.startsWith('vjob:')).map(r => ({ key: r.key, body: r.body, meta: JSON.parse(JSON.stringify(r.meta)) })) };
         if (/^INSERT INTO owner_pages \(key, body, meta, updated_at\) VALUES \(\$1, '', \$2::jsonb, NOW\(\)\) ON CONFLICT \(key\) DO UPDATE SET body = '', meta = EXCLUDED.meta/.test(q)) { w.rows.set(p[0], { key: p[0], body: '', meta: JSON.parse(p[1]) }); return { rowCount: 1, rows: [] }; }
         if (/^UPDATE owner_pages SET meta = \$2::jsonb, body = COALESCE\(\$4, body\), updated_at = NOW\(\) WHERE key = \$1 AND meta->>'status' = \$3 RETURNING key/.test(q)) { const r = w.rows.get(p[0]); if (!r || r.meta.status !== p[2]) return { rowCount: 0, rows: [] }; r.meta = JSON.parse(p[1]); if (p[3] != null) r.body = p[3]; return { rowCount: 1, rows: [{ key: r.key }] }; }
         throw new Error('가짜 DB 가 모르는 문장: ' + q.slice(0, 90));
@@ -91,12 +93,16 @@ const GOOD = { gist: '요지', stance: '비중을 줄이라고 함', caution: '�
       ok(it.status === 'done' && it.result.gist.length === 1500 && it.result.extra === undefined && it.result.is_self === null && it.result.stance === '123' && it.done_at, '결과 = 정해진 칸만 · 글자 상한 · 꼴 안 맞는 값은 null·글자로');
       r = await w.result({ id: V(1), ok: true, result: GOOD }); ok(r.code === 409, '끝난 요청에 다시 결과 = 409');
       r = await w.ask(V(1)); ok(r.body.again === true && r.body.status === 'done' && r.body.result.caution === '금리', '됨인 영상을 다시 누르면 결과 그대로(다시 요약 안 함)');
+      { const before = JSON.stringify(w.rows.get('vjob:' + V(1))), l0 = (await w.list()).body.left; for (let i = 0; i < 5; i++) await w.ask(V(1)); ok(JSON.stringify(w.rows.get('vjob:' + V(1))) === before && (await w.list()).body.left === l0, '끝난 영상을 여러 번 눌러도 줄·하루 셈·누른 횟수 그대로(새로 안 만듦)'); }
       r = await w.next(); ok(r.body.id === V(2), '다음 것 집기');
       r = await w.result({ id: V(2), ok: false, error: '비공개 영상이에요' + 'x'.repeat(300) }); ok(r.body.ok === true, '실패 넣기');
       r = await w.list(); ok(r.body.items[V(2)].status === 'fail' && r.body.items[V(2)].error.length === 120 && r.body.items[V(2)].result === null, '실패 = 까닭 한 줄(120자)');
       r = await w.ask(V(2)); ok(r.code === 200 && r.body.again === false && r.body.status === 'wait', '실패한 영상만 다시 요청 됨');
-      r = await w.list(); ok(r.body.left === 7, '다시 요청도 하루 편수에 셈(2편 + 다시 1)');
-      ok(!w.logs.join(' ').includes(TOKEN) && !w.logs.join(' ').match(/vid1|vid2|요지/), '로그에 토큰·영상 번호·결과 없음'); }
+      r = await w.list(); ok(r.body.left === 8, '하루 편수 = 됨 1 + 다시 기다리는 1(실패로 끝났던 것은 안 셈)');
+      ok(!w.logs.join(' ').includes(TOKEN) && !w.logs.join(' ').match(/vid1|vid2|요지/), '로그에 토큰·영상 번호·결과 없음');
+      const b0 = w.bodyReads; await w.next(); await w.ask(V(6)); await w.next(); await w.result({ id: V(6), ok: true, result: GOOD }); await w.ask(V(7));
+      ok(w.bodyReads === b0 && w.metaReads > 0, '나스 집기·결과 넣기·새 요청의 하루 셈 = 결과 글을 안 읽음(상태 칸만)');
+      await w.list(); ok(w.bodyReads === b0 + 1, '결과 글 묶음은 대표 화면 읽기에서만'); }
 
     sec('4. 늦어진 요청 되돌리기 · 토큰 틀림 · 준비 전');
     { const w = world(); let r; await w.ask(V(5));
@@ -112,6 +118,36 @@ const GOOD = { gist: '요지', stance: '비중을 줄이라고 함', caution: '�
       r = await w.next(auth(TOKEN), '10.0.0.9'); ok(r.code === 200, '다른 곳은 됨');
       w.t += 16 * 60000; r = await w.next(); ok(r.code === 200, '15분 뒤 풀림'); }
     { const w = world({ noToken: true }); const r = await w.next(); ok(r.code === 503, '토큰을 안 심은 서버 = 503'); }
+
+    sec('4-2. 붐빔 = 기다렸다 다시(5분 · 15분) · 하루 셈');
+    { const w = world(); let r; await w.ask(V(1)); await w.ask(V(2));
+      r = await w.next(); ok(r.body.id === V(1), '집음');
+      r = await w.result({ id: V(1), busy: true, error: '붐빔' }); ok(r.code === 200 && r.body.hold === true && r.body.retry_after_sec === 300, '붐빔 1번째 = hold · 5분 뒤');
+      r = await w.list(); ok(r.body.items[V(1)].status === 'hold' && r.body.items[V(1)].retry_at === new Date(w.t + 300000).toISOString() && r.body.items[V(1)].error === '' && r.body.left === 8, '화면 상태 hold + retry_at · 하루 셈에는 들어 있음');
+      r = await w.ask(V(1)); ok(r.body.again === true && r.body.status === 'hold', '기다리는 중에 다시 눌러도 그 상태 그대로');
+      r = await w.next(); ok(r.body.id === V(2), '붐벼 기다리는 동안 다른 요청은 바로 집힘(안 막음)');
+      await w.result({ id: V(2), ok: true, result: GOOD });
+      r = await w.next(); ok(r.body.id === null, '5분 전 = 안 내줌');
+      const q0 = w.q; r = await w.next(); ok(w.q > q0, '기다리는 것이 있으면 다음 물음에도 표를 봄');
+      w.t += 5 * 60000 + 1000; r = await w.next(); ok(r.body.id === V(1) && w.rows.get('vjob:' + V(1)).meta.tries === 1, '5분 뒤 = 다시 내줌 · 집은 횟수는 붐빔 탓이면 안 늘어남');
+      r = await w.result({ id: V(1), busy: true }); ok(r.body.hold === true && r.body.retry_after_sec === 900, '붐빔 2번째 = 15분 뒤');
+      w.t += 14 * 60000; r = await w.next(); ok(r.body.id === null, '15분 전 = 안 내줌');
+      w.t += 2 * 60000; r = await w.next(); ok(r.body.id === V(1), '15분 뒤 = 다시 내줌');
+      r = await w.result({ id: V(1), busy: true, error: '지금 요약 쪽이 붐벼요' }); ok(r.body.ok === true && !r.body.hold, '붐빔 3번째 = 더 안 기다리고 실패');
+      r = await w.list(); ok(r.body.items[V(1)].status === 'fail' && /붐벼/.test(r.body.items[V(1)].error) && r.body.items[V(1)].retry_at === null && r.body.left === 9, '실패로 끝남 = 까닭 글 · 하루 셈에서 빠짐(남은 9)'); }
+    { const w = world(); let r; await w.ask(V(3)); await w.next(); await w.result({ id: V(3), busy: true });
+      const w2rows = w.rows; w.api._reset();   // 서버가 다시 켜진 꼴(기억 비움)
+      w.t += 6 * 60000; r = await w.next(); ok(r.body.id === V(3) && w2rows === w.rows, '서버·나스가 다시 켜져도 기다림은 표에 있어 이어짐');
+      w.t += 11 * 60000; r = await w.next(); ok(r.body.id === V(3), '나스가 집은 채 죽으면 10분 뒤 다시 내줌(영영 요약 중에 안 걸림)'); }
+    { const w = world(); let r;
+      for (let i = 0; i < 12; i++) { await w.ask(V(i)); r = await w.next(); await w.result({ id: r.body.id, ok: false, error: 'x' }); }
+      r = await w.ask(V(12)); ok(r.code === 200 && r.body.left === 9, '실패로 끝난 12편은 하루 10편 셈에 안 들어감');
+      for (let k = 0; k < 20; k++) { r = await w.ask(V(0)); if (r.code !== 200) break; const n = await w.next(); if (n.body.id) await w.result({ id: n.body.id, ok: false, error: 'x' }); }
+      ok(r.code === 429 && /여러 번/.test(r.body.error), '되풀이 막이 = 하루 누른 횟수 30번에서 멈춤'); }
+
+    { const w = world(); let r; w.jobLimit = 0;   // 묶음 조회가 그 줄을 못 보는 꼴(300줄 밖으로 밀려남)
+      w.rows.set('vjob:' + V(4), { key: 'vjob:' + V(4), body: JSON.stringify(GOOD), meta: { status: 'done', day: '2026-01-01', asks: 1, done_at: 'x' } });
+      r = await w.ask(V(4)); ok(r.code === 200 && r.body.again === true && r.body.status === 'done' && r.body.result.gist === '요지' && w.rows.get('vjob:' + V(4)).body !== '', '묶음에서 밀려난 옛 요약을 눌러도 다시 안 돌리고 결과 그대로(앞 요약을 안 비움)'); }
 
     sec('5. 글자 확인');
     const M = fs.readFileSync(path.join(ROOT, 'owner-videos.js'), 'utf8');

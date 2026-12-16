@@ -132,6 +132,20 @@ const seedToken = w => w.rows.set('push_token_hash', { key: 'push_token_hash', b
       w = mk(); code = await q.run(['SELECT 1'], w.io); ok(code === 0 && w.sent.includes('SELECT 1'), '실행: 보통 조회는 그대로'); }
     ok(B.includes("tables = tables.filter(t => t.table_name !== 'owner_pages');"), '백업 = 이 표는 안 담음');
 
+    sec('종목 목록(stock_list) = 나스가 넣고 board 가 stocks 로 실어 줌');
+    { const w = world(); seedToken(w); const items = n => Array.from({ length: n }, (_, i) => [String(100000 + i), 'Corp' + i, i % 2 ? 'KQ' : 'KS']);
+      const push = o => w.call('POST /api/owner/push', { headers: auth(TOKEN), body: { key: 'stock_list', body: typeof o === 'string' ? o : JSON.stringify(o), meta: { fetched_at: '2026-12-16 18:00', ok: true } } });
+      let r = await w.call('GET /api/owner/board', { user: OWNER }); ok(r.code === 200 && r.body.stocks === null && r.body.meta.stock_list === null, '목록 넣기 전 = stocks null');
+      r = await push({ at: 'x', items: items(1999) }); ok(r.code === 400, '2,000줄 아래 = 안 받음(앞 것 유지)');
+      r = await push('[["100000","a","KS"]]'); ok(r.code === 400, '배열만 보낸 꼴 = 안 받음');
+      { const o = { at: 'x', items: items(2100) }; o.items[5] = ['12', 'bad', 'KS']; r = await push(o); ok(r.code === 400, '틀린 줄이 섞임 = 안 받음'); }
+      ok(!w.rows.has('stock_list'), '거절된 목록은 줄 0');
+      r = await push({ at: '2026-12-16 18:00', items: items(2100).concat([['069500', 'KODEX 200', 'ETF']]) }); ok(r.code === 200 && r.body.same === false, '바른 목록 = 받음(ETF 시장 칸 허용)');
+      r = await w.call('GET /api/owner/board', { user: OWNER }); ok(Array.isArray(r.body.stocks) && r.body.stocks.length === 2101 && r.body.stocks[1].join() === '100001,Corp1,KQ' && r.body.meta.stock_list.count === 2101 && r.body.meta.stock_list.fetched_at === '2026-12-16 18:00', 'board = stocks [[코드, 이름, 시장]] · meta.stock_list.count');
+      r = await push({ at: 'y', items: items(10) }); ok(r.code === 400 && JSON.parse(w.rows.get('stock_list').body).items.length === 2101, '짧은 새 목록은 앞 것을 안 덮음');
+      ok(mount.PUSH_KEYS.stock_list === 512 * 1024, '크기 상한 512KB');
+      w.rows.get('stock_list').body = JSON.stringify({ at: 'x', items: [['12', '<b>', 'KS']] }); r = await w.call('GET /api/owner/board', { user: OWNER }); ok(r.code === 200 && r.body.stocks === null, '표의 목록 줄이 꼴에 안 맞으면 board 는 stocks null(그대로 내보내지 않음)'); }
+
     console.log(`\n합계 ${pass}/${pass + fail}${fail ? ' · 실패 ' + fail : ''}`);
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('검증 오류:', e); process.exit(2); });
