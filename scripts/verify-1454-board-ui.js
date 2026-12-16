@@ -27,7 +27,7 @@ let boardMode = 'ok';
 // 영상 요약 상태(가짜) · SUMST[id] = 'done'|'run'|'hold'|'fail' · 맡긴 것 MADE
 let SUMST = {}; const MADE = [];
 const VIDEOS = { checked_at: '2026-12-16 18:05', ok: true, people: { lee: [{ id: 'AAAAAAAAAA1', title: '옛 영상', date: '2026-12-10' }, { id: 'BBBBBBBBBB2', title: '최신 영상', date: '2026-12-15' }], kim: [] } };
-const SUMRES = s => s === 'done' ? { status: 'done', done_at: '2026-12-16 18:00', result: { gist: '요지 글', stance: '입장 글', caution: '조심 글', is_self: true } } : s === 'fail' ? { status: 'fail', error: '실패함' } : { status: s, retry_at: null };
+const SUMRES = s => s === 'done' ? { status: 'done', done_at: '2026-12-16 18:00', result: { gist: '요지 글 [34:25] 에서 말함 · <b>굵게</b> · [1:02:03] 끝 · [99:99] 틀린 꼴', stance: '입장 글', caution: '조심 글', is_self: true } } : s === 'fail' ? { status: 'fail', error: '실패함' } : { status: s, retry_at: null };
 const calls = [];
 const who = req => { const m = /Bearer (\w+)/.exec(req.headers.authorization || ''); return m && USERS[m[1]]; };
 // 종목 목록(가짜 3천 줄 + 이름 몇 개 · 이름은 남의 글이라 태그가 든 이름도 하나)
@@ -157,6 +157,14 @@ const HEAD_NAV = navOf(headIdx);
                         const nb = await fr.$('.ex-p .ex-new'); await nb.tap(); await pg.waitForTimeout(nm === 'none' || nm === 'fail' ? 7000 : 800);
                         res4[nm] = await fr.evaluate(() => { const c = document.querySelectorAll('.ex-p')[0]; const b = c.querySelector('.ex-sb[data-vid="BBBBBBBBBB2"]'); return { msg: c.querySelector('.ex-newmsg').textContent, shown: !!b && !b.nextElementSibling.hidden && b.nextElementSibling.textContent.includes('요지 글') }; });
                         res4[nm].made = MADE.slice();
+                        if (nm === 'done') {   // 요약 안 [분:초] = 단추 · 누르면 그 자리 · 글줄 안 벌어짐 · 누름 영역 44 · 남의 글은 글자로
+                            await pg.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+                            const ts = await fr.evaluate(() => { const c = document.querySelectorAll('.ex-p')[0]; const o = c.querySelector('.ex-sb[data-vid="BBBBBBBBBB2"]').nextElementSibling; const bs = [...o.querySelectorAll('.ex-ts')]; const p = bs[0] && bs[0].parentElement;
+                                const lh = parseFloat(getComputedStyle(p).lineHeight); const hit = bs[0] && (() => { const r = bs[0].getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top - 8); return e === bs[0]; })();
+                                return { n: bs.map(b => b.textContent), auto: (o.querySelector('.ex-auto') || {}).textContent, bold: o.querySelectorAll('b').length, raw: p && p.textContent, h: bs[0] && bs[0].getBoundingClientRect().height, lh, hit }; });
+                            const tb = await fr.$$('.ex-p .ex-ts'); await tb[0].tap(); await tb[1].tap(); await pg.waitForTimeout(300);
+                            res4.ts = Object.assign(ts, { opened: await pg.evaluate(() => window.__opened) });
+                        }
                         if (nm === 'done') { await fr.evaluate(() => document.querySelectorAll('.ex-p')[1].querySelector('.ex-new').click()); await pg.waitForTimeout(300); res4.empty = { msg: await fr.evaluate(() => document.querySelectorAll('.ex-p')[1].querySelector('.ex-newmsg').textContent), made: MADE.length }; }
                     }
                     ok(res4.done.made.length === 0 && res4.done.msg.startsWith('새 영상이 없어요 · 마지막 영상 12월 15일') && res4.done.shown
@@ -165,6 +173,16 @@ const HEAD_NAV = navOf(headIdx);
                         && JSON.stringify(res4.fail.made) === '["BBBBBBBBBB2"]' && res4.fail.shown
                         && res4.empty.msg === '최근 올라온 영상이 없어요.' && res4.empty.made === 0 && !errs.length,
                         '새 영상 요약하기 = 이미 요약됨이면 서버에 안 맡기고 「새 영상이 없어요」+요약 펼침 · 도는 중이면 「요약 중」만 · 안 됨·실패면 가장 최근 한 편만 맡김 · 목록 빔이면 「최근 올라온 영상이 없어요」', res4);
+                    ok(res4.ts && JSON.stringify(res4.ts.n) === '["34:25","1:02:03"]' && res4.ts.auto === '자동 요약이라 틀릴 수 있어요. 시간을 눌러 직접 확인하세요.' && res4.ts.bold === 0 && res4.ts.raw.includes('<b>굵게</b>') && res4.ts.raw.includes('[99:99]')
+                        && res4.ts.h <= res4.ts.lh && res4.ts.hit && JSON.stringify(res4.ts.opened) === '["https://www.youtube.com/watch?v=BBBBBBBBBB2&t=2065s","https://www.youtube.com/watch?v=BBBBBBBBBB2&t=3723s"]',
+                        '요약 안 [34:25]·[1:02:03] = 단추 · 누르면 그 영상 그 자리(&t=초) · 맨 위 「자동 요약이라 틀릴 수 있어요…」 · 글줄 안 벌어짐 · 단추 위 8px 도 눌림 · 태그·틀린 꼴은 글자 그대로', res4.ts);
+                    {   // 부모 허용 꼴 = watch?v=11자 + 선택 &t=숫자s 만
+                        await pg.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+                        const fr2 = await (await pg.$('#page-owner-board iframe')).contentFrame();
+                        await fr2.evaluate(() => { for (const u of ['https://www.youtube.com/watch?v=BBBBBBBBBB2&t=12s', 'https://www.youtube.com/watch?v=BBBBBBBBBB2&t=12', 'https://www.youtube.com/watch?v=BBBBBBBBBB2&t=12s&x=1', 'https://www.youtube.com/watch?v=BBBBBBBBBB2&list=x', 'https://youtu.be/BBBBBBBBBB2&t=12s', 'https://www.youtube.com/watch?v=BBBBBBBBBB2&t=1234567s']) parent.postMessage({ type: 'akm-board-open', url: u }, '*'); });
+                        await pg.waitForTimeout(400); const op = await pg.evaluate(() => window.__opened);
+                        ok(JSON.stringify(op) === '["https://www.youtube.com/watch?v=BBBBBBBBBB2&t=12s"]', '부모가 여는 주소 = 유튜브 영상 + 시작 초(&t=숫자s)만 · s 빠짐·다른 칸·짧은 주소+t·7자리 초는 막음', op);
+                    }
                     SUMST = {}; await pg.evaluate(() => { window.AkmOwnerBoard.clear(); window.AkmOwnerBoard.open(); }); await pg.waitForTimeout(1500);
                     frame = await (await pg.$('#page-owner-board iframe')).contentFrame(); calls.length = 0;
                 }

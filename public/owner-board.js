@@ -82,7 +82,7 @@
         const d = e.data; if (!d || typeof d !== 'object') return;
         if (d.type === 'akm-board-open') {
             const u = String(d.url || '');
-            if (/^https:\/\/(www\.youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{11}$/.test(u)) { const w = window.open(u, '_blank', 'noopener,noreferrer'); if (w) try { w.opener = null; } catch (_) {} }
+            if ((/^https:\/\/(www\.youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{11}$/.test(u) || /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}&t=\d{1,6}s$/.test(u))) { const w = window.open(u, '_blank', 'noopener,noreferrer'); if (w) try { w.opener = null; } catch (_) {} }
             return;
         }
         if (d.type !== 'akm-board-req' || typeof d.id !== 'string' || d.id.length > 40) return;
