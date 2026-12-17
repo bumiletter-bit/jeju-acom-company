@@ -429,14 +429,34 @@ function mount(app, deps) {
     const invOf = async (id) => (await pool.query(`SELECT id, supplier, direction, party_name, party_bizno, supplier_name, supplier_bizno, to_char(${DAY_SQL}, 'YYYY-MM-DD') AS day, total_amount FROM tax_invoices WHERE id = $1`, [id])).rows[0];
     const invName = (v) => v.party_name || (v.direction === 'sales' ? null : (SHOWN.includes(v.supplier) ? LABEL[v.supplier] : v.supplier_name)) || '';
     const invBiz = (v) => String((v.direction === 'sales' ? v.party_bizno : (v.party_bizno || v.supplier_bizno)) || '').replace(/\D/g, '');
-    async function matchOf(id) {
-        const ls = (await pool.query(`SELECT l.bank_tx_id, l.reason, l.memo, l.created_name, l.created_at, to_char(b.tx_day, 'YYYY-MM-DD') AS d, b.description, b.counterparty, b.amount
+    /* #1456 mates = 같은 통장 거래를 같이 쓰는 다른 계산서(살아 있는 짝 · 자기 제외 · 읽기 1번) · mates_clean = 그 계산서들이 모두 이 계산서와 똑같은 통장 거래 묶음일 때만 true(얽힘 = false → 화면은 합계 비교를 안 씀)
+       withMates = 짝 판 조회(bank-candidates)에서만 켬 · 저장·되돌리기의 before 기록은 종전 꼴 그대로 */
+    async function matesOf(id, txIds) {
+        if (!txIds.length) return null;
+        const rs = (await pool.query(`SELECT l.invoice_id, l.bank_tx_id, i.supplier, i.direction, i.party_name, i.supplier_name, to_char(${DAY_SQL.replace(/issue_date|mail_at/g, m => 'i.' + m)}, 'YYYY-MM-DD') AS day, i.total_amount
+                FROM tax_invoice_bank_links l JOIN tax_invoices i ON i.id = l.invoice_id
+                WHERE l.deleted_at IS NULL AND l.bank_tx_id IS NOT NULL AND l.invoice_id <> $2
+                  AND l.invoice_id IN (SELECT m.invoice_id FROM tax_invoice_bank_links m WHERE m.deleted_at IS NULL AND m.bank_tx_id = ANY(string_to_array($1, ',')::int[]))
+                ORDER BY l.invoice_id, l.id LIMIT 500`, [txIds.join(','), id])).rows;
+        if (!rs.length) return null;
+        const by = new Map();
+        for (const r of rs) { const x = by.get(r.invoice_id) || by.set(r.invoice_id, { v: r, tx: new Set() }).get(r.invoice_id); x.tx.add(Number(r.bank_tx_id)); }
+        const mine = new Set(txIds.map(Number));
+        const same = s => s.size === mine.size && [...s].every(t => mine.has(t));
+        const mates = [...by.values()].map(x => ({ id: x.v.invoice_id, issue_date: x.v.day, total_amount: num(x.v.total_amount), party_name: invName(x.v) || '' }))
+            .sort((a, b) => (a.issue_date < b.issue_date ? -1 : a.issue_date > b.issue_date ? 1 : a.id - b.id));
+        return { mates, mates_clean: [...by.values()].every(x => same(x.tx)) };
+    }
+    async function matchOf(id, withMates) {
+        const ls =(await pool.query(`SELECT l.bank_tx_id, l.reason, l.memo, l.created_name, l.created_at, to_char(b.tx_day, 'YYYY-MM-DD') AS d, b.description, b.counterparty, b.amount
                 FROM tax_invoice_bank_links l LEFT JOIN bank_transactions b ON b.id = l.bank_tx_id WHERE l.deleted_at IS NULL AND l.invoice_id = $1 ORDER BY l.id`, [id])).rows;
         if (!ls.length) return null;
         const txs = ls.filter(l => l.bank_tx_id != null).map(l => ({ tx_id: l.bank_tx_id, date: l.d, memo: l.description || l.counterparty || '', amount: num(l.amount) }));
         const rs = ls.find(l => l.reason);
         const mm = rs || ls.find(l => l.memo);   // 점검 D = 통장 짝에 넣은 메모도 돌려줌
-        return { tx_ids: txs.map(t => t.tx_id), txs, reason: rs ? rs.reason : null, memo: mm ? (mm.memo || null) : null, by_name: ls[0].created_name || null, at: ls[0].created_at ? new Date(ls[0].created_at).toISOString() : null };
+        const out = { tx_ids: txs.map(t => t.tx_id), txs, reason: rs ? rs.reason : null, memo: mm ? (mm.memo || null) : null, by_name: ls[0].created_name || null, at: ls[0].created_at ? new Date(ls[0].created_at).toISOString() : null };
+        if (withMates) { const mt = await matesOf(id, out.tx_ids); if (mt) Object.assign(out, mt); }
+        return out;
     }
     const CAND_MAX = 50;
     const shDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -525,7 +545,7 @@ function mount(app, deps) {
             }
             for (const c of list) delete c._t;
             res.json(Object.assign({ invoice: { id: v.id, direction: sales ? 'sales' : 'purchase', party_name: invName(v) || '이름 없음', issue_date: day, total_amount: total },
-                window: { from, to, wide, page, search, can_wide }, q: qRaw || null, groups, candidates: cut, more: list.length > CAND_MAX, match: await matchOf(id) }, split ? { split } : {}));
+                window: { from, to, wide, page, search, can_wide }, q: qRaw || null, groups, candidates: cut, more: list.length > CAND_MAX, match: await matchOf(id, true) }, split ? { split } : {}));
         } catch (e) { fail(res, e, '통장 후보'); }
     });
     // body = { tx_ids[] | reason, memo?, invoice_ids?[] } · invoice_ids = 같은 통장 거래로 같이 확인할 다른 계산서(같은 방향만 · 30건까지 · 각 계산서에 묶음 1벌 · 한 트랜잭션)

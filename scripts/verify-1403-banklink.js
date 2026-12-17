@@ -194,6 +194,23 @@ function mkPool(db) {
         ok((await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: [S2] })).s === 409 && (await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: [987654] })).s === 404
             && (await call('POST', `/api/tax-invoices/${G3}/match`, { reason: 'card', invoice_ids: 'x' })).s === 400 && (await call('GET', `/api/tax-invoices/${G3}/bank-candidates`)).j.match === null, '여러 건 잘못 = 409(매입·매출 섞임)·404·400 · 아무것도 안 남김');
 
+        console.log('⑦-b #1456 확인 뒤 = 같은 통장 거래를 같이 쓰는 계산서(mates)');
+        const mOf = async (id) => (await call('GET', `/api/tax-invoices/${id}/bank-candidates`)).j.match;
+        let m1 = await mOf(G1), m2 = await mOf(G2);
+        ok(m1 && m1.mates && m1.mates.length === 1 && m1.mates[0].id === G2 && m1.mates[0].total_amount === 20000 && m1.mates[0].issue_date === '2027-01-20' && m1.mates[0].party_name === '가짜묶음상사' && m1.mates_clean === true
+            && m2.mates.map(x => x.id).join() === String(G1) && m2.mates_clean === true && m1.tx_ids.join() === String(TB['900101']), '묶음 같음 = mates 1건(자기 제외 · 날짜·금액·이름) · mates_clean true · 기존 칸 그대로', [m1, m2]);
+        const mI2 = await mOf(I2);
+        ok(mI2 && mI2.tx_ids.length === 1 && !('mates' in mI2) && !('mates_clean' in mI2), '단건 = mates 칸 없음(종전 꼴)', mI2);
+        await call('POST', `/api/tax-invoices/${G4}/match`, { tx_ids: [TB['900101'], TB['900103']] });
+        m1 = await mOf(G1); const m4 = await mOf(G4);
+        ok(m1.mates.map(x => x.id).sort().join() === [G2, G4].sort().join() && m1.mates_clean === false && m4.mates.map(x => x.id).sort().join() === [G1, G2].sort().join() && m4.mates_clean === false, '얽힘(다른 거래에도 걸림) = mates 다 · mates_clean false', [m1, m4]);
+        const nAud = audits.length;
+        await call('DELETE', `/api/tax-invoices/${G4}/match`);
+        const ua = audits.slice(nAud).find(a => a.action === 'tax_invoice_bank_unmatch');
+        m1 = await mOf(G1);
+        ok(ua && ua.changes.before && !('mates' in ua.changes.before) && m1.mates.map(x => x.id).join() === String(G2) && m1.mates_clean === true && (await mOf(G2)).tx_ids.join() === String(TB['900101']),
+            '되돌리기 = 그 계산서 한 건만 풂(묶인 G1·G2 그대로) · audit before 는 종전 꼴(mates 없음)', [ua && ua.changes, m1]);
+
         console.log('⑧ #1404 현금영수증(매입만)');
         const cr = (o) => Object.assign({ id: 'abc123def@20270110', type: 'PURCHASE', usedDateTime: '2027-02-10T12:30:00', counterpartName: '가짜식당', counterpartRegNo: '5556667777', totalAmount: 22000, supplyAmount: 20000, vatAmount: 2000, tipAmount: 0, transactionType: '승인거래', businessType: '음식점업' }, o);
         const crs = [cr({}), cr({ id: 'abc123def@20270111', usedDateTime: '2027-02-11T09:00:00', totalAmount: 5500, supplyAmount: 5000, vatAmount: 500, transactionType: '취소거래' }),

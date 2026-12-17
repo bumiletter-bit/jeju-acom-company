@@ -289,9 +289,21 @@
         if (mt && !M.edit) {
             const txs = Array.isArray(mt.txs) ? mt.txs : [];
             const sumT = txs.reduce((a, t) => a + Number(t.amount || 0), 0);
+            /* #1456 같은 통장 거래로 함께 확인한 계산서(mates · 서버 #1456) = 작은 목록 + 묶음 합계 ↔ 통장 합계 · 얽힘(mates_clean false)이면 비교 글 없이 목록만 · 없으면 종전 */
+            const mates = txs.length && Array.isArray(mt.mates) ? mt.mates.filter(v => v && v.id !== r.id) : [];
+            let mhtml = '', dline = mDiffText(sumT, total, flow);
+            if (mates.length) {
+                const all = [{ id: r.id, issue_date: inv.issue_date || r.issue_date || '', total_amount: total }].concat(mates).sort((a, b) => (String(a.issue_date) < String(b.issue_date) ? -1 : String(a.issue_date) > String(b.issue_date) ? 1 : a.id - b.id));
+                const sumI = all.reduce((a, v) => a + Number(v.total_amount || 0), 0);
+                mhtml = `<div class="ta-mgrp ta-mmates"><p class="ta-mglab" style="cursor:default;min-height:0;margin:0">이 계산서와 함께 묶인 계산서 <b>${all.length}건</b></p>
+                    <ul class="ta-mginv" style="margin-left:0">${all.map(v => `<li${v.id === r.id ? ' class="me"' : ''}><span>${esc(md(v.issue_date))}${v.id === r.id ? ' (이 계산서)' : ''}</span><span>${won(v.total_amount)}원</span></li>`).join('')}</ul></div>`;
+                const amtOk = all.every(v => v.total_amount != null && v.total_amount !== '' && isFinite(Number(v.total_amount)));   /* 합계 빈 계산서가 있으면 얽힘과 같게 = 목록만 */
+                dline = mt.mates_clean !== true || !amtOk ? '' : sumI === sumT ? `계산서 ${all.length}건 합계 <b>${won(sumI)}</b>원 = 통장 ${esc(flow)} ${txs.length}건 합계와 같아요`
+                    : `계산서 ${all.length}건 합계 <b>${won(sumI)}</b>원 · 통장 ${esc(flow)} ${txs.length}건 합계 <b>${won(sumT)}</b>원 · ${mDiffText(sumT, sumI, flow)}`;
+            }
             const what = txs.length
                 ? `<ul class="ta-mlist ta-mdone">${txs.map(t => `<li class="ta-mli"><span class="ta-mday">${esc(md(t.date))}</span><span class="ta-mmemo">${esc(t.memo || '')}</span><span class="ta-mamt">${won(t.amount)}</span></li>`).join('')}</ul>
-                   <p class="ta-mdiff">${mDiffText(sumT, total, flow)}</p>`
+                   ${mhtml}${dline ? `<p class="ta-mdiff">${dline}</p>` : ''}`
                 : `<p class="ta-mwhy">통장 거래 없이 확인 · <b>${esc(reasonText(mt.reason))}</b>${mt.memo ? ` — ${esc(mt.memo)}` : ''}</p>`;
             box.innerHTML = head + `<p class="ta-msub">${txs.length ? `이 계산서는 아래 통장 ${esc(flow)} ${txs.length}건과 짝이에요.` : '이 계산서는 사유를 남겨 확인했어요.'}</p>${what}
                 <p class="ta-mby">${esc([mt.by_name, mt.at ? String(mt.at).slice(0, 10) : ''].filter(Boolean).join(' · '))}</p>
@@ -304,6 +316,11 @@
         const isStrong = c => c.same || c.name_hit || (grp && grp.tx === c.tx_id) || !!c.group || !!c.part;   /* #1407-3 나눠 냄 후보도 강한 줄(서버 순서 그대로) */
         const cands = d.cands.filter(isStrong).concat(d.cands.filter(c => !isStrong(c)));   /* 줄 순서 = 서버 순서(금액 같음 → 묶음 → 이름 → 금액 차이) · 강한 줄을 앞으로만 · 고르는 사이 순서는 안 바뀜 */
         const picked = cands.filter(c => M.pick.has(c.tx_id)), sumP = picked.reduce((a, c) => a + Number(c.amount || 0), 0);
+        /* #1456 묶음 [함께 확인]이 켜져 있으면 견줄 값 = 묶음 합계(grp.sum) · 저장 단추 글 = 계산서 n건 · 끄거나 sum 이 없으면 종전 그대로 */
+        const gSave = M.mode === 'tx' && M.grpOn && grp ? grp : null;
+        const hasAmt = v => v != null && v !== '' && isFinite(Number(v));
+        /* 묶음 안 계산서 하나라도 합계가 비면(이 계산서 포함) 합계·차이 글을 안 씀 = gOn 없음 · gSave 만(「계산서 n건을 함께 확인해요」) */
+        const gOn = gSave && hasAmt(gSave.sum) && hasAmt(total) && gSave.invs.every(v => hasAmt(v.total_amount)) ? gSave : null;
         let mid;
         if (M.mode === 'reason') {
             mid = `<div class="ta-mrs" role="radiogroup" aria-label="확인 사유">${REASONS.map(([k, t]) => `<button type="button" class="ta-mr${M.reason === k ? ' on' : ''}" role="radio" aria-checked="${M.reason === k}" data-tm="reason" data-v="${k}">${esc(t)}</button>`).join('')}</div>
@@ -321,17 +338,21 @@
                 ${ghtml}
                 <ul class="ta-mlist">${shown.map(c => { const on = M.pick.has(c.tx_id), dim = c.used_up && !on;
                     const ad = amtDiff(c, total);
-                    const dtx = ad.df ? `<small class="ta-mdf">${sgn(ad.df)}${won(Math.abs(ad.df))}${ad.pct != null && isFinite(ad.pct) ? ` · ${sgn(ad.pct)}${Math.abs(ad.pct)}%` : ''}</small>` : '';
+                    const dtx = gSave && gSave.tx === c.tx_id ? '' : ad.df ? `<small class="ta-mdf">${sgn(ad.df)}${won(Math.abs(ad.df))}${ad.pct != null && isFinite(ad.pct) ? ` · ${sgn(ad.pct)}${Math.abs(ad.pct)}%` : ''}</small>` : '';
                     const tags = (c.same ? '<span class="ta-mtag t-same">금액 같음</span>' : '') + ((grp && grp.tx === c.tx_id) || c.group ? '<span class="ta-mtag t-grp">묶음 같음</span>' : '') + (c.name_hit && !c.same ? '<span class="ta-mtag t-name">이름 맞음</span>' : '') + (c.part ? '<span class="ta-mtag t-name t-part">나눠 냄 후보</span>' : '') + (c.used ? `<span class="ta-mtag t-used">${c.used_up ? '다른 계산서와 짝' : '다른 계산서와 일부 짝'}</span>` : '');
                     return `<li class="ta-mli${on ? ' on' : ''}${dim ? ' dim' : ''}"><label class="ta-mlab"><input type="checkbox" class="ta-mchk" data-v="${esc(c.tx_id)}"${on ? ' checked' : ''} aria-label="${esc(md(c.date) + ' ' + (c.memo || '') + ' ' + won(c.amount) + '원')}">
                         <span class="ta-mday">${esc(md(c.date))}${c.time ? `<small>${esc(c.time)}</small>` : ''}</span><span class="ta-mmemo">${esc(c.memo || c.counterparty || '')}${tags}</span><span class="ta-mamt">${won(c.amount)}${dtx}</span></label></li>`; }).join('')}</ul>
                 ${cut ? `<button type="button" class="ta-mmore" data-tm="morec">더 보기 <b>${cands.length - shown.length}</b></button>` : ''}
-                <p class="ta-mdiff" aria-live="polite">${picked.length ? `고른 ${picked.length}건 합계 <b>${won(sumP)}</b>원 · ${mDiffText(sumP, total, flow)}` : '짝이 되는 통장 거래를 골라 주세요.'}</p>`;
+                <p class="ta-mdiff" aria-live="polite">${!picked.length ? '짝이 되는 통장 거래를 골라 주세요.'
+                    : gOn ? (Number(sumP) === Number(gOn.sum) ? `계산서 ${gOn.ids.length}건 합계 <b>${won(gOn.sum)}</b>원 = 고른 통장 ${picked.length}건 합계와 같아요`
+                        : `계산서 ${gOn.ids.length}건 합계 <b>${won(gOn.sum)}</b>원 · 고른 통장 ${picked.length}건 합계 <b>${won(sumP)}</b>원 · ${mDiffText(sumP, gOn.sum, flow)}`)
+                    : gSave ? `계산서 ${gSave.ids.length}건을 함께 확인해요 · 고른 통장 ${picked.length}건 합계 <b>${won(sumP)}</b>원`
+                    : `고른 ${picked.length}건 합계 <b>${won(sumP)}</b>원 · ${mDiffText(sumP, total, flow)}`}</p>`;
         }
         const canSave = !M.busy && (M.mode === 'reason' ? (M.reason && (M.reason !== 'etc' || M.memo.trim())) : picked.length > 0);
         box.innerHTML = head + mid + (M.err ? `<p class="ta-merr" role="alert">${esc(M.err)}</p>` : '') + `<div class="ta-mfoot">
                 <button type="button" class="btn-outline ta-btn" data-tm="${M.mode === 'reason' ? 'tx' : 'noTx'}">${M.mode === 'reason' ? '통장 거래 고르기' : '통장 거래 없이 확인'}</button>
-                <button type="button" class="btn-primary ta-mgo" data-tm="save"${canSave ? '' : ' disabled'}>${M.busy ? '저장 중…' : '확인으로 표시'}</button></div>`;
+                <button type="button" class="btn-primary ta-mgo" data-tm="save"${canSave ? '' : ' disabled'}>${M.busy ? '저장 중…' : gSave ? `계산서 ${gSave.ids.length}건 확인으로 표시` : '확인으로 표시'}</button></div>`;
         if (focusSel && typeof focusSel === 'object') { const f = box.querySelector(focusSel.sel); if (f) { f.focus({ preventScroll: true }); if (focusSel.pos != null) { try { f.setSelectionRange(focusSel.pos, focusSel.pos); } catch (_) { /* */ } } } }
         else if (focusSel) { const f = box.querySelector(focusSel); if (f) { f.focus({ preventScroll: true }); if (f.tagName === 'INPUT' && f.type === 'text') { const n = f.value.length; try { f.setSelectionRange(n, n); } catch (_) { /* */ } } } }
         else if (!M.drawn) { const f = box.querySelector('.ta-mchk, .ta-mr, .ta-mgo:not([disabled]), [data-tm="noTx"]'); if (f) f.focus({ preventScroll: true }); }

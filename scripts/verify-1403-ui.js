@@ -33,7 +33,8 @@ const CANDS = {
          { tx_id: 902, date: '2026-12-05', time: null, memo: '<img src=x data-x="1">시험거래처A', counterparty: null, account_last4: '1234', amount: 110000, same: true, name_hit: true, day_diff: 2, used: false, used_up: false },
          { tx_id: 903, date: '2026-12-06', time: '09:00', memo: '시험 출금 일부', counterparty: null, account_last4: '1234', amount: 60000, same: false, name_hit: false, day_diff: 3, used: true, used_up: true }],
     15: [], 21: [],
-    16: [{ tx_id: 950, date: '2026-12-13', time: null, memo: '시험 묶음 출금', counterparty: null, account_last4: null, amount: 50000, same: false, name_hit: false, day_diff: 2, used: false, used_up: false, diff: 20000, diff_pct: 66.7, group: { tx_id: 950, kind: 'month', invoice_ids: [16, 17], sum: 50000, invoices: [{ id: 16, issue_date: '2026-12-11', total_amount: 30000 }, { id: 17, issue_date: '2026-12-12', total_amount: 20000 }] } }],
+    16: [{ tx_id: 950, date: '2026-12-13', time: null, memo: '시험 묶음 출금', counterparty: null, account_last4: null, amount: 50000, same: false, name_hit: false, day_diff: 2, used: false, used_up: false, diff: 20000, diff_pct: 66.7, group: { tx_id: 950, kind: 'month', invoice_ids: [16, 17], sum: 50000, invoices: [{ id: 16, issue_date: '2026-12-11', total_amount: 30000 }, { id: 17, issue_date: '2026-12-12', total_amount: 20000 }] } },
+         { tx_id: 951, date: '2026-12-14', time: null, memo: '시험 작은 출금', counterparty: null, account_last4: null, amount: 5000, same: false, name_hit: false, day_diff: 3, used: false, used_up: false, diff: -25000, diff_pct: -83.3 }],   /* #1456 묶음 켠 채 더 고르기용 */
     18: [{ tx_id: 960, date: '2026-12-14', time: null, memo: '시험 같은 금액', counterparty: null, account_last4: null, amount: 70000, same: true, name_hit: false, day_diff: 1, used: false, used_up: false, diff: 0, diff_pct: 0 }]
         .concat(Array.from({ length: 20 }, (_, i) => ({ tx_id: 1000 + i, date: '2026-12-15', time: null, memo: '시험 다른 출금 ' + i, counterparty: null, account_last4: null, amount: 70000 + (i + 1) * 1100, same: false, name_hit: false, day_diff: 2, used: false, used_up: false, diff: (i + 1) * 1100, diff_pct: Math.round((i + 1) * 1100 / 70000 * 1000) / 10 }))),
 };
@@ -80,7 +81,8 @@ app.use(express.static(path.join(ROOT, 'public')));
     const { chromium } = require(path.join(ROOT, 'node_modules', 'playwright'));
     const br = await chromium.launch();
     try {
-        for (const [w, h, dark] of [[390, 844, false], [884, 1000, false], [1280, 900, false], [390, 844, true]]) {
+        const ONLY_W = String(process.env.W1403 || '').split(',').filter(Boolean).map(Number);   /* 예 W1403=390,1280 = 그 폭(낮)만 */
+        for (const [w, h, dark] of [[390, 844, false], [884, 1000, false], [1280, 900, false], [390, 844, true]].filter(([w, , dk]) => !ONLY_W.length || (ONLY_W.includes(w) && !dk))) {
             const tag = `${w}${dark ? ' 야간' : ''}`;
             P = base(); S = sales(); calls.length = 0; delete MATCH[11]; delete MATCH[15]; delete MATCH[21]; delete MATCH[16]; delete MATCH[17]; delete MATCH[18];
             MATCH[12] = { tx_ids: [904], txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 22000 }], reason: null, memo: null, by_name: '대표', at: '2026-12-09T03:00:00Z' };
@@ -124,6 +126,37 @@ app.use(express.static(path.join(ROOT, 'public')));
             const A1 = await pg.evaluate(() => ({ closed: !document.querySelector('.ta-mo'), pill: document.querySelector('#ta-body tr[data-id="11"] .ta-cf').textContent, only: document.querySelector('#ta-body [data-ta="only"] b').textContent, state: (history.state && history.state.akmM) | 0, focus: document.activeElement && document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.id }));
             const post = calls.find(c => c[0] === 'POST' && c[1] === 11);
             ok(A1.closed && A1.pill === '출금 확인' && A1.only === '4' && A1.state === 0 && post && JSON.stringify(post[2]) === '{"tx_ids":[902]}' && A1.focus === '11', `${tag} 저장 = POST {tx_ids:[902]} · 판 닫힘 · 그 줄 「출금 확인」 · 확인 전만 4 · 공통 창 기록 걷힘 · 포커스 그 줄`, { A1, post });
+
+            // ①-b #1456 확인 뒤 판 = 함께 묶인 계산서(mates) · 묶음 같음 / 차이 / 얽힘(비교 글 없음) / 단건(종전)
+            const M12 = MATCH[12], mate = { id: 99, issue_date: '2026-12-04', total_amount: 28000, party_name: '시험거래처B' };
+            const doneSnap = async () => { await tap(pill(12)); await pg.waitForSelector('.ta-mo .ta-mundo', { timeout: 5000 }).catch(() => { });
+                const s = await pg.evaluate(() => ({ diff: (document.querySelector('.ta-mo .ta-mdiff') || {}).textContent || null, hd: (document.querySelector('.ta-mo .ta-mmates .ta-mglab') || {}).textContent || '', inv: [...document.querySelectorAll('.ta-mo .ta-mmates li')].map(l => l.textContent), over: document.documentElement.scrollWidth - innerWidth, undo: !!document.querySelector('.ta-mo .ta-mundo') }));
+                await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); return s; };
+            MATCH[12] = Object.assign({}, M12, { txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 50000 }], mates: [mate], mates_clean: true });
+            const N1 = await doneSnap();
+            MATCH[12] = Object.assign({}, M12, { txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 55000 }], mates: [mate], mates_clean: true });
+            const N2 = await doneSnap();
+            MATCH[12] = Object.assign({}, M12, { txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 50000 }], mates: [mate], mates_clean: false });
+            const N3 = await doneSnap();
+            MATCH[12] = Object.assign({}, M12, { txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 50000 }], mates: [Object.assign({}, mate, { total_amount: null })], mates_clean: true });
+            const N5 = await doneSnap();
+            ok(N5.diff === null && N5.inv.length === 2 && /—/.test(N5.inv[0]), `${tag} 확인 뒤 묶음에 합계 빈 계산서 = 비교 글 없이 목록만`, N5);
+            if (w === 390 || w === 1280) {   // 총괄 눈 확인용 캡처 = 5천만 출금 = 1천만(이 계산서) + 4천만
+                const r12 = P.find(x => x.id === 12), t0 = r12.total_amount; r12.total_amount = 10000000;
+                MATCH[12] = Object.assign({}, M12, { txs: [{ tx_id: 904, date: '2026-12-06', memo: '시험 출금 짝', amount: 50000000 }], mates: [Object.assign({}, mate, { total_amount: 40000000 })], mates_clean: true });
+                await tap(pill(12)); await pg.waitForSelector('.ta-mo .ta-mundo', { timeout: 5000 }).catch(() => { }); await pg.waitForTimeout(300);
+                const S5 = await pg.evaluate(() => (document.querySelector('.ta-mo .ta-mdiff') || {}).textContent || null);
+                await pg.screenshot({ path: path.join(process.env.SHOT1403 || require('os').tmpdir(), `ta1456-done-${w}.png`) });
+                await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); r12.total_amount = t0;
+                ok(S5 === '계산서 2건 합계 50,000,000원 = 통장 출금 1건 합계와 같아요', `${tag} 캡처 장면 = 5천만 = 1천만 + 4천만 같아요`, S5);
+            }
+            MATCH[12] = M12;
+            const N4 = await doneSnap();
+            ok(N1.diff === '계산서 2건 합계 50,000원 = 통장 출금 1건 합계와 같아요' && /함께 묶인 계산서 2건/.test(N1.hd) && N1.inv.length === 2 && /12\/4/.test(N1.inv[0]) && /이 계산서/.test(N1.inv[1]) && /22,000/.test(N1.inv[1]) && N1.undo && N1.over <= 1,
+                `${tag} 확인 뒤 묶음 같음 = 「계산서 2건 합계 50,000원 = 통장 출금 1건 합계와 같아요」 + 묶인 계산서 2줄(이 계산서 표시)`, N1);
+            ok(/계산서 2건 합계 50,000원 · 통장 출금 1건 합계 55,000원/.test(N2.diff) && /5,000원 더 나갔어요/.test(N2.diff) && !/22,000|33,000/.test(N2.diff), `${tag} 확인 뒤 차이 = 묶음 합계 기준(5,000 더)`, N2);
+            ok(N3.diff === null && N3.inv.length === 2, `${tag} 확인 뒤 얽힘 = 비교 글 없이 목록만`, N3);
+            ok(N4.diff === '계산서 합계와 같아요' && !N4.hd && N4.inv.length === 0, `${tag} 확인 뒤 단건 = 종전 글 그대로`, N4);
 
             // ② 손 짝 줄 = 무엇과 짝 + 되돌리기
             await tap(pill(12)); await pg.waitForSelector('.ta-mo .ta-mundo', { timeout: 5000 }).catch(() => { });
@@ -199,6 +232,33 @@ app.use(express.static(path.join(ROOT, 'public')));
             const G1 = await pg.evaluate(() => ({ txt: (document.querySelector('.ta-mo .ta-mglab') || {}).textContent || '', inv: [...document.querySelectorAll('.ta-mo .ta-mginv li')].map(l => l.textContent), tag: !!document.querySelector('.ta-mo .t-grp'), on: document.querySelectorAll('.ta-mo .ta-mli.on').length, h: Math.round((document.querySelector('.ta-mo .ta-mglab') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height) }));
             await tap('.ta-mo .ta-mglab');
             const G2 = await pg.evaluate(() => ({ chk: document.querySelector('.ta-mo .ta-mgchk').checked, on: document.querySelectorAll('.ta-mo .ta-mli.on').length, go: document.querySelector('.ta-mo .ta-mgo').disabled }));
+            // #1456 묶음 켬 = 견줄 값이 묶음 합계 · 묶음 줄 차이 글 숨김 · 단추 「계산서 2건」 / 끄면 종전 / 켠 채 더 고르면 묶음 합계와의 차이
+            const gSnap = () => pg.evaluate(() => { const row = [...document.querySelectorAll('.ta-mo .ta-mli')].find(l => /시험 묶음 출금/.test(l.textContent)); return { diff: document.querySelector('.ta-mo .ta-mdiff').textContent, df: row && row.querySelector('.ta-mdf') ? row.querySelector('.ta-mdf').textContent : '', go: document.querySelector('.ta-mo .ta-mgo').textContent.trim(), over: document.documentElement.scrollWidth - innerWidth }; });
+            const K1 = await gSnap();
+            await tap('.ta-mo .ta-mglab');
+            const K2 = await gSnap();
+            await tap('.ta-mo .ta-mglab');
+            const K3 = await gSnap();
+            await tap('.ta-mo .ta-mli:nth-child(2) .ta-mlab');
+            const K4 = await gSnap();
+            await tap('.ta-mo .ta-mli:nth-child(2) .ta-mlab');
+            ok(K1.diff === '계산서 2건 합계 50,000원 = 고른 통장 1건 합계와 같아요' && K1.df === '' && K1.go === '계산서 2건 확인으로 표시' && !/더 나갔어요|%/.test(K1.diff) && K1.over <= 1,
+                `${tag} 묶음 켬 = 「계산서 2건 합계 50,000원 = 고른 통장 1건 합계와 같아요」 · 묶음 줄 +% 숨김 · 단추 「계산서 2건 확인으로 표시」`, K1);
+            ok(/고른 1건 합계 50,000원/.test(K2.diff) && /20,000원 더 나갔어요/.test(K2.diff) && K2.df === '+20,000 · +66.7%' && K2.go === '확인으로 표시',
+                `${tag} 묶음 끔 = 종전 글 그대로(+20,000 · 더 나갔어요 · 확인으로 표시)`, K2);
+            ok(K3.diff === K1.diff && /계산서 2건 합계 50,000원 · 고른 통장 2건 합계 55,000원/.test(K4.diff) && /5,000원 더 나갔어요/.test(K4.diff) && K4.go === '계산서 2건 확인으로 표시',
+                `${tag} 다시 켬 = 같은 글 · 켠 채 더 고르면 묶음 합계와의 차이(5,000 더)`, { K3, K4 });
+            // 묶음 안 계산서 합계가 비면 = 합계 비교 글 없이 「계산서 2건을 함께 확인해요」 · 묶음 줄 +% 숨김 · 단추 n건
+            await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
+            const gInv = CANDS[16][0].group.invoices[1]; gInv.total_amount = null;
+            await tap(pill(16)); await pg.waitForSelector('.ta-mo .ta-mgrp', { timeout: 5000 }).catch(() => { });
+            await tap('.ta-mo .ta-mglab');
+            const K5 = await gSnap();
+            await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); gInv.total_amount = 20000;
+            ok(/^계산서 2건을 함께 확인해요 · 고른 통장 1건 합계 50,000원$/.test(K5.diff) && !/같아요|나갔어요|%/.test(K5.diff) && K5.df === '' && K5.go === '계산서 2건 확인으로 표시',
+                `${tag} 묶음에 합계 빈 계산서 = 비교 글 없이 「계산서 2건을 함께 확인해요」`, K5);
+            await tap(pill(16)); await pg.waitForSelector('.ta-mo .ta-mgrp', { timeout: 5000 }).catch(() => { });
+            await tap('.ta-mo .ta-mglab');
             await tap('.ta-mo .ta-mgo');
             await pg.waitForFunction(() => !document.querySelector('.ta-mo'), null, { timeout: 5000 }).catch(() => { });
             await pg.waitForTimeout(500);
