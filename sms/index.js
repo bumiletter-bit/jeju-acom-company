@@ -1318,7 +1318,7 @@ module.exports = function mountSms(app, deps) {
             (SELECT count(*)::int FROM sms_threads WHERE draft_text IS NOT NULL AND status NOT IN ('closed','ignored') ${TEST_HIDE}) AS drafts,
             (SELECT count(*)::int FROM sms_threads t WHERE t.status NOT IN ('closed','ignored') AND ${HUMAN_SQL} ${TEST_HIDE_T2}) AS staff_open,   /* #695 보완: [직원 확인 n] 단추 숫자 = 그 단추로 거른 목록(needs_staff · 초안만 남은 대화 포함) */
             (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL}) AS unread_threads,
-            (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open_threads, true AS done_route, true AS send_route, true AS read_route,
+            (SELECT count(*)::int FROM sms_threads t WHERE ${OPEN_SQL}) AS open_threads, true AS done_route, true AS send_route, true AS read_route, true AS done_many_route,
             (SELECT count(*)::int FROM sms_threads t WHERE ${ACTIVE_SQL} AND ${HUMAN_SQL} AND t.status <> 'closed') AS needs_staff,   /* #695: 초안만 남은 대화도 사람 몫 */
             (SELECT count(*)::int FROM sms_messages WHERE direction = 'in' AND event_at >= ($1::date::timestamptz - interval '9 hours') AND event_at < ($1::date::timestamptz + interval '1 day' - interval '9 hours') ${TEST_HIDE_MSG}) AS today_in,   /* #1113-4 시각 범위(색인) · 뜻 = 종전 (event_at+9h)::date = 오늘 */
             (SELECT count(*)::int FROM sms_messages WHERE direction = 'out' AND sender = 'bot' AND state IN ('sent','delivered') AND sent_at >= ($1::date::timestamptz - interval '9 hours') AND sent_at < ($1::date::timestamptz + interval '1 day' - interval '9 hours') ${TEST_HIDE_MSG}) AS today_bot,
@@ -1699,25 +1699,68 @@ module.exports = function mountSms(app, deps) {
     //   손님이 새 글을 보내면 평소대로 다시 판정된다(잠금 중 재수신 길) — 그 뒤에는 되돌릴 수 없다(409).
     const openCount = async () => (await pool.query(`SELECT count(*)::int AS n FROM sms_threads t WHERE ${OPEN_SQL}`)).rows[0].n;
     const withUnread = async id => (await pool.query(`SELECT t.*, ${UNREAD_SQL} AS unread, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE t.id = $1`, [id])).rows[0];   // #1453 last_in_id = [읽음 표시] 기준(처리함·초안 응답도 목록 줄과 같은 꼴)
+    // #1455 [처리함] 한 건(/threads/:id/done)과 묶음(/api/sms/done-many)이 같이 쓰는 처리 — 뜻이 갈리지 않게 여기 한 곳(보내려던 봇 답 취소 포함)
+    //   대표 12/16 「느려지지 않게」: 대화마다 SQL 을 돌리지 않는다 = 취소 1문장 + 대화 갱신 1문장 + 감사 기록 1건(건수가 늘어도 그대로)
+    async function doneApplyMany(ts, req) {   // ts = 사람 몫(humanOf)인 대화 줄들 → { n, cancelled }
+        ts = ts.filter(humanOf); if (!ts.length) return { n: 0, cancelled: 0 };   // #695: 초안만 남은 대화도 [처리함]으로 내릴 수 있다(사유 없음 · why null 로 적어 둠)
+        const me = who(req), at = new Date().toISOString(), ids = ts.map(t => t.id);
+        const keeps = ts.map(t => JSON.stringify({ why: t.staff_why || null, status: t.status, draft_text: t.draft_text || null, draft_kind: t.draft_kind || null, by: me.name, by_id: req.user.id, at, last_in_at: t.last_in_at ? new Date(t.last_in_at).toISOString() : null }));
+        const c = await pool.query(`UPDATE sms_messages SET state = 'cancelled', fail_reason = 'cancelled:handled' WHERE id IN (SELECT id FROM sms_messages WHERE thread_id = ANY($1::int[]) AND direction = 'out' AND state = 'queued' ORDER BY id FOR UPDATE) RETURNING id`, [ids]);   // 줄을 id 순으로 잠근 뒤(두 직원 동시 묶음이 서로 물리지 않게)   // cancelPending(·, 'handled') 와 같은 표식
+        await pool.query(`UPDATE sms_threads t SET status = 'staff_replied', staff_user_id = $3, staff_name = $4, handled_at = now(), draft_text = NULL, draft_kind = NULL, ask_kind = NULL, ask_at = NULL, staff_why = NULL, staff_read_at = now(), done_json = v.j::jsonb, updated_at = now()
+            FROM unnest($1::int[], $2::text[]) AS v(id, j) WHERE t.id = v.id AND t.id IN (SELECT id FROM sms_threads WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE)`, [ids, keeps, req.user.id, me.name]);
+        await writeAudit(ts.length === 1 ? { action: 'update', targetType: 'sms_thread', targetId: ts[0].id, changes: { after: { done: true, why: ts[0].staff_why || null } }, source: 'sms', actor: me }
+            : { action: 'update', targetType: 'sms_thread', targetId: null, changes: { after: { done_many: ts.length, cancelled: c.rowCount || 0, ids: ids.slice(0, 20) } }, source: 'sms', actor: me });
+        return { n: ts.length, cancelled: c.rowCount || 0 };
+    }
+    const doneUndoWhy = t => { const k = t.done_json;
+        if (!k || (!k.why && !k.draft_text)) return '되돌릴 것이 없어요';   // #695: 초안만 있던 대화의 되돌리기(why null · 초안 복구)
+        const sameIn = String(k.last_in_at || '') === String(t.last_in_at ? new Date(t.last_in_at).toISOString() : '');
+        return (t.status !== 'staff_replied' || t.staff_why || !sameIn) ? '그 뒤 손님 글이 와서(또는 답을 보내서) 되돌릴 수 없어요' : ''; };
+    async function doneUndoMany(ts, req) {   // ts = doneUndoWhy 가 빈 대화 줄들
+        if (!ts.length) return 0;
+        const k = ts.map(t => t.done_json);
+        await pool.query(`UPDATE sms_threads t SET status = v.st, staff_why = v.why, draft_text = v.dt, draft_kind = v.dk, done_json = NULL, updated_at = now()
+            FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[]) AS v(id, st, why, dt, dk) WHERE t.id = v.id AND t.id IN (SELECT id FROM sms_threads WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE)`, [ts.map(t => t.id), k.map(x => x.status || 'staff_needed'), k.map(x => x.why || null), k.map(x => x.draft_text || null), k.map(x => x.draft_kind || null)]);
+        await writeAudit(ts.length === 1 ? { action: 'update', targetType: 'sms_thread', targetId: ts[0].id, changes: { after: { done: false, why: k[0].why } }, source: 'sms', actor: who(req) }
+            : { action: 'update', targetType: 'sms_thread', targetId: null, changes: { after: { done_many_undo: ts.length, ids: ts.slice(0, 20).map(t => t.id) } }, source: 'sms', actor: who(req) });
+        return ts.length;
+    }
     app.post('/api/sms/threads/:id/done', authMiddleware, wrap(async (req, res) => {
         const t = await loadThread(req, res); if (!t) return;
         const undo = !!(req.body && req.body.undo === true);
         typingClear(t.id, req.user.id);   // #683
         if (!undo) {
-            if (!humanOf(t)) return res.json({ ok: true, done: false, noop: true, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled: 0 });   // #695: 초안만 남은 대화도 [처리함]으로 내릴 수 있다(사유 없음 · why null 로 적어 둠)
-            const keep = { why: t.staff_why || null, status: t.status, draft_text: t.draft_text || null, draft_kind: t.draft_kind || null, by: who(req).name, by_id: req.user.id, at: new Date().toISOString(), last_in_at: t.last_in_at ? new Date(t.last_in_at).toISOString() : null };
-            const cancelled = await cancelPending(t.id, 'handled');
-            await setThread(t.id, { status: 'staff_replied', staff_user_id: req.user.id, staff_name: who(req).name, handled_at: new Date(), draft_text: null, draft_kind: null, ask_kind: null, ask_at: null, staff_why: null, staff_read_at: SQL_NOW, done_json: keep });
-            await writeAudit({ action: 'update', targetType: 'sms_thread', targetId: t.id, changes: { after: { done: true, why: keep.why } }, source: 'sms', actor: who(req) });
-            return res.json({ ok: true, done: true, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled });
+            const r = await doneApplyMany([t], req);
+            if (!r.n) return res.json({ ok: true, done: false, noop: true, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled: 0 });
+            return res.json({ ok: true, done: true, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled: r.cancelled });
         }
-        const k = t.done_json;
-        if (!k || (!k.why && !k.draft_text)) return res.status(409).json({ ok: false, error: '되돌릴 것이 없어요' });   // #695: 초안만 있던 대화의 되돌리기(why null · 초안 복구)
-        const sameIn = String(k.last_in_at || '') === String(t.last_in_at ? new Date(t.last_in_at).toISOString() : '');
-        if (t.status !== 'staff_replied' || t.staff_why || !sameIn) return res.status(409).json({ ok: false, error: '그 뒤 손님 글이 와서(또는 답을 보내서) 되돌릴 수 없어요' });
-        await setThread(t.id, { status: k.status || 'staff_needed', staff_why: k.why || null, draft_text: k.draft_text || null, draft_kind: k.draft_kind || null, done_json: null });
-        await writeAudit({ action: 'update', targetType: 'sms_thread', targetId: t.id, changes: { after: { done: false, why: k.why } }, source: 'sms', actor: who(req) });
+        const why = doneUndoWhy(t);
+        if (why) return res.status(409).json({ ok: false, error: why });
+        await doneUndoMany([t], req);
         res.json({ ok: true, done: false, thread: pub(await withUnread(t.id)), open_threads: await openCount(), cancelled: 0 });
+    }));
+    // #1455(대표 12/16) 미처리 여럿 지우기 — 고른 미처리 대화를 한 번에 [처리함](한 건과 같은 doneApply) · 직원 누구나 · 한 번에 DONE_MAX 건
+    //   items [{ id, seen }] · seen = 고른 순간 화면이 본 마지막 손님 글 id → 그 뒤 손님 새 글이 왔으면 건너뜀(skipped_new) · 지금 미처리가 아니면 건너뜀
+    //   undo: true = 한 건 되돌리기(doneUndo)와 같은 조건(그 사이 손님 글·답이 있으면 그대로 둠) · 🔴 취소된 봇 답은 되돌려도 살아나지 않는다 → 응답 cancelled 건수를 화면이 알림
+    const DONE_MAX = 200;
+    app.post('/api/sms/done-many', authMiddleware, wrap(async (req, res) => {
+        const raw = req.body && Array.isArray(req.body.items) ? req.body.items : []; const undo = !!(req.body && req.body.undo === true);
+        const none = undo ? '되돌릴 것이 없어요' : '지울 미처리 대화를 골라 주세요';
+        if (!raw.length) return res.status(400).json({ ok: false, error: none });
+        if (raw.length > DONE_MAX) return res.status(400).json({ ok: false, error: `한 번에 ${DONE_MAX}건까지 할 수 있어요` });
+        const m = new Map(); for (const x of raw) { const id = Number(x && x.id), sn = Number(x && x.seen); if (Number.isInteger(id) && id > 0) m.set(id, Number.isInteger(sn) && sn >= 0 ? sn : null); }
+        if (!m.size) return res.status(400).json({ ok: false, error: none });
+        const rows = (await pool.query(`SELECT t.*, ${LAST_IN_SQL} AS last_in_id FROM sms_threads t WHERE t.id = ANY($1::int[])`, [[...m.keys()]])).rows;
+        const by = new Map(rows.map(t => [t.id, t])); const go = []; let fresh = 0, skipped = 0;
+        for (const [id, seen] of m) {
+            const t = by.get(id); if (!t) { skipped++; continue; }
+            if (undo) { if (doneUndoWhy(t)) skipped++; else go.push(t); continue; }
+            if (!humanOf(t)) { skipped++; continue; }
+            if (seen != null && Number(t.last_in_id || 0) > seen) { fresh++; continue; }   // 고른 뒤 손님 새 글이 옴 = 그 대화는 그대로 둠
+            typingClear(t.id, req.user.id); go.push(t);
+        }
+        const cancelled = undo ? (await doneUndoMany(go, req), 0) : (await doneApplyMany(go, req)).cancelled;   // 조회 1 + 쓰기 2(되돌리기 1) + 감사 1 + 셈 1 = 건수와 무관
+        res.json({ ok: true, n: go.length, ids: go.map(t => t.id), cancelled, skipped_new: fresh, skipped, open_threads: await openCount() });
     }));
     // #1453 [읽음 표시](한 건·여럿) — 안 읽음 숫자만 없앤다(상태·사유·초안·봇 무접촉 = 답이 필요한 대화의 미처리 표시는 그대로) · 직원 누구나 · 한 번에 READ_MAX 건
     //   items [{ id, upto }] · upto = 화면이 본 마지막 손님 글 id → staff_read_at = 그 글을 받은 시각(now 로 덮지 않음 = 고르는 사이 온 새 글은 안 읽음으로 남음) · 뒤로는 안 감

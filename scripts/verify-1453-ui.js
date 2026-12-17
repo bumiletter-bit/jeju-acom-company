@@ -85,7 +85,7 @@ async function run(br, vp, dark) {
         const backList = async () => { const b = pg.locator(`#${P === 'sms' ? 'sms-th-back' : 'inb-back'}, #${P}-thread .sms-th-back`).first(); if (await b.isVisible().catch(() => false)) { vp.touch ? await b.tap() : await b.click(); await pg.waitForTimeout(500); } };
         const r0 = await rows(); const unN = r0.filter(x => x.un > 0).length;
         ok(r0.length >= 7 && unN >= 6, `[${tag} · ${ch}] 목록 ${r0.length}줄 · 안 읽은 줄 ${unN}`, r0);
-        ok(await pg.locator(`#${P}-pick`).isVisible() && !(await pg.locator(`#${P}-pickbar`).isVisible()), `[${tag} · ${ch}] 평소 = [선택] 단추만 보이고 체크 칸·고르기 줄은 안 보임`);
+        ok(await pg.locator(`#${P}-pick`).isVisible() && !(await pg.locator(`#${P}-pickbar`).isVisible()), `[${tag} · ${ch}] 평소 = [읽음 처리] 단추만 보이고 체크 칸·고르기 줄은 안 보임(#1455 이름 바뀜)`);
         // ① 열기만 → 안 읽음 그대로 · 머리 단추 = [읽음 표시](봇이 답한 대화)
         const openId = ch === 'sms' ? r0.filter(x => x.un > 0)[0].id : r0.filter(x => x.un > 0).slice(-1)[0].id;   // 문자 = 맨 위(봇 답) · 톡톡·문의 = 맨 아래 안 읽음(봇 답)
         await tap(`${L} .sms-item[data-id="${openId}"] .sms-row`); await pg.waitForTimeout(1400);
@@ -112,16 +112,17 @@ async function run(br, vp, dark) {
         await pg.waitForTimeout(1500);
         ok(((await rows()).find(x => x.id === openId) || {}).un > 0, `[${tag} · ${ch}] [되돌리기] → 그 줄 안 읽음 되살아남`);
         await backList();
-        // ③ [선택] → 체크 칸 · 줄 누름 = 고르기 · [전체 선택 n] · [읽음 표시 n]
+        // ③ [읽음 처리](#1455 · 종전 [선택]) → 막대가 찾기 줄 자리에 · 안 읽은 줄이 처음부터 모두 체크 · 줄 누름 = 고르기 · [전체 선택 n] · [읽음 표시 n]
         await tap(`#${P}-pick`); await pg.waitForTimeout(400);
-        ok(await pg.locator(`#${P}-pickbar`).isVisible() && (await pg.locator(`#${P}-pick`).textContent()).trim() === '선택 끝', `[${tag} · ${ch}] [선택] → 고르기 줄 보임 · 단추 글 「선택 끝」`);
+        ok(await pg.locator(`#${P}-pickbar`).isVisible() && !(await pg.locator(`#${P}-pick`).isVisible()) && await pg.locator(`#${P}-pick-x`).isVisible(), `[${tag} · ${ch}] [읽음 처리] → 고르기 막대가 찾기 줄 자리에(끝내기 = 막대의 [취소])`);
         const allTxt = (await pg.locator(`#${P}-pick-all`).textContent()).trim(), readTxt = (await pg.locator(`#${P}-pick-read`).textContent()).trim();
-        ok(allTxt === '전체 선택 ' + unN && readTxt === '읽음 표시' && await pg.locator(`#${P}-pick-read`).isDisabled(), `[${tag} · ${ch}] 「${allTxt}」 · 「${readTxt}」(고르기 전 = 못 누름)`);
+        ok(allTxt === '모두 풀기' && readTxt === '읽음 표시 ' + unN && !(await pg.locator(`#${P}-pick-read`).isDisabled()), `[${tag} · ${ch}] 「${allTxt}」 · 「${readTxt}」(#1455 처음부터 모두 체크)`);
+        await tap(`#${P}-pick-all`); await pg.waitForTimeout(300);   // 모두 풀고 아래부터는 종전과 같은 순서
         const geo = await pg.evaluate(([l, p]) => { const q = s => document.querySelector(s), r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }; const row = q(l + ' .sms-item .sms-row'), ck = q(l + ' .sms-ck'), bar = q('#' + p + '-pickbar'), list = q(l);
             const title = row.querySelector('.inb-title, .sms-tail, .sms-last'); const tb = title.getBoundingClientRect(), cb = ck.getBoundingClientRect();
-            return { row: r(row), ck: r(ck), all: r(q('#' + p + '-pick-all')), read: r(q('#' + p + '-pick-read')), pick: r(q('#' + p + '-pick')), barOver: bar.scrollWidth - bar.clientWidth, listOver: list.scrollWidth - list.clientWidth, docOver: document.documentElement.scrollWidth - window.innerWidth, gap: Math.round(tb.left - cb.right), role: row.getAttribute('role') }; }, [L, P]);
+            return { row: r(row), ck: r(ck), all: r(q('#' + p + '-pick-all')), read: r(q('#' + p + '-pick-read')), pick: r(q('#' + p + '-pick-x')), barOver: bar.scrollWidth - bar.clientWidth, listOver: list.scrollWidth - list.clientWidth, docOver: document.documentElement.scrollWidth - window.innerWidth, gap: Math.round(tb.left - cb.right), role: row.getAttribute('role') }; }, [L, P]);
         const minH = vp.touch ? 44 : 40;
-        ok(geo.row[1] >= 44 && geo.all[1] >= 44 && geo.read[1] >= 44 && geo.pick[1] >= minH && geo.ck[0] === 22, `[${tag} · ${ch}] 누름 크기 = 줄 ${geo.row[1]} · 전체 선택 ${geo.all[1]} · 읽음 표시 ${geo.read[1]} · 선택 ${geo.pick[1]} · 체크 칸 ${geo.ck[0]}`, geo);
+        ok(geo.row[1] >= 44 && geo.all[1] >= 44 && geo.read[1] >= 44 && geo.pick[1] >= minH && geo.ck[0] === 22, `[${tag} · ${ch}] 누름 크기 = 줄 ${geo.row[1]} · 전체 선택 ${geo.all[1]} · 읽음 표시 ${geo.read[1]} · 취소 ${geo.pick[1]} · 체크 칸 ${geo.ck[0]}`, geo);
         ok(geo.barOver <= 0 && geo.listOver <= 0 && geo.docOver <= 0 && geo.gap >= 4 && geo.role === 'checkbox', `[${tag} · ${ch}] 가로 넘침 0 · 체크 칸과 글 사이 ${geo.gap}px · role=checkbox`, geo);
         const un = (await rows()).filter(x => x.un > 0), rd = (await rows()).filter(x => x.un === 0);
         await tap(`${L} .sms-item[data-id="${un[0].id}"] .sms-row`); await tap(`${L} .sms-item[data-id="${un[1].id}"] .sms-row`); await pg.waitForTimeout(300);
@@ -129,13 +130,12 @@ async function run(br, vp, dark) {
         if (rd.length) { { const l = pg.locator(`${L} .sms-item[data-id="${rd[0].id}"] .sms-row`).first(); if (vp.touch) await l.tap({ force: true }); else await l.click({ force: true }); }   /* 못 고르는 줄(aria-disabled)도 실제로 눌러 봄 */ await pg.waitForTimeout(300); ok((await rows()).filter(x => x.picked).length === 2, `[${tag} · ${ch}] 안 읽은 글이 없는 줄은 안 골라짐`); }
         await shot(ch + '-3-pick');
         await tap(`#${P}-pick-all`); await pg.waitForTimeout(300);
-        ok((await rows()).filter(x => x.picked).length === unN && (await pg.locator(`#${P}-pick-read`).textContent()).trim() === '읽음 표시 ' + unN && (await pg.locator(`#${P}-pick-all`).textContent()).trim() === '선택 해제', `[${tag} · ${ch}] [전체 선택] = 안 읽은 ${unN}줄 전부 · 단추 「선택 해제」`);
-        // 범위를 바꾸면 선택 풀림
-        await tap(ch === 'sms' ? '#sms-scope' : '#inb-open'); await pg.waitForTimeout(900);
-        ok(!(await pg.locator(`#${P}-pickbar`).isVisible()) && (await rows()).filter(x => x.picked).length === 0, `[${tag} · ${ch}] 미처리 거름을 바꾸면 선택 풀림`);
-        await tap(ch === 'sms' ? '#sms-scope' : '#inb-open'); await pg.waitForTimeout(900);
-        await pg.waitForFunction(l => document.querySelectorAll(l + ' .sms-item').length >= 5, L, { timeout: 8000 }).catch(() => { });
-        await tap(`#${P}-pick`); await pg.waitForTimeout(300); await tap(`#${P}-pick-all`); await pg.waitForTimeout(300);
+        ok((await rows()).filter(x => x.picked).length === unN && (await pg.locator(`#${P}-pick-read`).textContent()).trim() === '읽음 표시 ' + unN && (await pg.locator(`#${P}-pick-all`).textContent()).trim() === '모두 풀기', `[${tag} · ${ch}] [전체 선택] = 안 읽은 ${unN}줄 전부 · 단추 「모두 풀기」`);
+        // #1455 고르는 동안 찾기 줄(미처리 거름)은 막대에 자리를 내줌 → [취소]로 끝내면 선택 풀림 · 다시 들어가면 모두 체크
+        ok(!(await pg.locator(ch === 'sms' ? '#sms-scope' : '#inb-open').isVisible()), `[${tag} · ${ch}] 고르는 동안 찾기 줄은 안 보임(막대가 그 자리)`);
+        await tap(`#${P}-pick-x`); await pg.waitForTimeout(500);
+        ok(!(await pg.locator(`#${P}-pickbar`).isVisible()) && (await rows()).filter(x => x.picked).length === 0, `[${tag} · ${ch}] [취소] = 선택 풀림`);
+        await tap(`#${P}-pick`); await pg.waitForTimeout(400);
         await tap(`#${P}-pick-read`);
         await pg.waitForSelector('.akm-undo.show', { timeout: 6000 }).catch(() => { });
         const t2 = await pg.evaluate(() => { const b = document.querySelector('.akm-undo'); return b ? b.querySelector('span').textContent : ''; });

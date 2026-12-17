@@ -274,8 +274,8 @@
                 <div class="ship-note" id="sms-note" role="status" hidden></div>
                 <div class="sms-tabs" id="sms-tabs" role="tablist" aria-label="손님 연락 채널" hidden></div>
                 <div class="sms-cols"><div class="sms-left">
-                <div class="sms-bar"><label class="desk-sr" for="sms-q">문자 찾기</label><input type="search" class="ship-q sms-q" id="sms-q" maxlength="40" autocomplete="off" placeholder="끝 4자리 · 전체 번호 · 글로 찾기"><button type="button" class="desk-btn sm sms-done-btn sms-staff-btn" id="sms-staff" aria-pressed="false" title="읽었어도 아직 사람 답이 필요한 대화만 봐요. 다시 누르면 전체 대화" hidden>직원 확인 <b id="sms-staff-n"></b></button><button type="button" class="desk-btn sm sms-done-btn" id="sms-scope" aria-pressed="false" title="직원이 챙겨야 하는 대화만 봐요. 다시 누르면 전체 대화">미처리 <b id="sms-open-n" hidden></b></button><button type="button" class="desk-btn sm sms-done-btn sms-pick-btn" id="sms-pick" aria-pressed="false" title="안 읽은 대화를 여럿 골라 한 번에 읽음으로 표시해요" hidden>선택</button><span class="sms-count" id="sms-count" role="status"></span><button type="button" class="desk-btn sm sms-new-btn" id="sms-new" title="번호를 적어 손님에게 먼저 문자를 보내요" hidden>문자 보내기</button></div>
-                <div class="sms-pickbar" id="sms-pickbar" role="group" aria-label="여럿 골라 읽음 표시" hidden><button type="button" class="desk-btn sm" id="sms-pick-all">전체 선택</button><button type="button" class="desk-btn sm primary" id="sms-pick-read" disabled>읽음 표시</button><span class="sms-pick-note" id="sms-pick-note" role="status"></span></div>
+                <div class="sms-bar"><label class="desk-sr" for="sms-q">문자 찾기</label><input type="search" class="ship-q sms-q" id="sms-q" maxlength="40" autocomplete="off" placeholder="끝 4자리 · 전체 번호 · 글로 찾기"><button type="button" class="desk-btn sm sms-done-btn sms-staff-btn" id="sms-staff" aria-pressed="false" title="읽었어도 아직 사람 답이 필요한 대화만 봐요. 다시 누르면 전체 대화" hidden>직원 확인 <b id="sms-staff-n"></b></button><button type="button" class="desk-btn sm sms-done-btn" id="sms-scope" aria-pressed="false" title="직원이 챙겨야 하는 대화만 봐요. 다시 누르면 전체 대화">미처리 <b id="sms-open-n" hidden></b></button><button type="button" class="desk-btn sm sms-done-btn sms-pick-btn" id="sms-pick" aria-pressed="false" title="안 읽은 대화를 한 번에 읽음으로 표시해요. 미처리 지우기도 여기서 해요" hidden>읽음 처리</button><span class="sms-count" id="sms-count" role="status"></span><button type="button" class="desk-btn sm sms-new-btn" id="sms-new" title="번호를 적어 손님에게 먼저 문자를 보내요" hidden>문자 보내기</button></div>
+                <div class="sms-pickbar" id="sms-pickbar" role="group" aria-label="여럿 골라 읽음 표시 · 미처리 지우기" hidden><button type="button" class="desk-btn sm" id="sms-pick-all">전체 선택</button><button type="button" class="desk-btn sm primary" id="sms-pick-read" disabled>읽음 표시</button><button type="button" class="desk-btn sm sms-pick-mode" id="sms-pick-mode">미처리 지우기</button><span class="sms-pick-note" id="sms-pick-note" role="status"></span><button type="button" class="desk-btn sm sms-pick-x" id="sms-pick-x" aria-label="고르기 끝내기">취소</button></div>
                 <ul class="sms-list" id="sms-list"></ul>
                 </div><div class="sms-pane" id="sms-pane"><div class="sms-pane-empty">왼쪽 목록에서 대화를 골라 주세요.</div></div></div>
                 <div class="inb-host" id="inb-host" hidden></div>
@@ -1385,7 +1385,7 @@
     //   서버에 문자 라우트가 없으면(요약이 실패하면) 알약 자체가 안 보인다 → 종전 화면 그대로
     //   #1453(대표 12/16 「열기만 해도 안 읽음이 0 이 돼 놓친다」): 위 #635 「열면 읽음」은 낡음 = 열어도 안 읽음 숫자 그대로 · 답을 보냄·[처리함]·[읽음 표시]로만 없어짐
     //     대화 머리 = 미처리면 종전 [처리함] · 미처리는 아닌데 안 읽음만 있으면 [읽음 표시] · 목록 [선택] → 줄 체크·[전체 선택 n]·[읽음 표시 n](POST /api/sms/read-many { items [{ id, upto }] } · 안 읽음 숫자만 없앰) · 토스트 [되돌리기](/api/sms/read-undo)
-    const SMS = { pick: false, sel: new Map(), readBusy: false, shown: [],   /* #1453 pick = 여럿 고르는 중 · sel = 고른 대화 id → 고른 순간의 마지막 손님 글 id · shown = 지금 화면에 그린 줄 */ scope: 'all', only: false, sum: null, sumAt: 0, sumSig: '', items: null, sig: '', err: '', q: '', qt: 0, seq: 0, lbusy: false, listAt: 0, open: 0, openRow: null, openAt: 0, thread: null, tsig: '', tseq: 0, tbusy: false, thAt: 0, sending: false, buyOpen: new Set(), texts: new Map(), filled: 0, fillText: '', newDraft: '', actAt: Date.now(), readAt: 0, itemsAt: 0, imgs: new Map(), neu: { on: false, phone: '', text: '', busy: false, touched: false, err: '' }, newOff: false };   // scope = all(전체 대화 · 기본 #660)|open(답 안 한 것만) — 이 화면 동안 기억 · only = 직원 확인이 필요한 대화만(#633 봇 실패 알약에서 올 때)
+    const SMS = { pick: false, mode: 'read', preAll: false, sel: new Map(), readBusy: false, shown: [],   /* #1453 pick = 여럿 고르는 중 · sel = 고른 대화 id → 고른 순간의 마지막 손님 글 id · shown = 지금 화면에 그린 줄 */ scope: 'all', only: false, sum: null, sumAt: 0, sumSig: '', items: null, sig: '', err: '', q: '', qt: 0, seq: 0, lbusy: false, listAt: 0, open: 0, openRow: null, openAt: 0, thread: null, tsig: '', tseq: 0, tbusy: false, thAt: 0, sending: false, buyOpen: new Set(), texts: new Map(), filled: 0, fillText: '', newDraft: '', actAt: Date.now(), readAt: 0, itemsAt: 0, imgs: new Map(), neu: { on: false, phone: '', text: '', busy: false, touched: false, err: '' }, newOff: false };   // scope = all(전체 대화 · 기본 #660)|open(답 안 한 것만) — 이 화면 동안 기억 · only = 직원 확인이 필요한 대화만(#633 봇 실패 알약에서 올 때)
     const SMS_ST = { staff_needed: ['직원 몫', 'ask'], draft: ['초안 대기', 'wait'], bot_replied: ['봇 답변', 'work'], cooldown: ['봇 답변', 'work'], staff_replied: ['직원 답변', 'done'], closed: ['끝난 대화', 'mute'], new: ['새 문자', 'mute'], ignored: ['안 봐도 됨', 'mute'] };
     // #635: 볼 것 = 안 읽은 글이 있는 대화(unread_threads) · 그중 사람 몫(needs_staff) · 안 보낸 초안이 있는 대화(drafts) — 옛 서버(칸 없음)면 종전 셈(직원 몫 + 초안 대기)
     const smsNeed = () => { const d = SMS.sum || {}, c = d.counts && typeof d.counts === 'object' ? d.counts : {}, old = !('unread_threads' in d), st = Number(d.staff_needed) || 0, dr = Number(old && 'draft' in c ? c.draft : d.drafts) || 0; return old ? { unread: st + dr, staff: st, draft: dr, old: true } : { unread: Number(d.unread_threads) || 0, staff: Number(d.needs_staff) || 0, draft: dr, old: false }; };
@@ -1825,7 +1825,7 @@
     const smsHeadBadge = t => { const w = smsWhy(t); return (t && t.biz_order ? SMS_BIZ_PILL.trim() + ' ' : '') + (w ? `<span class="desk-badge" data-k="ask">${esc(w)}</span>` : smsBadge(t.status)); };
     function smsRowHtml(x) {
         const open = SMS.open === x.id, out = smsLastDir(x) === 'out', old = smsOld(x), un = Number(x.unread) || 0;   // #1453 열어 둔 대화도 안 읽음 숫자 그대로
-        const pk = SMS.pick, can = pk && un > 0, on = can && SMS.sel.has(x.id);
+        const pk = SMS.pick, can = pk && (SMS.mode === 'clear' ? !!x.needs_staff : un > 0), on = can && SMS.sel.has(x.id);   // #1455 미처리 지우기 = 미처리 줄만 고름
         const at = x.last_at || (out ? x.last_out_at : x.last_in_at), why = smsWhy(x);
         const text = out ? (x.last_out_text || '') : (x.last_in_text || '');
         const draft = !!x.draft_text && x.status !== 'closed' && x.status !== 'ignored';   // 끝난 대화에 남은 초안은 표시하지 않는다(보낼 일이 없다)
@@ -1851,14 +1851,14 @@
             else if (SMS.openRow) items.splice(Math.min(SMS.openAt, items.length), 0, SMS.openRow);
         }
         SMS.shown = items; smsPickSync();
-        const sig = smsSig([items, SMS.scope, SMS.only, SMS.q, SMS.open, SMS.err, TYP.lsig, SMS.more, SMS.mbusy, SMS.pick, [...SMS.sel.keys()]]);
+        const sig = smsSig([items, SMS.scope, SMS.only, SMS.q, SMS.open, SMS.err, TYP.lsig, SMS.more, SMS.mbusy, SMS.pick, SMS.mode]);   // #1455 체크(sel)는 그림 열쇠에 넣지 않는다 — smsPickPaint 가 그 줄의 표시만 바꿈
         const all = (SMS.items || []).length;
         const cnt = $('sms-count'); if (cnt) cnt.textContent = SMS.err ? ''
             : SMS.oldSrv ? (items.length >= 50 && !SMS.only ? '50건까지 보여요. 끝 4자리·전체 번호나 글로 찾아보세요.' : (SMS.only ? '직원 확인만 · ' : '') + nfmt(items.length) + '건' + (SMS.only && all >= 50 ? ' · 최근 50건 안에서' : ''))   // 옛 서버(더 보기 없음)
             : SMS.only ? '직원 확인만 · ' + nfmt(items.length) + '건' + (SMS.more ? ' · 불러온 ' + nfmt(all) + '건 안에서 · 더 보기로 이어서' : '')
             : SMS.more ? (SMS.q ? '찾은 ' + nfmt(all) + '건 · 더 보기로 이어서' : '최근 ' + nfmt(all) + '건 · 더 보기로 이어서 · 끝 4자리·전체 번호·글로 찾으면 전체에서')
             : nfmt(items.length) + '건';
-        if (sig === SMS.sig && ul.firstChild) return;
+        if (sig === SMS.sig && ul.firstChild) { smsPickPaint(); return; }
         SMS.sig = sig;
         let html = items.map(smsRowHtml).join('');
         if (!html) html = SMS.err ? `<li class="desk-empty ship-empty">${esc(SMS.err)}</li>`
@@ -2263,31 +2263,68 @@
     //   눌린 뒤 = 「처리함 · 되돌리기」(done) — 다시 누르면 원래 사유로 되돌림(그 사이 손님 새 글이 왔으면 서버가 409). 서버: POST /api/sms/threads/:id/done { undo? } · 요약에 done_route 가 없는 옛 서버면 단추 숨김
     // ── #1453 여럿 골라 읽음 표시 · 대화 머리 [읽음 표시] ──
     const smsUnreadRows = () => (SMS.shown || []).filter(x => (Number(x.unread) || 0) > 0 && Number(x.last_in_id) > 0);
+    // #1455(대표 12/16 「두 번 누름으로 · 겹겹이 안 되게」): [읽음 처리] → 안 읽은 대화가 처음부터 모두 체크 → [읽음 표시 n] · 같은 막대에서 [미처리 지우기]로 바꿔 타면 체크가 전부 풀리고 미처리 줄만 고름(미리 체크·[전체 선택] 없음)
+    //   고르는 동안 막대는 찾기 줄 자리에 대신 선다(.sms-left.pk) · 끝내기 = 막대의 [취소] · 톡톡·문의 탭(ao-inbox.js)과 같은 꼴
+    const smsNeedRows = () => (SMS.shown || []).filter(x => !!x.needs_staff);
+    const smsPickRows = () => SMS.mode === 'clear' ? smsNeedRows() : smsUnreadRows();
+    const smsStampOf = x => Number(x.last_in_id) || 0;   // 고른 순간의 마지막 손님 글 — 그 뒤 온 새 글은 서버가 가려낸다
     function smsPickSync() {
         const bar = $('sms-pickbar'), pb = $('sms-pick'); if (!bar || !pb) return;
-        const okSrv = !!(SMS.sum && SMS.sum.read_route); if (!okSrv && SMS.pick) { SMS.pick = false; SMS.sel.clear(); }
-        const rows = smsUnreadRows(), ids = new Set(rows.map(x => x.id));
-        for (const k of [...SMS.sel.keys()]) if (!ids.has(k)) SMS.sel.delete(k);   // 그 사이 읽음이 됐거나 목록에서 빠진 줄
-        const n = SMS.sel.size, all = rows.length > 0 && n === rows.length;
-        pb.hidden = !okSrv; pb.setAttribute('aria-pressed', String(SMS.pick)); pb.textContent = SMS.pick ? '선택 끝' : '선택'; bar.hidden = !SMS.pick;
-        const a = $('sms-pick-all'), r = $('sms-pick-read');
-        a.textContent = all ? '선택 해제' : '전체 선택' + (rows.length ? ' ' + nfmt(rows.length) : ''); a.disabled = !rows.length || SMS.readBusy;
-        r.textContent = '읽음 표시' + (n ? ' ' + nfmt(n) : ''); r.disabled = !n || SMS.readBusy; if (SMS.readBusy) r.setAttribute('aria-busy', 'true'); else r.removeAttribute('aria-busy');
-        $('sms-pick-note').textContent = !SMS.items ? '' : rows.length ? '불러온 목록에서 안 읽은 대화만 골라요' : '안 읽은 대화가 없어요';
+        const okSrv = !!(SMS.sum && SMS.sum.read_route), okMany = !!(SMS.sum && SMS.sum.done_many_route); if (!okSrv && SMS.pick) smsPickOff();
+        if (SMS.pick && SMS.mode === 'clear' && !okMany) SMS.mode = 'read';
+        const clear = SMS.mode === 'clear', rows = smsPickRows(), ids = new Set(rows.map(x => x.id));
+        if (SMS.pick && SMS.preAll && SMS.items) { SMS.preAll = false; if (!clear) rows.forEach(x => SMS.sel.set(x.id, smsStampOf(x))); }   // 들어올 때 한 번만 — 뒤에 온 새 글·손으로 푼 줄은 다시 체크하지 않는다
+        for (const k of [...SMS.sel.keys()]) if (!ids.has(k)) SMS.sel.delete(k);   // 그 사이 읽음·처리가 됐거나 목록에서 빠진 줄
+        const n = SMS.sel.size, all = rows.length > 0 && n === rows.length, busy = !!SMS.readBusy;
+        pb.hidden = !okSrv; pb.setAttribute('aria-pressed', String(SMS.pick)); bar.hidden = !SMS.pick; bar.dataset.mode = SMS.mode;
+        if (bar.parentNode) bar.parentNode.classList.toggle('pk', SMS.pick);
+        const a = $('sms-pick-all'), r = $('sms-pick-read'), md = $('sms-pick-mode');
+        a.hidden = clear; a.textContent = all ? '모두 풀기' : '전체 선택' + (rows.length ? ' ' + nfmt(rows.length) : ''); a.disabled = !rows.length || busy;
+        r.textContent = (clear ? '미처리 지우기' : '읽음 표시') + (n ? ' ' + nfmt(n) : ''); r.disabled = !n || busy; if (busy) r.setAttribute('aria-busy', 'true'); else r.removeAttribute('aria-busy');
+        md.hidden = !okMany; md.textContent = clear ? '읽음 처리' : '미처리 지우기'; md.disabled = busy;
+        md.title = clear ? '안 읽은 대화를 읽음으로 표시하는 쪽으로 돌아가요' : '전화 등으로 이미 처리한 미처리 대화를 골라 미처리에서 빼요';
+        $('sms-pick-note').textContent = !SMS.items ? '' : clear ? (rows.length ? '뺄 미처리만 골라요' : '미처리 대화가 없어요') : (rows.length ? '남길 대화는 눌러서 빼요' : '안 읽은 대화가 없어요');
         const ul = $('sms-list'); if (ul) ul.classList.toggle('picking', SMS.pick);
     }
-    function smsPickOff() { SMS.pick = false; SMS.sel.clear(); }
-    function smsPickSet(on) { SMS.pick = !!on; SMS.sel.clear(); SMS.sig = ''; smsRenderList(); }
+    function smsPickPaint() { if (!SMS.pick) return; for (const li of document.querySelectorAll('#sms-list > .sms-item')) { const on = SMS.sel.has(Number(li.dataset.id)); if (li.classList.contains('picked') !== on) { li.classList.toggle('picked', on); const r = li.firstElementChild; if (r) r.setAttribute('aria-checked', String(on)); } } }   // 바뀐 줄의 class·aria 만(다시 그리기 없음)
+    function smsPickOff() { SMS.pick = false; SMS.mode = 'read'; SMS.preAll = false; SMS.sel.clear(); const b = $('sms-pickbar'); if (b && b.parentNode) b.parentNode.classList.remove('pk'); }
+    function smsPickSet(on) { SMS.pick = !!on; SMS.mode = 'read'; SMS.preAll = !!on; SMS.sel.clear(); SMS.sig = ''; smsRenderList(); const f = $(on ? 'sms-pick-read' : 'sms-pick'); if (f && !f.disabled && !f.hidden) f.focus({ preventScroll: true }); }
+    function smsPickMode(m) { if (!SMS.pick || SMS.readBusy) return; SMS.mode = m === 'clear' ? 'clear' : 'read'; SMS.preAll = SMS.mode === 'read'; SMS.sel.clear(); SMS.sig = ''; smsRenderList(); }   // 바꿔 탈 때 체크는 넘어가지 않는다
     function smsPickToggle(id) {
-        const x = smsUnreadRows().find(i => i.id === id);
-        if (!x) { showToast('안 읽은 글이 없는 대화예요'); return; }
-        if (SMS.sel.has(id)) SMS.sel.delete(id); else SMS.sel.set(id, Number(x.last_in_id));   // 고른 순간의 마지막 손님 글 — 그 뒤 온 새 글은 안 읽음으로 남는다
-        SMS.sig = ''; smsRenderList();
+        const x = smsPickRows().find(i => i.id === id);
+        if (!x) { showToast(SMS.mode === 'clear' ? '미처리가 아닌 대화예요' : '안 읽은 글이 없는 대화예요'); return; }
+        if (SMS.sel.has(id)) SMS.sel.delete(id); else SMS.sel.set(id, smsStampOf(x));
+        smsPickSync(); smsPickPaint();
     }
     function smsPickAll() {
+        if (SMS.mode === 'clear') return;   // 미처리 지우기에는 [전체 선택]이 없다(답 못 한 손님을 통째로 지우는 실수 막이)
         const rows = smsUnreadRows();
-        if (rows.length && SMS.sel.size === rows.length) SMS.sel.clear(); else rows.forEach(x => { if (!SMS.sel.has(x.id)) SMS.sel.set(x.id, Number(x.last_in_id)); });
-        SMS.sig = ''; smsRenderList();
+        if (rows.length && SMS.sel.size === rows.length) SMS.sel.clear(); else rows.forEach(x => { if (!SMS.sel.has(x.id)) SMS.sel.set(x.id, smsStampOf(x)); });
+        smsPickSync(); smsPickPaint();
+    }
+    // 미처리 여럿 지우기 = [처리함] 여럿(서버 /api/sms/done-many · 한 건 [처리함]과 같은 처리) · 확인 창 없이 [되돌리기] · 취소된 봇 답은 되돌려도 다시 안 나감 → 건수를 알림
+    async function smsDoneMany(items) {   // items [{ id, seen }]
+        if (SMS.readBusy || !items.length) return;
+        SMS.readBusy = true; smsPickSync();
+        let n = 0, fresh = 0, cancelled = 0, ids = [], msg = '';
+        try {
+            for (let i = 0; i < items.length; i += 200) {
+                const r = await api('/api/sms/done-many', 'POST', { items: items.slice(i, i + 200) });
+                if (r && r.ok === false) throw new Error(r.error || '다시 시도해 주세요');
+                n += Number(r && r.n) || 0; fresh += Number(r && r.skipped_new) || 0; cancelled += Number(r && r.cancelled) || 0; ids = ids.concat(r && Array.isArray(r.ids) ? r.ids : []);
+            }
+        } catch (e) { msg = (e && e.message) || '다시 시도해 주세요'; }
+        SMS.readBusy = false;
+        if (msg && !n) { showToast('미처리에서 빼지 못했어요: ' + msg, '', 5000); smsPickSync(); return; }
+        const text = (n ? nfmt(n) + '건을 미처리에서 뺐어요' : '미처리에서 뺀 대화가 없어요') + (fresh ? ' · 그 사이 새 글이 온 ' + nfmt(fresh) + '건은 남겼어요' : '') + (cancelled ? ' · 보내려던 봇 답 ' + nfmt(cancelled) + '건은 취소했어요(되돌려도 다시 보내지 않아요)' : '') + (msg ? ' · 나머지는 하지 못했어요' : '');
+        smsUndoToast(text, n && ids.length ? () => smsDoneManyUndo(ids) : null);
+        smsPickOff(); smsReadAfter();
+    }
+    async function smsDoneManyUndo(ids) {
+        let back = 0, err = false;
+        try { for (let i = 0; i < ids.length; i += 200) { const r = await api('/api/sms/done-many', 'POST', { undo: true, items: ids.slice(i, i + 200).map(id => ({ id })) }); if (r && r.ok === false) { err = true; break; } back += Number(r && r.n) || 0; } } catch (e) { err = true; }
+        showToast(err && !back ? '되돌리지 못했어요. 다시 해 주세요' : back < ids.length ? nfmt(back) + '건을 미처리로 되돌렸어요 · 그 사이 손님 글이 오거나 답한 대화는 그대로 뒀어요' : '미처리로 되돌렸어요', '', back < ids.length ? 5000 : undefined);
+        smsReadAfter();
     }
     const smsUndoToast = (m, fn) => { if (fn && typeof window.AkmUndoToast === 'function') window.AkmUndoToast(m, fn); else showToast(m, '', 4000); };
     function smsReadAfter() { SMS.sig = ''; smsRenderList(); smsSummary(); smsList(true); if (SMS.open) { SMS.tsig = ''; smsThread(true); } S.inboxAt = 0; loadInbox(); }
@@ -2494,7 +2531,9 @@
             if (e.target.closest('#sms-done')) { if ($('sms-done').dataset.act === 'read') smsReadOpen(); else smsDone(); return; }
             if (e.target.closest('#sms-pick')) { smsPickSet(!SMS.pick); return; }   // #1453
             if (e.target.closest('#sms-pick-all')) { smsPickAll(); return; }
-            if (e.target.closest('#sms-pick-read')) { smsReadMark([...SMS.sel].map(([id, upto]) => ({ id, upto })), true); return; }
+            if (e.target.closest('#sms-pick-read')) { if (SMS.mode === 'clear') smsDoneMany([...SMS.sel].map(([id, seen]) => ({ id, seen }))); else smsReadMark([...SMS.sel].map(([id, upto]) => ({ id, upto })), true); return; }
+            if (e.target.closest('#sms-pick-mode')) { smsPickMode(SMS.mode === 'clear' ? 'read' : 'clear'); return; }
+            if (e.target.closest('#sms-pick-x')) { smsPickSet(false); return; }
             if (e.target.closest('.sms-empty-go')) { smsScope('all'); return; }
             if (e.target.closest('.sms-more')) { smsMore(); return; }   // #730
             { const tk = e.target.closest('.sms-trk'); if (tk) { copyText(tk.dataset.trk, tk.dataset.ono ? '주문번호를 복사했어요' : '송장번호를 복사했어요', tk); return; } }   // #644 · #1155 주문번호 단추도 같은 길

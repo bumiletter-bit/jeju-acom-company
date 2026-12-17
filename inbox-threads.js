@@ -90,17 +90,28 @@ module.exports = function mountInboxThreads(app, deps) {
     async function readMark(ch, key) { const x = (await pool.query(`SELECT ${iso('read_at')} AS at, forced_unread FROM ${T.reads} WHERE ch = $1 AND tkey = $2`, [ch, String(key)])).rows[0]; return x ? { at: x.at, forced: !!x.forced_unread } : null; }
     // #660·#661 「확인」 = reviewed_at(「확인 필요 문의」 칸의 [확인]과 같은 표식) — 손님 새 글이 오기 전까지 숫자(안 읽음·답 안 한 것)에서 뺀다. undo = 표식만 지움(읽음은 그대로)
     //   톡톡: 판정하는 줄(lq)에 찍는다 · undo 는 그 줄부터 뒤 줄 전부 비움(뒤에 온 입장 글에 찍힌 옛 표식 포함)
-    async function setDone(ch, key, name, undo, talk) {
+    // #1455(대표 12/16 「느려지지 않게」): 여럿을 한 번에 — list [{ key, uid?, rowId? }](톡톡 = uid·rowId 필요) · 한 건 [확인]도 원소 1개로 이 함수를 쓴다(SQL 수는 건수와 무관: 표식 1 + 읽음 1)
+    //   두 직원이 같은 대화들을 동시에 묶음 처리해도 서로 물리지 않게 = 줄을 늘 id 순으로 잠근 뒤 쓴다(같은 문장 안 ORDER BY … FOR UPDATE · SQL 수 그대로)
+    //   opt.upto(묶음 길만) = 읽음 시각을 대화마다 「본 데까지」(x.readAt · 지금보다 늦지 않게 · 더 늦은 표식이면 그대로 = read-many 와 같은 뜻) — 목록 기억(30초) 사이에 온 새 글이 안 읽음에서 사라지지 않게 · 한 건 [확인]은 종전대로 NOW()
+    async function setDoneMany(ch, list, name, undo, opt) {
+        if (!list.length) return;
+        list = list.slice().sort((a, b) => String(a.key) < String(b.key) ? -1 : 1);
         if (ch === 'talk') {
-            if (undo) await pool.query(`UPDATE ${T.logs} SET reviewed_at = NULL, reviewed_by = NULL WHERE user_id = $1 AND id >= $2`, [talk.uid, talk.rowId]);
-            else await pool.query(`UPDATE ${T.logs} SET reviewed_at = NOW(), reviewed_by = $2 WHERE id = $1`, [talk.rowId, clip(name, 50)]);
+            if (undo) await pool.query(`UPDATE ${T.logs} SET reviewed_at = NULL, reviewed_by = NULL WHERE id IN (SELECT m.id FROM ${T.logs} m JOIN unnest($1::text[], $2::int[]) AS v(uid, rid) ON m.user_id = v.uid AND m.id >= v.rid ORDER BY m.id FOR UPDATE OF m)`, [list.map(x => String(x.uid)), list.map(x => Number(x.rowId))]);
+            else await pool.query(`UPDATE ${T.logs} SET reviewed_at = NOW(), reviewed_by = $2 WHERE id IN (SELECT id FROM ${T.logs} WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE)`, [list.map(x => Number(x.rowId)), clip(name, 50)]);
             talkInvalidate();   // #702 [확인]·되돌리기 뒤 즉시
         } else {
             const P = POST[ch];
-            await pool.query(`UPDATE ${P.table()} SET reviewed_at = ${undo ? 'NULL' : 'NOW()'}, reviewed_by = $2 WHERE ${P.id}::text = $1`, [String(key), undo ? null : clip(name, 50)]);
+            await pool.query(`UPDATE ${P.table()} SET reviewed_at = ${undo ? 'NULL' : 'NOW()'}, reviewed_by = $2 WHERE ${P.id} IN (SELECT ${P.id} FROM ${P.table()} WHERE ${P.id}::text = ANY($1::text[]) ORDER BY ${P.id} FOR UPDATE)`, [list.map(x => String(x.key)), undo ? null : clip(name, 50)]);
         }
-        if (!undo) await setRead(ch, key, name, false);
+        if (!undo) {   // setRead(·, false) 와 같은 표식을 한 문장으로(열쇠 순)
+            const up = !!(opt && opt.upto);
+            await pool.query(`INSERT INTO ${T.reads} (ch, tkey, read_at, read_by, forced_unread) SELECT $1, v.k, ${up ? 'LEAST(NOW()::timestamp, COALESCE(v.u::timestamp, NOW()::timestamp))' : 'NOW()'}, $2, false FROM unnest($3::text[], $4::text[]) AS v(k, u) ORDER BY v.k
+                ON CONFLICT (ch, tkey) DO UPDATE SET read_at = ${up ? `GREATEST(${T.reads}.read_at, EXCLUDED.read_at)` : 'NOW()'}, read_by = EXCLUDED.read_by, forced_unread = EXCLUDED.forced_unread`, [ch, clip(name, 50), list.map(x => String(x.key)), list.map(x => (up && x.readAt) || null)]);
+            if (ch === 'talk') talkInvalidate();
+        }
     }
+    const setDone = (ch, key, name, undo, talk) => setDoneMany(ch, [{ key, uid: talk && talk.uid, rowId: talk && talk.rowId }], name, undo);
     const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;   // 이 모듈이 내주는 시각 글자 꼴(iso()) — 읽음 표시의 upto·되돌리기 prev 가 이 꼴일 때만 받는다
     const tsOf = v => (typeof v === 'string' && ISO_RE.test(v)) ? v.slice(0, 19).replace('T', ' ') : null;   // → timestamp(시간대 없음 · UTC 값) 글자
     async function setRead(ch, key, name, undo) {
@@ -193,8 +204,10 @@ module.exports = function mountInboxThreads(app, deps) {
                 unread: ad ? 0 : x.unread, state: handled ? 'staff' : x.answered ? 'ai' : 'open', why: (x.answered || staff.length) ? '' : entry ? '상품 페이지에서 들어온 자동 글' : botSilent(x.bot_response),
                 needs_reply: needs, done, has_draft: dk.has(x.tkey), can_send: !talkCannot(x.user_id, Number(x.sage) || age) };
             if (th.unread > 0 && upto) th.read_upto = upto;   // #1453 안 읽은 글이 있을 때만
+            if (needs) th.seen_id = x.id;   // #1455 미처리 줄만 · 판정 줄 번호(묶음 [확인]이 「고른 뒤 새 글」을 줄 번호로도 가려냄)
             if (c === 'talk' && x.ts === 'biz') th.store = 'biz';   // #1201 직영몰(사업자몰) 손님 = 판정 줄(l)의 talk_store(톡톡봇이 적음) · 아니면 칸 없음 = 종전 응답 그대로
             // 「확인 필요 문의」 칸이 쓰는 줄(응답 JSON 에는 안 실림 — 셀 수 없는 칸)
+            Object.defineProperty(th, '_uid', { value: x.user_id });   // #1455 묶음 [확인]이 대화마다 다시 조회하지 않게(응답 JSON 에는 안 실림)
             Object.defineProperty(th, '_bot', { value: { b: String(x.bot_response || ''), msg } });   // #676 봇 실패 판정 재료(응답 JSON 에는 안 실림)
             Object.defineProperty(th, '_card', { value: { kind: 'talk', id: x.id, tkey: x.tkey, at: x.at, item: th.sub, state: th.state, why: th.why, question: clip(msg === PHOTO_ONLY ? '사진' : msg, 600), answer: clip(bot, 1200), staff: clip(String(x.staff_response || '').trim(), 1200), scenario: x.scenario_name || '', seen_by: x.reviewed_by || '' } });
             out.push(th);
@@ -572,13 +585,51 @@ module.exports = function mountInboxThreads(app, deps) {
         if (n && writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: { ch: c, read_mark_undo: n, ids: del.concat(ids).slice(0, 20) } }, source: 'inbox_threads', actor: who(req) }).catch(() => { });
         res.json({ ok: true, n, skipped: total - n, counts: n ? await cntSoon() : countsPeek() });
     }));
-    // #660 「확인」 — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(undo = 되돌림). 응답에 바뀐 탭 숫자를 같이 준다
-    app.post('/api/inbox/done', authMiddleware, wrap(async (req, res) => {
-        const b = req.body || {}; const c = chOf(b.ch), id = String(b.id == null ? '' : b.id), undo = b.undo === true || b.undo === 'true' || b.undo === 1;
+    // #1455 [확인] 한 건(/api/inbox/done)과 묶음(/api/inbox/done-many)이 같이 쓰는 처리 — 뜻이 갈리지 않게 여기 한 곳
+    async function doneOne(c, id, name, undo) {
         let talk = null;
         if (c === 'talk') { const d = await talkDetail(id); talk = { uid: d.last.user_id, rowId: d.lq.id }; }
         else { if (!POST[c].okId(id)) throw bad(400, '어느 문의인지 알 수 없어요'); await postRow(c, id); }
-        await setDone(c, id, who(req).name, undo, talk); cntInvalidate();
+        await setDone(c, id, name, undo, talk);
+    }
+    // #1455(대표 12/16) 미처리 여럿 지우기 — 고른 미처리 대화를 한 번에 [확인](한 건 [확인]과 같은 setDoneMany) · 직원 누구나 · 한 번에 READ_MAX 건
+    //   body { ch, items [{ id, seen }], undo? } · seen = 고른 순간 화면이 본 그 대화의 last_at → 지금 값과 다르면(그 사이 손님 새 글·답) 건너뜀(skipped_new)
+    //   지금 미처리(needs_reply)가 아닌 대화는 건너뜀 · undo = [확인]만 된 대화(답은 없음)만 되돌림
+    //   「느려지지 않게」: 판정은 목록 한 번(톡톡 = 30초 기억 → 그 사이 온 새 글은 seen·seen_id 대조와 「본 데까지」 읽음 시각으로 지킴 · 판정 줄 id·손님 값은 목록 줄의 숨은 칸 _card.id·_uid)으로 하고 쓰기는 setDoneMany 한 번 — 건수가 늘어도 SQL 수는 그대로(목록 밖 대화만 5건까지 따로 확인)
+    //   응답 { n, ids(한 것 = 되돌리기 재료), skipped_new, skipped, counts }
+    app.post('/api/inbox/done-many', authMiddleware, wrap(async (req, res) => {
+        const b = req.body || {}; const c = chOf(b.ch); const raw = Array.isArray(b.items) ? b.items : []; const undo = b.undo === true;
+        if (!raw.length) throw bad(400, undo ? '되돌릴 것이 없어요' : '지울 미처리 대화를 골라 주세요');
+        if (raw.length > READ_MAX) throw bad(400, `한 번에 ${READ_MAX}건까지 할 수 있어요`);
+        const want = new Map(), wantId = new Map(); for (const x of raw) { const id = String(x && x.id != null ? x.id : ''); if (readIdOk(c, id)) { want.set(id, x && typeof x.seen === 'string' ? x.seen.slice(0, 40) : null); const sid = Number(x && x.seen_id); if (Number.isInteger(sid) && sid > 0) wantId.set(id, sid); } }   // seen_id = 고른 순간 화면이 본 판정 줄 번호(톡톡 · 같은 초에 온 새 글도 가려냄 · 옛 화면은 안 보냄 = seen 만 대조)
+        if (!want.size) throw bad(400, undo ? '되돌릴 것이 없어요' : '지울 미처리 대화를 골라 주세요');
+        const list = c === 'talk' ? await talkThreads({ scope: 'all' }) : await postThreads(c, { scope: 'all' });
+        const by = new Map(list.map(th => [String(th.id), th]));
+        let far = 0; for (const id of want.keys()) { if (by.has(id) || far >= 5) continue; far++; try { const d = c === 'talk' ? await talkDetail(id) : await postDetail(c, id); by.set(id, c === 'talk' ? Object.assign({}, d.thread, { _uid: d.last.user_id, _card: { id: d.lq.id, at: d.lq.at } }) : d.thread); } catch (e) { /* 없는 대화 = 건너뜀 */ } }
+        const go = []; let fresh2 = 0, skipped = 0;
+        for (const [id, seen] of want) {
+            const th = by.get(id);
+            if (!th) { skipped++; continue; }
+            if (undo) { if (!(th.done && th.state !== 'done' && th.state !== 'staff')) { skipped++; continue; } }
+            else {
+                if (!th.needs_reply) { skipped++; continue; }
+                if ((seen != null && String(th.last_at || '') !== seen) || (c === 'talk' && wantId.has(id) && Number(th._card && th._card.id) !== wantId.get(id))) { fresh2++; continue; }   // 고른 뒤 손님 새 글이 옴 = 그 대화는 그대로 둠
+            }
+            if (c === 'talk' && !(th._uid && th._card && th._card.id)) { skipped++; continue; }
+            go.push({ key: id, uid: th._uid, rowId: th._card && th._card.id, readAt: c === 'talk' ? tsOf(th.read_upto || (th._card && th._card.at) || th.last_at) : null });   // 톡톡 읽음 시각 = 안 읽은 글이 있으면 그 마지막 글 · 없으면 판정 줄의 손님 글 시각(직원 답 시각 아님) · 문의는 표식만 있으면 읽음이라 지금
+        }
+        const ids = go.map(x => x.key);
+        if (ids.length) {
+            await setDoneMany(c, go, who(req).name, undo, { upto: true });
+            cntInvalidate();
+            if (writeAudit) await writeAudit({ action: 'update', targetType: 'inbox_thread', targetId: null, changes: { after: Object.assign({ ch: c, ids: ids.slice(0, 20) }, undo ? { done_many_undo: ids.length } : { done_many: ids.length, skipped_new: fresh2 }) }, source: 'inbox_threads', actor: who(req) }).catch(() => { });
+        }
+        res.json({ ok: true, n: ids.length, ids, skipped_new: fresh2, skipped, counts: ids.length ? await cntSoon() : countsPeek() });
+    }));
+    // #660 「확인」 — 그 대화를 손님 새 글이 오기 전까지 숫자에서 뺀다(undo = 되돌림). 응답에 바뀐 탭 숫자를 같이 준다
+    app.post('/api/inbox/done', authMiddleware, wrap(async (req, res) => {
+        const b = req.body || {}; const c = chOf(b.ch), id = String(b.id == null ? '' : b.id), undo = b.undo === true || b.undo === 'true' || b.undo === 1;
+        await doneOne(c, id, who(req).name, undo); cntInvalidate();
         // #1449 새 숫자 셈을 DONE_WAIT 까지만 기다린다 — 넘으면 counts: null 로 먼저 답함(화면은 null 이면 /api/inbox/counts 로 채움 = 돌고 있는 같은 셈을 같이 기다림 · 숫자 값·맞는 시각은 종전과 같고 [확인] 단추만 먼저 풀림)
         const cp = countsCached(); cp.catch(() => { });
         res.json({ ok: true, done: !undo, counts: CNT_TTL > 0 ? await Promise.race([cp, new Promise(r => { const t = setTimeout(() => r(null), DONE_WAIT); if (t.unref) t.unref(); })]) : await cp });

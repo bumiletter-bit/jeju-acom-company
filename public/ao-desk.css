@@ -1280,6 +1280,7 @@ body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibil
 .sms-win { display: flex; flex-direction: column; min-height: 0; min-width: 0; width: 100%; max-width: 1180px; background: var(--d-card); color: var(--d-ink); animation: sms-win-in 220ms var(--d-ease); }
 @keyframes sms-win-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
 .sms-win > .desk-tool-head { flex: none; margin: 0; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--d-line); }
+.sms-win > .desk-tool-head > b { flex: none; white-space: nowrap; }   /* #1455 폰 폭에서 「손님 연/락」 두 줄로 꺾이던 것 → 제목은 한 줄 · 옆 설명 글(span)이 줄어든다 */
 .sms-win > .ship-note { flex: none; margin: 10px 16px 0; }
 .sms-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
 .sms-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--d-line); }
