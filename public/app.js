@@ -9300,21 +9300,20 @@ function renderCardTransactions() {
         const catSlug = categorySlug(catName);
         const dateStr = (tx.transaction_date || '').toString().split('T')[0];
         const categoryOptions = EXPENSE_CATEGORIES.map(c =>
-            `<option value="${c.name}" ${c.name === catName ? 'selected' : ''}>${c.name}</option>`
+            `<option value="${c.name}" ${c.name === catName ? 'selected' : ''}${c.detail ? ` title="${escapeHtml(c.detail)}"` : ''}>${c.name}</option>`
         ).join('');
 
+        // #1457(대표 12/17 「카테고리 들어가면 줄이 삐뚤어지는데 일정하도록」): 분류 밑 설명 글(한 줄·두 줄·빈 줄로 달라 줄 높이가 갈리고 select 가 위로 밀리던 것)을 줄에서 빼고 title 로만 — 모든 줄이 한 줄 높이 · 칸 가운데 선이 맞음
         const categoryCell = isAccountant
-            ? `<div class="card-category-cell">
+            ? `<div class="card-category-cell"${catDetail ? ` title="${escapeHtml(catDetail)}"` : ''}>
                  <span class="card-category-badge cat-${catSlug}">${catName}</span>
-                 ${catDetail ? `<div class="card-tx-cat-detail">${escapeHtml(catDetail)}</div>` : ''}
                </div>`
             : `<div class="card-category-cell">
-                 <select class="card-tx-category" data-id="${tx.id}">${categoryOptions}</select>
-                 <div class="card-tx-cat-detail">${escapeHtml(catDetail)}</div>
+                 <select class="card-tx-category" data-id="${tx.id}" aria-label="카테고리"${catDetail ? ` title="${escapeHtml(catDetail)}"` : ''}>${categoryOptions}</select>
                </div>`;
 
         const memoCell = isAccountant
-            ? `<span>${escapeHtml(tx.memo || '')}</span>`
+            ? `<span class="card-tx-memo-text" title="${escapeHtml(tx.memo || '')}">${escapeHtml(tx.memo || '')}</span>`
             : `<input type="text" class="card-tx-memo" data-id="${tx.id}" value="${escapeHtml(tx.memo || '')}" placeholder="메모">`;
 
         const processed = !!tx.is_processed;
@@ -9327,12 +9326,12 @@ function renderCardTransactions() {
             : `<button class="btn-icon-delete" onclick="deleteCardTransaction(${tx.id})" title="삭제">🗑</button>`;
 
         return `<tr>
-            <td>${dateStr}</td>
-            <td>${escapeHtml(tx.merchant_name)}</td>
-            <td style="text-align:right;font-weight:600;">${amount.toLocaleString()}</td>
-            <td>${categoryCell}</td>
-            <td>${memoCell}</td>
-            <td>${statusCell}</td>
+            <td class="card-tx-date">${dateStr}</td>
+            <td class="card-tx-merchant" title="${escapeHtml(tx.merchant_name)}">${escapeHtml(tx.merchant_name)}</td>
+            <td class="card-tx-amt" style="text-align:right;font-weight:600;">${amount.toLocaleString()}</td>
+            <td class="card-tx-cat">${categoryCell}</td>
+            <td class="card-tx-memo-col">${memoCell}</td>
+            <td class="card-tx-status">${statusCell}</td>
             <td class="card-action-col">${actionCell}</td>
         </tr>`;
     }).join('');
@@ -9352,9 +9351,8 @@ function renderCardTransactions() {
         tbody.querySelectorAll('.card-tx-category').forEach(sel => {
             sel.addEventListener('change', async () => {
                 const newCat = sel.value;
-                // 세부내용 즉시 반영
-                const detailEl = sel.closest('.card-category-cell')?.querySelector('.card-tx-cat-detail');
-                if (detailEl) detailEl.textContent = getCardCategoryDetail(newCat);
+                // 세부내용 즉시 반영(#1457 줄 밑 글 → select 의 title)
+                sel.title = getCardCategoryDetail(newCat);
                 try {
                     await api(`/api/card-transactions/${sel.dataset.id}`, 'PUT', { category: newCat });
                     const tx = cardTxAll.find(t => t.id === Number(sel.dataset.id));

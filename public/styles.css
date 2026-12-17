@@ -3903,6 +3903,14 @@ textarea.form-input {
 .card-tx-table th { background: #E6F0FA; color: #0066CC; }
 .card-tx-table input.card-tx-memo { width: 100%; padding: 5px 8px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 13px; }
 .card-tx-table select.card-tx-category { padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 13px; background: #fff; }
+/* #1457 카드이용내역 줄 높이 일정 — 모든 칸 한 줄(날짜·처리상태 안 꺾임 · 긴 가맹점·메모 글은 말줄임 + title) · 칸 가운데 선 맞춤 · 분류 설명은 select title 로만 */
+.card-tx-table tbody td { vertical-align: middle; }
+.card-tx-table td.card-tx-date, .card-tx-table td.card-tx-amt, .card-tx-table td.card-tx-status { white-space: nowrap; }
+.card-tx-table td.card-tx-merchant { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-tx-table td.card-tx-memo-col { min-width: 160px; }
+.card-tx-table .card-tx-memo-text { display: block; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-tx-table select.card-tx-category { max-width: 100%; }
+.card-tx-table .card-category-badge { white-space: nowrap; }
 .card-tx-table .btn-icon-delete { background: none; border: none; cursor: pointer; font-size: 16px; padding: 2px 6px; opacity: 0.6; }
 .card-tx-table .btn-icon-delete:hover { opacity: 1; }
 .card-tx-table .btn-link { padding: 4px 10px; background: #0066CC; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; }
