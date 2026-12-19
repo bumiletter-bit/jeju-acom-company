@@ -159,6 +159,9 @@
     const outNote = r => { const x = outSaved(r); if (!x || x.kind !== 'cash' || !x.indiv || x.service) return ''; const b = String(x.out_b || ''), k = String(x.out_k || ''), cb = digits(x.cells[1]) || digits(x.cells[10]), ck = digits(x.cells[10]); const t = [digits(b) && digits(b) !== cb ? `보내는 분 번호 ${b}` : '', digits(k) && digits(k) !== ck ? `구매자 연락처 ${k}` : ''].filter(Boolean).join(' · '); return t ? `택배 양식에는 ${t} 로 나가요` : ''; };   /* #1150 줄 값과 다른 칸만 적음(#1149 = 같으면 out_b·out_k 가 null 로 옴) */
     const numOf = r => r.kind === 'cash' ? (r.cells[6] || r.cells[10]) : r.key;
     const shortOpt = s => String(s || '').replace(/\s*\/\s*상품 및 과수:\s*/, ' · ');
+    // #1460(대표 12/19 「수량 화면 좀 다르게 · 눈에 튀게」) 현금 줄 수량 2박스 이상 = 줄 머리 알약 + 고치기 판 수량 칸 색(2~4 호박 · 5 이상 빨강) · 화면만(저장값·판정 무관)
+    const qtyCls = n => { n = parseInt(n, 10) || 0; return n >= 5 ? ' q5' : n >= 2 ? ' q2' : ''; };
+    const qtyPill = r => { if (!r || r.kind !== 'cash') return ''; const q = qtyCls(r.cells && r.cells[5]); return q ? `<span class="om-pill k-qty${q}">${esc(String(parseInt(r.cells[5], 10)))}박스</span>` : ''; };   /* 목록 줄 머리(이름 옆) · 아래 글 줄은 말줄임이라 수량이 잘림 */
     const previewOf = r => r.kind === 'cash' ? [shortOpt(r.cells[4]), r.cells[5] ? r.cells[5] + '박스' : '', r.cells[8]].filter(Boolean).join(' · ') : lineView(r.line);
 
     // ── 창 틀 ─────────────────────────────────────────
@@ -1002,7 +1005,7 @@
         return `<li class="om-item k-${p.k}${on ? ' picked' : ''}" data-id="${esc(r.id)}">
             <div class="om-row">${ck}
               <${isOpen ? 'button type="button" class="om-open" data-act="edit"' : 'div class="om-open"'} aria-label="${esc(label)}">
-                <span class="om-r1">${nm ? `<b class="om-nm">${esc(nm)}</b>` : ''}${l4 ? `<span class="om-l4">…${esc(l4)}</span>` : ''}${r.kind === 'cash' ? cashPill(r) : ''}<span class="om-pill k-${p.k}">${esc(p.t)}</span><span class="om-who">${esc(who)}</span></span>
+                <span class="om-r1">${nm ? `<b class="om-nm">${esc(nm)}</b>` : ''}${l4 ? `<span class="om-l4">…${esc(l4)}</span>` : ''}${r.kind === 'cash' ? cashPill(r) + qtyPill(r) : ''}<span class="om-pill k-${p.k}">${esc(p.t)}</span><span class="om-who">${esc(who)}</span></span>
                 <span class="om-line">${esc(previewOf(r) || '(빈 줄)')}</span>
               </${isOpen ? 'button' : 'div'}>
               ${act}
@@ -1349,7 +1352,7 @@
         if (f.kind === 'option') {
             input = `<button type="button" class="om-combo" id="${id}" data-cact="opt" data-ri="${ri}" aria-haspopup="dialog"${aria}><span>${v ? esc(shortOpt(optBase(v))) + (OM.catalog && !OM.catalog.includes(optBase(v)) ? ' <em>목록에 없음</em>' : '') : '<i>품목 고르기</i>'}</span>${ICON_DOWN}</button>` + (r.kind === 'cash' ? tailHtml(ri, r) : '');   // #856 사이즈·과수 꼬리
         } else if (f.kind === 'qty') {
-            input = `<div class="om-step"><button type="button" class="om-btn icon" data-cact="step" data-d="-1" data-ri="${ri}" aria-label="수량 하나 빼기">−</button><input id="${id}" inputmode="numeric" pattern="[0-9]*" data-ri="${ri}" data-fi="${f.i}" value="${esc(v)}"${aria}><button type="button" class="om-btn icon" data-cact="step" data-d="1" data-ri="${ri}" aria-label="수량 하나 더하기">+</button></div>`;
+            input = `<div class="om-step${qtyCls(v)}"><button type="button" class="om-btn icon" data-cact="step" data-d="-1" data-ri="${ri}" aria-label="수량 하나 빼기">−</button><input id="${id}" inputmode="numeric" pattern="[0-9]*" data-ri="${ri}" data-fi="${f.i}" value="${esc(v)}"${aria}><button type="button" class="om-btn icon" data-cact="step" data-d="1" data-ri="${ri}" aria-label="수량 하나 더하기">+</button></div>`;
         } else if (f.kind === 'area') {
             input = `<textarea id="${id}" rows="2" data-ri="${ri}" data-fi="${f.i}"${aria}>${esc(v)}</textarea>` + (r.kind === 'cash' && f.i === 8 ? `<p class="om-addr" id="om-addr-${ri}" role="status" aria-live="polite" data-k="${addrKind(r)}">${addrHtml(r, ri)}</p>` : '');
         } else if (f.kind === 'platform') {
@@ -2576,7 +2579,7 @@
             const back = $(fid(ri, f)); if (back) back.focus({ preventScroll: true });
             return;
         }
-        if (a === 'step') { const n = Math.max(1, (parseInt(r.cells[5], 10) || 0) + Number(b.dataset.d)); const f = CASH_FIELDS.find(x => x.i === 5); setV(r, f, String(n)); const el = $(fid(ri, f)); if (el) el.value = String(n); touched(ri, f); return; }
+        if (a === 'step') { const n = Math.max(1, (parseInt(r.cells[5], 10) || 0) + Number(b.dataset.d)); const f = CASH_FIELDS.find(x => x.i === 5); setV(r, f, String(n)); const el = $(fid(ri, f)); if (el) { el.value = String(n); if (el.parentElement && el.parentElement.classList.contains('om-step')) el.parentElement.className = 'om-step' + qtyCls(n); } touched(ri, f); return; }
         if (a === 'plat' && (b.dataset.v === CASH_PLAT || r.kind === 'cash')) { toCashOrBack(ri, b.dataset.v); return; }   // #850-f 「현금」 = 현금 손님 칸으로 · 현금 줄에서 다른 판매처 = 메모 줄로 되돌림
         if (a === 'plat') { const f = LINE_FIELDS.find(x => x.k === 'plat'); setV(r, f, b.dataset.v); if (canLook(r.key) && (!r._lk || r._lk.key !== digits(r.key))) { lkRun(ri); return; } lkCheck(r); lkPaint(ri); return; }   // #850-c 받아 둔 결과로 거름(호출 0) · 번호가 바뀌었으면 다시 찾기
         if (a === 'opt') { optOpen(ri, b); return; }
@@ -3338,3 +3341,5 @@
 
     window.AkmOrderMemo = { open, close, fromText, fillFromSms, appendFromSms, isOpen: () => !!(OM.el && !OM.el.hidden), _t: { normRow, outRow, putBody, blanksOf, toIso } };
 })();
+// #1460 수량 칸에 직접 친 숫자도 색 따라감(화면만)
+document.addEventListener('input', e => { const t = e.target, w = t && t.parentElement; if (!w || !w.classList || !w.classList.contains('om-step') || t.tagName !== 'INPUT') return; const n = parseInt(t.value, 10) || 0; w.classList.toggle('q5', n >= 5); w.classList.toggle('q2', n >= 2 && n < 5); });
