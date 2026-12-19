@@ -120,6 +120,17 @@ function buildXlsx(rows, sales, from, to, notes) {
     return wb;
 }
 const digits = s => String(s || '').replace(/\D/g, '');
+// #1458(대표 12/19 「대만이나 외국 번호도 되도록」) 사람이 넣는 번호 = 국내 휴대폰(01…) 그대로 · 해외 = '+국가번호부터 숫자'(9~15자리)로 저장 · 해외는 안내 문자·알림톡을 안 보냄(sms_skip 'foreign')
+//   +82 10… = 국내 번호로 바꿈 · 0 으로 시작하는데 01… 이 아닌 번호와 「10…」(0 빠뜨린 국내 번호 꼴)은 종전대로 막음 · 돌려줌 = { phone, foreign } | null(꼴 아님) · 빈 값 = { phone: '' }
+const PHONE_BAD = '번호는 010 으로 시작하는 10~11자리(해외 번호는 국가번호부터 숫자만 9~15자리)';
+function normPhone(raw) {
+    let d = digits(raw); if (!d) return { phone: '', foreign: false };
+    if (/^01\d{8,9}$/.test(d)) return { phone: d, foreign: false };
+    if (/^00[1-9]/.test(d)) d = d.slice(2);
+    const kr = /^82(1\d{8,9})$/.exec(d); if (kr) return { phone: '0' + kr[1], foreign: false };
+    if (/^[1-9]\d{8,14}$/.test(d) && !/^10/.test(d)) return { phone: '+' + d, foreign: true };
+    return null;
+}
 
 // 시각 글자 → 'HH:MM' (손님이 자유롭게 쓴 값 · 못 읽으면 null)
 //   12:30 · 12시30분 · 12시 반 · 오후 1시 · 1시(체험 시간대 9~17시라 1~7시는 오후로 봄) · 1230 · 오전 10시
@@ -861,7 +872,7 @@ module.exports = function mountExperience(app, deps) {
     app.patch('/api/agent-office/experience/:id', authMiddleware, async (req, res) => {
         try {
             const id = Number(req.params.id) || 0, b = req.body || {};
-            const old = (await pool.query(`SELECT id, to_char(visit_date,'YYYY-MM-DD') AS visit_date, visit_time, exp_count, entry_count, infant_count, memo, status, source, name, phone, contact_at FROM experience_bookings WHERE id=$1`, [id])).rows[0];
+            const old = (await pool.query(`SELECT id, to_char(visit_date,'YYYY-MM-DD') AS visit_date, visit_time, exp_count, entry_count, infant_count, memo, status, source, name, phone, contact_at, sms_skip FROM experience_bookings WHERE id=$1`, [id])).rows[0];
             if (!old) return res.status(404).json({ error: '없는 예약이에요' });
             const set = [], val = [id], ch = {};
             const put = (col, v) => { val.push(v); set.push(`${col}=$${val.length}`); ch[col] = v; };
@@ -880,7 +891,7 @@ module.exports = function mountExperience(app, deps) {
             if ('name' in b || 'phone' in b) {
                 if (old.source !== 'place' && old.source !== 'manual') return res.status(400).json({ error: '스토어 예약의 이름·번호는 주문 정보 그대로예요' });
                 if ('name' in b) { const nm = String(b.name || '').replace(/\s+/g, ' ').trim(); if (!nm || nm.length > 30) return res.status(400).json({ error: '이름은 1~30자' }); if (/\*/.test(nm)) return res.status(400).json({ error: '이름에 *(가린 글자)가 있어요 — 손님 이름으로 고쳐 주세요' }); put('name', nm); }
-                if ('phone' in b) { const ph = String(b.phone || '').replace(/\D/g, ''); if (ph && !/^01\d{8,9}$/.test(ph)) return res.status(400).json({ error: '번호는 010 으로 시작하는 10~11자리' }); put('phone', ph || null); }
+                if ('phone' in b) { const np = normPhone(b.phone); if (!np) return res.status(400).json({ error: PHONE_BAD }); put('phone', np.phone || null); if (np.foreign) set.push(`sms_skip='foreign'`); else if (old.sms_skip === 'foreign') set.push('sms_skip=NULL'); }   // #1458 해외 번호 = 안내 안 보냄 · 국내 번호로 고치면 다시 보냄
                 const nmNow = 'name' in ch ? ch.name : old.name, phNow = 'phone' in ch ? ch.phone : old.phone;
                 if (phNow && /\*/.test(String(nmNow || ''))) return res.status(400).json({ error: '이름에 *(가린 글자)가 남아 있어요 — 손님 이름으로 고친 뒤 저장해 주세요(그대로면 「박*현님」으로 나가요)' });
                 set.push('contact_at=NOW()'); put('contact_by', String(actor(req).name || '').slice(0, 60) || null);
@@ -917,8 +928,8 @@ module.exports = function mountExperience(app, deps) {
             const nm = String(b.name || '').replace(/\s+/g, ' ').trim();
             if (!nm || nm.length > 30) return res.status(400).json({ error: '이름은 1~30자' });
             if (/\*/.test(nm)) return res.status(400).json({ error: '이름에 *(가린 글자)가 있어요 — 손님 이름으로 넣어 주세요' });
-            const ph = String(b.phone || '').replace(/\D/g, '');
-            if (ph && !/^01\d{8,9}$/.test(ph)) return res.status(400).json({ error: '번호는 010 으로 시작하는 10~11자리' });
+            const np = normPhone(b.phone); if (!np) return res.status(400).json({ error: PHONE_BAD });   // #1458 해외 번호 받음
+            const ph = np.phone;
             const cnt = {}; for (const k of ['exp_count', 'entry_count', 'infant_count']) { const n = Math.floor(Number(b[k] || 0)); if (!(n >= 0 && n <= 200)) return res.status(400).json({ error: '인원은 0~200' }); cnt[k] = n; }
             if (cnt.exp_count + cnt.entry_count + cnt.infant_count < 1) return res.status(400).json({ error: '인원을 1명 이상 넣어 주세요' });
             let amount = null; if (b.amount != null && b.amount !== '') { amount = Math.floor(Number(b.amount)); if (!(amount >= 0 && amount <= 10000000)) return res.status(400).json({ error: '금액은 0~1천만 원' }); }
@@ -929,7 +940,7 @@ module.exports = function mountExperience(app, deps) {
                 VALUES ('manual',$1,NULL,$2,$3,$4,$5,TRUE,TRUE,$6,$7,$8,$9,'confirmed',$10,NOW(),$11,NOW()) RETURNING id`,
                 [tmpKey, nm, ph || null, b.visit_date, vt, cnt.exp_count, cnt.entry_count, cnt.infant_count, amount, memo, who]);
             const id = ins.rows[0].id;
-            try { await pool.query(`UPDATE experience_bookings SET ext_key=$2, order_no=$3 WHERE id=$1`, [id, 'manual:' + id, 'M' + id]); }
+            try { await pool.query(`UPDATE experience_bookings SET ext_key=$2, order_no=$3, sms_skip=$4 WHERE id=$1`, [id, 'manual:' + id, 'M' + id, np.foreign ? 'foreign' : null]); }
             catch (e) { await pool.query(`DELETE FROM experience_bookings WHERE id=$1 AND source='manual' AND ext_key LIKE 'manual:new-%'`, [id]).catch(() => { }); throw e; }   // #808 번호 붙이기 실패 = 임시 줄 지움(반쪽 줄 0)
             await audit('experience_manual_add', id, { after: { visit_date: b.visit_date, visit_time: vt, name: nm, phone: ph ? '…' + ph.slice(-4) : null, ...cnt, amount, memo } }, actor(req));
             let sent = null;

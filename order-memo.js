@@ -373,6 +373,39 @@ function depositName(text) {
     for (const re of pats) { let m; while ((m = re.exec(t))) { if (!bad(m[1])) return m[1]; } }
     return '';
 }
+// #1459(대표 12/19 「5박스 기준으로 고」 · 12/17 「한박스」 글이 11박스로 저장돼 10박스 과발송) 자동으로 읽은 현금 줄(src 'ai')의 수량 다시 보기 — 순수 함수
+//   글의 수량 말 = 「3박스·3 상자·3box·3세트」와 「한·두·세·네·다섯·여섯·일곱·여덟·아홉·열 + 박스/상자/세트」 · 무게(5키로·3kg)·동호수·전화번호는 수량 말이 아님
+//   의심 = ①QTY_BIG 박스 이상 ②글에 수량 말이 있는데 읽은 수량이 그 안에 없음 ③글에 수량 말이 없는데 2박스 이상 → 「확인」 줄(sure false = 최종발주 held · 자동으로 안 들어감)
+//   푸는 길 = 사람이 그 줄을 열어 수량을 보고 [저장](PUT rows/:id = src 'edit' → 이 검사 대상 아님) · 엑셀 13칸 붙여넣기(rule)·손으로 넣은 줄(edit)은 대상 아님
+const QTY_BIG = 5, QTY_UNIT = '(?:박스|박\\s*스|상자|세트|box|bx)', QTY_KO = { 한: 1, 하나: 1, 일: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+function qtyWords(text) {
+    const t = String(text || ''), out = new Set();
+    for (const m of t.matchAll(new RegExp('(\\d{1,3})\\s*' + QTY_UNIT, 'gi'))) { const n = Number(m[1]); if (n > 0) out.add(n); }
+    for (const m of t.matchAll(new RegExp('(하나|다섯|여섯|일곱|여덟|아홉|한|두|둘|세|셋|네|넷|열)\\s*' + QTY_UNIT, 'g'))) out.add(QTY_KO[m[1]]);
+    return [...out].sort((a, b) => a - b);
+}
+function qtyDoubt(text, qty) {
+    const q = Number(qty); if (!Number.isInteger(q) || q < 1) return '';
+    const said = qtyWords(text), tail = ' — 맞으면 줄을 열어 [저장], 다르면 수량을 고쳐 주세요';
+    if (said.length && !said.includes(q)) return `수량 확인: 글에는 ${said.join('·')}박스인데 ${q}박스로 읽었어요` + tail;
+    if (q >= QTY_BIG) return `수량 확인: ${q}박스(${QTY_BIG}박스 이상)` + tail;
+    if (!said.length && q >= 2) return `수량 확인: 글에 수량 말이 없는데 ${q}박스로 읽었어요` + tail;
+    return '';
+}
+// 줄에 붙이기(미리보기·저장 공용) — 현금 줄 + src 'ai' 만 · 이미 붙은 줄은 그대로
+function qtyGuard(row, text) {
+    if (!row || row.kind !== 'cash' || row.src !== 'ai') return row;
+    const w = qtyDoubt(text, (row.cells || [])[5]); if (!w) return row;
+    const why = (Array.isArray(row.check_why) ? row.check_why : []).filter(x => !/^수량 확인:/.test(String(x)));
+    row.check_why = why.concat(w); row.sure = false; return row;
+}
+// 다른 줄을 고치다 딸려 다시 계산되는 길(번호·날짜 따라가기 · 서비스 켬끔 · 묶기·되돌리기)에서는 수량 경고를 그대로 둠 = 사람이 그 줄을 열어 저장(src 'edit')해야만 풀림
+function qtyKeep(prev, next) {
+    if (!prev || !next || prev.src !== 'ai') return next;
+    const w = (Array.isArray(prev.check_why) ? prev.check_why : []).find(x => /^수량 확인:/.test(String(x)));
+    if (!w || String((prev.cells || [])[5] || '') !== String((next.cells || [])[5] || '')) return next;
+    next.check_why = (Array.isArray(next.check_why) ? next.check_why : []).filter(x => !/^수량 확인:/.test(String(x))).concat(w); next.sure = false; return next;
+}
 function cashFromAi(x, opt) {
     const o = opt || {}, sms = o.smsPhone ? core.fmtPhone(o.smsPhone) : '';
     const sender = s(x.sender, 30).trim(), buyer = s(x.buyer, 30).trim(), dep = sender ? '' : depositName(o.text);
@@ -604,6 +637,7 @@ function mount(app, deps) {
         const so = opt && opt.smsOrder && opt.smsOrder.pno ? opt.smsOrder : null;
         if (so) raw.forEach(r => { if (r.kind === 'line' && !dg(r.key)) r.key = so.pno; });   // #1156 받는 분 문자 · 주문 하나 = 번호 없는 지시 줄은 그 주문번호(창구가 key 를 비워 보내도)
         const rows = so ? markIndiv(smsOrderMark(raw, so), extraKeys).map(r => smsOrderOut(checkMarked(r, ctx), r)) : markIndiv(raw, extraKeys).map(r => checkMarked(r, ctx));
+        if (opt && typeof opt.qtyText === 'string') rows.forEach(r => qtyGuard(r, opt.qtyText));   // #1459 수량 다시 보기(손님 글 원문과 대조)
         const un = (Array.isArray(d && d.unsure) ? d.unsure : []).filter(x => x && x.text);
         let sms = s(d && d.sms_draft, 400).trim();
         if (!sms && rows.some(r => r.kind === 'cash' && r.missing.length)) sms = '안녕하세요 제주아꼼이네입니다. 보내 드릴 받는 분 성함·주소·연락처를 알려 주시면 바로 준비해 드릴게요.';
@@ -662,7 +696,7 @@ function mount(app, deps) {
             const ai = await callAi(text, tags, ctx, so);
             ai.via = ctx.cfg.ai.direct ? 'direct' : 'staff_direct';
             if (!ai.data) return Object.assign(base, { leftover: text, ai });
-            const x = aiDataToRows(ai.data, ctx, ruleKeys, Object.assign({ smsPhone, text: raw }, so ? { smsOrder: so } : {})); delete ai.data;
+            const x = aiDataToRows(ai.data, ctx, ruleKeys, Object.assign({ smsPhone, text: raw, qtyText: raw }, so ? { smsOrder: so } : {})); delete ai.data;
             return Object.assign(base, { rows: ruleRows.concat(x.rows), ai_count: x.rows.length, leftover: x.leftover, sms_draft: x.sms_draft, ai });
         }
         let alive = false; try { alive = await deskAlive(); } catch (_) { alive = false; }
@@ -730,7 +764,7 @@ function mount(app, deps) {
         const text = r.payload && typeof r.payload.text === 'string' ? r.payload.text : '';
         if (!r.payload) return res.json({ ok: true, state: 'fail', leftover: '', message: '그만둔 요청이에요 — 다시 [정리하기] 를 눌러 주세요' });   // #850 점검 a · 받은 뒤·그만둔 뒤엔 창구가 늦게 답해도 안 내줌
         if (state === 'wait') return res.json({ ok: true, state, status: r.status });
-        if (state === 'done' && rs.data && typeof rs.data === 'object') { const x = aiDataToRows(rs.data, await ctxOf(), Array.isArray(r.payload.indiv_keys) ? r.payload.indiv_keys.slice(0, 60) : [], Object.assign({ smsPhone: dg(r.payload.sms_phone) }, r.payload.sms_order && r.payload.sms_order.pno ? { smsOrder: r.payload.sms_order } : {}, { text: r.payload.raw_hint ? '입금 ' + r.payload.raw_hint + '으로 했어요' : r.payload.text })); return res.json({ ok: true, state, rows: x.rows, ai_count: x.rows.length, leftover: x.leftover, sms_draft: x.sms_draft }); }
+        if (state === 'done' && rs.data && typeof rs.data === 'object') { const x = aiDataToRows(rs.data, await ctxOf(), Array.isArray(r.payload.indiv_keys) ? r.payload.indiv_keys.slice(0, 60) : [], Object.assign({ smsPhone: dg(r.payload.sms_phone) }, r.payload.sms_order && r.payload.sms_order.pno ? { smsOrder: r.payload.sms_order } : {}, { text: r.payload.raw_hint ? '입금 ' + r.payload.raw_hint + '으로 했어요' : r.payload.text, qtyText: text })); return res.json({ ok: true, state, rows: x.rows, ai_count: x.rows.length, leftover: x.leftover, sms_draft: x.sms_draft }); }
         res.json({ ok: true, state: 'fail', leftover: text, message: state === 'done' ? '창구 답에 정리 결과가 없어요 — 남은 글은 직접 채워 주세요' : String(rs.error || rs.question || rs.notice || rs.answer || '창구가 처리하지 못했어요').slice(0, 300) });
     }));
     app.delete('/api/order-memo/preview/:id', authMiddleware, wrap(async (req, res) => {
@@ -768,6 +802,7 @@ function mount(app, deps) {
         const rows = markIndiv((src.map(r => ({ kind: r && r.kind === 'cash' ? 'cash' : 'line', key: r && r.key, note: r && r.note, plat: r && r.plat, line: r && r.line, cells: r && r.cells,
             ship_date: r && r.ship_date, src: r && (r.src === 'rule' || r.src === 'ai') ? r.src : 'edit', _bad: [], _checked: r && r.kind !== 'cash' ? cleanChecked(r.checked) : null,
             service: !!(r && r.kind === 'cash' && r.service === true), no_indiv: !!(r && r.kind === 'cash' && r.no_indiv === true), pair_orig: r && r.kind === 'cash' ? cleanOrig(r.pair_orig) : null, exp_site: !!(r && r.kind === 'cash' && r.exp_site === true), _boxes: r && r.kind !== 'cash' ? cleanBoxes(r.boxes) : null })))).map(r => Object.assign(checkMarked(r, ctx), { checked: r._checked, service: r.service, exp_site: r.exp_site, boxes: r._boxes }));   // #1021 boxes = 메모 줄만   // #900 service·no_indiv = markIndiv 건너뜀   // 같은 저장 묶음의 입력삭제 줄 ↔ 현금 줄 = 주소 줄 · 문자 번호 채우기는 미리보기 때만(워커3 점검) · checked = 판매처 확인 표시(#850-d)
+        rows.forEach(r => qtyGuard(r, raw));   // #1459 자동으로 읽은 현금 줄 수량 = 손님 글과 다르거나 5박스 이상이면 「확인」 줄로 저장(미리보기에서 수량을 고쳐도 한 번 더 열어 [저장])
         { const ks = rows.filter(r => r && r.kind === 'line').map(r => dg(r.key)); if (ks.length) res.on('finish', () => { if (res.statusCode < 300) refreshIfMiss(ks).catch(() => {}); }); }   // #936 · #1022(대표 11/5 「번호 넣으면 바로 그 번호 확인」) 입력삭제 줄만 → 메모 줄 전부(주문 0 일 때만 · 현금 줄 X · 번호당 10분·시간당 20 종전 상한)
         const client = await pool.connect();
         try {
@@ -874,7 +909,7 @@ function mount(app, deps) {
                 if (/[!！]/.test(String(c[0] || '')) || dg(c[10]) !== oldK) continue;
                 if (dg(c[1]) === oldK) c[1] = newK;
                 c[10] = newK;
-                const rc = checkRow({ kind: 'cash', cells: c, ship_date: c0.ship_date || null, src: c0.src, indiv: true, indivKey: newK }, ctx);
+                const rc = qtyKeep(c0, checkRow({ kind: 'cash', cells: c, ship_date: c0.ship_date || null, src: c0.src, indiv: true, indivKey: newK }, ctx));
                 const po1 = cleanOrig(c0.pair_orig), po1n = po1 ? Object.assign({}, po1, dg(po1.ab) === oldK ? { ab: rc.cells[1] } : {}) : null;   // #949 번호를 고쳐 B 가 따라감 = 사람이 고친 B 아님
                 const u = await pool.query(`UPDATE order_memo_rows SET sure=$2, check_why=$3, cells=$4, updated_at=NOW(), updated_by=$5, pair_orig=$6 WHERE id=$1 AND state='open'`,
                     [c0.id, rc.sure, JSON.stringify(rc.check_why), JSON.stringify(rc.cells), actorName(req), po1n ? JSON.stringify(po1n) : null]);
@@ -887,7 +922,7 @@ function mount(app, deps) {
             for (const c0 of opens) {
                 const c = c0.cells || [], sd = c0.ship_date ? String(c0.ship_date).slice(0, 10) : null;
                 if (/[!！]/.test(String(c[0] || '')) || ![c[10], c[1]].map(dg).includes(dg(r.key)) || (sd && sd !== oldD)) continue;
-                const rc = checkRow({ kind: 'cash', cells: c, ship_date: newD, src: c0.src, indiv: true, indivKey: r.key }, ctx);
+                const rc = qtyKeep(c0, checkRow({ kind: 'cash', cells: c, ship_date: newD, src: c0.src, indiv: true, indivKey: r.key }, ctx));
                 const po2 = cleanOrig(c0.pair_orig), po2n = po2 ? Object.assign({}, po2, { ad: rc.ship_date || null }) : null;   // #949 줄 날짜를 따라간 날짜 = 사람이 고친 날짜 아님
                 const u = await pool.query(`UPDATE order_memo_rows SET ship_date=$2, sure=$3, check_why=$4, cells=$5, updated_at=NOW(), updated_by=$6, pair_orig=$7 WHERE id=$1 AND state='open'`,
                     [c0.id, rc.ship_date, rc.sure, JSON.stringify(rc.check_why), JSON.stringify(rc.cells), actorName(req), po2n ? JSON.stringify(po2n) : null]);
@@ -962,7 +997,7 @@ function mount(app, deps) {
             const r0 = byId.get(id), bang = r0 && /[!！]/.test(String((r0.cells || [])[0] || ''));
             const why = !r0 ? '없는 줄' : r0.state !== 'open' ? '비운 줄' : r0.kind !== 'cash' ? '메모 줄' : on && r0.service ? '이미 서비스' : !on && !r0.service ? '서비스 아님' : on && bang ? '현금 손님 줄' : null;
             if (why) { skipped.push({ id, why }); continue; }
-            const rc = checkRow({ kind: 'cash', cells: r0.cells, ship_date: r0.ship_date || null, src: r0.src, indiv: !on }, ctx);
+            const rc = qtyKeep(r0, checkRow({ kind: 'cash', cells: r0.cells, ship_date: r0.ship_date || null, src: r0.src, indiv: !on }, ctx));
             const row = (await pool.query(`UPDATE order_memo_rows SET cells=$2, sure=$3, check_why=$4, service=$5, updated_at=NOW(), updated_by=$6 WHERE id=$1 AND state='open' RETURNING ${ROW_COLS}`,
                 [id, JSON.stringify(rc.cells), rc.sure, JSON.stringify(rc.check_why), on, actorName(req)])).rows[0];
             if (row) out.push(rowOut(row)); else skipped.push({ id, why: '방금 바뀜' });
@@ -982,7 +1017,7 @@ function mount(app, deps) {
                 const cur = (await pool.query(`SELECT ${ROW_COLS} FROM order_memo_rows WHERE id = $1`, [id])).rows[0];
                 if (!cur || cur.state !== 'open' || cur.kind !== 'cash' || /[!！]/.test(String((cur.cells || [])[0] || ''))) continue;
                 const ent = (await pool.query(`SELECT id FROM order_memo_entries WHERE id = $1`, [eid])).rows[0];
-                const rc = checkRow({ kind: 'cash', cells: u.cells, ship_date: isDay(u.ship_date) ? u.ship_date : null, src: cur.src, indiv: false }, ctx);
+                const rc = qtyKeep(cur, checkRow({ kind: 'cash', cells: u.cells, ship_date: isDay(u.ship_date) ? u.ship_date : null, src: cur.src, indiv: false }, ctx));
                 const uo = cleanOrig(u.pair_orig);   // #949 되돌리기 = 붙기 전 상태(보관값도)
                 const x = await pool.query(`UPDATE order_memo_rows SET entry_id=$2, cells=$3, ship_date=$4, sure=$5, check_why=$6, updated_at=NOW(), updated_by=$7, pair_orig=$8, out_k=$9 WHERE id=$1 AND state='open'`,
                     [id, ent ? eid : cur.entry_id, JSON.stringify(rc.cells), rc.ship_date, rc.sure, JSON.stringify(rc.check_why), actorName(req), uo ? JSON.stringify(uo) : null, outKPark(cur.out_k, (cur.cells || [])[10])]);   // #1153-b
@@ -1002,7 +1037,7 @@ function mount(app, deps) {
         const cands = (await pool.query(`SELECT ${ROW_COLS} FROM order_memo_rows WHERE id = ANY($1::int[]) AND state = 'open' AND kind = 'cash' ORDER BY id`, [ids])).rows;
         const out = [], undo = []; let other = 0;   // #934 other = 번호(K·B)가 그 번호와 다른데 사람이 고른 줄(pick · 추가 매칭 · ⑤ 붙이기) 수 → audit 표식만
         for (const r0 of cands) {
-            const p = pairCash(r0, line, ctx, { anyNumber: b.pick === true }); if (!p) continue;   // #894 F4 pick = 후보 묶음(pair-hint groups)에서 고른 줄
+            const p = qtyKeep(r0, pairCash(r0, line, ctx, { anyNumber: b.pick === true })); if (!p) continue;   // #894 F4 pick = 후보 묶음(pair-hint groups)에서 고른 줄
             if (![(r0.cells || [])[10], (r0.cells || [])[1]].map(dg).includes(d)) other++;
             const orig0 = cleanOrig(b.origs && typeof b.origs === 'object' ? b.origs[String(r0.id)] : null) || cleanOrig({ a: (r0.cells || [])[0], b: (r0.cells || [])[1], k: (r0.cells || [])[10], d: r0.ship_date }),   /* pairCash 는 「!」 줄만 받음 = 있는 보관값은 낡은 값 · origs = ① 카드 짝처럼 화면이 저장 전에 번호를 바꾼 줄의 묶기 전 값 */ orig = orig0 ? Object.assign({}, orig0, { ab: p.cells[1], ad: p.ship_date || null }) : null;   // #949 이미 보관돼 있으면 안 덮음
             const row = (await pool.query(`UPDATE order_memo_rows SET entry_id=$2, cells=$3, ship_date=$4, sure=$5, check_why=$6, updated_at=NOW(), updated_by=$7, pair_orig=$8, out_k=$9 WHERE id=$1 AND state='open' RETURNING ${ROW_COLS}`,
@@ -1314,4 +1349,4 @@ function mount(app, deps) {
     return { purge, preview, ensure, preHook, preEnsure, preMap };
 }
 
-module.exports = { outBK, cleanBoxes, isBoxRow, BOX_NOTE, shipMemoOf, mount, ruleLine, checkLine, checkCash, checkRow, toCashCells, toCashDate, cleanOrig, toIndivCells, pairCash, pairHint, indivBadge, lineBadge, itemKeyOf, cashFromAi, cleanChecked, depositName, applySms, markIndiv, indivKeysOf, pickForShip, pickClear, loadV2, V2, DEFAULTS, AI_SCHEMA };
+module.exports = { qtyWords, qtyDoubt, qtyGuard, qtyKeep, outBK, cleanBoxes, isBoxRow, BOX_NOTE, shipMemoOf, mount, ruleLine, checkLine, checkCash, checkRow, toCashCells, toCashDate, cleanOrig, toIndivCells, pairCash, pairHint, indivBadge, lineBadge, itemKeyOf, cashFromAi, cleanChecked, depositName, applySms, markIndiv, indivKeysOf, pickForShip, pickClear, loadV2, V2, DEFAULTS, AI_SCHEMA };

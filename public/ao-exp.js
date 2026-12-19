@@ -101,13 +101,16 @@
     const TBD = '미정';   // #930(대표 10/31) 수기 예약만 시간 「미정」 = 서버가 시간 비워 저장 · 글에는 「시간 미정」
     const tpick = (forId, cur, tbd) => `<div class="xp-tpick" data-for="${forId}" role="group" aria-label="시간 고르기">${TIMES.concat(tbd ? [TBD] : []).map(t => `<button type="button" class="xp-tp${t === TBD ? ' tbd' : ''}${t === cur ? ' on' : ''}" data-tp="${t}" aria-pressed="${t === cur}">${t}</button>`).join('')}</div>`;
     const timeOf = b => b.visit_time || (b.source === 'manual' && b.visit_date ? TBD : '');   // #930 수기 빈 시간 = 「미정」
-    const fmtTel = v => { const d = String(v || '').replace(/[^0-9]/g, '').slice(0, 11); return d.length < 4 ? d : d.length < 8 ? d.slice(0, 3) + '-' + d.slice(3) : d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7); };
-    const telOk = v => { const d = String(v || '').replace(/[^0-9]/g, ''); return !d || /^01[0-9]{8,9}$/.test(d); };
-    const telInput = (id, val) => `<label>번호<input type="tel" inputmode="numeric" class="xp-ph" id="${id}" maxlength="13" value="${esc(fmtTel(val))}" placeholder="010-0000-0000" autocomplete="off"><small class="xp-err" id="${id}-err" hidden>번호는 010 으로 시작하는 10~11자리</small></label>`;
+    const telForeign = d => /^[1-9]/.test(d);   /* #1458 해외 번호 = 0 으로 시작하지 않는 숫자(국가번호부터) · 칸에는 +숫자로 보임 */
+    const telVal = v => { const d = String(v || '').replace(/[^0-9]/g, ''); return telForeign(d) ? '+' + d.slice(0, 15) : d; };   /* 서버로 보내는 값 · 저장값과 같은 꼴 */
+    const fmtTel = v => { const d0 = String(v || '').replace(/[^0-9]/g, ''); if (telForeign(d0)) return '+' + d0.slice(0, 15); const d = d0.slice(0, 11); return d.length < 4 ? d : d.length < 8 ? d.slice(0, 3) + '-' + d.slice(3) : d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7); };
+    const TEL_BAD = '번호는 010 으로 시작하는 10~11자리(해외는 국가번호부터 숫자만)';
+    const telOk = v => { const d = String(v || '').replace(/[^0-9]/g, ''); return !d || /^01[0-9]{8,9}$/.test(d) || (/^[1-9][0-9]{8,14}$/.test(d) && !/^10/.test(d)); };
+    const telInput = (id, val) => `<label>번호<input type="tel" inputmode="numeric" class="xp-ph" id="${id}" maxlength="16" value="${esc(fmtTel(val))}" placeholder="010-0000-0000" autocomplete="off"><small class="xp-err" id="${id}-err" hidden>${TEL_BAD}</small></label>`;
     const viaBadge = b => !b.sms_recv_at ? '' : b.sms_recv_via === 'alimtalk' ? '<i class="xp-sms ok" title="접수 안내 = 알림톡으로 보냄(알림톡이 안 되면 알리고가 문자로 대신 보냄)">알림톡✓</i>' : '<i class="xp-sms ok" title="접수 안내 = 문자로 보냄">문자✓</i>';
     const noPhone = b => (window.AKMToday && AKMToday.expNoPhone) ? AKMToday.expNoPhone(b, today()) /* #1235 공용 판정(today-rules.js · 같은 식) · 없으면 아래 종전 식 */ : (b.source === 'place' || b.source === 'manual') && b.status === 'confirmed'   /* #808 번호 없이 넣은 수기도 */ && !(b.phone && String(b.phone).length >= 10) && (!b.visit_date || b.visit_date >= today());
     const sentLabel = () => (X.data && X.data.settings_view && X.data.settings_view.alimtalk) ? '✓ 알림톡' : '✓ 문자';
-    const sentMsg = v => v === 'sent' ? (sentLabel() === '✓ 알림톡' ? '저장 · 접수 알림톡 보냈어요 ✓' : '저장 · 접수 문자 보냈어요 ✓') : /^skip:/.test(String(v || '')) ? '저장 · 접수 안내는 이미 보냈어요 ✓' : v === 'refused' ? '저장했어요 · 이 번호는 문자 수신거부라 안 보냈어요' : v === 'failed' ? '저장했어요 · 보내기 실패 — 30분 뒤 다시 보내요' : /^later:/.test(String(v || '')) ? '저장했어요 · 지금은 안 보냄(' + String(v).slice(6) + ') — 조건이 되면 저절로 보내요' : '저장했어요';
+    const sentMsg = v => v === 'skip:foreign' ? '저장했어요 · 해외 번호라 안내 문자는 안 나가요' : v === 'sent' ? (sentLabel() === '✓ 알림톡' ? '저장 · 접수 알림톡 보냈어요 ✓' : '저장 · 접수 문자 보냈어요 ✓') : /^skip:/.test(String(v || '')) ? '저장 · 접수 안내는 이미 보냈어요 ✓' : v === 'refused' ? '저장했어요 · 이 번호는 문자 수신거부라 안 보냈어요' : v === 'failed' ? '저장했어요 · 보내기 실패 — 30분 뒤 다시 보내요' : /^later:/.test(String(v || '')) ? '저장했어요 · 지금은 안 보냄(' + String(v).slice(6) + ') — 조건이 되면 저절로 보내요' : '저장했어요';
     const telLink = p => p ? `<a class="xp-tel" href="tel:${esc(p)}">${esc(String(p).replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3'))}</a>` : '<span class="xp-dim">연락처 없음</span>';
     // #822 현장 판매(귤) — 서버 sales 줄(날짜당 하나) · 금액 글자 = 1,234,567 · 이달 합계
     const won = n => Number(n || 0).toLocaleString('ko-KR');
@@ -162,7 +165,7 @@
         const smsFail = (!b.sms_recv_at && Number(b.sms_recv_tries) >= 3) || (!b.sms_eve_at && Number(b.sms_eve_tries) >= 3);   // 3번 실패 = 멈춤(서버) · 직원이 전화로
         const cf = b.confirm_state === 'failed' ? `<i class="xp-sms err" title="${esc(b.confirm_error || '')}">발주확인 실패</i>` : b.confirm_state === 'skipped_claim' ? `<i class="xp-sms err" title="${esc(b.confirm_error || '')}">자동 안 함 · 클레임 이력 — 센터에서 발주확인</i>`
             : b.confirm_state === 'dispatch_failed' ? `<i class="xp-sms err" title="${esc(b.dispatch_error || '')}">발송처리 실패 — 센터에서 발송처리</i>` : b.confirm_state === 'dispatched' ? '<i class="xp-sms ok" title="발주확인·발송처리(배송 없음) 끝">발송처리✓</i>' : '';   // #782   // #780 3번 실패 = 센터에서 직접
-        const sms = noPhone(b) ? '<i class="xp-sms err">번호 미입력</i>' : (b.source !== 'store' && !b.contact_at && !b.sms_recv_at) ? '' : b.sms_skip === 'refused' ? '<i class="xp-sms err" title="문자봇 수신거부 기억 — 문자 안 보냄">수신거부</i>' : smsFail ? `<i class="xp-sms err" title="${esc(b.sms_error || '')}">문자 실패</i>` : viaBadge(b);   // #808 나간 길
+        const sms = noPhone(b) ? '<i class="xp-sms err">번호 미입력</i>' : (b.source !== 'store' && !b.contact_at && !b.sms_recv_at) ? '' : b.sms_skip === 'foreign' ? '<i class="xp-sms" title="해외 번호 — 안내 문자·알림톡 안 보냄">해외 번호</i>' : b.sms_skip === 'refused' ? '<i class="xp-sms err" title="문자봇 수신거부 기억 — 문자 안 보냄">수신거부</i>' : smsFail ? `<i class="xp-sms err" title="${esc(b.sms_error || '')}">문자 실패</i>` : viaBadge(b);   // #808 나간 길
         const editing = X.edit === b.id, memoing = !editing && X.memoOpen === b.id;   // #1037
         return `<li class="xp-row${srcCls(b)}${off ? ' off' : ''}${vis ? ' vis' : ''}" data-id="${b.id}">
             <span class="xp-time">${whenHtml(b)}</span>
@@ -430,7 +433,7 @@
         if (act === 'add-save') {
             if (X.addBusy) return;   // #1162 저장 중 연타
             const v = id2 => String(($(id2) || {}).value || '').trim();
-            const body = { name: v('xp-a-name'), phone: v('xp-a-phone').replace(/[^0-9]/g, ''), visit_date: v('xp-a-date'), visit_time: v('xp-a-time'), exp_count: Number(v('xp-a-exp')) || 0, entry_count: Number(v('xp-a-entry')) || 0, infant_count: Number(v('xp-a-inf')) || 0, amount: v('xp-a-amount') === '' ? null : Number(v('xp-a-amount')), memo: v('xp-a-memo') };
+            const body = { name: v('xp-a-name'), phone: telVal(v('xp-a-phone')), visit_date: v('xp-a-date'), visit_time: v('xp-a-time'), exp_count: Number(v('xp-a-exp')) || 0, entry_count: Number(v('xp-a-entry')) || 0, infant_count: Number(v('xp-a-inf')) || 0, amount: v('xp-a-amount') === '' ? null : Number(v('xp-a-amount')), memo: v('xp-a-memo') };
             if (!body.name) { toast('손님 이름을 넣어 주세요'); $('xp-a-name').focus(); return; }
             if (body.name.includes('*')) { toast('이름에 *(가린 글자)가 있어요 — 손님 이름으로 넣어 주세요'); return; }
             if (!telCheck($('xp-a-phone'))) { $('xp-a-phone').focus(); return; }
@@ -491,11 +494,11 @@
             const v = id2 => ($(id2) || {}).value;
             if (b.source === 'place' || b.source === 'manual') {   // #804 이름·번호(바뀐 것만) · #808 수기도
                 const nm = String(v(act === 'qsave' ? 'xp-q-name-' + id : 'xp-e-name') == null ? (b.name || '') : v(act === 'qsave' ? 'xp-q-name-' + id : 'xp-e-name')).trim();
-                const ph = String(v(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone') == null ? (b.phone || '') : v(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone')).replace(/[^0-9]/g, '');
+                const ph = telVal(v(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone') == null ? (b.phone || '') : v(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone'));
                 if (nm !== (b.name || '')) body.name = nm;
                 if (ph !== (b.phone || '')) body.phone = ph;
                 if ((ph || b.phone) && nm.includes('*')) { toast('이름에 *(가린 글자)가 남아 있어요 — 손님 이름으로 고쳐 주세요'); return; }
-                if (ph && !/^01[0-9]{8,9}$/.test(ph)) { const pi = $(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone'); if (pi) { telCheck(pi); pi.focus(); } toast('번호는 010 으로 시작하는 10~11자리'); return; }
+                if (ph && !telOk(ph)) { const pi = $(act === 'qsave' ? 'xp-q-phone-' + id : 'xp-e-phone'); if (pi) { telCheck(pi); pi.focus(); } toast(TEL_BAD); return; }
             }
             if (act === 'save') {
                 const nd = String(v('xp-e-date') || '').trim(), nt = String(v('xp-e-time') || '').trim();
