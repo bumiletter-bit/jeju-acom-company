@@ -378,18 +378,24 @@ function depositName(text) {
 //   의심 = ①QTY_BIG 박스 이상 ②글에 수량 말이 있는데 읽은 수량이 그 안에 없음 ③글에 수량 말이 없는데 2박스 이상 → 「확인」 줄(sure false = 최종발주 held · 자동으로 안 들어감)
 //   푸는 길 = 사람이 그 줄을 열어 수량을 보고 [저장](PUT rows/:id = src 'edit' → 이 검사 대상 아님) · 엑셀 13칸 붙여넣기(rule)·손으로 넣은 줄(edit)은 대상 아님
 const QTY_BIG = 5, QTY_UNIT = '(?:박스|박\\s*스|상자|세트|box|bx)', QTY_KO = { 한: 1, 하나: 1, 일: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
-function qtyWords(text) {
+// #1461(대표 12/19 「기존 하던 것에 수량 주의가 붙는 정도 · 입력 불편하면 안 됨」) 헛 보류 줄이기
+//   숫자 앞 경계 = 앞이 숫자이거나 「숫자-」·「숫자.」이면 수량 말 아님(「010-1234-5678 박스」의 678 · 「5kg-2박스」의 2 는 그대로 읽음) · 한글 수사 앞 글자 = 「모두 박스」·「주세 박스」·「동네 박스」·「진열 박스」는 수사가 아님
+//   「개·통」(2개·두 개·2통)은 약한 수량 말 = 읽은 수량이 그 안에 있으면 맞는 것으로 봄(걸리는 쪽으로는 안 씀 · 센 수량 말(박스·상자·세트)이 글에 있으면 약한 말은 안 봄 = 「한 박스 두 개」의 2박스는 종전대로 확인 · 「30개 든 한 박스」 같은 글이 새로 걸리지 않게 · 개월·개입·통화·통장은 뺌)
+const QTY_UNIT_WEAK = '(?:개(?![월입])|통(?![화장]))', QTY_KO_NOT = { 두: '모', 세: '주하보드으가오계어', 네: '동', 열: '진나일' };
+function qtyScan(text, unit) {
     const t = String(text || ''), out = new Set();
-    for (const m of t.matchAll(new RegExp('(\\d{1,3})\\s*' + QTY_UNIT, 'gi'))) { const n = Number(m[1]); if (n > 0) out.add(n); }
-    for (const m of t.matchAll(new RegExp('(하나|다섯|여섯|일곱|여덟|아홉|한|두|둘|세|셋|네|넷|열)\\s*' + QTY_UNIT, 'g'))) out.add(QTY_KO[m[1]]);
+    for (const m of t.matchAll(new RegExp('(?<!\\d|\\d[.-])(\\d{1,3})\\s*' + unit, 'gi'))) { const n = Number(m[1]); if (n > 0) out.add(n); }
+    for (const m of t.matchAll(new RegExp('(하나|다섯|여섯|일곱|여덟|아홉|한|두|둘|세|셋|네|넷|열)\\s*' + unit, 'g'))) { const not = QTY_KO_NOT[m[1]]; if (not && m.index > 0 && not.includes(t[m.index - 1])) continue; out.add(QTY_KO[m[1]]); }
     return [...out].sort((a, b) => a - b);
 }
+const qtyWords = text => qtyScan(text, QTY_UNIT);   // 박스·상자·세트(센 수량 말 · 경고 글에 보이는 값)
 function qtyDoubt(text, qty) {
     const q = Number(qty); if (!Number.isInteger(q) || q < 1) return '';
     const said = qtyWords(text), tail = ' — 맞으면 줄을 열어 [저장], 다르면 수량을 고쳐 주세요';
+    const weakHit = !said.length && qtyScan(text, QTY_UNIT_WEAK).includes(q);   // 「2개」라고 쓴 글의 2박스 · 센 수량 말이 없는 글에서만
     if (said.length && !said.includes(q)) return `수량 확인: 글에는 ${said.join('·')}박스인데 ${q}박스로 읽었어요` + tail;
     if (q >= QTY_BIG) return `수량 확인: ${q}박스(${QTY_BIG}박스 이상)` + tail;
-    if (!said.length && q >= 2) return `수량 확인: 글에 수량 말이 없는데 ${q}박스로 읽었어요` + tail;
+    if (!said.length && q >= 2 && !weakHit) return `수량 확인: 글에 수량 말이 없는데 ${q}박스로 읽었어요` + tail;
     return '';
 }
 // 줄에 붙이기(미리보기·저장 공용) — 현금 줄 + src 'ai' 만 · 이미 붙은 줄은 그대로
@@ -889,6 +895,8 @@ function mount(app, deps) {
                 _boxes: 'boxes' in b ? cleanBoxes(b.boxes) : ((dg('key' in b ? b.key : cur.line_key) !== dg(cur.line_key) || String(('plat' in b ? b.plat : cur.plat) || '').trim() !== String(cur.plat || '').trim()) ? null : (Array.isArray(cur.boxes) ? cur.boxes : null)) };   // #1021 'boxes' 올 때만 바뀜(null = 지움) · 번호·판매처 바뀌면 비움(주문 열쇠가 달라짐 · checked 와 같이)
         if ('ship_date' in b && b.ship_date !== null && !isDay(b.ship_date)) throw err(400, '날짜는 YYYY-MM-DD 로 주세요');
         const r = checkRow(next, ctx);
+        // #1461 [현금으로 변경하기]·[되돌리기](to_cash·to_indiv)는 줄 꼴만 바꾸는 단추 = 수량을 본 것이 아님 → 「수량 확인」은 그대로(src 도 'ai' 그대로) · 풀리는 길은 줄을 열어 [저장] 하나(같은 요청에서 수량이 바뀌었으면 qtyKeep 이 안 붙임 = 종전대로)
+        if (cur.kind === 'cash' && (b.to_cash === true || b.to_indiv === true)) { const kr = qtyKeep(cur, r); if (kr.check_why.some(x => /^수량 확인:/.test(String(x)))) r.src = 'ai'; }
         const outKSave = cur.kind !== 'cash' ? null : b.to_cash === true ? outKPark(outK, (cur.cells || [])[10]) : b.to_indiv === true ? outKAttach(cur.out_k, (r.cells || [])[10]) : outK;   // #1153-b 현금으로 = 열쇠 붙여 꺼 둠 · 되돌리기 = 같은 열쇠일 때만 되살림
         let checked = cur.kind === 'cash' && r.kind === 'cash' && b.to_cash !== true && cur.checked && isDay(cur.checked.split_done) && dg((r.cells || [])[10]) === dg(cur.checked.k) && !/[!！]/.test(String((r.cells || [])[0] || '')) ? { split_done: cur.checked.split_done, k: dg(cur.checked.k) } : null;   // #1121-b 주소 줄 「발송처리 끝」 표식 = 번호(K)·「!」 그대로일 때만 유지
         // #850-d 판매처 확인 표시 — 메모 줄만 · 번호(숫자)나 판매처가 바뀌면 비움(같은 요청에 새 값이 오면 그것) · 안 바뀌면 칸이 올 때만 바꿈
