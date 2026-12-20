@@ -15,7 +15,7 @@ const MAP = ONLY ? Object.fromEntries(Object.entries(ALL).filter(([n]) => ONLY.i
     console.log('상세 스냅샷', snap.at, '| 매핑', Object.keys(MAP).length + '종');
     if (Date.now() - new Date(snap.at).getTime() > 3 * 3600 * 1000) throw new Error('상세 스냅샷 3시간 초과 — 재수집 후 실행');
     await c.query(`DELETE FROM agent_office_config WHERE key='cafe24_product_result'`);
-    await c.query(`INSERT INTO agent_office_config(key,value) VALUES('cafe24_product_request',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`, [JSON.stringify({ action: 'bulk-detail', map: MAP })]);
+    await c.query(`INSERT INTO agent_office_config(key,value) VALUES('cafe24_product_request',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`, [JSON.stringify({ action: 'bulk-detail', map: MAP, links: ALL })]);   // #1478 links = 이웃 그림 링크용 짝 전체(네이버 → 카페24 · 상세 안 다른 상품 그림 → 자사몰 상품 주소)
     const t0 = Date.now(); let res = null;
     while (Date.now() - t0 < 240000) {
         await new Promise(r => setTimeout(r, 5000));

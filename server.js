@@ -10029,7 +10029,7 @@ function qnaFilterStoreLines(text, message) {
     });
     // #1114 f) 품목 낱말(타이벡·노지·황금향·레몬·키위·청귤·유라)을 말했는데 판매 줄에 겹치는 낱말이 하나도 없으면(시즌 종료 등) 전체 목록 대신 빈 글(그 자리 비움 · 대표 11/11 「시즌이 끝났으면 다음 해에 찾아 달라고」 = 답 본문 몫) · 품목 낱말 없는 글은 종전대로 전체
     //   🔴 #1114-g(30일 실자료 대조): 「타이벡은 지금도 당도가 좋은가요?」 = 판매 중인데 줄 낱말이 안 겹쳐(「타이벡은」≠「타이벡감귤」) 0줄 → 비우면 안 됨 = 말한 품목이 판매 줄 어디에도 없을 때만 비움
-    if (matched.length === 0) { const said = msgNorm.match(/타이벡|유라|노지|황금향|레몬|키위|청귤/g) || []; return said.length && !said.some(w => lines.some(l => l.toLowerCase().replace(/\s/g, '').includes(w))) ? '' : text; }
+    if (matched.length === 0) { const said = msgNorm.match(/타이벡|유라|노지|황금향|한라봉|레드향|레몬|키위|청귤/g) || []; return said.length && !said.some(w => lines.some(l => l.toLowerCase().replace(/\s/g, '').includes(w))) ? '' : text; }
     /* #495(10/1 실측 「황금향 못난이 5kg 얼마예요?」): 「5kg」 토큰이 4.5kg·유라 5kg·레몬 5kg 줄까지 끌어와 16줄이 되자
        AI가 「황금향 못난이 5kg는 준비돼 있지 않다」고 틀리게 안내(목록 안에는 37,800원 줄이 있었음).
        교정 = 질문 단어 순서대로 **좁혀 간다**(품목 단어 → 세부 단어 → 용량). 단어가 어느 줄에도 없으면 그 단계는 건너뛰어 종전 결과 유지(무회귀).
@@ -10038,7 +10038,7 @@ function qnaFilterStoreLines(text, message) {
     // 좁히기 단어 = 토큰(「3kg에」처럼 조사가 붙은 용량은 용량만) + 용도 단어(선물용·가정용·못난이 — 넓히기엔 위험해 스톱워드지만 좁히기엔 안전)
     //   품목 단어는 조사가 붙은 토큰(「유라조생이」「노지귤이랑」)에서도 뽑아 쓴다(#495-c · 「유라조생이 뭐예요」에 하우스 줄까지 15줄 붙던 것) — 줄에 그대로 있는 글자(「유라」「노지」「하우스감귤」…)로 바꿔 좁힘
     //   품목 단어가 둘 이상이면(「황금향이랑 하우스감귤 같이」) 그 품목들 줄을 **모두** 남긴다(합집합) — 먼저 말한 품목만 남기면 비교 질문에서 한쪽이 사라진다.
-    const PRODUCT_WORDS = [['하우스귤', '하우스감귤'], ['하우스감귤', '하우스감귤'], ['유라', '유라'], ['노지', '노지'], ['타이벡', '타이벡'], ['황금향', '황금향'], ['그린레몬', '그린레몬'], ['레몬', '레몬'], ['레드키위', '레드키위'], ['키위', '키위'], ['청귤', '청귤']];
+    const PRODUCT_WORDS = [['하우스귤', '하우스감귤'], ['하우스감귤', '하우스감귤'], ['유라', '유라'], ['노지', '노지'], ['타이벡', '타이벡'], ['황금향', '황금향'], ['한라봉', '한라봉'], ['레드향', '레드향'], ['그린레몬', '그린레몬'], ['레몬', '레몬'], ['레드키위', '레드키위'], ['키위', '키위'], ['청귤', '청귤']];
     const productToks = [], narrowToks = [];
     const gyulInjected = msgNorm.replace(/청귤|풋귤|귤즙|금귤/g, '').includes('귤');   // 위에서 「귤」 때문에 '감귤' 토큰을 맨 뒤에 넣은 조건과 동일
     for (const t of (gyulInjected ? tokens.slice(0, -1) : tokens)) {
@@ -15771,11 +15771,13 @@ setInterval(async () => {
                         + '.akm-det .akm-txt{font-size:16px;line-height:1.8;color:#333;padding:16px 10px 20px;word-break:keep-all;overflow-wrap:break-word;text-align:center;}'
                         + '.akm-det .akm-txt p{margin:0 0 6px;}'
                         + '.akm-det .akm-txt b,.akm-det .akm-txt strong{font-weight:800;}</style>';
+                    // #1478 이웃 그림 링크(대표 「누르면 자사는 자사로」): req.links = { 네이버 상품번호: 카페24 상품번호 } 가 있으면 b.lk·b.lks(네이버 번호)를 자사몰 상품 주소로 · 짝 없음·자기 자신 = 그림만(스토어로 안 보냄) · links 없으면 종전 HTML 그대로
+                    const lkTo = lk => { const L = req.links && typeof req.links === 'object' ? req.links : null; const t = L && lk != null ? String(L[String(lk)] || '') : ''; return /^\d{1,9}$/.test(t) && t !== String(c24no) ? t : ''; };
                     const html = style + '<div class="akm-det">' + d.blocks.map(b => {
-                        if (b.t === 'i' && b.src) return `<img src="${b.src}" referrerpolicy="no-referrer">`;
+                        if (b.t === 'i' && b.src) { const t = lkTo(b.lk); const im = `<img src="${b.src}" referrerpolicy="no-referrer">`; return t ? `<a href="/product/detail.html?product_no=${t}">${im}</a>` : im; }
                         if (b.t === 'ig' && Array.isArray(b.srcs)) {
                             const w = Math.floor(100 / Math.max(1, Number(b.cols) || b.srcs.length));
-                            return `<div class="akm-ig">` + b.srcs.map(u => `<img src="${u}" referrerpolicy="no-referrer" style="width:${w}%; margin:0;">`).join('') + `</div>`;
+                            return `<div class="akm-ig">` + b.srcs.map((u, ui) => { const t = lkTo(Array.isArray(b.lks) ? b.lks[ui] : null); return t ? `<a href="/product/detail.html?product_no=${t}" style="display:block;width:${w}%;"><img src="${u}" referrerpolicy="no-referrer" style="width:100%; margin:0;"></a>` : `<img src="${u}" referrerpolicy="no-referrer" style="width:${w}%; margin:0;">`; }).join('') + `</div>`;
                         }
                         if (b.t === 'x' && b.html) return '<div class="akm-txt">' + b.html + '</div>';
                         return '';

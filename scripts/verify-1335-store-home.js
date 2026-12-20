@@ -9,6 +9,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || p
 const { chromium } = require('playwright');
 process.env.USERPROFILE = process.env.HOME = T;
 const C = require('./vm/store-home.js'), D = require('./desk/store-home.js');
+D.setOrder(['타이벡', '황금향', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송']);   /* #1477 이 검증의 가짜 홈(BASE)은 12/1 순서(1번 = 타이벡) · 순서 기준이 설정값이 되어 그때 순서를 넣고 돌림(가짜 설정에 store_home_order 없음 = 이 값 유지) */
 let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + n + (c || x === undefined ? '' : '  → ' + JSON.stringify(x).slice(0, 600))); };
 const clone = x => JSON.parse(JSON.stringify(x)), AF = Object.getPrototypeOf(async () => { }).constructor;
 const IT = (id, title, description, visible, productNo, o) => Object.assign({ id, visible, mobileImage: { url: `https://shop-phinf.pstatic.net/m${id}/a.png`, width: 750 }, pcImage: { url: `https://shop-phinf.pstatic.net/p${id}/b.png`, width: 1920 }, imageRegistrationType: 'NORMAL', imageDimType: 'NONE', textColor: 'BLACK', title, description, linkType: 'PRODUCT', ...(productNo ? { productNo } : {}), buttonUsageType: 'NONE', verticalAlign: 'TOP', horizontalAlign: 'LEFT', titleTextSize: 'TITLE_LEVEL_4', contentTextSize: 'CONTENT_LEVEL_3' }, o);

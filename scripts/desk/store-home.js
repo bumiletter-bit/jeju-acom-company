@@ -10,7 +10,7 @@
 //   node scripts/desk/store-home.js request <지시 id> --check <값> [--dry] banner|story <plan 과 같은 인자>   VM 지시 만들기(매일 08:00~09:00 안 함 · --dry = 적용 없이 연습)
 //   node scripts/desk/store-home.js verify <VM 지시 id> <지시 id> [새로 읽은 VM id]              설정 전체를 글자까지 대조 → 인수인계 · 배너 확정 = VM 이 끝난 뒤 2분 30초 지나 read 한 번호로(센터 값은 늦게 보일 수 있음) · 스토리는 늘 새 번호
 //   읽은 값은 15분 안에만 · 한 번에 칸 하나 · 원문(설정 전체)은 VM 이 누르기 전에 audit_logs(store_home_snapshot · 안 지워짐)에 남김
-//   순서 규칙(대표) = 타이벡 → 황금향 → 감귤체험장 → 노지감귤 → 산하홍 → 레몬 → 선물세트 → 당일발송 · 보이는 1번이 타이벡이 아니게 되면 멈춤(대표 계정 지시이고 그 글에 순서를 직접 적은 때만 되묻기 뒤 --owner-order)
+//   순서 규칙(대표 · #1477 설정 store_home_order · 기본 = 레드향 → 타이벡 → 한라봉 → 감귤체험장 → 노지감귤 → 산하홍 → 레몬 → 선물세트 → 당일발송) · 보이는 1번이 그 순서의 첫 품목이 아니게 되면 멈춤(대표 계정 지시이고 그 글에 순서를 직접 적은 때만 되묻기 뒤 --owner-order)
 //   🔴 배너 일을 맡긴 동안 사람은 센터 「브랜드스토어 관리 › 홈」 을 만지지 않는다([적용하기]가 홈 전체를 저장)
 'use strict';
 const crypto = require('crypto'), fs = require('fs');
@@ -29,8 +29,12 @@ const imgName = (h, sd, ext) => `akm-bn-${h.slice(0, 12)}-${sd.tag}.${ext}`;
 async function fetchBuf(u) { if (!/^https:\/\/shop-phinf\.pstatic\.net\//.test(String(u))) throw new Error('우리 그림 주소가 아니에요'); const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); }
 const busy = now => require('./_busy').busyWindow(now);   // #1345 매일 08:00~09:00(한 곳 = _busy.js)
 const OWNER_ID = 1, SETTLE_SEC = 150;   // 대표 계정 · 저장 뒤 이만큼 지나 읽은 값으로만 확정(#1334-D6 에서 25초 만에 「같음」 오판)
-const ORDER = ['타이벡', '황금향', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송'];
-const kindOf = x => { const t = String(x.title || ''), p = String(x.productNo || ''); return /타이벡/.test(t) ? 0 : /황금향/.test(t) ? 1 : /체험/.test(t) || p === '7673020911' ? 2 : /노지/.test(t) ? 3 : /산하홍|홍귤/.test(t) ? 4 : /레몬/.test(t) ? 5 : /선물/.test(t) ? 6 : x.id === 4 && !t ? 7 : -1; };
+// #1477(대표 12/20) 배너 순서 = 한 곳. 기본값은 지금 대표 지정 순서(12/20 레드향을 맨 위로) · 철이 바뀌면 설정 agent_office_config 'store_home_order'(이름 배열 · 아래 KINDS 의 이름만)로 바꾸면 코드 수정 없이 따라감 · 설정이 없거나 꼴이 틀리면 이 기본값
+const ORDER_DEFAULT = ['레드향', '타이벡', '한라봉', '감귤체험장', '노지감귤', '산하홍', '레몬', '선물세트', '당일발송'];
+const KINDS = [['레드향', x => /레드향/.test(x.t)], ['한라봉', x => /한라봉/.test(x.t)], ['타이벡', x => /타이벡/.test(x.t)], ['황금향', x => /황금향/.test(x.t)], ['감귤체험장', x => /체험/.test(x.t) || x.p === '7673020911'], ['노지감귤', x => /노지/.test(x.t)], ['산하홍', x => /산하홍|홍귤/.test(x.t)], ['레몬', x => /레몬/.test(x.t)], ['선물세트', x => /선물/.test(x.t)], ['당일발송', x => x.id === 4 && !x.t]];   /* 칸 종류 판정(위에서부터 첫 것) · 순서 목록에 없는 종류 = -1(순서 판정에서 빠짐) */
+let ORDER = ORDER_DEFAULT.slice();
+function setOrder(names) { const ok = Array.isArray(names) && names.length > 0 && names.every(n => typeof n === 'string' && KINDS.some(k => k[0] === n)) && new Set(names).size === names.length; ORDER = ok ? names.slice() : ORDER_DEFAULT.slice(); return ok; }
+const kindOf = x => { const c = { t: String(x.title || ''), p: String(x.productNo || ''), id: x.id }, k = KINDS.find(k => k[1](c)); return k ? ORDER.indexOf(k[0]) : -1; };
 function orderCheck(setting) {   // 보이는 칸만
     const vis = V.itemsOf(setting).filter(x => x.visible), k = vis.map(kindOf).filter(i => i >= 0), warns = [];
     const bad = k.findIndex((x, i) => i && x < k[i - 1]); if (bad > 0) warns.push(`순서가 대표 지정과 달라요: 「${ORDER[k[bad - 1]]}」 다음에 「${ORDER[k[bad]]}」`);
@@ -54,6 +58,7 @@ const nl = s => String(s).replace(/\\n/g, '\n').replace(/\r/g, '').normalize('NF
 
 async function makeBanner(M, args0) {
     const a = args0.slice(), owner = flag(a, '--owner-order'), title = argN(a, '--title'), desc = argN(a, '--desc'), mob = argN(a, '--mobile'), pcf = argN(a, '--pc'), [rid, x, act] = a;
+    try { const o1477 = await M.cfgGet('store_home_order'); if (o1477 !== undefined && o1477 !== null) setOrder(o1477); } catch (e) { /* #1477 설정을 못 읽으면 기본 순서 그대로 */ }
     const s = await readSnap(M, Number(rid), 'store_banner'), base = s.setting, its = V.itemsOf(base), stops = [], warns = [];
     if (V.shaOf(base) !== s.sha) throw new Error('보관한 읽기 값이 깨졌어요 — read 부터 다시');
     let item = null, set = null, what = '', image = null; const files = {}, imgLines = [], curUrl = {};   // #1349 image = 그림 계획 · files = 새 그림 내용(request 가 올림) · curUrl = 지금 그림 주소(보관용)
@@ -104,7 +109,7 @@ async function makeBanner(M, args0) {
         const big = /(\d)$/.exec((its[item.index] || {}).titleTextSize || ''); if (set.title && big && Number(big[1]) >= 4 && set.title.split('\n').some(l => [...l].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.55 : 1), 0) > 7)) warns.push(`제목 크기 ${big[1]}단계에서 한 줄이 길면 폰에서 꺾일 수 있어요(한 줄 7자 안쪽 권함)`);
     }
     const plan = { base_sha: s.sha, ...(item && image ? { item, image } : item && set ? { item, set } : {}), ...(x === 'restore' ? { restore: true } : {}) };
-    if (!stops.length && item) { const w = V.expectOf(base, plan), o = orderCheck(w), o0 = orderCheck(base); if (o.first && !o0.first && !owner && x !== 'restore') stops.push('보이는 첫 칸이 타이벡이 아니게 돼요 — 대표가 그 지시 글에 순서를 직접 적은 때만(되묻기 뒤 --owner-order)'); if (o.first && (owner || o0.first || x === 'restore')) warns.push('🔴 보이는 첫 칸이 타이벡이 아니에요' + (o0.first ? '(지금도 그래요)' : owner ? '(대표 지시로 진행)' : '')); for (const t of o.warns) if (!o0.warns.includes(t)) warns.push('🔴 ' + t); if (V.itemsOf(w).filter(y => y.visible).length === 0) stops.push('보이는 칸이 0개가 돼요'); }
+    if (!stops.length && item) { const w = V.expectOf(base, plan), o = orderCheck(w), o0 = orderCheck(base); if (o.first && !o0.first && !owner && x !== 'restore') stops.push('보이는 첫 칸이 ' + ORDER[0] + '이 아니게 돼요 — 대표가 그 지시 글에 순서를 직접 적은 때만(되묻기 뒤 --owner-order)'); if (o.first && (owner || o0.first || x === 'restore')) warns.push('🔴 보이는 첫 칸이 ' + ORDER[0] + '이 아니에요' + (o0.first ? '(지금도 그래요)' : owner ? '(대표 지시로 진행)' : '')); for (const t of o.warns) if (!o0.warns.includes(t)) warns.push('🔴 ' + t); if (V.itemsOf(w).filter(y => y.visible).length === 0) stops.push('보이는 칸이 0개가 돼요'); }
     const planChk = image ? { ...plan, image: Object.fromEntries(Object.entries(image).map(([k, v]) => [k, { file_id: 1, ...v }])) } : plan;   /* 파일 번호는 request 가 붙임 */
     const op = x === 'noop' ? 'noop' : 'apply', chk = V.checkReq({ job: 'store_banner', op, plan: planChk }); if (!stops.length) stops.push(...chk.filter(z => !stops.includes(z)));
     const lines = image ? imgLines : item && set ? Object.keys(set).map(k => `${{ visible: '보이기', title: '제목', description: '내용' }[k]}: ${k === 'visible' ? (its[item.index].visible ? '보임' : '숨김') : one(its[item.index][k])} → ${k === 'visible' ? (set[k] ? '보임' : '숨김') : one(set[k])}`) : [];
@@ -241,7 +246,7 @@ async function verify(M, id, orderId, rid, add, now) {
     try { await M.audit('store_home_change', 'pending_order', id, { tool: 'store-home', order_id: orderId, job: r.payload.job, op, state, ...(r.payload.owner_order ? { owner_order: true } : {}), lines: lines.slice(0, 20) }, actor); } catch (e) { /* 기록 실패 무시 */ }
     return { ok: state === 'applied' || state === 'reserved' || state === 'checking', confirmed: state === 'applied', state, vm_status: r.status, backup, handover: ho, card: `━━━ ${r.payload.job === 'store_banner' ? '스토어 홈 배너' : '쇼핑 스토리'} 결과 ━━━\n${KO[state]}\n${lines.join('\n')}` };
 }
-module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, diffPaths, renumber, busy, view, imgInfo };
+module.exports = { makeBanner, makeStory, plan, read, request, wait, verify, orderCheck, kindOf, setOrder, diffPaths, renumber, busy, view, imgInfo };
 
 if (require.main === module) (async () => {
     const M = require('./_mall'), [cmd, ...a] = process.argv.slice(2), n = s => /^\d{1,9}$/.test(s || '');

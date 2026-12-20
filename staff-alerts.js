@@ -206,7 +206,7 @@ const REASONS = [
     ['지연·미도착', /안\s*왔|안\s*와|안\s*옴|미도착|늦|분실|못\s*받|도착\s*안/],
     ['누락·오배송', /누락|빠졌|빠져|덜\s*왔|오배송|다른\s*(?:상품|게)|잘못\s*왔/],
 ];
-const ITEMS_BRIEF = [['타이벡', /타이벡/], ['노지감귤', /노지\s*감귤|노지귤/], ['황금향', /황금향/], ['레몬', /레몬/], ['한라봉', /한라봉/], ['키위', /키위/], ['감귤(그 밖)', /감귤|귤/]];
+const ITEMS_BRIEF = [['타이벡', /타이벡/], ['노지감귤', /노지\s*감귤|노지귤/], ['황금향', /황금향/], ['레드향', /레드향/], ['레몬', /레몬/], ['한라봉', /한라봉/], ['키위', /키위/], ['감귤(그 밖)', /감귤|귤/]];
 // rows = { sms:[{key,text}], talk:[…], qna:[…], inquiry:[…] } · claims = [{ claim_kind }] · open = 지금 미답변 건수 · claimWords = sms/classify.js CLAIM_WORDS
 function claimBrief({ rows, claims, open, claimWords }) {
     const words = Array.isArray(claimWords) && claimWords.length ? claimWords : ['파손', '썩', '곰팡이', '물러', '환불', '반품', '교환', '안 왔'];
