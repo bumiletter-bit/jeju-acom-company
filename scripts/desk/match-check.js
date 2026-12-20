@@ -70,7 +70,7 @@ async function checkOne(ctx, opt, extra) {
     try { P.setQtyRows([{ '옵션정보': opt, '수량': 1 }]); aggName = (P.agg()[0] || {}).name || ''; } catch (e) { aggName = '오류: ' + e.message; }
     add('④', '중간발주(집계 줄)', !!(name && aggName.replace(SIZE_TAIL, '') === name), aggName || '없음', '중간발주 집계가 다른 이름으로 묶여요 — 단가표 이름 확인');
     // ⑤
-    const k1 = OM.itemKeyOf(opt), k2 = name ? OM.itemKeyOf(name) : null;
+    const k1 = (/^[^,]+, \d+박스, /.test(opt) && typeof OM.itemKeyOfOrder === 'function') ? OM.itemKeyOfOrder(opt, 'coupang', cat.names) : OM.itemKeyOf(opt), k2 = name ? OM.itemKeyOf(name) : null;   /* #1492 쿠팡 주문 글 꼴(「등록상품명, n박스, 옵션」)만 메모함과 같은 쿠팡 열쇠로 · 그 밖은 종전 */
     add('⑤', '메모함(품목 열쇠)', !!(name && k1 === k2), k1, `주문 열쇠 「${k1}」 ≠ 단가표 열쇠 「${k2 || '-'}」 — 메모함 현금 줄 「품목 다름」 오판 소지(총괄에게)`);
     // ⑥
     const c1 = IA.canonOf(opt, names), c2 = name ? IA.canonOf(name, names) : '';

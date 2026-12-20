@@ -231,11 +231,65 @@ const itemKeyOf = o => {
     if (k.indexOf('/') < 0 && k.indexOf(' · ') < 0) { const lm = /(?:^|[\s,=:：])(제주 레몬(?: 못난이)?\d+(?:\.\d+)?kg\([^()]+\))(?:,?\s*\d+박스)?$/.exec(k); if (lm) k = '과수 및 크기: ' + lm[1]; }
     return k;
 };
+// #1492(대표 12/20 「쿠팡 노지감귤 품목다름도 고쳐줘 · 넓게 만들면 다른 게 오매칭되지 않도록」) 쿠팡 주문 글 「<등록상품명>, n박스, <옵션 글>」 은 묶음 이름과 옵션이 한 줄로 붙어
+//   itemKeyOf 가 글 통째를 열쇠로 냄 → 단가표 이름 열쇠(「새콤달콤 노지감귤 / 상품 및 과수: 가정용 - 5kg(소과 2S미만)」)와 달라 「품목 다름」 헛배지
+//   → 쿠팡 채널 주문 글에서만(현금 줄·스토어·직영몰·자사몰 글은 이 길을 안 탐 = itemKeyOf 그대로) · 그날 단가표에서 품목·용도·무게·등급(괄호 과수 범위 포함) 넷이 다 같은 줄이
+//     정확히 하나이고 + 기존 매칭기(송장변환 matchProduct = price-check optionKey)도 같은 그 줄을 낼 때만 그 줄의 열쇠로 · 둘 이상·0·하나라도 못 가리면 itemKeyOf 그대로(오매칭 > 미매칭)
+//   · 행사·특가·중량UP 꼬리 옵션 글은 안 바꿈 · 품목 낱말이 둘 이상인 글(묶음 세트 등)은 못 가림 = 그대로
+let _pcB;   // price-check.js 늦게 불러옴(undefined = 아직 · null = 못 부름) — #1492 itemKeyOfOrder·pcMatch 같이 씀(선언을 두 함수 위로)
+const CP_ORDER_RE = /^([^,]+), (\d+)박스, (.+)$/;
+const CP_EVENT_RE = /\((?:행사|특가|중량\s*UP)\)|행사★|★/i;
+const CP_KIND = [['그린레몬', /그린\s*레몬/], ['레몬', /레몬/], ['레드키위', /레드\s*키위/], ['레드향', /레드향/], ['한라봉', /한라봉/], ['노지황금향', /노지\s*황금향/], ['황금향', /황금향/], ['천혜향', /천혜향/], ['카라향', /카라향/], ['수라향', /수라향/], ['산하홍', /산하홍/], ['타이벡', /타이벡/], ['노지감귤', /노지\s*감귤|노지귤/], ['밤호박', /밤호박/]];
+const CP_SUB = { '황금향': '노지황금향', '레몬': '그린레몬' };   // 앞 낱말이 뒤 낱말 안에 든 꼴(「노지 황금향」 = 황금향 낱말도 걸림) → 긴 쪽만
+function cpKind(t) {
+    const s = String(t || ''), hit = CP_KIND.filter(([, re]) => re.test(s)).map(([k]) => k);
+    const kinds = hit.filter(k => !(CP_SUB[k] && hit.includes(CP_SUB[k])));
+    return kinds.length === 1 ? kinds[0] : (kinds.length ? null : '');   // null = 둘 이상(못 가림) · '' = 없음
+}
+function cpTuple(opt, regName) {
+    const s = String(opt || '');
+    let kind = cpKind(s);
+    if (kind === '' && regName != null) kind = cpKind(regName);   // 옵션 글에 품목 낱말이 없으면(「선물용 3kg」) 등록상품명에서
+    if (!kind) return null;
+    const ws = [...new Set([...s.matchAll(/(\d+(?:\.\d+)?)\s*kg/gi)].map(m => String(Number(m[1]))))];
+    if (ws.length !== 1) return null;
+    const use = /못난이/.test(s) ? '못난이' : /선물/.test(s) ? '선물용' : /가정용/.test(s) ? '가정용' : '';
+    const grade = [...new Set([...s.matchAll(/로얄과|중대과|중소과|소과|랜덤과|혼합과|대과|꼬마|특품|\d+\s*~\s*\d+\s*과/g)].map(m => m[0].replace(/\s+/g, '')))].sort().join('+');
+    return kind + '|' + use + '|' + ws[0] + '|' + grade;
+}
+const _cpCat = new WeakMap();
+function cpCatOf(cat) {
+    let c = _cpCat.get(cat);
+    if (!c) { const list = [...cat].map(n => ({ name: n, tp: cpTuple(n, null) })); c = { list, keys: new Set([...cat].map(n => itemKeyOf(n))), memo: new Map() }; _cpCat.set(cat, c); }
+    return c;
+}
+function itemKeyOfOrder(o, channel, cat) {
+    const base = itemKeyOf(o);
+    try { return itemKeyOfOrderInner(o, channel, cat, base); } catch (e) { return base; }   // #1492 어떤 글로도 메모함이 안 죽게 = 예외면 itemKeyOf 값
+}
+function itemKeyOfOrderInner(o, channel, cat, base) {
+    if (channel !== 'coupang' || !(cat instanceof Set) || !cat.size) return base;
+    const t = String(o == null ? '' : o).trim(), m = CP_ORDER_RE.exec(t);
+    if (!m || CP_EVENT_RE.test(m[3])) return base;
+    const c = cpCatOf(cat);
+    if (c.keys.has(base)) return base;   // 이미 단가표 줄 열쇠와 같음(#1487 레몬 등) = 그대로
+    if (c.memo.has(t)) return c.memo.get(t);
+    let out = base;
+    const tp = cpTuple(m[3], m[1]);
+    const hits = tp ? c.list.filter(x => x.tp === tp) : [];
+    if (hits.length === 1) {
+        if (_pcB === undefined) { try { _pcB = require('./price-check.js'); } catch (e) { _pcB = null; } }
+        let lb = null; try { const r = _pcB && typeof _pcB.optionKey === 'function' ? _pcB.optionKey([t], [...cat]) : null; if (r && r.by === 'match') lb = r.label; } catch (e) { lb = null; }
+        if (lb === hits[0].name) out = itemKeyOf(hits[0].name);
+    }
+    c.memo.set(t, out);
+    return out;
+}
 // #894 F4 짝 후보(순수) — orders = 그 번호의 주문 [{option, qty}] · rows = 열린 현금·주소 줄(표 행 꼴) · key = 입력삭제 번호
 //   need = 품목별 주문 박스 − 이미 짝 된 주소 줄(「!」 없음 · K = 그 번호) 박스 · groups = 짝 안 된 현금(「!」) 줄을 묶음(entry)별로 모아 품목별 박스가 need 와 딱 같은 것 · 최근 묶음 먼저
-function pairHint(orders, rows, key) {
+function pairHint(orders, rows, key, opt) {   // #1492 opt.catalog = 그날 단가표 이름 Set(쿠팡 주문 글 열쇠용 · 없으면 종전)
     const d = dg(key), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n), need = new Map(), paired = new Map();
-    (orders || []).forEach(o => { const k = itemKeyOf(o.option); if (k) add(need, k, Math.max(0, parseInt(o.qty, 10) || 0)); });
+    (orders || []).forEach(o => { const k = itemKeyOfOrder(o.option, o.channel, opt && opt.catalog); if (k) add(need, k, Math.max(0, parseInt(o.qty, 10) || 0)); });
     const cashOf = r => r.kind === 'cash' && r.state === 'open' && Array.isArray(r.cells);
     (rows || []).filter(r => cashOf(r) && !/[!！]/.test(String(r.cells[0] || '')) && dg(r.cells[10]) === d).forEach(r => add(paired, itemKeyOf(r.cells[4]), Math.max(0, parseInt(r.cells[5], 10) || 0)));
     const left = new Map(); need.forEach((n, k) => { const v = n - (paired.get(k) || 0); if (v > 0) left.set(k, v); });
@@ -253,7 +307,7 @@ function pairHint(orders, rows, key) {
 const BADGE_CH = { '네이버': 'naver', '쿠팡': 'coupang', '자사몰': 'cafe24' };
 //   워커1 점검(11/1) = ① sent 는 used_on 있고 (줄 날짜 없음 또는 줄 날짜 ≤ used_on) 일 때만(뒤 날짜 줄도 pickForShip ids 에 들어 used_on 이 찍힘) ② n + later == m 이면 split(「오늘 · 대기」 중립) · 모자람 = m − n − later
 //   ③ 자사몰 = item_diff 안 봄 · personal 은 price-check optionKey(최종발주·송장변환과 같은 품목 변환)로 단가표에 못 맞출 때만 ④ n 은 K 만(최종발주 cashCheck 와 같게 · 서비스 수는 K/B) ⑤ 지난 날짜 줄(sd < base)은 n 에서 뺌(pickForShip held 와 같게)
-let _pcB; const pcMatch = (text, cat) => { if (_pcB === undefined) { try { _pcB = require('./price-check.js'); } catch (e) { _pcB = null; } } if (!_pcB || typeof _pcB.optionKey !== 'function' || !String(text || '').trim()) return null; try { const r = _pcB.optionKey([String(text)], cat ? [...cat] : []); return !!(r && r.by === 'match'); } catch (e) { return null; } };
+const pcMatch = (text, cat) => { if (_pcB === undefined) { try { _pcB = require('./price-check.js'); } catch (e) { _pcB = null; } } if (!_pcB || typeof _pcB.optionKey !== 'function' || !String(text || '').trim()) return null; try { const r = _pcB.optionKey([String(text)], cat ? [...cat] : []); return !!(r && r.by === 'match'); } catch (e) { return null; } };
 //   #938 opt.orderNo = 주문번호 줄: od = 그 주문(호출자가 product_order_no/order_key 로 골라 줌 · 채널 거름 없음) · d = opt.buyer(구매자 번호) · 주소 줄 = K==d 이고 발송일이 줄과 같은 것(둘 다 없음 또는 같은 날) · later/held 없음(날짜가 곧 나눔 근거)
 function indivBadge(line, rows, orders, base, opt) {
     const ordNo = opt && opt.orderNo ? String(opt.orderNo) : '', d = ordNo ? dg(opt.buyer) : dg(line && line.line_key), ch = BADGE_CH[String((line && line.plat) || '').trim()] || 'naver', cat = opt && opt.catalog instanceof Set ? opt.catalog : null;
@@ -279,7 +333,7 @@ function indivBadge(line, rows, orders, base, opt) {
     else if (nmN && !od.length && laterN > 0) b.state = 'normal_split';   // #1119 C2 전부 일반발송 + 주소 줄이 오늘 n · 뒤 날짜 later 로 나뉨(종전 = m 0 이라 「초과」 빨강) · 오늘 줄만(later 0)은 종전 over 그대로
     else if (b.pre) b.state = 'pre';
     else if (n + laterN === b.m && laterN > 0) b.state = 'split';
-    else if (n === b.m) { b.state = 'ok'; if (ch !== 'cafe24') { const want = new Map(), have = new Map(); od.forEach(o => add(want, itemKeyOf(o.option_text), q(o.qty))); now.forEach(r => add(have, itemKeyOf(r.cells[4]), q(r.cells[5]))); b.item_diff = want.size !== have.size || [...want].some(([k, v]) => have.get(k) !== v); } }
+    else if (n === b.m) { b.state = 'ok'; if (ch !== 'cafe24') { const want = new Map(), have = new Map(); od.forEach(o => add(want, itemKeyOfOrder(o.option_text, o.channel || ch, cat), q(o.qty))); now.forEach(r => add(have, itemKeyOf(r.cells[4]), q(r.cells[5]))); b.item_diff = want.size !== have.size || [...want].some(([k, v]) => have.get(k) !== v); } }
     else b.state = n + laterN < b.m ? 'short' : 'over';
     return b;
 }
@@ -1008,7 +1062,7 @@ function mount(app, deps) {
         try { orders = (await pool.query("SELECT channel, order_key, product_order_no, option_text, qty FROM order_memo_preorders WHERE miss = 0 AND buyer_digits = $1 ORDER BY paid_at DESC NULLS LAST LIMIT 200", [np])).rows; }
         catch (e) { if (!/order_memo_preorders/.test(String(e.message))) throw e; src = 'none'; }
         const rows = (await pool.query(`SELECT r.id, r.entry_id, r.kind, r.cells, r.state, to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS entry_created_at FROM order_memo_rows r JOIN order_memo_entries e ON e.id = r.entry_id WHERE r.state = 'open' AND r.kind = 'cash'`)).rows;
-        const h = pairHint(orders.map(o => ({ option: o.option_text, qty: o.qty })), rows, np);
+        const h = pairHint(orders.map(o => ({ option: o.option_text, qty: o.qty, channel: o.channel })), rows, np, { catalog: await catalogSet(kstToday()).catch(() => null) });   // #1492
         res.json(Object.assign({ ok: true, key: np, src, orders: orders.map(o => ({ plat: CH_PLAT[o.channel] || o.channel, order_no: o.product_order_no || String(o.order_key || '').split('|')[0], option: o.option_text || '', qty: o.qty || 0 })) }, h));
     }));
 
@@ -1378,4 +1432,4 @@ function mount(app, deps) {
     return { purge, preview, ensure, preHook, preEnsure, preMap };
 }
 
-module.exports = { qtyWords, qtyDoubt, qtyGuard, qtyKeep, outBK, cleanBoxes, isBoxRow, BOX_NOTE, shipMemoOf, mount, ruleLine, checkLine, checkCash, checkRow, toCashCells, toCashDate, cleanOrig, toIndivCells, pairCash, pairHint, indivBadge, lineBadge, itemKeyOf, cashFromAi, cleanChecked, depositName, applySms, markIndiv, indivKeysOf, pickForShip, pickClear, loadV2, V2, DEFAULTS, AI_SCHEMA };
+module.exports = { qtyWords, qtyDoubt, qtyGuard, qtyKeep, outBK, cleanBoxes, isBoxRow, BOX_NOTE, shipMemoOf, mount, ruleLine, checkLine, checkCash, checkRow, toCashCells, toCashDate, cleanOrig, toIndivCells, pairCash, pairHint, indivBadge, lineBadge, itemKeyOf, itemKeyOfOrder, cpTuple, cashFromAi, cleanChecked, depositName, applySms, markIndiv, indivKeysOf, pickForShip, pickClear, loadV2, V2, DEFAULTS, AI_SCHEMA };
