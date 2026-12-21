@@ -2483,6 +2483,14 @@
         b.hidden = !n; b.setAttribute('aria-pressed', OM.cneed ? 'true' : 'false');
         b.textContent = OM.cneed ? `주소 확인 필요 ${n}줄만 보는 중 · 모두 보기` : `주소 확인 필요 ${n}줄`;
     }
+    // #1499(대표 12/21 「맞는 걸로 고쳐도 또 뜸」) 사람이 후보를 고르거나 [도로명으로 바꾸기]·건물명 넣기/빼기를 누른 결과 글 = 「이대로 둘게요」와 같은 길로 서버 addr_ok 에 남김
+    //   (종전 = 화면 기억 ACACHE 에만 → 새로 고침·다른 직원 화면에서 다시 검색해 또 「주소 확인 필요」) · 저장된 줄이고 글이 저장값과 같으면 바로 · 아니면 [저장] 뒤(cardSave)
+    //   그 뒤 손으로 한 글자라도 고치면 raw 가 달라 저절로 무효(addrOkOf) · 저장 안 하고 닫으면 안 남음 · 검색만 된 줄은 여기로 안 옴
+    async function addrPick(c, r, ri, road) {
+        if (!r || !road) return; r._addrOk = road;
+        const o = c.orig[ri];
+        if (c.mode === 'edit' && r.id != null && o && String(o.cells[8] || '').trim() === road && !addrOkOf(r) && await addrOkSave(r.id, road)) { r.addr_ok = { raw: road }; if (r._addrOk === road) r._addrOk = null; }   // 기다리는 사이 다른 단추로 바뀐 글은 지우지 않음(워커3 점검)
+    }
     // 저장된 줄 = 바로 남김 · 아직 저장 안 된 줄(새 카드)·주소를 고친 줄 = 저장 뒤 남김(cardSave)
     async function addrOkSave(id, raw) {
         const res = await API.addrOk(id, { raw });
@@ -2636,7 +2644,7 @@
             const bd = cand ? cand.bdi : A.bd;   // #1248 고른 도로명의 건물 정보도 같이 기억(넣기·빼기 단추가 남게)
             setV(r, f, road); const el = $(fid(ri, f)); if (el) el.value = road;
             acPut(road, { raw: road, state: 'one', road, detail: A.detail, bd });   // #880 바꾼 도로명 = 확인됨으로 기억(다시 안 물음)
-            clearTimeout(r._addrT); r._addr = { state: 'one', raw: road, road, detail: A.detail, bd }; touched(ri, f); clearTimeout(r._addrT); addrPaint(ri); return;
+            clearTimeout(r._addrT); r._addr = { state: 'one', raw: road, road, detail: A.detail, bd }; touched(ri, f); clearTimeout(r._addrT); addrPaint(ri); await addrPick(c, r, ri, road); return;
         }
         if (a === 'addrbd') {   // #1248 도로명 건물 이름 넣기 ↔ 빼기(쉼표 뒤 · 손님 상세 앞 · 손님 상세는 그대로 · 저장은 종전 [저장])
             const A = r && r._addr, B = A && A.bd, n = B && B.names[Number(b.dataset.v)]; if (!n) return; const f = CASH_FIELDS.find(x => x.i === 8);
@@ -2644,7 +2652,7 @@
             const road = String(r.cells[8] || '').trim() === ins ? plain : ins;
             setV(r, f, road); const el = $(fid(ri, f)); if (el) el.value = road;
             acPut(road, { raw: road, state: 'one', road, detail: A.detail, bd: B });
-            clearTimeout(r._addrT); r._addr = { state: 'one', raw: road, road, detail: A.detail, bd: B }; touched(ri, f); clearTimeout(r._addrT); addrPaint(ri); return;
+            clearTimeout(r._addrT); r._addr = { state: 'one', raw: road, road, detail: A.detail, bd: B }; touched(ri, f); clearTimeout(r._addrT); addrPaint(ri); await addrPick(c, r, ri, road); return;
         }
         if (a === 'ceaskswap' || a === 'ceasksep' || a === 'ceaskx') {   // #1290 ② 바꾸기 = 그 줄 PUT · 따로 넣기 = 종전(새 줄) · 닫기 = 판만 닫힘([저장]을 다시 누르면 다시 물음)
             const q = c.ceAsk; if (!q) return; c.ceAsk = null; renderConfirm();
