@@ -1696,6 +1696,7 @@
         N.phone = ph.value; N.text = ta.value;
         const btn = $('sms-new-send'); btn.disabled = !okNo || !has || N.busy; btn.textContent = N.busy ? '보내는 중' : okNo ? smsFmtNo(d) + ' 로 보내기' : '보내기';
         if (N.busy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+        { const pb = document.getElementById('sms-new-phrase'); if (pb) pb.disabled = !!N.busy; }   // #1509 보내는 중에만 꺼짐(답 칸 단추와 같음)
         const pe = $('sms-new-perr'), bad = !!d && !okNo && N.touched; pe.hidden = !bad; pe.textContent = bad ? '휴대폰 번호 전체를 적어 주세요(예: 010-1234-5678).' : ''; ph.setAttribute('aria-invalid', String(bad));
         const hint = $('sms-new-hint'), old = okNo ? (SMS.items || []).find(x => smsFull(x) === d) : null, hk = old ? String(old.id) : '';
         if (hint.dataset.k !== hk) { hint.dataset.k = hk; hint.hidden = !old; hint.innerHTML = old ? `이 번호와 나눈 대화가 있어요. <button type="button" class="sms-new-goto" id="sms-new-goto" data-id="${old.id}">그 대화 열기</button>` : ''; }
@@ -1718,7 +1719,7 @@
             + '<div class="sms-new-f grow"><label for="sms-new-text">보낼 글</label><textarea class="sms-text" id="sms-new-text" rows="6" maxlength="1000" aria-describedby="sms-new-tip"></textarea><p class="sms-new-tip" id="sms-new-tip">회사폰 번호로 나가요. 이모지는 문자에서 깨져서 빠져요.</p></div>'
             + '<div class="sms-warn" id="sms-new-warn" role="status" hidden></div>'
             + '<p class="sms-new-err" id="sms-new-err" role="alert" hidden></p>'
-            + '<div class="sms-reply-row"><span class="sms-len" id="sms-new-len"></span><button type="submit" class="desk-btn primary" id="sms-new-send" disabled>보내기</button></div>'
+            + '<div class="sms-reply-row"><span class="sms-len" id="sms-new-len"></span><button type="button" class="desk-btn sms-phrase" id="sms-new-phrase" aria-haspopup="dialog" aria-expanded="false" aria-label="자주 쓰는 문구(CS문구함)" title="자주 쓰는 문구를 골라 보낼 글에 넣어요">CS문구함</button><button type="submit" class="desk-btn primary" id="sms-new-send" disabled>보내기</button></div>'   /* #1509 대화 답 칸과 같은 CS문구함(고르면 「보낼 글」에 들어감 · 바로 안 보냄) */
             + '</form>';
         $('sms-pane').replaceChildren(box);
         $('desk-sms').classList.add('sms-open');
@@ -1729,6 +1730,7 @@
     }
     function smsNewClose(focusBtn, keepHist) {
         const N = SMS.neu; if (!N.on) return;
+        { const p = window.AkmPhrases; if (p && p.isOpen()) { try { p.close(); } catch (e) { /* 판 없이도 닫는다 */ } } }   // #1509 문구 판이 열린 채 새 문자 판이 닫히면 같이 닫음(뒤로가기 칸도 같이 걷힘)
         const ph = document.getElementById('sms-new-phone'), ta = document.getElementById('sms-new-text'); if (ph) N.phone = ph.value; if (ta) N.text = ta.value;   // 적던 것은 이 창을 여는 동안 기억
         N.on = false; N.err = '';
         const pane = $('sms-pane'); if (pane && document.getElementById('sms-newbox')) pane.innerHTML = '<div class="sms-pane-empty">왼쪽 목록에서 대화를 골라 주세요.</div>';
@@ -2522,6 +2524,7 @@
         const list = $('desk-sms');   // 대화(오른쪽 칸)·목록 둘 다 이 안에 있다
         list.addEventListener('click', e => { if (e.target.closest('#inb-host')) return;   // #658 톡톡·문의 탭 안의 누름은 ao-inbox.js 가 받는다(같은 class 라 문자 쪽 처리가 가로채지 않게)
             if (e.target.closest('#sms-new')) { smsNewOpen(); return; }   // #688
+            if (e.target.closest('#sms-new-phrase')) { if (window.AkmPhrases) window.AkmPhrases.open({ ta: $('sms-new-text'), from: $('sms-new-phrase'), ch: 'sms' }); else showToast('자주 쓰는 문구를 불러오지 못했어요. 새로고침 후 다시 눌러 주세요'); return; }   // #1509
             if (e.target.closest('#sms-new-back, #sms-new-x')) { smsNewClose(true); return; }
             { const g = e.target.closest('#sms-new-goto'); if (g) { smsThreadOpen(Number(g.dataset.id)); return; } }
             if (e.target.closest('#sms-th-back')) { smsThreadClose(true); return; }
