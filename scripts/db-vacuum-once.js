@@ -8,6 +8,7 @@
 //
 //   대상(이 목록 밖 표는 받지 않는다): report_files → coupang_item_backups → tax_invoices → naver_product_backups
 //     pending_orders 는 창구·VM 이 수십 초마다 읽어 넣지 않았다(필요하면 한가한 때 따로).
+//     #1505(12/22) sms_images 더함 = 문자 사진(15일 뒤 비운 자리) · 실제 든 양이 커서 잠김이 1~2분 → 서버 조회 제한(60초)을 넘겨 기다리던 문자 수신은 500 → 폰 앱이 다시 보냄(글·사진 그대로 들어옴) · 사진 문자가 드문 밤에 --only=sms_images 로 따로
 //
 //   --run 이 하는 일: 연결 1개 · 이 연결만 lock_timeout 15초(잠금을 못 잡으면 그 표는 건너뜀 = 운영을 막지 않는다) · statement_timeout 0
 //     표마다 시작·끝 시각, 전/후 크기 출력 · 한 표가 실패해도 다음 표로 · 끝에 DB 전체 전/후 + audit_logs(action db_vacuum_full · target_type config)
@@ -23,7 +24,7 @@ const ROOT = path.resolve(__dirname, '..');
 require(path.join(ROOT, 'node_modules', 'dotenv')).config({ path: path.join(ROOT, '.env') });
 const { Client } = require(path.join(ROOT, 'node_modules', 'pg'));
 
-const TABLES = ['report_files', 'coupang_item_backups', 'tax_invoices', 'naver_product_backups'];
+const TABLES = ['report_files', 'coupang_item_backups', 'tax_invoices', 'naver_product_backups', 'sms_images'];
 const MB_PER_SEC = 1.8;   // 10/28 실측(report_files 320MB · 176초) — 256MB 램 DB 기준 어림값
 const args = process.argv.slice(2);
 const has = f => args.includes(f);
