@@ -1,5 +1,5 @@
 // #1515 검증 — 봇 재료 [오늘 발송 일정] 표: 8시가 지난 뒤 오늘 줄에 「[오전 8시 이내]」 값이 실리지 않는지
-//   🔴 DB·서버·AI 0 · server.js 의 shippingScenarioToday 구간을 떼어 가짜 시계·가짜 휴무일로 돌리고, 고치기 전(BASE1515 또는 HEAD) 것과 글자를 견줌
+//   🔴 DB·서버·AI 0 · server.js 의 shippingScenarioToday 구간을 떼어 가짜 시계·가짜 휴무일로 돌리고, 고치기 전(BASE1515 · 기본 10fa864 = #1515 직전 고정) 것과 글자를 견줌
 //   실행: node scripts/verify-1515-cutoff-line.js   (TZ=UTC 로도 같아야 함)
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -23,7 +23,7 @@ function build(src) {
     };
 }
 const NEW = build(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'));
-const OLD = build(execFileSync('git', ['show', (process.env.BASE1515 || 'HEAD') + ':server.js'], { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
+const OLD = build(execFileSync('git', ['show', (process.env.BASE1515 || '10fa864') + ':server.js'], { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8'));
 const run = async (B, iso, ov) => { const r = await B(iso)(ov); return r[0] ? r[0].response : ''; };
 const todayLine = t => (t.split('\n').find(l => /^- \d+\/\d+\(.\) 주문/.test(l)) || '');
 (async () => {

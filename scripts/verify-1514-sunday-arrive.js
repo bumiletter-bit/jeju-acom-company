@@ -10,7 +10,7 @@ let pass = 0, fail = 0;
 const ok = (c, m, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m + (!c && d !== undefined ? ' — ' + String(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 400) : '')); };
 const NEW = require(path.join(ROOT, 'shipping-schedule.js'));
 const oldFile = path.join(os.tmpdir(), 'ss-head-1514-' + process.pid + '.js');
-fs.writeFileSync(oldFile, execFileSync('git', ['show', (process.env.BASE1514 || 'HEAD') + ':shipping-schedule.js'], { cwd: ROOT, maxBuffer: 1 << 26 }));
+fs.writeFileSync(oldFile, execFileSync('git', ['show', (process.env.BASE1514 || '1fc3c73') + ':shipping-schedule.js'], { cwd: ROOT, maxBuffer: 1 << 26 }));
 const OLD = require(oldFile);
 const SHIP_OFF = new Set(['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01']), ARR_OFF = new Set(['2026-12-25', '2027-01-01']);
 const RS = new Map([['2026-12-24', '공휴일(크리스마스) 전 휴무'], ['2026-12-25', '공휴일(성탄절) 휴무'], ['2026-12-31', '공휴일(새해 1월1일)전'], ['2027-01-01', '공휴일(신정) 휴무']]);

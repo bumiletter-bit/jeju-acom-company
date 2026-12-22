@@ -3,7 +3,7 @@
 //   화면 = 실제 Chromium(Playwright)에 가짜 카페24 화면을 끼움(모든 요청을 가로챔 = 네트워크 0) · 실VM·실어사이드·실카페24·실DB·서버 기동 0 · 11/27 #1307 화면 꼴(본보기 줄 1개·창이 저장 뒤 안 닫힘·대화상자 0)
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { execSync } = require('child_process');
-const ROOT = path.join(__dirname, '..'), BASE = process.env.BASE || '3898517';
+const ROOT = path.join(__dirname, '..'), BASE = process.env.BASE || '0a4b537';   // #1522: 종전 기본 3898517(#1334 직전) = 그 뒤 #1370(갈래 글)·#1447(금고 칩 10초 글)·#1451(로그인 유지 읽는 글)이 vm-watch.js 의 비교 구간을 의도해서 바꿔 「HEAD 와 같음」 4건이 낡음 → 기준을 vm-watch.js 마지막 변경(#1451)으로 옮김(다음에 그 구간을 건드리면 다시 걸림)
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'v1334d2-'));
 const REAL_PW = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'ms-playwright');
 process.env.PLAYWRIGHT_BROWSERS_PATH = REAL_PW;
@@ -170,7 +170,7 @@ const noForbidden = x => !x.S.log.some(k => ['RESET', 'ALL', 'MINUS'].includes(k
     { const x = await go(JOB, 'ok', { content: '[VM] 순위 확인' }); ok('payload 가 있으면 순위 글이어도 정해진 일', x.calls.length === 1 && /^c24/.test(x.calls[0])); }
     { const s = fs.readFileSync(path.join(__dirname, 'vm', 'vm-watch.js'), 'utf8').replace(/\r\n/g, '\n'), b = execSync(`git show ${BASE}:scripts/vm/vm-watch.js`, { cwd: ROOT, maxBuffer: 1 << 26 }).toString('utf8').replace(/\r\n/g, '\n');
       const cut = (t, a, z) => { const i = t.indexOf(a), j = t.indexOf(z, i); if (i < 0 || j < 0) throw new Error('구간 ' + a); return t.slice(i, j); };
-      for (const [n, a, z] of [['포인트·배송지 절차·promptFor', '// #1056-a 포인트 지급 절차', '// #1083 오늘 최종발주가 나갔나'], ['doClaude·claudeOnce·doFast·doRank', 'async function doClaude', n2(s)], ['로그인 유지(읽는 글)', 'let asideFactory', '// ── #1242 VM 메모리'], ['로그인 유지(keepMaybe)', 'async function keepMaybe', 'function skipWhy'], ['잠금·쉼 판단', 'function krBusy', '// ── 시도 횟수'], ['갈래 글(isRank·isPoint·isAddr)', 'function isRank', '// ── 쉼 판단'], ['pick', 'async function pick', 'async function claim'], ['respond·backToWait·run', 'async function respond', 'function claudeCwd'], ['pollOnce', 'async function pollOnce', 'function statusInfo']]) { const zb = n.startsWith('doClaude') ? '// 한 건 처리(집기' : z, zs = n.startsWith('doClaude') ? '// #1334-D2 정해진 일' : z; ok('HEAD 와 같음: ' + n, cut(s, a, zs) === cut(b, a, zb)); }
+      for (const [n, a, z] of [['포인트·배송지 절차·promptFor', '// #1056-a 포인트 지급 절차', '// #1083 오늘 최종발주가 나갔나'], ['doClaude·claudeOnce·doFast·doRank', 'async function doClaude', n2(s)], ['로그인 유지(읽는 글)', 'let asideFactory', '// ── #1242 VM 메모리'], ['로그인 유지(keepMaybe)', 'async function keepMaybe', 'function skipWhy'], ['잠금·쉼 판단', 'function krBusy', '// ── 시도 횟수'], ['갈래 글(isRank·isPoint·isAddr)', 'function isRank', '// ── 쉼 판단'], ['pick', 'async function pick', 'async function claim'], ['respond·backToWait·run', 'async function respond', 'function claudeCwd'], ['pollOnce', 'async function pollOnce', 'function statusInfo']]) { const zb = n.startsWith('doClaude') ? (b.includes('// #1334-D2 정해진 일') ? '// #1334-D2 정해진 일' : '// 한 건 처리(집기') : z,   /* #1522: 기준이 #1334 뒤 커밋이면 기준 쪽도 같은 끝 표식으로 자름 */ zs = n.startsWith('doClaude') ? '// #1334-D2 정해진 일' : z; ok('HEAD 와 같음: ' + n, cut(s, a, zs) === cut(b, a, zb)); }
       function n2() { return '// #1334-D2 정해진 일'; } }
     { const ctrl = await go(null, 'ok', { content: '[VM] 포인트 보상 지급 주문번호 2026110539641061 6,000' }); ok('포인트 지시는 종전대로 claude', ctrl.calls.join() === 'claude'); }
 

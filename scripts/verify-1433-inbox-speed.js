@@ -57,8 +57,8 @@ async function fillPosts(db, T) {
         await ins(T.inquiries, 'inquiry_id', String(5000 + i), { title: '주문 문의 ' + i, content: '내용 ' + i, product_name: '황금향 ' + i, product_option: '선물용 3kg', category: pick(['배송', '교환', '']), registered_at: iso, answer_content: done ? '답 내용 ' + i : '' });
     }
 }
-const shape = l => l.map(th => { const o = Object.assign({}, th, { _card: th._card, _bot: th._bot }); delete o.read_upto; return o; });   // #1453 새 칸 read_upto(안 읽은 줄에만 · [읽음 표시] 기준 시각)는 종전에 없던 것 → 빼고 견줌
-const noUpto = body => { if (body && Array.isArray(body.threads)) body.threads.forEach(t => { delete t.read_upto; }); return body; };
+const shape = l => l.map(th => { const o = Object.assign({}, th, { _card: th._card, _bot: th._bot }); delete o.read_upto; delete o.seen_id; return o; });   // #1522: #1455(d7ef3dc)가 톡톡 미처리 줄에 seen_id(판정 줄 번호 · 묶음 [확인]용)를 더함 = 종전에 없던 칸 → 같이 빼고 견줌 ·   // #1453 새 칸 read_upto(안 읽은 줄에만 · [읽음 표시] 기준 시각)는 종전에 없던 것 → 빼고 견줌
+const noUpto = body => { if (body && Array.isArray(body.threads)) body.threads.forEach(t => { delete t.read_upto; delete t.seen_id; }); return body; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function fakeApp() { const routes = {}; const reg = m => (p, ...h) => { routes[m + ' ' + p] = h[h.length - 1]; }; return { get: reg('GET'), post: reg('POST'), put: reg('PUT'), delete: reg('DELETE'), use() { }, routes }; }
 const call = (app, key, req) => new Promise((resolve, reject) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(o) { resolve({ code: this.code, body: o }); } }; Promise.resolve(app.routes[key](Object.assign({ query: {}, params: {}, body: {}, user: { id: 1, name: '시험', role: 'admin' } }, req), res)).catch(reject); });

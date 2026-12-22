@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, '..');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + n + (c || x === undefined ? '' : '  → ' + JSON.stringify(x).slice(0, 500))); };
 const NEW = require(path.join(ROOT, 'order-memo.js'));
-const BASE = process.env.BASE1487 || 'HEAD';
+const BASE = process.env.BASE1487 || '22c865b';
 const OLD = (() => { const src = cp.execSync(`git show ${BASE}:order-memo.js`, { cwd: ROOT, maxBuffer: 1 << 28 }).toString(); const f = path.join(ROOT, 'order-memo.base1487.js'); const m = new Module(f); m.filename = f; m.paths = Module._nodeModulePaths(ROOT); m._compile(src, f); return m.exports; })();
 const K = NEW.itemKeyOf, K0 = OLD.itemKeyOf;
 

@@ -1,5 +1,5 @@
 // #1517 검증 — 문자 「도착 예정일 지남」 판정에 하루 여유(마지막 도착 예정일 다음 배달 가능일까지)
-//   🔴 DB·서버·발송 0 · 순수 계산: 지금 sms/rules.js 와 고치기 전(BASE1517 또는 HEAD) 것을 나란히 돌려 발송 요일 × 문의일 전/후 표를 찍음
+//   🔴 DB·서버·발송 0 · 순수 계산: 지금 sms/rules.js 와 고치기 전(BASE1517 · 기본 10fa864 = #1517 직전 고정) 것을 나란히 돌려 발송 요일 × 문의일 전/후 표를 찍음
 //   셀프 조회(sms/selfcheck.js arriveText)는 같은 도우미(arriveGraceDay) + 같은 순서의 판정이라 여기서는 그 식을 그대로 옮겨 본다
 //   실행: node scripts/verify-1517-arrive-grace.js   (TZ=UTC 로도 같아야 함)
 'use strict';
@@ -8,7 +8,7 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 let pass = 0, fail = 0;
 const ok = (c, m, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m + (!c && d !== undefined ? ' — ' + String(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 400) : '')); };
-const BASE = process.env.BASE1517 || 'HEAD';
+const BASE = process.env.BASE1517 || '10fa864';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'v1517-')); fs.mkdirSync(path.join(tmp, 'sms'));
 for (const f of ['shipping-schedule.js', 'sms/rules.js', 'cj-track.js']) { try { fs.writeFileSync(path.join(tmp, f), execFileSync('git', ['show', BASE + ':' + f], { cwd: ROOT, maxBuffer: 1 << 26 })); } catch (e) { /* cj-track 없으면 기본값 */ } }
 const NEW = require(path.join(ROOT, 'sms', 'rules.js')), OLD = require(path.join(tmp, 'sms', 'rules.js')), SS = require(path.join(ROOT, 'shipping-schedule.js'));

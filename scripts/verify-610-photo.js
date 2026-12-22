@@ -297,6 +297,7 @@ async function testBotFlow() {
     global.setInterval = (fn) => { st.intervals.push(fn); return { unref() { }, ref() { } }; };
 
     const fakePool = {
+        on() { /* #1522: 톡톡봇 server.js 가 pool.on('error') 로 쉬는 연결 오류를 받음(조용한 죽음 막이) — 가짜 pool 에 빠져 있어 로드가 실패했음 */ },
         query: async (sql, params) => {
             st.sql.push({ sql: String(sql), params });
             if (/FROM agent_office_config WHERE key = 'bot_timing'/.test(sql)) return { rows: [{ value: { buffer_sec: 5, cooldown_min: 30, photo_judge: st.photoJudge } }] };
