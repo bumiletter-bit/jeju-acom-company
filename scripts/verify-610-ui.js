@@ -65,7 +65,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
         if ((await pg.getAttribute('#sms-scope', 'aria-pressed')) === 'true') { await pg.click('#sms-scope'); await pg.waitForTimeout(700); }
         // ① 단추
         const b0 = await pg.evaluate(() => { const b = document.getElementById('sms-new'), r = b.getBoundingClientRect(), bar = document.querySelector('.sms-bar').getBoundingClientRect(); return { vis: !b.hidden && r.width > 0, t: b.textContent, h: Math.round(r.height), inBar: r.right <= bar.right + 1 && r.left >= bar.left - 1 }; });
-        ok(b0.vis && b0.t === '새 문자' && b0.h >= 44 && b0.inBar, '[' + label + '] #688 [새 문자] 단추가 찾기 줄 안에 보임(높이 ' + b0.h + 'px)');
+        ok(b0.vis && b0.t === '문자 보내기' /* #1522: #1062-j(3f2949f)가 [새 문자] → 「문자 보내기」로 이름 바꿈 */ && b0.h >= 44 && b0.inBar, '[' + label + '] #688 [새 문자] 단추가 찾기 줄 안에 보임(높이 ' + b0.h + 'px)');
         // ② 판 열림 = 오른쪽 대화 칸 · 뒤로가기 칸 th · 번호 칸에 초점
         const hist0 = await pg.evaluate(() => __aoDesk.HB.stack.map(e => e.k).join('>'));
         await pg.click('#sms-new'); await pg.waitForTimeout(350);
@@ -210,7 +210,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
                             return { h: Math.round(el.getBoundingClientRect().height), dd: fs('dd[data-k="who"]') || fs('dd[data-k="ship"] small'), whoIn: !it.querySelector('dd[data-k="who"]') && /받는 분 /.test((it.querySelector('dd[data-k="ship"]') || {}).textContent || ''), key: fs('dd.key'), more: fs('#sms-buy-more'), l1: top('.desk-badge') - top('dd[data-k="ship"]'), l2: top('dd[data-k="who"]') > top('dd[data-k="ship"]') + 8, l3: top('dd[data-k="item"]') >= top('dd[data-k="who"]'), hasMore: el.classList.contains('has-more'), cur: getComputedStyle(el).cursor }; });
                         const was = phone ? 289 : 207, rt = +(z.h / was).toFixed(2);
                         ok(rt >= (phone ? 0.2 : 0.3) && rt <= 0.7, `[${label}] #659·#681 구매이력 카드(접힘 · 4건 손님 · #1522: 터치 화면은 #1097 로 받는 분이 발송일 줄에 붙어 한 줄 더 낮음) 높이 ${z.h}px = 종전 ${was}px 의 ${rt}배(0.7 이하 · #681 뒤 더 낮아짐)`);
-                        ok(z.dd >= 11 && z.key >= 11 && z.more >= 11 && Math.abs(z.l1) <= 6 && (phone ? z.whoIn : z.l2) && z.l3 && z.hasMore   /* #1522: 터치(#1097) = 받는 분이 발송일 줄 끝(따로 줄 없음) */ && z.cur === 'pointer', `[${label}] #659·#682 글자 ${z.dd}/${z.key}px(11 이상) · 배지와 발송일이 한 줄 · 송장·받는 분 아랫줄 · 2건 이상이면 판이 눌리는 꼴(${z.cur})`);
+                        ok(z.dd >= (phone ? 10.5 : 11) /* #1522: 터치 화면 받는 분 작은 글자 10.5px = #1097 의도(대표 12/22 「그대로 둠」) · PC 는 11 그대로 */ && z.key >= 11 && z.more >= 11 && Math.abs(z.l1) <= 6 && (phone ? z.whoIn : z.l2) && z.l3 && z.hasMore   /* #1522: 터치(#1097) = 받는 분이 발송일 줄 끝(따로 줄 없음) */ && z.cur === 'pointer', `[${label}] #659·#682 글자 ${z.dd}/${z.key}px(11 이상) · 배지와 발송일이 한 줄 · 송장·받는 분 아랫줄 · 2건 이상이면 판이 눌리는 꼴(${z.cur})`);
                     }
                     await pg.click('#sms-buy-more'); await pg.waitForTimeout(250);
                     const h2 = await buyOf();
@@ -226,7 +226,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
                                 trkFs: parseFloat(cs(trk, 'fontSize')), trkFw: cs(trk, 'fontWeight'), ddFs: parseFloat(cs(dd, 'fontSize')), trkH: Math.round(trk.getBoundingClientRect().height), goH: Math.round(document.querySelector('#sms-order .sms-trk-go').getBoundingClientRect().height), panelBg: cs(panel, 'backgroundColor'), itemBg: cs(item, 'backgroundColor'), itemBd: cs(item, 'borderTopWidth'), msgBg: msgs ? cs(msgs, 'backgroundColor') : '', hFs: parseFloat(cs(panel.querySelector('.sms-buy-h b'), 'fontSize')) }; });
                         ok(b7.rows.length === 2 && b7.rows[0] === '590123450002|조회|미니밤호박 특품 5kg|배송완료:done' && b7.rows[1] === '590123450003|조회|미니밤호박 보우짱 3kg|배송 중 · 집화 전:work' && b7.trkRow && b7.itemRow && !b7.boxList && b7.head === '배송완료:done', `[${label}] #657·#681 상자 2개 = 송장마다 한 건 「[송장][조회] 품목 · 그 상자 상태」(${b7.rows.join(' / ')}) · 한 건에 상태 칩 하나(${b7.head})`);
                         ok(b7.trkFs <= b7.ddFs + 0.6 && Number(b7.trkFw) <= 600 && (phone ? b7.tapT >= 44 && b7.tapG >= 44 && b7.trkH <= 34 : b7.trkH <= 32), `[${label}] #657·#681 송장 글자 = 값 글자 크기(${b7.trkFs}px ≤ 값 ${b7.ddFs}px · 굵기 ${b7.trkFw}) · 보이는 높이 ${b7.trkH}px${phone ? ' · 누르는 자리 ' + b7.tapT + '/' + b7.tapG + 'px(폰 44 유지)' : ''}`);
-                        ok(b7.panelBg !== b7.itemBg && b7.panelBg !== 'rgba(0, 0, 0, 0)' && b7.itemBd === '1px' && b7.hFs >= 12, `[${label}] #657 명암: 구매이력 판(${b7.panelBg}) 위에 건별 칸(${b7.itemBg} · 테두리 1px) · 머리 글자 ${b7.hFs}px`);
+                        ok(b7.panelBg !== b7.itemBg && b7.panelBg !== 'rgba(0, 0, 0, 0)' && b7.itemBd === '1px' && b7.hFs >= (phone ? 11.5 : 12) /* #1522: 터치 화면 머리 글자 11.5px = #1097 의도(대표 12/22 「그대로 둠」) · PC 는 12 그대로 */, `[${label}] #657 명암: 구매이력 판(${b7.panelBg}) 위에 건별 칸(${b7.itemBg} · 테두리 1px) · 머리 글자 ${b7.hFs}px`);
                         await mock('/__mock/set', { many: true }); await closeThread(pg); await openThread(pg, 3);
                         {   // #659 펼침은 대화별로 창을 여는 동안 기억 · 판 아무 곳이나 누르면 접힘/펼침 · 안쪽 단추(송장 복사)는 그대로
                             const k0 = await buyOf();
@@ -252,7 +252,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
                     ok(h3.shown === 4 && h4.shown === 1 && /더보기\|false/.test(h4.more) && await sw(pg) <= vw.width, `[${label}] #653 다시 받아도 펼친 채 · 다시 누르면 접힘 · 가로 넘침 없음`);
                     await mock('/__mock/set', { history: false }); await closeThread(pg); await openThread(pg, 3);
                     const h5 = await buyOf();
-                    ok(h5.days === '최근 14일' && h5.n === 1 && !h5.more && h5.ship === '10/08 대성', `[${label}] #653 history 가 없는 옛 서버 = 종전 1건(「${h5.days}」 · 더보기 없음)`);
+                    ok(h5.days === '최근 14일' && h5.n === 1 && !h5.more && (phone ? /^10\/08 대성 받는 분 \S/.test(h5.ship) && h5.who === null : h5.ship === '10/08 대성') /* #1522 터치(#1097) = 받는 분이 발송일 줄 끝 · 따로 칸 없음 */, `[${label}] #653 history 가 없는 옛 서버 = 종전 1건(「${h5.days}」 · 더보기 없음)`);
                     await mock('/__mock/set', { history: true });
                 }
                 await closeThread(pg); await openThread(pg, 8);
@@ -283,7 +283,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
             const loaded = await pg.evaluate(() => Array.from(document.querySelectorAll('#sms-msgs .sms-thumb img')).map(i => i.naturalWidth > 0));
             ok(th.bub === 2 && loaded.length === 2 && loaded.every(Boolean) && th.exp === 'true', `[${label}] 대화 펼침 · 말풍선 2 · 사진 썸네일 2장 실제로 뜸(${JSON.stringify(loaded)})`);
             const od = await buyOf();
-            ok(od.title === '구매이력' && od.badge === '배송완료|done' && od.ship === '10/09 효돈' && od.who === '홍길동' && od.item === '하우스감귤 가정용 - 4kg(로얄과)' && od.nums === '590123454821' && od.order === 'ship,trk,who,item' && od.keyFw >= 800 && !od.none && od.days === '최근 60일' && od.n === 1 && !od.more, `[${label}] #653 「구매이력」 카드 = 상태 배지 「${od.badge}」 · 발송일 ${od.ship}(굵게) · 송장 전체 · 받는 분 ${od.who} · 품목(순서 ${od.order})`);
+            ok(od.title === '구매이력' && od.badge === '배송완료|done' && (phone ? od.ship === '10/09 효돈 받는 분 홍길동' && od.who === null : od.ship === '10/09 효돈' && od.who === '홍길동') /* #1522 터치(#1097) = 받는 분이 발송일 줄 끝 · 따로 칸 없음 */ && od.item === '하우스감귤 가정용 - 4kg(로얄과)' && od.nums === '590123454821' && od.order === (phone ? 'ship,trk,item' : 'ship,trk,who,item') && od.keyFw >= 800 && !od.none && od.days === '최근 60일' && od.n === 1 && !od.more, `[${label}] #653 「구매이력」 카드 = 상태 배지 「${od.badge}」 · 발송일 ${od.ship}(굵게) · 송장 전체 · 받는 분 ${od.who} · 품목(순서 ${od.order})`);
             ok(od.hrefs === '/track?n=590123454821|_blank' && od.h >= (phone ? 44 : 27), `[${label}] #644 번호 옆 [조회] = 우리 배송조회 새 창(${od.hrefs}) · 누름 높이 ${od.h}px`);
             await ctxGrant(P.ctx); await pg.click('#sms-order .sms-trk'); await pg.waitForTimeout(400);
             const clip = await pg.evaluate(() => navigator.clipboard.readText().catch(() => '(읽기 막힘)'));
@@ -291,7 +291,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
             await mock('/__mock/set', { trk: false }); await wake(pg);
             await pg.waitForFunction(() => !document.querySelector('#sms-order .sms-trk'), null, { timeout: 12000 }).catch(() => { });
             const odOld = await pg.evaluate(() => document.getElementById('sms-order').textContent.replace(/\s+/g, ' ').trim());
-            { const o2 = await buyOf(); ok(o2.days === '최근 14일' && o2.who === '홍**' && o2.trk === '끝 4821' && o2.badge === '배송완료|done' && !(await pg.locator('#sms-order .sms-trk').count()), `[${label}] #644 옛 응답(이름 전체·trackings 없음) = 종전 order 로 물러남(「${o2.days}」) · 받는 분 「${o2.who}」 · 송장 「${o2.trk}」`); }
+            { const o2 = await buyOf(); ok(o2.days === '최근 14일' && (phone ? o2.who === null && /받는 분 홍\*\*$/.test(o2.ship || '') : o2.who === '홍**') /* #1522 터치(#1097) = 받는 분이 발송일 줄 끝 · 따로 칸 없음 */ && o2.trk === '끝 4821' && o2.badge === '배송완료|done' && !(await pg.locator('#sms-order .sms-trk').count()), `[${label}] #644 옛 응답(이름 전체·trackings 없음) = 종전 order 로 물러남(「${o2.days}」) · 받는 분 「${o2.who}」 · 송장 「${o2.trk}」`); }
             await mock('/__mock/set', { trk: true }); await wake(pg);
             await pg.waitForFunction(() => !!document.querySelector('#sms-order .sms-trk'), null, { timeout: 12000 }).catch(() => { });
             ok(/^부패과가 나왔군요/.test(th.ta) && th.btn === '이대로 보내기' && !th.dis && th.draft && th.btns.split('|').filter(x => !['발주 메모로', '지우기', '자주 쓰는 문구(CS문구함)', '초안 다시 만들기'].includes(x)).join('|') === '이대로 보내기'   /* #1522: [지우기](#853)·[초안 다시 만들기](#1109)·[CS문구함](#1439)이 답 칸 줄에 생김 = 보내는 단추는 여전히 하나 */, `[${label}] 봇 초안이 답 칸에 미리 · 버튼은 「${th.btns}」 하나(#850 앞 [발주 메모로]는 메모함 길 · 보내는 단추 아님)([처리함]·[대화 끝내기] 없음)`);
@@ -417,7 +417,7 @@ const sumOf = async () => (await fetch(BASE + '/api/sms/summary', { headers: { A
             await openThread(pg, 11);
             {   // #644 상자가 둘이면 번호 둘 다 · 폰 폭에서도 가로 넘침 없음
                 const two = await buyOf();
-                ok(two.who === '김영희' && /× 2 · 2상자$/.test(two.item) && two.nums === '590123453306' && two.n === 2 && /^\+1건 더보기\|false/.test(two.more) && /590123453307/.test(await pg.evaluate(() => document.getElementById('sms-buy-rest').textContent)) && !two.over && await sw(pg) <= vw.width, `[${label}] #644·#681 받는 분 이름 전체(${two.who}) · 품목 「…${String(two.item).slice(-9)}」 · 상자 2개 = 송장마다 한 건(맨 위 ${two.nums} + [${two.more.split('|')[0]}] 안에 둘째 번호) · 가로 넘침 없음(${await sw(pg)})`);
+                ok((phone ? two.who === null && /받는 분 김영희$/.test(two.ship || '') : two.who === '김영희') /* #1522 터치(#1097) = 받는 분이 발송일 줄 끝 · 따로 칸 없음 */ && /× 2 · 2상자$/.test(two.item) && two.nums === '590123453306' && two.n === 2 && /^\+1건 더보기\|false/.test(two.more) && /590123453307/.test(await pg.evaluate(() => document.getElementById('sms-buy-rest').textContent)) && !two.over && await sw(pg) <= vw.width, `[${label}] #644·#681 받는 분 이름 전체(${two.who}) · 품목 「…${String(two.item).slice(-9)}」 · 상자 2개 = 송장마다 한 건(맨 위 ${two.nums} + [${two.more.split('|')[0]}] 안에 둘째 번호) · 가로 넘침 없음(${await sw(pg)})`);
             }
             const fl = await pg.evaluate(() => { const m = document.querySelector('#sms-msgs .sms-msg[data-s="failed"]'); return (m ? m.querySelector('small').textContent : '') + '|' + document.getElementById('sms-th-badge').textContent; });
             ok(/보내지 못함.*\|보내지 못함/.test(fl) && !/SEND_SMS|uid/.test(fl), `[${label}] 못 나간 답 표시 · 머리 사유 · 기술 오류 글은 안 보임(${fl})`);
@@ -460,7 +460,7 @@ if (phone) { await openThread(pg, 4); await pg.click('#sms-th-back'); await pg.w
                 const taIs = v => pg.waitForFunction(x => document.getElementById('sms-text').value === x, v, { timeout: 8000 }).then(() => true).catch(() => false);
                 await openThread(pg, 7);
                 const pre = await buyOf();
-                ok(pre.badge === '발송 전|wait' && pre.plan === '10/12(월)' && pre.order.indexOf('plan') === 0 && pre.paid === '10/10' && pre.item === '하우스감귤 가정용 - 4kg(로얄과) × 2' && pre.trk === null && pre.nums === '', `[${label}] #653·#654 발송 전 주문 = 배지 「${pre.badge}」 · 발송 예정 ${pre.plan}(맨 위) · 결제 ${pre.paid} · 품목 · 송장 칸 없음`);
+                ok(pre.badge === '발송 전|wait' && (phone ? /^10\/12\(월\) .*결제 10\/10/.test(pre.plan || '') && pre.paid === null : pre.plan === '10/12(월)' && pre.paid === '10/10') /* #1522 터치(#1097) = 「발송 예정 · 결제 · 받는 분」 한 줄 */ && pre.order.indexOf('plan') === 0 && pre.item === '하우스감귤 가정용 - 4kg(로얄과) × 2' && pre.trk === null && pre.nums === '', `[${label}] #653·#654 발송 전 주문 = 배지 「${pre.badge}」 · 발송 예정 ${pre.plan}(맨 위) · 결제 ${pre.paid} · 품목 · 송장 칸 없음`);
                 const e0 = await st();
                 await mock('/__mock/draft', { id: 7, text: '가격표는 스마트스토어 상품 페이지에서 보실 수 있어요.' }); await wake(pg);
                 const got = await taIs('가격표는 스마트스토어 상품 페이지에서 보실 수 있어요.'); const e1 = await st();
@@ -631,7 +631,7 @@ if (phone) { await openThread(pg, 4); await pg.click('#sms-th-back'); await pg.w
             await mock('/__mock/reset', {});
             const P = await open(PC, false, null, pg => pg.route('**/api/sms/**', r => r.fulfill({ status: 404, contentType: 'text/html', body: '<pre>Cannot GET</pre>' })));
             const g = await P.pg.evaluate(() => ({ sms: document.getElementById('desk-sms-now').hidden, chips: Array.from(document.querySelectorAll('.desk-quick2 .desk-chip')).filter(b => !b.hidden).map(b => b.textContent.trim()), menu: Array.from(document.querySelectorAll('#desk-plus .desk-mi')).filter(b => !b.hidden).map(b => b.querySelector('strong').textContent.trim()), dot: document.getElementById('desk-plus-n').hidden, card: document.getElementById('desk-sms').hidden, todo: document.querySelectorAll('.sms-todo').length }));
-            ok(g.sms && g.card && g.todo === 0 && g.dot && g.chips.join('|') === '' && g.menu.join('|') === '파일 · 이미지|정산 이미지|중간발주|최종발주|배송조회 확인하기|전체 가격 확인하기|체험 예약|발주 메모함', `[없는 서버] 문자 항목·바로가기·점 없음 · 나머지 메뉴 그대로(${g.menu.join('|')}) · 바로가기 「${g.chips.join('|')}」`);
+            ok(g.sms && g.card && g.todo === 0 && g.dot && g.chips.join('|') === '' && g.menu.join('|') === '파일 · 이미지|정산 이미지|중간발주|최종발주|발주 메모함|배송조회 확인하기|전체 가격 확인하기|체험 예약' /* #1522: #881(35104d6)이 [+] 메뉴에서 발주 메모함을 최종발주 아래로 옮김 */, `[없는 서버] 문자 항목·바로가기·점 없음 · 나머지 메뉴 그대로(${g.menu.join('|')}) · 바로가기 「${g.chips.join('|')}」`);
             await P.pg.waitForTimeout(3000);
             ok(P.sms.length <= 1 && P.errors.length === 0, `[없는 서버] 요약은 한 번만 물어보고 그만둠(${P.sms.length}회) · 화면 오류 ${P.errors.length}`);
             await plusGo(P.pg, '#desk-ship-now'); await P.pg.waitForTimeout(400);
@@ -715,7 +715,7 @@ if (phone) { await openThread(pg, 4); await pg.click('#sms-th-back'); await pg.w
             await unfold(pg);
             await pg.locator('#desk-todo-box .bf-go[data-bf="talk"]').click(); await pg.waitForTimeout(800);
             const tk = await pg.evaluate(() => ({ page: document.getElementById('page-inquiry').classList.contains('active') && !document.getElementById('page-agent-office').classList.contains('active'), tab: (document.querySelector('#page-inquiry .settlement-tab.active') || { id: '' }).id }));
-            ok(tk.page && tk.tab === 'inquiry-tab-btn-unanswered', `[#633] 「톡톡 2」 알약 누름 → 문의 관리 메뉴 · 「톡톡 문의」 탭(${tk.tab})`);
+            ok(tk.page && tk.tab === 'inquiry-tab-btn-scenario' /* #1522: #1110(c147088)이 「톡톡 문의」 탭을 숨기고 옛 복원값을 답변 재료로 보냄 · 이 길은 손님 연락 창이 없는 서버일 때의 물러남 길(있으면 botFailGo 가 손님 연락 톡톡 탭을 엶) */, `[#633] 「톡톡 2」 알약 누름 → 문의 관리 메뉴 · 「톡톡 문의」 탭(${tk.tab})`);
             await P.ctx.close();
         }
     } finally { await browser.close().catch(() => { }); srv.kill(); }
