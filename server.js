@@ -8087,19 +8087,25 @@ async function _naverFetchInvoiceOrdersOne(days, opts, store) {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // 대표 7/25: 네이버 초당(token bucket) rate limit — 40일치 연속 호출 시 429 발생.
     //   대응: ①호출 사이 350ms 간격 ②429면 점점 길게 기다렸다 재시도(1s→2s→4s→8s, 최대 5회).
+    // ===== #1504 주문 수집 한 번 다시 부르기 — 시작 (verify-1504-alert-twice.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
+    // #1504(대표 12/22): 네이버가 답을 안 한 실패(naverNoAnswer = 중계서버에 못 붙음 · 중계서버가 네이버에 못 붙음 「fetch failed」)는 NAVER_AGAIN_MS 뒤 한 번만 다시 부르고, 그것도 실패할 때만 알림·throw
+    //   이 함수는 주문 목록 조회(GET) 하나만 부른다 = 다시 불러도 두 번 실행될 것이 없음 · 429 길·횟수는 종전 그대로(다시 부르기와 따로 셈) · 네이버가 직접 준 4xx·5xx 는 종전처럼 바로 알림
     async function callWithRetry(req) {
-        for (let attempt = 0; ; attempt++) {
+        let again = 0;
+        for (let attempt = 0; ; ) {
             try {
                 // 재시도 중엔 알림 없이(스팸 방지) — 최종 실패 때만 아래서 1번 알림
                 return await naverRelay.callNaver(store ? { ...req, store } : req, null);   // #1197-B store 없으면 종전 요청 그대로
             } catch (e) {
-                if (e && e.status === 429 && attempt < 5) { await sleep(1000 * Math.pow(2, attempt)); continue; }
+                if (e && e.status === 429 && attempt < 5) { await sleep(1000 * Math.pow(2, attempt)); attempt++; continue; }
+                if (naverNoAnswer(e) && again < 1) { again++; console.error('[#1504] 네이버 주문 수집 한 번 실패 — ' + (NAVER_AGAIN_MS / 1000) + '초 뒤 한 번 다시 부름:', String((e && e.message) || e).slice(0, 120)); await sleep(NAVER_AGAIN_MS); continue; }
                 if (store === 'biz') await naverBizAlert(`🛰️ 네이버 직영몰 주문 수집 실패 — ${e.status || ''} ${e.message || e}`, 'biz_order');   // #1197-B 직영몰은 30분에 1통
                 else ownerSms.alert('order_fetch', `🛰️ 네이버 주문 수집 실패 — ${e.status || ''} ${e.message || e}`).catch(() => { });   /* #1452 문자를 기다리지 않음(불러오기 실패 안내가 늦지 않게) · 30분에 1통 */
                 throw e;
             }
         }
     }
+    // ===== #1504 주문 수집 한 번 다시 부르기 — 끝 =====
     let raws = [];
     let pageInfo = null; // 진단용: 첫 응답의 페이지 관련 필드(어떤 이름인지 확인)
     const PAGE_SIZE = 300;
@@ -8315,13 +8321,26 @@ function naverReqIds(reqObj) {
     return null;
 }
 // 직영몰 쪽 실패 텔레그램 = 30분에 1통(스마트스토어 알림은 종전 그대로)
+// ===== #1504 직영몰 알림 연속 두 번째부터 — 시작 (verify-1504-alert-twice.js 가 이 구간을 떼어 실행한다 · 이 줄과 「끝」 줄의 글자를 바꾸지 말 것) =====
+// #1504(대표 12/22 · 30일 9건이 모두 한 번 튀고 다음 회차 정상): 직영몰 수집(biz_collect · 갈래 = label 주문안내·발송안내·고객문의·상품문의)은 같은 갈래가 바로 앞 회차에도 실패했을 때만 문자
+//   첫 실패 = 로그만(30분 묶음 시계도 안 건드림) · 성공하면 naverBizCollectOk(label) 로 0 · 서버가 다시 켜지면 0(한 주기 더 늦어짐) · 직영몰 주문 수집(biz_order)은 callWithRetry 가 이미 한 번 다시 부른 뒤라 바로
+//   naverNoAnswer = 네이버가 답을 안 한 실패(상태 없음 = 중계서버에 못 붙음·시간 초과 · 5xx + 본문 error relay_error = 중계서버가 네이버에 못 붙음) — 네이버가 직접 준 오류(4xx·5xx 본문)는 아님
+const NAVER_AGAIN_MS = 1500;
+const naverNoAnswer = e => !!e && (!e.status || (Number(e.status) >= 500 && !!e.data && e.data.error === 'relay_error'));
+const _naverBizFailN = new Map();
+function naverBizCollectOk(label) { _naverBizFailN.delete(String(label || '')); }
 let _naverBizAlertAt = 0;
 async function naverBizAlert(text, kind, label) {   // #1452 kind·label = 대표 문자 갈래(없으면 biz_collect)
+    if ((kind || 'biz_collect') === 'biz_collect' && label) {
+        const n = (_naverBizFailN.get(String(label)) || 0) + 1; _naverBizFailN.set(String(label), n);
+        if (n < 2) { console.error('[#1504] 직영몰 ' + label + ' 수집 한 번 실패 — 로그만(다음 회차도 실패하면 알림):', String(text).slice(0, 200)); return false; }
+    }
     if (Date.now() - _naverBizAlertAt < 30 * 60 * 1000) { console.error('[#1197-B] 직영몰 알림 30분 안 재발 — 로그만:', String(text).slice(0, 200)); return false; }
     _naverBizAlertAt = Date.now();
     ownerSms.alert(kind || 'biz_collect', text, undefined, label ? { label } : undefined).catch(() => { /* 알림 실패 무시 · #1452 기다리지 않음 */ });
     return true;
 }
+// ===== #1504 직영몰 알림 연속 두 번째부터 — 끝 =====
 // 확실히 안 보낸(부르지 않았거나 채널·중계서버가 4xx 로 거절한) 쪽 = 쓰기 요청이면 실패 목록으로(자동 송장 「실패 · 다시 보낼 수 있음」) · 읽기(query)면 빈 목록
 const naverIs4xx = e => !!(e && e.status >= 400 && e.status < 500);
 function naverFailResp(reqObj, ids, e) {
@@ -9184,7 +9203,7 @@ async function collectKakaoNotify() {
     try { main = await collectKakaoNotifyStore(null, ctx); } catch (e) { mainErr = e; }
     if ((await naverBizCfg()).on) {
         let biz;
-        try { biz = await collectKakaoNotifyStore('biz', { mainIds: ctx.ids || new Set() }); }
+        try { biz = await collectKakaoNotifyStore('biz', { mainIds: ctx.ids || new Set() }); naverBizCollectOk('주문안내'); }
         catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 주문안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '주문안내'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
@@ -9615,7 +9634,7 @@ async function collectLmsGuide() {
     try { main = await collectLmsGuideStore(null, ctx); } catch (e) { mainErr = e; }
     if ((await naverBizCfg()).on) {
         let biz;
-        try { biz = await collectLmsGuideStore('biz', { mainIds: ctx.ids || new Set() }); }
+        try { biz = await collectLmsGuideStore('biz', { mainIds: ctx.ids || new Set() }); naverBizCollectOk('발송안내'); }
         catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 발송안내 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '발송안내'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
@@ -9734,7 +9753,7 @@ async function collectInquiry() {
     try { main = await collectInquiryStore(null); } catch (e) { mainErr = e; }
     if ((await naverBizCfg()).on) {
         let biz;
-        try { biz = await collectInquiryStore('biz'); }
+        try { biz = await collectInquiryStore('biz'); naverBizCollectOk('고객문의'); }
         catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 고객문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '고객문의'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
@@ -10554,7 +10573,7 @@ async function collectQna() {
     try { main = await collectQnaStore(null); } catch (e) { mainErr = e; }
     if ((await naverBizCfg()).on) {
         let biz;
-        try { biz = await collectQnaStore('biz'); }
+        try { biz = await collectQnaStore('biz'); naverBizCollectOk('상품문의'); }
         catch (e) { biz = '실패 ' + String((e && e.message) || e).slice(0, 120); await naverBizAlert(`🛰️ 네이버 직영몰 상품문의 수집 실패 — ${String((e && e.message) || e).slice(0, 150)}`, 'biz_collect', '상품문의'); }
         if (mainErr) throw mainErr;
         return main + ' · 직영몰 ' + biz;
