@@ -6,7 +6,7 @@
 //   3) "오전 발송" 표현 유지 (대표 승인)
 //   4) 휴무일 = DB(shipping_holidays, 화면 관리 — 판매현황 탭 "🚫 발송 휴무일 관리")에서 읽음.
 //      computeShipping의 shipOffSet 인자로 주입 — 미주입 시 아래 시드 목록 폴백(DB 장애 대비)
-//   6) 도착 = 발송 후 배달 가능일 1~2번째 (배달 가능일 = 월~토 — 일요일·도착불가일 제외, 토요일 도착 가능)
+//   6) 도착 = 발송 후 배달 가능일 1~2번째 (배달 가능일 = 매일 — 도착불가일만 제외 · #1514 대표 12/22: 택배사 주 7일 배송이라 일요일도 도착 예정에 넣음 · 종전 = 일요일 제외 → 금요일 발송이 「토요일 도착」 하루만 나갔음)
 //
 // 🔴 #336(2026-08-10 대표 확정 — 이 파일의 가장 중요한 전제):
 //   **「발송 휴무」와 「도착 불가」는 별개다.** 종전엔 휴무일 하나를 발송·배달 양쪽에서 똑같이 제외했는데,
@@ -47,7 +47,7 @@ function isHoliday(d, set) { return (set || FALLBACK_SET).has(ymd(d)); }
 function isShipDay(d, set) { return d.getUTCDay() !== 6 && !isHoliday(d, set); }                       // 발송: 토요일·발송휴무일만 불가
 // #336: 배달 판정은 **도착불가 집합**만 본다(발송휴무는 배달에 영향 없음 — 위 머리말 참조).
 //   arriveOff 미주입 시엔 시드 공휴일로 폴백(DB 장애 대비 — 공휴일은 배달도 없다는 보수적 기본값).
-function isDeliveryDay(d, arriveOff) { return d.getUTCDay() !== 0 && !isHoliday(d, arriveOff); }       // 배달: 일요일·도착불가일만 불가(토 가능)
+function isDeliveryDay(d, arriveOff) { return !isHoliday(d, arriveOff); }       // 배달: 도착불가일만 불가(#1514 일요일도 배달 · 금요일 발송 = 토~일 도착)
 function nextMatching(d, pred) { let x = addDays(d, 1); for (let i = 0; i < 30; i++) { if (pred(x)) return x; x = addDays(x, 1); } return x; }
 
 // 도착 표현 (#335, 2026-08-10 — 대표 실물 "수~월 도착으로 뜬다"):
@@ -169,7 +169,7 @@ function computeArrival(shipAt, arriveOff, reasonByDate) {
 /**
  * 발송 안내문 요일 플레이스홀더 치환 (지시 #74) — 발송 당일 기준
  * {{내일요일}} = 발송일 이후 첫 배달 가능일 요일, {{모레요일}} = 둘째 배달 가능일 요일
- * (배달 가능일 = 월~토, 일요일·휴무일 제외 — computeShipping 도착 규칙과 동일 기준)
+ * (배달 가능일 = 매일, 도착불가일만 제외 · #1514 — computeShipping 도착 규칙과 동일 기준)
  * @param {string} text 안내문 원문 ({{내일요일}}·{{모레요일}} 포함 가능)
  * @param {Date|number|string} baseAt 발송(출발) 일시 — 기본: 현재
  * @param {Set<string>|null} arriveOff 도착 불가일 집합 (#336 — 발송휴무가 아니라 배달 불가 기준)
@@ -179,7 +179,14 @@ function renderGuidePlaceholders(text, baseAt, arriveOff) {
     const base = kstDay(ms);
     const d1 = nextMatching(base, d => isDeliveryDay(d, arriveOff));
     const d2 = nextMatching(d1, d => isDeliveryDay(d, arriveOff));
-    return String(text || '')
+    // #1514(대표 12/22 · 12/23 발송분이 「내일(목) ~ 모레(토)」로 찍히던 것): 안내문 글의 「내일」「모레」는 고정 글자라 도착불가일이 끼면 틀린 말이 된다 → 알림톡 도착안내(arriveGuidePhrase)와 같은 뜻으로 맞춤(품목 글은 그대로 둠)
+    //   둘째 날이 이어지지 않으면 「 ~ 모레(○)」 조각을 뺌 = 「내일(목) 도착 예정」 · 첫 날이 내일이 아니면 「내일(○)」 → 「○요일(월/일)」 · 그때 「모레(○)」도 「○요일(월/일)」
+    const g1 = Math.round((d1 - base) / 86400000), gA = Math.round((d2 - d1) / 86400000);
+    const lab = d => `${DAY_KO[d.getUTCDay()]}요일(${d.getUTCMonth() + 1}/${d.getUTCDate()})`;
+    let t = String(text || '');
+    if (gA !== 1) t = t.replace(/\s*~\s*(모레\s*)?(\(\s*)?\{\{모레요일\}\}(\s*\))?/g, (m, mo, op) => (op ? '' : '요일'));
+    if (g1 !== 1) t = t.replace(/내일\s*\(\s*\{\{내일요일\}\}\s*\)/g, lab(d1)).replace(/모레\s*\(\s*\{\{모레요일\}\}\s*\)/g, lab(d2));
+    return t
         .replace(/\{\{내일요일\}\}/g, DAY_KO[d1.getUTCDay()])
         .replace(/\{\{모레요일\}\}/g, DAY_KO[d2.getUTCDay()]);
 }
@@ -355,7 +362,7 @@ function memoShipLine(memo, orderAt, shipOffSet, reasonByDate, opts) {
             if (ymd(s) === normal.shipDate) return (opts && opts.detail) ? { kind: 'arrive', reqDate: ymd(pair.d1), reqDateTo: ymd(pair.d2), latestShip: ymd(s), ambiguous: false, onTime: true, text: '' } : null;
             return { kind: 'arrive', reqDate: ymd(pair.d1), reqDateTo: ymd(pair.d2), latestShip: ymd(s), ambiguous: false, text: shipPhrase(orderDay, s) + ' 오전 발송 예정이에요 (배송메세지에 남겨주신 ' + lab2 + ' 도착 요청 기준 — 택배 사정으로 하루 정도 차이가 날 수 있어요)' };
         }
-        if (!isDeliveryDay(req, arriveOff)) return ackL(label + ' 도착');           // 일요일·도착불가일 도착 요청 = 손님이 날을 잘못 본 것 → 사람 확인
+        if (req.getUTCDay() === 0 || !isDeliveryDay(req, arriveOff)) return ackL(label + ' 도착');           // 일요일·도착불가일 도착 요청 → 사람 확인(#1514 일요일 배달이 생겼어도 읍·면은 일요일 배달이 없는 곳이 있어 「일요일 도착」 요청은 종전대로 사람이 봄)
         // #515(대표 정답 10/4): 배송이 1~2일 걸리므로 **도착 희망일 이틀 전에 발송**한다. 이틀 전이 발송 없는 날(토요일·발송휴무일)이거나 이미 지났으면(주문이 늦음) 하루 전.
         //   월요일 도착 = 이틀 전 토요일은 발송이 없으니 일요일 발송 · 화요일 도착 = 일요일 발송 · 수 = 월 · 목 = 화 · 금 = 수 · 토 = 목.
         //   둘 다 안 되면(둘 다 발송 없는 날 · 둘 다 가장 빠른 발송일보다 앞) 확인형. 종전(#450·#452-x)은 「가장 늦은 출고일(하루 전)」 + 「기준일에 보내도 닿으면 애매」였다.

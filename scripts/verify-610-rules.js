@@ -94,15 +94,15 @@ C.forEach(([want, text, ctx], i) => {
 
 // ───────────────────────── ② rules 10건 ─────────────────────────
 console.log('② 규칙 답(rules.answer)');
-// 달력: 10/9(금) 한글날 = 발송휴무 + 도착불가 · 10/10(토) 발송 없음(토요일만 발송을 쉰다 — 일요일은 발송함) · 10/11(일) 배달 없음
+// 달력: 10/9(금) 한글날 = 발송휴무 + 도착불가 · 10/10(토) 발송 없음(토요일만 발송을 쉰다 — 일요일은 발송함) · 10/11(일) 배달 있음(#1514 대표 12/22 · 종전 = 일요일 배달 없음)
 const H = { set: new Set(['2026-10-09']), arriveOff: new Set(['2026-10-09']), reasons: new Map([['2026-10-09', '공휴일(한글날)']]) };
 const NOW = '2026-10-10T10:00:00+09:00';   // 토요일 오전
 const one = o => ({ match: 'one', order: o });
 const R = [];
-// 1 발송 뒤 — 10/8(목) 출발 · 10/9 도착불가 → 토(10/10) · 일요일 배달 없음 → 최단일만
-R.push(['발송 뒤(휴무일 끼임) = 오늘 도착 예정 한 날만 + 사유',
+// 1 발송 뒤 — 10/8(목) 출발 · 10/9 도착불가 → 토(10/10)~일(10/11) (#1514 일요일도 배달 · 종전 = 토요일 한 날만)
+R.push(['발송 뒤(휴무일 끼임) = 오늘~일요일 사이 도착 예정 + 사유(#1514)',
     rules.answer({ text: '언제 와요?', bucket: 'ship_q', now: NOW, holidays: H, order: one({ ship_date: '2026-10-08', partner: '효돈', option: '하우스감귤 가정용 - 4kg(로얄과)', qty: 1, trackings: ['590123451234'], tracking_tail: '1234', delivered: false, status_label: '간선상하차' }) }),
-    { kind: 'ship_after', staff: false, text: '안녕하세요 고객님 ^^ 10/8(목) 제주에서 출발했습니다!\n송장번호 590123451234(CJ대한통운)\n오늘 토요일(10/10) 도착 예정입니다. (공휴일(한글날))\n지금은 배송 지역으로 이동 중입니다.\n배송조회 ' + rules.TRACK_URL + '590123451234\n행복한 하루 되세요 ^^' }]);
+    { kind: 'ship_after', staff: false, text: '안녕하세요 고객님 ^^ 10/8(목) 제주에서 출발했습니다!\n송장번호 590123451234(CJ대한통운)\n오늘 토요일(10/10)~일요일(10/11) 사이 도착 예정입니다. (공휴일(한글날))\n지금은 배송 지역으로 이동 중입니다.\n배송조회 ' + rules.TRACK_URL + '590123451234\n행복한 하루 되세요 ^^' }]);
 // 2 발송 뒤 — 송장을 물음 → kind tracking
 R.push(['발송 뒤 + 「송장」 물음 = kind tracking',
     rules.answer({ text: '송장번호 알려주세요', bucket: 'ship_q', now: '2026-10-13T09:00:00+09:00', holidays: H, order: one({ ship_date: '2026-10-12', partner: '대성(시온)', trackings: ['601234567890'], tracking_tail: '7890', delivered: false, status_label: '집화' }) }),
@@ -151,7 +151,7 @@ R.forEach(([name, got, want], i) => {
     const s = shippingSchedule.computeShipping(new Date('2026-10-08T13:00:00+09:00'), H.set, H.reasons, { arriveOff: H.arriveOff });
     ok('계산기 대조 — 발송 전 답의 발송일·도착일 = computeShipping 결과', s.shipDate === '2026-10-11' && s.arriveStart === '2026-10-12' && s.arriveEnd === '2026-10-13' && R[5][1].text.includes('10/11') && R[5][1].text.includes('10/12') && R[5][1].text.includes('10/13'), s);
     const a = shippingSchedule.computeArrival(new Date('2026-10-08T12:00:00+09:00'), H.arriveOff, H.reasons);
-    ok('계산기 대조 — 발송 뒤 답의 도착일 = computeArrival 결과', a.arriveStart === '2026-10-10' && a.arriveEnd === '2026-10-12' && R[0][1].text.includes('10/10'), a);
+    ok('계산기 대조 — 발송 뒤 답의 도착일 = computeArrival 결과', a.arriveStart === '2026-10-10' && a.arriveEnd === '2026-10-11' && R[0][1].text.includes('10/10'), a);
     const texts = R.map(x => x[1] && x[1].text).filter(Boolean).join('\n');
     ok('규칙 답 전체 — 이모지 0 · 전화번호 꼴 0 · 긴 숫자는 「송장번호 …(CJ대한통운)」 안에서만(#643) · 거래처 이름 0', !EMOJI_RE.test(texts) && !/01\d-?\d{3,4}-?\d{4}/.test(texts.replace(/송장번호 [\d, ]+( 외 \d+)?\(CJ대한통운\)/g, '').replace(/배송조회 \S+/g, '')) && !/\d{5,}/.test(texts.replace(/송장번호 [\d, ]+( 외 \d+)?\(CJ대한통운\)/g, '').replace(/배송조회 \S+/g, '')) && !/효돈|대성|시온|길영/.test(texts), texts);
 }
