@@ -387,8 +387,8 @@ module.exports = function mountInboxThreads(app, deps) {
 
     // ───────── 상품문의 · 주문문의(질문 1 + 답 1) ─────────
     const POST = {
-        qna: { table: () => T.qnas, id: 'question_id', okId: v => /^\d{1,15}$/.test(v), at: raw => raw.create_date, q: raw => clip(raw.question, 2000), a: raw => raw.answer, sub: () => '', why: () => '', fn: () => deps.postQna, arg: v => Number(v), opts: undefined, name: '상품문의' },
-        inquiry: { table: () => T.inquiries, id: 'inquiry_id', okId: v => /^\d{1,30}$/.test(v), at: raw => raw.registered_at, q: raw => clip([raw.title, raw.content].filter(Boolean).join('\n'), 2000), a: raw => raw.answer_content, sub: raw => clip(raw.product_option, 60), why: raw => clip(raw.category, 20), fn: () => deps.postInquiry, arg: v => String(v), opts: { skipPhone: true }, name: '주문문의' },   // ⑤ 주문문의는 비공개라 전화번호 검사만 뺀다(대표 10/11)
+        qna: { table: () => T.qnas, id: 'question_id', okId: v => /^\d{1,15}$/.test(v), atKey: 'create_date', at: raw => raw.create_date, q: raw => clip(raw.question, 2000), a: raw => raw.answer, sub: () => '', why: () => '', fn: () => deps.postQna, arg: v => Number(v), opts: undefined, name: '상품문의' },
+        inquiry: { table: () => T.inquiries, id: 'inquiry_id', okId: v => /^\d{1,30}$/.test(v), atKey: 'registered_at', at: raw => raw.registered_at, q: raw => clip([raw.title, raw.content].filter(Boolean).join('\n'), 2000), a: raw => raw.answer_content, sub: raw => clip(raw.product_option, 60), why: raw => clip(raw.category, 20), fn: () => deps.postInquiry, arg: v => String(v), opts: { skipPhone: true }, name: '주문문의' },   // ⑤ 주문문의는 비공개라 전화번호 검사만 뺀다(대표 10/11)
     };
     const POST_COLS = c => `${POST[c].id}::text AS id, raw, answered, ai_status, ai_draft, posted_by, post_error, reviewed_by, ${iso('posted_at')} AS posted_at, ${iso('reviewed_at')} AS reviewed_at, ${iso('collected_at')} AS collected_at, to_jsonb(${POST[c].table()}) ->> 'store' AS store`;   // #1202 store 'biz' = 직영몰 문의(칸이 없어도 null)
     function postShape(c, x, mk) {
@@ -413,6 +413,15 @@ module.exports = function mountInboxThreads(app, deps) {
             out.push(s.thread);
         }
         return out.sort(byLastAt);   // #1184 A12 시각 숫자로 정렬(종전 = 글자 비교라 'Z' 시각과 '+09:00' 시각이 최대 9시간 어긋남)
+    }
+    // #1507(대표 12/22 「손님 연락 숫자 다시 1초 안」) 숫자 셈 전용 = postThreads 와 같은 줄·같은 순서(WHERE·ORDER BY·LIMIT 글자 그대로)를 셈에 쓰는 칸만 읽어 postShape 의 unread·needs_reply 를 그대로 셈
+    //   종전 셈은 목록용 통째 줄(raw 전체 + to_jsonb(줄 통째) ->> 'store' · 줄 너비 1.7KB)을 300개 끌고 정렬 → DB 116ms(바쁠 땐 몇 초) · 이 조회 = 2ms 안팎. raw 는 날짜 한 칸(P.atKey)만 = P.at(raw) 값 같음. 목록·카드·찾기는 종전 postThreads 그대로
+    async function postCountList(c) {
+        const P = POST[c], k = P.atKey;
+        const r = await pool.query(`SELECT ${P.id}::text AS id, jsonb_build_object('${k}', raw -> '${k}') AS raw, answered, posted_by, ${iso('posted_at')} AS posted_at, ${iso('reviewed_at')} AS reviewed_at, ${iso('collected_at')} AS collected_at
+            FROM ${P.table()} WHERE collected_at > NOW() - ($1 || ' days')::interval ORDER BY collected_at DESC, ${P.id} DESC LIMIT 300`, [String(DAYS)]);
+        const marks = await readMarks(c);
+        return r.rows.map(x => postShape(c, x, marks.get(String(x.id)) || null).thread);
     }
     async function postRow(c, id) {
         const P = POST[c]; if (!P.okId(String(id || ''))) throw bad(400, '어느 문의인지 알 수 없어요');
@@ -479,7 +488,7 @@ module.exports = function mountInboxThreads(app, deps) {
     async function counts() {
         const one = async fn => { try { const l = await fn(); return { unread: l.filter(x => x.unread > 0).length, open: l.filter(x => x.needs_reply).length }; } catch (e) { log.error('[문의 창] 셈 실패:', e.message); return null; } };
         const parts = {}, tm = async (k, fn) => { const t = Date.now(); try { return await fn(); } finally { parts[k] = Date.now() - t; } };   // #1436 갈래별 걸린 시간(ms) — 느린 조회 기록에만 씀(응답·숫자 무변경)
-        const [talk, qna, inquiry, sms] = await Promise.all([tm('talk', () => one(() => talkThreads({ scope: 'all' }))), tm('qna', () => one(() => postThreads('qna', { scope: 'all' }))), tm('inquiry', () => one(() => postThreads('inquiry', { scope: 'all' }))), tm('sms', () => smsCount())]);
+        const [talk, qna, inquiry, sms] = await Promise.all([tm('talk', () => one(() => talkThreads({ scope: 'all' }))), tm('qna', () => one(() => postCountList('qna'))), tm('inquiry', () => one(() => postCountList('inquiry'))), tm('sms', () => smsCount())]);   // #1507 상품문의·주문문의 = 셈 전용 가벼운 조회(줄·판정 같음)
         const v = { talk, qna, inquiry, sms: sms ? { unread: sms.unread, open: sms.open } : null };   // #661 문자(문자 모듈이 없으면 null)
         _cntParts.set(v, parts);
         return v;
@@ -670,5 +679,5 @@ module.exports = function mountInboxThreads(app, deps) {
         res.json({ ok: true, cleared: r.rowCount > 0 });
     }));
 
-    return { ensure, counts, keyOf, invalidate: () => { cntInvalidate(); talkInvalidate(); },   /* #1433 서버가 새 문의를 수집·자동 등록한 뒤 부름 */ tables: T, _talkThreads: talkThreads, _postThreads: postThreads, _cardData: cardData, _botFails: botFails };
+    return { ensure, counts, keyOf, invalidate: () => { cntInvalidate(); talkInvalidate(); },   /* #1433 서버가 새 문의를 수집·자동 등록한 뒤 부름 */ tables: T, _talkThreads: talkThreads, _postThreads: postThreads, _postCountList: postCountList, _cardData: cardData, _botFails: botFails };
 };
