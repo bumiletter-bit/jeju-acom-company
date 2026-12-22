@@ -10225,7 +10225,7 @@ function shipDayLabel(ymd) {                                    // 'YYYY-MM-DD' 
 async function shippingScenarioToday(dateOverride) {
     try {
         const hinfo = await loadShippingHolidayInfo();
-        const kstNow = dateOverride ? new Date(dateOverride + 'T12:00:00+09:00') : new Date(Date.now() + 9 * 3600 * 1000);
+        const kstNow = new Date((dateOverride ? new Date(dateOverride + 'T12:00:00+09:00').getTime() : Date.now()) + 9 * 3600 * 1000);   // #1515: 날짜 지정 재현도 KST 로 옮김(종전 = 정오가 UTC 03시로 읽혀 「8시 전」 머리 줄이 나감 = 재현 답에만 「8시 이내 결제 시 오늘 발송」이 붙던 까닭)
         const y0 = kstNow.getUTCFullYear(), m0 = kstNow.getUTCMonth(), d0 = kstNow.getUTCDate();
         const today = kstNow.toISOString().slice(0, 10);
         // 한 날짜의 주문 → 발송·도착을 절대 날짜 문장으로 (계산은 알림톡과 동일한 computeShipping)
@@ -10239,6 +10239,7 @@ async function shippingScenarioToday(dateOverride) {
             return `${s.md}(${s.dow}) 오전 발송 · ${arr} 도착 예정` + (r.reason ? ` [${r.reason}]` : '');
         };
         const lines = [], offLines = [];
+        const pastCut = kstNow.getUTCHours() >= 8;   // #1515 오늘 오전 8시 마감이 지났는지(dateOverride 는 정오 = 지남)
         for (let i = 0; i < SHIP_GUIDE_DAYS; i++) {
             const ymd = new Date(Date.UTC(y0, m0, d0 + i)).toISOString().slice(0, 10);
             const p = shipDayLabel(ymd);
@@ -10248,9 +10249,13 @@ async function shippingScenarioToday(dateOverride) {
             //   8시 前은 그날(휴무일)이 후보라 사유가 붙고 8시 後는 안 붙는 경우가 있어(예: 휴무 다음날이 발송일),
             //   그대로 두면 실제로 같은 일정인데 두 줄로 갈려 AI가 다른 안내로 읽는다.
             const bare = s => s.replace(/\s*\[[^\]]*\]$/, '');
+            // #1515(대표 12/22): 8시가 지난 뒤에도 오늘 줄에 「[오전 8시 이내] 오늘 발송」 값이 같이 실려 봇이 「8시 이내 결제 시 오늘 발송」 줄을 그대로 옮겼다(머리 줄 지침만으로는 약함)
+            //   → 8시 뒤에는 오늘 줄을 지금 주문 값 하나로 싣고, 8시 전 값은 「이미 결제를 마친 주문」 이름으로 괄호에만 남김(아침에 주문하고 낮에 묻는 손님용) · 8시 전·내일 이후 줄은 글자 그대로
             lines.push(bare(early) === bare(late)
                 ? `- ${p.md}(${p.dow}) 주문 → ${early.length >= late.length ? early : late}`
-                : `- ${p.md}(${p.dow}) 주문 → [오전 8시 이내] ${early} / [8시 이후] ${late}`);
+                : (i === 0 && pastCut)
+                    ? `- ${p.md}(${p.dow}) 주문(지금 주문 포함 · 오늘 오전 8시 마감 지남) → ${late} (오늘 오전 8시 전에 이미 결제를 마친 주문만 = ${early})`
+                    : `- ${p.md}(${p.dow}) 주문 → [오전 8시 이내] ${early} / [8시 이후] ${late}`);
         }
         const t = shipDayLabel(today);
         const last = shipDayLabel(new Date(Date.UTC(y0, m0, d0 + SHIP_GUIDE_DAYS)).toISOString().slice(0, 10));   // 표의 마지막 날 '다음' 날
@@ -10274,7 +10279,7 @@ async function shippingScenarioToday(dateOverride) {
         const nowLabel = `${nowHH}:${String(nowMM).padStart(2, '0')}`;
         const todayEarly = calc(today, '07'), todayLate = calc(today, '15');
         const nowLine = nowHH >= 8
-            ? `⏰ 현재 시각 ${t.md}(${t.dow}) ${nowLabel} — 오늘 **오전 8시 주문 마감이 이미 지났습니다**. 지금 주문하는 손님은 「${todayLate}」로 안내하세요. "지금 주문하면 오늘 발송", "서둘러 주문하시면 오늘 출발" 같은 표현은 절대 쓰지 마세요(8시 이후 주문은 오늘 발송 불가).`
+            ? `⏰ 현재 시각 ${t.md}(${t.dow}) ${nowLabel} — 오늘 **오전 8시 주문 마감이 이미 지났습니다**. 지금 주문하는 손님은 「${todayLate}」로 안내하세요. "지금 주문하면 오늘 발송", "서둘러 주문하시면 오늘 출발" 같은 표현은 절대 쓰지 마세요(8시 이후 주문은 오늘 발송 불가). 「오전 8시 이내 결제 시 오늘 발송」처럼 오늘 8시 이전 주문 조건도 답에 쓰지 마세요 — 지금 주문 기준 발송일만 안내합니다(손님이 오늘 오전 8시 전에 이미 결제했다고 직접 말한 경우만 표의 괄호 값으로 안내).`
             : `⏰ 현재 시각 ${t.md}(${t.dow}) ${nowLabel} — 오늘 오전 8시 마감까지 ${(8 * 60) - (nowHH * 60 + nowMM)}분 남았습니다. 8시 전에 결제까지 완료된 주문만 「${todayEarly}」이고, 8시가 지나면 「${todayLate}」입니다 — 시간이 촉박하면 두 경우를 함께 안내하세요.`;
         const text = `(오늘 ${t.md}(${t.dow}) 기준 · 회사 「발송 휴무일 관리」에 등록된 값으로 매일 자동 계산됩니다)
 

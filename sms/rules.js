@@ -118,8 +118,9 @@ function relDay(ymd, today) {
     return dowMd(ymd);
 }
 // 도착 문장 — 남은 후보만. 두 후보가 이어진 날일 때만 범위(arrivePhrase #335 와 같은 규칙)
-function arriveSentence(a1, a2, today) {
+function arriveSentence(a1, a2, today, grace) {
     const left = [a1, a2].filter(d => d && gap(today, d) >= 0);
+    if (!left.length && grace && gap(today, grace) >= 0) return `${relDay(grace, today)} 도착 예정`;   // #1517 여유일(마지막 예정일 다음 배달 가능일)까지는 「지남」이 아님 · 발송 뒤 답에서만 넘겨받음
     if (!left.length) return null;                                                  // 둘 다 지남 → 호출부가 사람에게
     if (left.length === 2 && gap(left[0], left[1]) === 1) return `${relDay(left[0], today)}~${dowMd(left[1])} 사이 도착 예정`;
     return `${relDay(left[0], today)} 도착 예정`;
@@ -192,7 +193,7 @@ function answer(input) {
         }
         // 발송일 낮 12시(KST) 기준으로 계산기에 넣는다 — computeArrival 은 그 날짜의 달력일만 쓴다
         const r = shippingSchedule.computeArrival(new Date(ship + 'T12:00:00+09:00'), h.arriveOff || null, h.reasons || null);
-        const arrive = arriveSentence(r.arriveStart, r.arriveEnd, today);
+        const arrive = arriveSentence(r.arriveStart, r.arriveEnd, today, shippingSchedule.arriveGraceDay(r.arriveEnd, h.arriveOff || null));
         if (!arrive) return { text: '', kind: null, staff: true, why: 'arrive_overdue' };   // 도착 예정일이 지났는데 완료가 아님 → 사람
         const phrase = o.stale ? '' : statusPhrase(status);   // 택배사 조회가 실패해 옛 상태면(stale) 상태는 말하지 않는다
         const first = fullTrackings(o)[0];

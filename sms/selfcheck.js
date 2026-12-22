@@ -146,7 +146,9 @@ module.exports = function mountSelfcheck(app, deps) {
         let h = null; try { h = d.holidays ? await d.holidays() : null; } catch (e) { h = null; }
         const a = ship.computeArrival(shipYmd + 'T12:00:00+09:00', h && h.arriveOff ? h.arriveOff : null, h && (h.reasons || h.notices) ? (h.reasons || h.notices) : null);
         if (!a || !a.arriveStart) return '';
-        if (kstYmd(now) > a.arriveEnd) return '도착 예정일이 지났어요. 아래 번호로 문자 주시면 확인해 드릴게요.';
+        const today = kstYmd(now), grace = ship.arriveGraceDay(a.arriveEnd, h && h.arriveOff ? h.arriveOff : null);   // #1517 여유일까지는 「지남」으로 보지 않음
+        if (today > a.arriveEnd && grace && today <= grace) return mdDow(grace) + ' 도착 예정';
+        if (today > a.arriveEnd) return '도착 예정일이 지났어요. 아래 번호로 문자 주시면 확인해 드릴게요.';
         return (a.arriveStart === a.arriveEnd ? mdDow(a.arriveStart) : `${mdDow(a.arriveStart)}~${mdDow(a.arriveEnd)} 사이`) + ' 도착 예정' + (a.reason ? ` (${a.reason})` : '');
     }
 

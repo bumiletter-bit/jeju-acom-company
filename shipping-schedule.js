@@ -376,4 +376,11 @@ function memoShipLine(memo, orderAt, shipOffSet, reasonByDate, opts) {
     return ackL(label + (deliverKw ? ' 배송' : ''));
 }
 
-module.exports = { computeShipping, computeArrival, renderGuidePlaceholders, isShipDay, isDeliveryDay, HOLIDAYS, memoShipLine };
+// #1517(대표 12/22 「하루 여유 두는 쪽」): 「도착 예정일이 지났다」 판정에만 쓰는 여유일 = 마지막 도착 예정일 다음 배달 가능일(도착불가일은 건너뜀)
+//   #1514 로 금요일 발송분 도착 창이 토~월 → 토~일로 줄어, 월요일에 받는 곳(일요일 배달이 없는 읍·면)의 손님이 월요일에 물으면 「지남」으로 가던 것. 손님에게 나가는 도착 예정 글(토~일)은 그대로.
+function arriveGraceDay(arriveEndYmd, arriveOff) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(arriveEndYmd || '')); if (!m) return null;
+    return ymd(nextMatching(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])), d => isDeliveryDay(d, arriveOff)));
+}
+
+module.exports = { computeShipping, computeArrival, renderGuidePlaceholders, isShipDay, isDeliveryDay, HOLIDAYS, memoShipLine, arriveGraceDay };
