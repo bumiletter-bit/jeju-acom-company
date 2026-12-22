@@ -15,7 +15,7 @@ const https = require('https');
 const path = require('path');
 
 // 중계서버 버전 — install.sh 재실행으로 최신 코드가 반영됐는지 확인용(/health에 노출).
-const RELAY_VERSION = '2026-11-19.1'; // #1197 사업자몰 직영몰 = /naver 본문 store 'biz' → NAVER2_* 열쇠·토큰 캐시 따로(store 없음·'main' = 종전 · biz 열쇠 없으면 오류 · 그 밖 값 400 · 허용 경로 무변 · /health biz_keys_set·biz_token_test) · 종전 2026-10-24.1 = #838 자동 송장 등록 = 네이버 발송처리에 CJ대한통운 택배 송장(DELIVERY · CJGLS · 숫자 10~12자리) 허용 + 쿠팡 송장업로드(POST v4 orders/invoices · 바디 검사 coupangInvoiceBodyOk) · 종전 2026-10-20.1 = #782 발송처리 POST product-orders/dispatch = 「배송 없음(NOTHING)」 바디만(체험) · 종전 2026-10-18.3 = #732 쿠팡 브랜드 찾기(POST brands/search · 읽기 · 바디 brandName·countPerPage·page 만) · 종전 2026-10-18.2 = #729 쿠팡 상품 2차(전체 수정 PUT · 배송칸 partial PUT · 등록 POST · 승인 요청 PUT · 삭제 DELETE · 상태 이력 GET) · 종전 2026-10-18.1 = #728 쿠팡 상품 1차(vendorItem 가격·재고·판매중지·재개 PUT + 상품 조회 GET · 경로 자리 = 숫자만) · 종전 2026-10-17.2 = #723 신규 상품 등록(POST /external/v2/products) · 종전 2026-10-17.1 = #720 상품 쓰기 1차(상세·상태·재고 + 그림 올리기 multipart) · 종전 2026-08-24.1 = #402: 쿠팡 발주확인(PATCH acknowledgement) 허용 + /coupang body 전달(vendorId 강제 주입)
+const RELAY_VERSION = '2026-12-22.1'; // #1503 네이버 중계 예외 로그에 원인(e.cause code·message)·단계(token/api)·걸린 ms · 응답 본문에 cause 칸(code 만) 더함 · 종전 2026-11-19.1 = #1197 사업자몰 직영몰 = /naver 본문 store 'biz' → NAVER2_* 열쇠·토큰 캐시 따로(store 없음·'main' = 종전 · biz 열쇠 없으면 오류 · 그 밖 값 400 · 허용 경로 무변 · /health biz_keys_set·biz_token_test) · 종전 2026-10-24.1 = #838 자동 송장 등록 = 네이버 발송처리에 CJ대한통운 택배 송장(DELIVERY · CJGLS · 숫자 10~12자리) 허용 + 쿠팡 송장업로드(POST v4 orders/invoices · 바디 검사 coupangInvoiceBodyOk) · 종전 2026-10-20.1 = #782 발송처리 POST product-orders/dispatch = 「배송 없음(NOTHING)」 바디만(체험) · 종전 2026-10-18.3 = #732 쿠팡 브랜드 찾기(POST brands/search · 읽기 · 바디 brandName·countPerPage·page 만) · 종전 2026-10-18.2 = #729 쿠팡 상품 2차(전체 수정 PUT · 배송칸 partial PUT · 등록 POST · 승인 요청 PUT · 삭제 DELETE · 상태 이력 GET) · 종전 2026-10-18.1 = #728 쿠팡 상품 1차(vendorItem 가격·재고·판매중지·재개 PUT + 상품 조회 GET · 경로 자리 = 숫자만) · 종전 2026-10-17.2 = #723 신규 상품 등록(POST /external/v2/products) · 종전 2026-10-17.1 = #720 상품 쓰기 1차(상세·상태·재고 + 그림 올리기 multipart) · 종전 2026-08-24.1 = #402: 쿠팡 발주확인(PATCH acknowledgement) 허용 + /coupang body 전달(vendorId 강제 주입)
 
 const {
     PORT = 4000,
@@ -237,9 +237,11 @@ app.post('/naver', async (req, res) => {
         if (built.error) { log('차단(multipart 형식)', method, path, built.error); return res.status(built.error === 'image_too_large' ? 413 : 400).json({ error: built.error }); }
         mpForm = built.fd;
     }
+    const t0 = Date.now(); let stage = 'token';   // #1503 실패 때 어느 단계(token = 토큰 발급 · api = 네이버 호출)·몇 ms 걸렸는지 로그에
     try {
         const qs = query && typeof query === 'object' ? '?' + new URLSearchParams(query).toString() : '';
         const token = await getAccessToken(storeKey);
+        stage = 'api';
         const opt = {
             method,
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -252,8 +254,12 @@ app.post('/naver', async (req, res) => {
         if (!nres.ok) log(NAVER_STORES[storeKey].tag + '네이버 응답 오류', method, path, nres.status); // 알림은 회사프로그램이 담당
         res.status(nres.status).json(json);
     } catch (e) {
-        log(NAVER_STORES[storeKey].tag + '중계 예외', method, path, e.message);
-        res.status(e.status || 500).json({ error: 'relay_error', message: e.message, body: e.body });
+        // #1503 「fetch failed」만으론 끊김·시간 초과·DNS 를 못 가림 → e.cause 의 code·message 와 단계·걸린 ms 를 같이(값 = 오류 이름뿐 · 토큰·질의 값 없음)
+        //   단계 token = 캐시 토큰을 꺼낼 때도 거침 → 실제 재발급 실패인지는 ms 와 같이 읽기 · 주소 여럿 다 실패 = AggregateError(message 빈 글 · 속 원인 errors[0])
+        const c = e && e.cause, c0 = c && Array.isArray(c.errors) && c.errors[0];
+        const cause = c ? [c.code, c.message, c0 && c0.message].filter(Boolean).join(' ').slice(0, 160) : '';
+        log(NAVER_STORES[storeKey].tag + '중계 예외', method, path, e.message, cause ? '· 원인 ' + cause : '', '· 단계 ' + stage, '· ' + (Date.now() - t0) + 'ms');
+        res.status(e.status || 500).json({ error: 'relay_error', message: e.message, body: e.body, ...(c && c.code ? { cause: c.code } : {}) });
     }
 });
 
