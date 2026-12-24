@@ -579,3 +579,87 @@ input:focus, textarea:focus, select:focus {
 .today-band .tb-none { padding: 4px 2px; font-size: 13px; color: var(--text-mid); }
 .nav-item .nav-badge { margin-left: auto; flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; line-height: 1; background: var(--primary-light); color: var(--primary-ink); border: 1px solid var(--primary-line); }
 .nav-item .nav-badge.is-urgent { background: var(--danger-bg); color: var(--danger-ink); border-color: var(--danger-line); }
+
+/* ================= #1538-A 애플 디자인 보완(대표 12/25) — 되돌리기 = 이 블록 통째 삭제 + styles.css 「#1538 all → 칸」 줄 ================= */
+/* ① 누르는 순간 눌림 + ② 폰 회색 번쩍임 대신 우리 눌림 · scale 칸(transform 과 따로 곱해져 기존 위치 transform 을 안 건드림) */
+.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+.btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-danger, .btn-danger-outline, .btn-view, .btn-view-items, .btn-approve, .btn-reject,
+.btn-reset, .btn-sm, .btn-settle-week, .btn-cancel-settle, .btn-mod-request, .nav-item, .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab,
+.sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .ss-cal-cell, .card-status-btn, .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn,
+.modal-close, .akm-notice-ok { -webkit-tap-highlight-color: transparent; }
+.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+.btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+.settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+.mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok { transition-property: background-color, color, border-color, box-shadow, opacity, transform, scale; }
+:is(.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+.btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+.settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+.mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
+/* 표 안 작은 단추·메뉴 줄·달력 칸 = 덜 눌림(글자가 흔들리지 않게) */
+:is(.btn-sm, .btn-view, .btn-view-items, .btn-danger, .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close):active:not(:disabled) { scale: .98; }
+.nav-item:active { background: var(--primary-light); scale: .99; }
+
+/* ④ 판(모달) = 열 때만 0.2초 살짝 커지며 등장 · 떠 있는 그림자 · 바탕 남색 어둠(닫힘은 종전대로 즉시) */
+.modal-overlay, .mobile-overlay { background: rgba(16, 24, 40, .45); }
+.modal, .modal-card { box-shadow: 0 24px 48px -12px rgba(16, 24, 40, .28), 0 2px 6px rgba(16, 24, 40, .08); }
+@keyframes akm1538-ov-in { from { opacity: 0; } }
+@keyframes akm1538-md-in { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: no-preference) {
+    .modal-overlay { animation: akm1538-ov-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .modal-overlay > .modal, .modal-overlay > .modal-card { animation: akm1538-md-in 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+/* ⑤ 토스트 = 화면 가운데 → PC 오른쪽 위 · 폰 아래(입력 중·아래 판이 떠 있으면 위 = app.js showToast 가 toast-top 붙임) */
+.toast-message {
+    top: 70px; left: auto; right: 24px; bottom: auto;   /* 오른쪽 위 알림 종(44px) 아래 */
+    transform: translateY(-8px); scale: 1;
+    max-width: min(420px, calc(100vw - 48px));
+    padding: 12px 18px; border-radius: 12px;
+    background: rgba(16, 24, 40, .92); color: #fff;
+    font-size: 15px; font-weight: 600; line-height: 1.45; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
+    box-shadow: 0 12px 32px -8px rgba(16, 24, 40, .35);
+    z-index: 10100;   /* 누름을 막지 않는(pointer-events:none) 잠깐 글이라 어떤 판(안내 판 10050·사진 보기 9999)보다도 위 */
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.toast-message.show { opacity: 1; transform: translateY(0); }
+@media (max-width: 768px) {
+    .toast-message { top: auto; left: 16px; right: 16px; margin: 0 auto; width: fit-content; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateY(8px); text-align: center; }
+    .toast-message.toast-top { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateY(-8px); }
+    .toast-message.show { transform: translateY(0); }
+}
+
+/* ⑦ 옆 메뉴·오른쪽 알림 = 0.3초 ease → 0.25초 빠른 감속 */
+.noti-toast { transition: opacity 250ms cubic-bezier(0.32, 0.72, 0, 1), transform 250ms cubic-bezier(0.32, 0.72, 0, 1); }
+@media (max-width: 768px) { .sidebar { transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1); } }
+
+/* ⑧ 제목 자간·줄바꿈 = 큰 글은 살짝 좁게(한글이라 −0.02em 까지) · 두 줄이면 고르게 */
+h1 { letter-spacing: -0.02em; }
+h2 { letter-spacing: -0.01em; }
+h1, h2, h3 { text-wrap: balance; }
+
+/* ⑨ 정산 달력 12px 아래 글자 없앰(가이드 「12px 미만 금지」) · 폰은 자간만 살짝 좁혀 칸 안에 */
+.ss-cal-amt, .ss-cal-diff, .ss-cal-recon { font-size: 12px; }
+.ss-cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }   /* 긴 금액이 토요일 칸을 짓누르지 않게 */
+@media (max-width: 768px) {
+    .ss-cal-num, .ss-cal-dayname, .ss-cal-nav { font-size: 12px; }
+    .ss-cal-amt, .ss-cal-diff { font-size: 12px; letter-spacing: -0.03em; }
+}
+/* 폴드 접힘(≤430px) = 한 칸 폭 약 48px 라 「16,742만」 같은 금액이 12px 로는 안 들어감 → 이 두 줄만 11px(보고함) */
+@media (max-width: 430px) {
+    .ss-cal-cell { padding-left: 1px; padding-right: 1px; }
+    .ss-cal-amt, .ss-cal-diff { font-size: 11px; letter-spacing: -0.06em; }
+}
+
+/* ⑥ 움직임 줄이기 설정 = 미끄러짐·커짐 없이(색 바뀜은 남김) */
+@media (prefers-reduced-motion: reduce) {
+    .sidebar, .noti-toast, .toast-message { transition-property: opacity; transition-duration: 120ms; }
+    .toast-message, .toast-message.show, .toast-message.toast-top { transform: none; }
+    .noti-toast { transform: none; }
+    .modal-overlay, .modal-overlay > .modal, .modal-overlay > .modal-card { animation: none; }
+    :is(.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+    .btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+    .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+    .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok, .btn-sm, .btn-view, .btn-view-items, .btn-danger,
+    .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item):active { scale: none; }
+}
+/* ================= /#1538-A ================= */

@@ -365,7 +365,7 @@ body {
     text-decoration: none;
     color: var(--sidebar-text);
     font-size: 14px;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     border-left: 3px solid transparent;
 }
 
@@ -421,7 +421,7 @@ body {
     border-radius: 6px;
     font-size: 13px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -444,7 +444,7 @@ body {
     border-radius: 6px;
     font-size: 13px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -639,7 +639,7 @@ body {
     justify-content: center;
     font-size: 14px;
     color: var(--text-mid);
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .btn-nav:hover {
@@ -665,7 +665,7 @@ body {
     align-items: center;
     justify-content: center;
     color: var(--text-mid);
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     padding: 0;
     margin-left: 8px;
 }
@@ -960,7 +960,7 @@ body {
     cursor: pointer;
     font-size: 13px;
     white-space: nowrap;
-    transition: all 0.2s;
+    transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .btn-paid:hover {
@@ -1105,7 +1105,7 @@ body {
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     margin-right: 6px;
     margin-bottom: 4px;
 }
@@ -1173,7 +1173,7 @@ body {
     border: 1.5px solid #adb5bd;
     border-radius: 3px;
     display: inline-block;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .schedule-check input:checked + .schedule-checkmark {
     background: #22c55e;
@@ -1205,7 +1205,7 @@ body {
     font-weight: 700;
     z-index: 9999;
     opacity: 0;
-    transition: all 0.3s;
+    transition: background-color 300ms cubic-bezier(0.23, 1, 0.32, 1), color 300ms cubic-bezier(0.23, 1, 0.32, 1), border-color 300ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1), transform 300ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     pointer-events: none;
 }
 .toast-message.show {
@@ -1237,7 +1237,7 @@ body {
     z-index: 9999;
     opacity: 0;
     transform: translateX(100%);
-    transition: all 0.3s ease;
+    transition: background-color 300ms cubic-bezier(0.23, 1, 0.32, 1), color 300ms cubic-bezier(0.23, 1, 0.32, 1), border-color 300ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1), transform 300ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     cursor: pointer;
     max-width: 360px;
 }
@@ -1392,7 +1392,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     font-size: 14px;
     color: var(--text-mid);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .btn-toggle:hover {
@@ -1415,7 +1415,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     padding: 40px 20px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     background: #fafafa;
 }
 
@@ -1453,7 +1453,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     padding: 30px 20px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     background: #fafafa;
     margin-bottom: 12px;
 }
@@ -1537,7 +1537,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .settlement-row .btn-remove-row:hover,
@@ -1571,7 +1571,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 */
     margin-top: 8px;
 }
 
@@ -1587,7 +1587,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     font-size: 13px;
     color: #666;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     margin-bottom: 12px;
 }
 
@@ -1604,7 +1604,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .btn-danger:hover {
@@ -1620,7 +1620,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     margin-right: 4px;
 }
 
@@ -1637,7 +1637,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     margin-right: 4px;
 }
 
@@ -1914,7 +1914,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     border-radius: 12px;
     background: #fff;
     border: 1px solid #d1d5db;
-    transition: all 0.12s;
+    transition: background-color 120ms cubic-bezier(0.23, 1, 0.32, 1), color 120ms cubic-bezier(0.23, 1, 0.32, 1), border-color 120ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 120ms cubic-bezier(0.23, 1, 0.32, 1), opacity 120ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .pricing-row.pricing-row-v2 .pricing-box-opt:hover {
     background: #f0f7ff;
@@ -1971,7 +1971,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     font-weight: 500;
     color: var(--text-light);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .doc-tab:hover { color: var(--primary); }
@@ -2000,7 +2000,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     font-weight: 600;
     color: var(--text-light);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .doc-main-tab:hover { color: var(--primary); }
@@ -2084,7 +2084,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     color: var(--text-mid);
     font-size: 13px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .cs-tab:hover { background: var(--primary-light); }
 .cs-tab.active {
@@ -2101,7 +2101,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     padding: 16px 20px;
     margin-bottom: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     position: relative;
 }
 .cs-card:hover {
@@ -2321,7 +2321,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     font-size: 12px;
     padding: 2px 6px;
     color: var(--text-light);
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .planner-todo-item .todo-actions button:hover { background: #f3f4f6; color: var(--text-dark); }
 
@@ -2358,7 +2358,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     border: 2px solid #e0e0e0;
     background: #fff;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     font-size: 10px;
     font-weight: 600;
     color: var(--text-light);
@@ -2415,7 +2415,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     margin-right: 4px;
 }
 
@@ -2432,7 +2432,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     border-radius: 4px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 
 .btn-reject:hover {
@@ -2511,7 +2511,7 @@ textarea.form-input {
     padding: 28px 12px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     background: #fafafa;
 }
 
@@ -2563,7 +2563,7 @@ textarea.form-input {
     font-weight: 700;
     color: #888;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .invoice-mode-btn.active {
     border-color: var(--primary);
@@ -2809,7 +2809,7 @@ textarea.form-input {
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     white-space: nowrap;
 }
 
@@ -3453,7 +3453,7 @@ textarea.form-input {
     border-bottom: 3px solid transparent;
     margin-bottom: -2px;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .settlement-tab:hover {
     color: var(--primary);
@@ -3525,7 +3525,7 @@ textarea.form-input {
     color: #1B3A6B;
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
-    transition: all .15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     font-family: var(--font-app, 'Pretendard', 'Malgun Gothic', sans-serif);
 }
 .ss-cal-nav:hover { background: #1B3A6B; color: #fff; }
@@ -3551,7 +3551,7 @@ textarea.form-input {
     padding: 6px 4px 4px;
     text-align: center;
     cursor: pointer;
-    transition: all .15s;
+    transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
     background: #f8f9fc;
     border: 2px solid transparent;
 }
@@ -3794,7 +3794,7 @@ textarea.form-input {
 .ss-btn {
     display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px;
     border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
-    border: none; font-family: var(--font-app, 'Pretendard', 'Malgun Gothic', sans-serif); transition: all .15s;
+    border: none; font-family: var(--font-app, 'Pretendard', 'Malgun Gothic', sans-serif); transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
 .ss-bn { background: #1B3A6B; color: #fff; }
 .ss-bn:hover { background: #2a5298; }
@@ -3919,7 +3919,7 @@ textarea.form-input {
 /* 처리상태 뱃지/버튼 */
 .card-status-btn, .card-status-badge {
     display: inline-block; padding: 5px 14px; border-radius: 14px; font-size: 13px; font-weight: 700;
-    border: none; cursor: pointer; transition: all 0.15s; min-width: 70px; text-align: center;
+    border: none; cursor: pointer; transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */ min-width: 70px; text-align: center;
 }
 .card-status-badge { cursor: default; }
 .card-status-btn.status-todo, .card-status-badge.status-todo {

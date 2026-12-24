@@ -1111,6 +1111,14 @@ function showToast(msg, type, ms) {
     const toast = document.createElement('div');
     toast.className = 'toast-message' + (type ? ' toast-' + type : '');
     toast.textContent = msg;
+    // #1538 화면 읽기 프로그램이 읽게 + 폰에서 입력 중(자판)·아래 판(문자 대화·품목 판)이 떠 있으면 위에 띄움
+    toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
+    try {
+        const ae = document.activeElement;
+        const typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+        const sheet = [...document.querySelectorAll('.sms-thread, .desk-plus, .akm-ph-foot, .qty-pickpanel')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > innerHeight - 80 && getComputedStyle(e).visibility !== 'hidden'; });
+        if (typing || sheet) toast.classList.add('toast-top');
+    } catch (_) { /* 못 재면 기본(아래) */ }
     document.body.appendChild(toast);
     requestAnimationFrame(() => toast.classList.add('show'));
     setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, ms || 2000);
