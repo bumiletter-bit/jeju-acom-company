@@ -2391,7 +2391,7 @@
         const line = B.names.map((n, i) => { const on = cell === ins(n), same = !on && ((!!B.cust && bdSame(B.cust, n)) || bdIn(d, n));   /* #1248-① 「일치」 = 넣기 단추 없음(같은 이름이 두 번 들어가는 길 막음) */
             return `<span class="om-bd-i"><b class="om-bd-n">${esc(n)}</b>${same ? '<span class="om-bd-ok"> · 일치</span>' : ''}${on ? '<span class="om-bd-ok"> · 주소에 넣었어요</span>' : ''}${same ? '' : ` <button type="button" class="om-link${B.cust && !on ? ' om-bd-sub' : ''}" data-cact="addrbd" data-ri="${ri}" data-v="${i}">${on ? '주소에서 빼기' : '주소에 넣기'}</button>`}</span>`; }).join('');
         const pills = [], hq = bdHoAsk(d, B.cust); if (B.apt && hq) pills.push(hq);
-        return `<span class="om-bd${B.names.length > 1 ? ' many' : ''}" data-k="${conf ? 'chk' : ''}">🏢 ${conf ? '이 번지 건물' : '도로명 건물'}${conf ? ' <small>(확인 필요)</small>' : ''}: ${line}${pills.map(p => ` <span class="om-pill k-bdchk">${p}</span>`).join('')}</span>`;
+        return `<span class="om-bd${B.names.length > 1 ? ' many' : ''}" data-k="${conf ? 'chk' : ''}"><i data-ic=building></i> ${conf ? '이 번지 건물' : '도로명 건물'}${conf ? ' <small>(확인 필요)</small>' : ''}: ${line}${pills.map(p => ` <span class="om-pill k-bdchk">${p}</span>`).join('')}</span>`;
     }
     const addrBtnLab = (A, cell) => { const B = A && A.bd, d = String((A && A.detail) || '').replace(/^[,\s]+/, '').trim(); return B && cell === B.p1 + (d ? ', ' + d : '') ? '건물명 넣기' : '도로명으로 바꾸기'; };   /* #1248-③ 도로명은 이미 같고 건물명만 다르면 무엇이 바뀌는지 분명하게(동작은 같음) */
     const addrBad = r => r.kind === 'cash' && !!r._addr && (r._addr.state === 'none' || r._addr.state === 'fail' || r._addr.state === 'multi') && !r._addr.kept && String(r.cells[8] || '').trim() === r._addr.raw;

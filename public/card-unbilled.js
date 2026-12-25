@@ -18,7 +18,7 @@
         if (!btn) {
             btn = document.createElement('button');
             btn.type = 'button'; btn.className = 'btn-outline'; btn.id = 'expense-card-unbilled-btn';
-            btn.style.marginLeft = '6px'; btn.textContent = '💳 결의서 없는 카드 사용';
+            btn.style.marginLeft = '6px'; btn.innerHTML = '<i data-ic=card></i> 결의서 없는 카드 사용';
             btn.addEventListener('click', () => openList().catch(e => (window.akmAlert || alert)('불러오기 실패: ' + e.message)));
             anchor.insertAdjacentElement('afterend', btn);
         }

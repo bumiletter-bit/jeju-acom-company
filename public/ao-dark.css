@@ -49,7 +49,7 @@ html[data-ao-theme="dark"] .sidebar, html[data-ao-theme="dark"] .main-content { 
 /* 안내 글(placeholder) — 어두운 칸 위 4.5:1 */
 html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textarea::placeholder { color: #A6ADC6; }
 
-/* ── styles.css 에서 옮긴 것 (872규칙) ── */
+/* ── styles.css 에서 옮긴 것 (880규칙) ── */
 :where(html[data-ao-theme="dark"]) .btn-login { background: var(--d-accent-fill); color: #FFFFFF; border: none; }
 :where(html[data-ao-theme="dark"]) .btn-login:hover { background: var(--d-accent-hover); }
 :where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); }
@@ -934,6 +934,14 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .doc-deduct-preview { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .settle-paid-diff { background: rgba(230, 165, 76, 0.14); color: #F79E5A; }
 :where(html[data-ao-theme="dark"]) .rv-num .rv-open14 { color: var(--primary); }
+:where(html[data-ao-theme="dark"]) [data-ic] { background-color: currentColor; }
+:where(html[data-ao-theme="dark"]) [data-ic=warn] { color: #F89963; }
+:where(html[data-ao-theme="dark"]) [data-ic=check] { color: var(--success); }
+:where(html[data-ao-theme="dark"]) [data-ic=dot-on] { color: var(--success); }
+:where(html[data-ao-theme="dark"]) [data-ic=dot-off] { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) [data-ic=dot-bad] { color: var(--danger); }
+:where(html[data-ao-theme="dark"]) [data-ic=dot-info] { color: var(--primary); }
+:where(html[data-ao-theme="dark"]) [data-ic=x] { color: var(--danger); }
 
 /* ── theme.css 에서 옮긴 것 (93규칙) ── */
 :where(html[data-ao-theme="dark"]) .main-content { background: var(--page-bg); }

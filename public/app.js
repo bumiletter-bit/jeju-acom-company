@@ -496,9 +496,9 @@ function renderScheduleTypeFilter() {
     const isAll = ['event','product','duty','normal','vacation','attendance'].every(t => f.has(t));
     const types = [
         { key: 'all',     label: '전체', cls: 'sch-flt-all' },
-        { key: 'event',   label: '🎉 행사', cls: 'sch-flt-event' },
-        { key: 'product', label: '📦 상품', cls: 'sch-flt-product' },
-        { key: 'duty',    label: '🌙 당직', cls: 'sch-flt-duty' },
+        { key: 'event',   label: '<i data-ic=party></i> 행사', cls: 'sch-flt-event' },
+        { key: 'product', label: '<i data-ic=package></i> 상품', cls: 'sch-flt-product' },
+        { key: 'duty',    label: '<i data-ic=moon></i> 당직', cls: 'sch-flt-duty' },
         { key: 'normal',  label: '일반', cls: 'sch-flt-normal' }
     ];
     wrap.innerHTML = types.map(t => {
@@ -507,7 +507,7 @@ function renderScheduleTypeFilter() {
         else active = f.has(t.key);
         return `<button class="sch-flt-btn ${t.cls}${active ? ' active' : ''}" data-type="${t.key}">${t.label}</button>`;
     }).join('') +
-    `<button class="sch-flt-btn sch-flt-rank" data-type="__rank__" title="순위관리 화면으로 이동">📊 순위</button>`;
+    `<button class="sch-flt-btn sch-flt-rank" data-type="__rank__" title="순위관리 화면으로 이동"><i data-ic=chart></i> 순위</button>`;
 
     wrap.querySelectorAll('.sch-flt-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -641,7 +641,7 @@ async function renderScheduleMonth() {
                 if (dutySchedules.length > 0) {
                     dutyHtml = dutySchedules.map(s => {
                         const shortName = s.userName.length > 2 ? s.userName.slice(-2) : s.userName;
-                        return `<span class="duty-badge" title="${s.userName} 당직"><span class="duty-label"><span class="duty-full">당직</span><span class="duty-short"></span>🌙</span><span class="duty-name">${shortName}</span></span>`;
+                        return `<span class="duty-badge" title="${s.userName} 당직"><span class="duty-label"><span class="duty-full">당직</span><span class="duty-short"></span><i data-ic=moon></i></span><span class="duty-name">${shortName}</span></span>`;
                     }).join('');
                 }
 
@@ -740,9 +740,9 @@ async function renderScheduleBrief() {
     const dutyNames = todayList.filter(s => s.type === 'duty').map(s => s.userName).filter(Boolean);
     const weekEvents = all.filter(s => s.type === 'event' && inRange(s, wsStr, weStr)).length;
     box.innerHTML =
-        `<span class="sch-b-chip">📌 오늘 일정 <b>${todayCnt}건</b></span>` +
-        `<span class="sch-b-chip">🎉 이번 주 행사 <b>${weekEvents}건</b></span>` +
-        (dutyNames.length ? `<span class="sch-b-chip">🌙 오늘 당직 <b>${dutyNames.join('·')}</b></span>` : '');
+        `<span class="sch-b-chip"><i data-ic=pin></i> 오늘 일정 <b>${todayCnt}건</b></span>` +
+        `<span class="sch-b-chip"><i data-ic=party></i> 이번 주 행사 <b>${weekEvents}건</b></span>` +
+        (dutyNames.length ? `<span class="sch-b-chip"><i data-ic=moon></i> 오늘 당직 <b>${dutyNames.join('·')}</b></span>` : '');
     box.style.display = 'flex';
     _schedBriefAt = Date.now();
     window._tsTodayCnt = todayCnt; tsRender();   // #1235 띠 「오늘 일정」 = 이 칩과 같은 셈
@@ -900,7 +900,7 @@ async function renderScheduleWeek() {
         const isToday = ds === todayStr;
         const chips = items.map(s => {
             if (s.type === 'duty') {
-                return `<span class="sch-wchip type-duty" title="${s.userName} 당직">🌙 당직 — ${s.userName}</span>`;
+                return `<span class="sch-wchip type-duty" title="${s.userName} 당직"><i data-ic=moon></i> 당직 — ${s.userName}</span>`;
             }
             const ico = CAT_ICO[s.category] ||
                 (s.type === 'event' ? '🎉 ' : s.type === 'product' ? '📦 ' : s.type === 'vacation' ? '🏖️ ' : s.type === 'attendance' ? '📌 ' : '');
@@ -1730,7 +1730,7 @@ window.showAnnouncementDetail = async function(id) {
     overlay.innerHTML = `
         <div class="modal" style="max-width:480px;">
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-            <h3 style="margin-bottom:16px;">📢 지시사항</h3>
+            <h3 style="margin-bottom:16px;"><i data-ic=megaphone></i> 지시사항</h3>
             <div id="announcement-detail-body"></div>
             <div style="display:flex;justify-content:flex-end;margin-top:16px;">
                 <button class="btn-outline" onclick="this.closest('.modal-overlay').remove()">닫기</button>
@@ -1932,7 +1932,7 @@ window.openAnnouncementModal = async function() {
     overlay.innerHTML = `
         <div class="modal" style="max-width:480px;">
             <button class="modal-close" onclick="closeAnnouncementModal()">×</button>
-            <h3 style="margin-bottom:16px;">📢 지시사항 전달하기</h3>
+            <h3 style="margin-bottom:16px;"><i data-ic=megaphone></i> 지시사항 전달하기</h3>
             <div class="form-group">
                 <label>전달 내용</label>
                 <textarea id="announcement-message" class="form-input" rows="5" placeholder="지시사항을 입력하세요..."></textarea>
@@ -2413,8 +2413,8 @@ window.showSettlementItemsModal = function(settlementId) {
         <div class="modal" style="max-width:680px;">
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
             <h3 style="margin-bottom:6px;">${entry.partner} — 정산 품목</h3>
-            <div style="font-size:0.75rem;color:#6b7280;margin-bottom:12px;">💡 수량 입력 시 합계가 자동 갱신됩니다. 저장하면 달력 금액이 반영돼요.</div>
-            <table class="data-table" style="width:100%;font-size:0.8125rem;">
+            <div style="font-size:var(--fs-xs);color:#6b7280;margin-bottom:12px;"><i data-ic=bulb></i> 수량 입력 시 합계가 자동 갱신됩니다. 저장하면 달력 금액이 반영돼요.</div>
+            <table class="data-table" style="width:100%;font-size:var(--fs-sm);">
                 <thead>
                     <tr>
                         <th>상품명</th>
@@ -2435,7 +2435,7 @@ window.showSettlementItemsModal = function(settlementId) {
             </table>
             <div style="text-align:right;margin-top:16px;">
                 <button class="btn-outline" onclick="this.closest('.modal-overlay').remove()" style="margin-right:8px;">취소</button>
-                <button class="btn-primary" id="si-save">💾 저장</button>
+                <button class="btn-primary" id="si-save"><i data-ic=save></i> 저장</button>
             </div>
         </div>
     `;
@@ -2984,7 +2984,7 @@ async function renderSettlementList() {
         tbody.innerHTML = data.map(item => {
             totalAmount += (item.amount || 0);
             const fromPricingBadge = item.fromPricing ? '<span class="badge-pricing">품목별금액</span>' : '';
-            const paidBadge = item.isPaid ? '<span class="badge-paid">✅</span>' : '<span class="badge-unpaid">☐</span>';
+            const paidBadge = item.isPaid ? '<span class="badge-paid"><i data-ic=check></i></span>' : '<span class="badge-unpaid">☐</span>';
             return `<tr>
                 <td>${item.date}</td>
                 <td>${item.partner} ${fromPricingBadge}${settlePaidDiffNote(item)}</td>
@@ -3022,7 +3022,7 @@ window.viewSettlementItems = function(id) {
                 return `<tr>
                     <td>${i.name}</td>
                     <td style="text-align:right">${price.toLocaleString()} 원</td>
-                    <td style="text-align:center"><input type="number" class="settlement-qty-input" data-idx="${idx}" value="${qty}" min="0" style="width:70px;text-align:center;padding:4px 6px;border:1px solid #4F46E5;border-radius:var(--r-sm);font-size:0.875rem;"></td>
+                    <td style="text-align:center"><input type="number" class="settlement-qty-input" data-idx="${idx}" value="${qty}" min="0" style="width:70px;text-align:center;padding:4px 6px;border:1px solid #4F46E5;border-radius:var(--r-sm);font-size:var(--fs-md);"></td>
                     <td style="text-align:right" class="settlement-subtotal" data-idx="${idx}">${subtotal.toLocaleString()} 원</td>
                 </tr>`;
             }
@@ -3044,7 +3044,7 @@ window.viewSettlementItems = function(id) {
 
         overlay.querySelector('.modal').innerHTML = `
             <button class="modal-close" id="settlement-x-btn">×</button>
-            <h3>${item.date} - ${item.partner} 상세${isEditMode ? ' <span style="color:#4F46E5;font-size:0.875rem;">[수정모드]</span>' : ''}</h3>
+            <h3>${item.date} - ${item.partner} 상세${isEditMode ? ' <span style="color:#4F46E5;font-size:var(--fs-md);">[수정모드]</span>' : ''}</h3>
             <table class="data-table">
                 <thead><tr><th>품목명</th><th style="text-align:right">단가</th><th style="text-align:center">수량</th><th style="text-align:right">소계</th></tr></thead>
                 <tbody>${rows}</tbody>
@@ -3292,7 +3292,7 @@ function addPricingRow(name, price, boxType) {
             <button class="btn-remove-row" onclick="removePricingRow(this)">×</button>
         </div>
         <div class="pricing-row-box-line">
-            <span class="pricing-box-label">📦 박스:</span>
+            <span class="pricing-box-label"><i data-ic=package></i> 박스:</span>
             ${boxHtml}
         </div>
     `;
@@ -3331,7 +3331,7 @@ document.getElementById('pricing-save').addEventListener('click', async () => {
 
 // 박스 표시용 짧은 라벨 + 색상
 function pricingBoxBadge(boxType) {
-    if (!boxType || boxType === '해당없음') return '<span style="color:#9ca3af;font-size:0.75rem;white-space:nowrap;">해당없음</span>';
+    if (!boxType || boxType === '해당없음') return '<span style="color:#9ca3af;font-size:var(--fs-xs);white-space:nowrap;">해당없음</span>';
     const opt = BOX_OPTIONS.find(o => o.value === boxType);
     const label = opt ? opt.label : boxType;
     // 귤박스=주황, 만감박스=초록, 선물용=보라 톤 (#420)
@@ -3339,7 +3339,7 @@ function pricingBoxBadge(boxType) {
     const isGift = boxType.indexOf('선물') === 0;
     const bg = isGyul ? '#FFF3E0' : (isGift ? '#EDE7F6' : '#E8F5E9');
     const color = isGyul ? '#E65100' : (isGift ? '#4527A0' : '#2E7D32');
-    return `<span style="background:${bg};color:${color};padding:2px 8px;border-radius:var(--r-md);font-size:0.75rem;font-weight:600;white-space:nowrap;">📦 ${label}</span>`;
+    return `<span style="background:${bg};color:${color};padding:2px 8px;border-radius:var(--r-md);font-size:var(--fs-xs);font-weight:600;white-space:nowrap;"><i data-ic=package></i> ${label}</span>`;
 }
 
 async function renderPricingList() {
@@ -3359,14 +3359,14 @@ async function renderPricingList() {
                 const colorClass = item.partner === '대성(시온)' ? 'pricing-daesung' : (item.partner === '효돈농협' ? 'pricing-hyodon' : 'pricing-aewol');
                 items.forEach((it, idx) => {
                     rows += `<tr class="${colorClass}">
-                        ${idx === 0 ? `<td rowspan="${items.length}">${item.startDate} ~ ${item.endDate}<br><button class="btn-outline" style="margin-top:6px" onclick="editPricing(${item.id})">✏️ 수정</button><br><button class="btn-danger" style="margin-top:6px" onclick="deletePricing(${item.id})">삭제</button></td>` : ''}
+                        ${idx === 0 ? `<td rowspan="${items.length}">${item.startDate} ~ ${item.endDate}<br><button class="btn-outline" style="margin-top:6px" onclick="editPricing(${item.id})"><i data-ic=pencil></i> 수정</button><br><button class="btn-danger" style="margin-top:6px" onclick="deletePricing(${item.id})">삭제</button></td>` : ''}
                         ${idx === 0 ? `<td rowspan="${items.length}">${item.partner}</td>` : ''}
                         <td>${it.name}</td>
                         <td style="white-space:nowrap;">${(it.price || 0).toLocaleString()} 원</td>
                         <td style="white-space:nowrap;">${pricingBoxBadge(it.boxType)}</td>
                     </tr>`;
                 });
-                if (Array.isArray(item.exItems) && item.exItems.length) rows += `<tr class="${colorClass} pricing-ex"><td colspan="5" style="font-size:0.8125rem;"><strong>택배예외(${aoEsc(item.exLabel || '예외')}) 단가</strong> · ${item.exItems.map(x => `${aoEsc(String(x.name || '').split(' - ').pop())} ${(Number(x.price) || 0).toLocaleString()}원`).join(' · ')} <span style="color:var(--text-mid);">— 택배비 포함 · 최종발주 「택배예외수량」으로 나간 박스에만 · 고치기는 총괄·에이전트 오피스에</span></td></tr>`;   // #1383 읽기 줄(있을 때만)
+                if (Array.isArray(item.exItems) && item.exItems.length) rows += `<tr class="${colorClass} pricing-ex"><td colspan="5" style="font-size:var(--fs-sm);"><strong>택배예외(${aoEsc(item.exLabel || '예외')}) 단가</strong> · ${item.exItems.map(x => `${aoEsc(String(x.name || '').split(' - ').pop())} ${(Number(x.price) || 0).toLocaleString()}원`).join(' · ')} <span style="color:var(--text-mid);">— 택배비 포함 · 최종발주 「택배예외수량」으로 나간 박스에만 · 고치기는 총괄·에이전트 오피스에</span></td></tr>`;   // #1383 읽기 줄(있을 때만)
             }
         });
         tbody.innerHTML = rows;
@@ -3385,26 +3385,26 @@ window.editPricing = function(id) {
     document.querySelectorAll('.ao-pricing-edit-overlay').forEach(e => e.remove());
     const boxOpts = (cur) => BOX_OPTIONS.map(o => `<option value="${aoEsc(o.value)}"${o.value === (cur || '해당없음') ? ' selected' : ''}>${aoEsc(o.label)}</option>`).join('');
     const rowHtml = (it, i) => `<tr data-prow="${i}">
-        <td><input class="form-input pe-name" value="${aoEsc(it.name || '')}" style="width:100%;min-width:200px;font-size:0.8125rem;"></td>
-        <td><input class="form-input pe-price" type="number" value="${Number(it.price) || 0}" style="width:100px;font-size:0.8125rem;text-align:right;"></td>
-        <td><select class="form-input pe-box" style="font-size:0.8125rem;">${boxOpts(it.boxType)}</select></td>
-        <td><button class="btn-danger" style="padding:4px 8px;font-size:0.75rem;" onclick="this.closest('tr').remove()">✕</button></td>
+        <td><input class="form-input pe-name" value="${aoEsc(it.name || '')}" style="width:100%;min-width:200px;font-size:var(--fs-sm);"></td>
+        <td><input class="form-input pe-price" type="number" value="${Number(it.price) || 0}" style="width:100px;font-size:var(--fs-sm);text-align:right;"></td>
+        <td><select class="form-input pe-box" style="font-size:var(--fs-sm);">${boxOpts(it.boxType)}</select></td>
+        <td><button class="btn-danger" style="padding:4px 8px;font-size:var(--fs-xs);" onclick="this.closest('tr').remove()">✕</button></td>
     </tr>`;
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay ao-pricing-edit-overlay';
     overlay.innerHTML = `<div class="modal" style="max-width:720px;width:96vw;">
         <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-        <h3 style="margin:0 0 4px;">✏️ 품목별 금액 수정</h3>
-        <div style="color:var(--text-mid);font-size:0.8125rem;margin-bottom:12px;">${aoEsc(entry.startDate)} ~ ${aoEsc(entry.endDate)} · <strong>${aoEsc(entry.partner)}</strong></div>
+        <h3 style="margin:0 0 4px;"><i data-ic=pencil></i> 품목별 금액 수정</h3>
+        <div style="color:var(--text-mid);font-size:var(--fs-sm);margin-bottom:12px;">${aoEsc(entry.startDate)} ~ ${aoEsc(entry.endDate)} · <strong>${aoEsc(entry.partner)}</strong></div>
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-        <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;">
+        <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
             <thead><tr style="background:#f7f7f7;"><th style="padding:6px;text-align:left;">품목명</th><th style="padding:6px;">단가(원)</th><th style="padding:6px;">박스</th><th style="padding:6px;"></th></tr></thead>
             <tbody id="pe-rows">${(entry.items || []).map(rowHtml).join('')}</tbody>
         </table>
         </div>
-        <button class="btn-outline" style="margin-top:10px;font-size:0.8125rem;" onclick="aoPricingAddRow()">+ 품목 추가</button>
+        <button class="btn-outline" style="margin-top:10px;font-size:var(--fs-sm);" onclick="aoPricingAddRow()">+ 품목 추가</button>
         <div style="display:flex;gap:8px;margin-top:16px;">
-            <button class="btn-primary" style="flex:1;padding:12px;" onclick="aoPricingSaveEdit(${id})">💾 저장</button>
+            <button class="btn-primary" style="flex:1;padding:12px;" onclick="aoPricingSaveEdit(${id})"><i data-ic=save></i> 저장</button>
             <button class="btn-outline" style="flex:1;padding:12px;" onclick="this.closest('.modal-overlay').remove()">취소</button>
         </div>
     </div>`;
@@ -3416,10 +3416,10 @@ window.aoPricingAddRow = function() {
     const tbody = document.getElementById('pe-rows');
     const boxOpts = BOX_OPTIONS.map(o => `<option value="${aoEsc(o.value)}"${o.value === '해당없음' ? ' selected' : ''}>${aoEsc(o.label)}</option>`).join('');
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><input class="form-input pe-name" value="" style="width:100%;min-width:200px;font-size:0.8125rem;"></td>
-        <td><input class="form-input pe-price" type="number" value="0" style="width:100px;font-size:0.8125rem;text-align:right;"></td>
-        <td><select class="form-input pe-box" style="font-size:0.8125rem;">${boxOpts}</select></td>
-        <td><button class="btn-danger" style="padding:4px 8px;font-size:0.75rem;" onclick="this.closest('tr').remove()">✕</button></td>`;
+    tr.innerHTML = `<td><input class="form-input pe-name" value="" style="width:100%;min-width:200px;font-size:var(--fs-sm);"></td>
+        <td><input class="form-input pe-price" type="number" value="0" style="width:100px;font-size:var(--fs-sm);text-align:right;"></td>
+        <td><select class="form-input pe-box" style="font-size:var(--fs-sm);">${boxOpts}</select></td>
+        <td><button class="btn-danger" style="padding:4px 8px;font-size:var(--fs-xs);" onclick="this.closest('tr').remove()">✕</button></td>`;
     tbody.appendChild(tr);
 };
 window.aoPricingSaveEdit = async function(id) {
@@ -3455,7 +3455,7 @@ async function renderUserList() {
         } else {
             tbody.innerHTML = users.map(u => `<tr${u.retired ? ' style="opacity:.55;"' : ''}>
                 <td>${u.username}</td>
-                <td>${u.name}${u.retired ? ' <span class="pill pill-off">퇴사</span>' : ''}${u.idleHours ? ` <span class="pill pill-wait" style="font-size:0.6875rem;" title="자동 로그아웃 예외 — 전체 설정 대신 이 시간 적용">🔒 ${u.idleHours}h</span>` : ''}</td>
+                <td>${u.name}${u.retired ? ' <span class="pill pill-off">퇴사</span>' : ''}${u.idleHours ? ` <span class="pill pill-wait" style="font-size:var(--fs-xs);" title="자동 로그아웃 예외 — 전체 설정 대신 이 시간 적용"><i data-ic=lock></i> ${u.idleHours}h</span>` : ''}</td>
                 <td>${u.position || '-'}</td>
                 <td><span class="user-color-dot" style="background:${u.color};display:inline-block;"></span> ${u.color}</td>
                 <td>${u.role === 'admin' ? '관리자' : u.role === 'accountant' ? '세무사' : '직원'}</td>
@@ -3490,7 +3490,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             const r = await api('/api/agent-office/naver/test');
             const ok = r.ok;
             const line = (label, good, detail) =>
-                `<div>${good ? '✅' : '❌'} <strong>${label}</strong>${detail ? ' — ' + aoEsc(String(detail)) : ''}</div>`;
+                `<div>${good ? '<i data-ic=check></i>' : '<i data-ic=x></i>'} <strong>${label}</strong>${detail ? ' — ' + aoEsc(String(detail)) : ''}</div>`;
             let html = '';
             html += line('중계서버 도달', r.relay_reachable, r.relay_reachable ? ('101.79.16.213:4000 · 중계버전 ' + (r.relay_version || '?')) : '연결 안 됨');
             html += line('네이버 토큰 발급', r.naver_token === 'success', r.naver_token);
@@ -3514,7 +3514,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
         if (box) box.innerHTML = '⏳ 확인 중...';
         try {
             const r = await api('/api/agent-office/coupang/test');
-            const line = (ok, label, extra) => `<div>${ok ? '🟢' : '🔴'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
+            const line = (ok, label, extra) => `<div>${ok ? '<i data-ic=dot-on></i>' : '<i data-ic=dot-bad></i>'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
             let html = line(r.relay_reachable, '중계서버 연결', r.relay_version || '');
             html += line(r.coupang_keys_set, '쿠팡 키 설정(NCP)', r.coupang_keys_set ? '' : '키 미입력 — 절차서 참고');
             html += line(r.chain && r.chain.ok, '쿠팡 API 왕복', r.chain ? (r.chain.note || r.chain.reason || '') : '');
@@ -3543,7 +3543,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
         if (box) box.innerHTML = '⏳ 확인 중...';
         try {
             const r = await api('/api/agent-office/cafe24/test');
-            const line = (ok, label, extra) => `<div>${ok ? '🟢' : '🔴'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
+            const line = (ok, label, extra) => `<div>${ok ? '<i data-ic=dot-on></i>' : '<i data-ic=dot-bad></i>'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
             const stateKo = { ok: '정상', expiring: '만료 임박(재승인 권장)', reauth_required: '재승인 필요 — [연동 승인] 클릭', none: '미연동 — [연동 승인] 클릭' }[r.token_state] || r.token_state;
             let html = line(r.secret_set, 'Secret 설정(Render)', r.secret_set ? '' : 'CAFE24_CLIENT_SECRET 입력 필요');
             html += line(r.token_state === 'ok', '토큰 상태', stateKo + (r.expires_at ? ` (access 만료 ${akmDateTime(r.expires_at)})` : ''));
@@ -3637,9 +3637,9 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
                 const n = Number(v) || 0;
                 return `<td style="text-align:right; white-space:nowrap;${n < 0 ? ' color:#dc2626;' : ''}${strong ? ' font-weight:700;' : ''}">${won(n)}</td>`;
             };
-            let html = `<div style="margin-bottom:6px;font-weight:600;">📅 ${aoEsc(from)} ~ ${aoEsc(to)} · ${r.count}건</div>`;
+            let html = `<div style="margin-bottom:6px;font-weight:600;"><i data-ic=calendar></i> ${aoEsc(from)} ~ ${aoEsc(to)} · ${r.count}건</div>`;
             html += '<div style="overflow-x:auto; border:1px solid var(--border,#e5e7eb); border-radius:var(--r-lg);">'
-                + '<table class="data-table" style="font-size:0.75rem; min-width:600px; border-collapse:collapse; width:100%;"><thead><tr>'
+                + '<table class="data-table" style="font-size:var(--fs-xs); min-width:600px; border-collapse:collapse; width:100%;"><thead><tr>'
                 + visCols.map(c => `<th style="background:var(--bg-soft,#eef2ff); white-space:nowrap; position:sticky; top:0;${isAmt(c) ? ' text-align:right;' : ''}">${aoEsc(headKo(c))}</th>`).join('')
                 + '</tr></thead><tbody>';
             html += shown.map((row, i) =>
@@ -3653,7 +3653,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
                 + visCols.map((c, idx) => idx === 0 ? '<td style="font-weight:700;">합계</td>'
                     : isAmt(c) ? amtCell(sums[c], c === 'settleAmount') : '<td></td>').join('') + '</tr>';
             html += '</tbody></table></div>';
-            html += `<div class="text-muted" style="margin-top:6px;font-size:0.75rem;">네이버 실입금 기준 집계 · 거래처 결제가(세미)와 별개 · 최대 100행 표시${hiddenCnt > 0 ? ` · 숨긴 항목 ${hiddenCnt}개(0원·가맹점 정보 등)` : ''}</div>`;
+            html += `<div class="text-muted" style="margin-top:6px;font-size:var(--fs-xs);">네이버 실입금 기준 집계 · 거래처 결제가(세미)와 별개 · 최대 100행 표시${hiddenCnt > 0 ? ` · 숨긴 항목 ${hiddenCnt}개(0원·가맹점 정보 등)` : ''}</div>`;
             if (box) box.innerHTML = html;
         } catch (e) {
             if (box) box.innerHTML = '❌ 조회 실패: ' + aoEsc(e.message || String(e));
@@ -4181,13 +4181,13 @@ async function renderApprovalList() {
 
             let infoHtml = d.reason || '-';
             if (isMod) {
-                infoHtml = `<div style="font-size:0.75rem;">${d.modificationReason || '-'}</div>`;
+                infoHtml = `<div style="font-size:var(--fs-xs);">${d.modificationReason || '-'}</div>`;
                 if (d.modificationType === 'modify') {
                     let newDate = d.newStartDate === d.newEndDate ? d.newStartDate : `${d.newStartDate} ~ ${d.newEndDate}`;
                     if (d.subType === '시간차' && d.newStartTime && d.newEndTime) {
                         newDate += ` (${d.newStartTime}~${d.newEndTime})`;
                     }
-                    infoHtml += `<div style="font-size:0.6875rem; color:var(--primary); margin-top:2px;">변경: ${newDate}</div>`;
+                    infoHtml += `<div style="font-size:var(--fs-xs); color:var(--primary); margin-top:2px;">변경: ${newDate}</div>`;
                 }
             }
 
@@ -4237,7 +4237,7 @@ async function renderMyApprovedList() {
                 const badgeClass = d.modificationType === 'cancel' ? 'mod-badge-cancel' : 'mod-badge-modify';
                 const badgeLabel = d.modificationType === 'cancel' ? '취소대기' : '수정대기';
                 statusHtml = `<span class="${badgeClass}">${badgeLabel}</span>`;
-                actionHtml = '<span style="font-size:0.75rem; color:var(--text-light);">대기중</span>';
+                actionHtml = '<span style="font-size:var(--fs-xs); color:var(--text-light);">대기중</span>';
             }
 
             return `<tr>
@@ -5124,13 +5124,13 @@ async function loadLeaveAdjustments() {
             const adjSign = d.adjustment > 0 ? '+' : '';
             const isDoc = d.source === 'document';   // 수기 이력에서 넘어온 추가일수
             const actionCell = isDoc
-                ? '<span style="color:#9ca3af; font-size:0.75rem;">승인이력에서 관리</span>'
+                ? '<span style="color:#9ca3af; font-size:var(--fs-xs);">승인이력에서 관리</span>'
                 : (canAdjust ? `<button class="btn-view-items" onclick="deleteLeaveAdj(${d.id})" style="color:#dc2626;">취소</button>` : '');
             return `<tr>
                 <td>${date}</td>
                 <td>${d.userPosition ? d.userPosition + ' ' : ''}${d.userName}</td>
                 <td style="font-weight:600; color:${d.adjustment > 0 ? '#2563eb' : '#dc2626'};">${adjSign}${d.adjustment}일</td>
-                <td>${d.reason}${isDoc ? ' <span style="color:#16a34a; font-size:0.6875rem;">(수기 이력)</span>' : ''}</td>
+                <td>${d.reason}${isDoc ? ' <span style="color:#16a34a; font-size:var(--fs-xs);">(수기 이력)</span>' : ''}</td>
                 <td>${d.adjustedByName}</td>
                 <td>${actionCell}</td>
             </tr>`;
@@ -5399,7 +5399,7 @@ async function renderCsTemplates() {
     if (!list) return;
 
     if (filtered.length === 0) {
-        list.innerHTML = '<p style="color:var(--text-light); font-size:0.875rem; text-align:center; padding:40px 0;">등록된 문구가 없습니다</p>';
+        list.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-md); text-align:center; padding:40px 0;">등록된 문구가 없습니다</p>';
         return;
     }
 
@@ -5435,7 +5435,7 @@ window.filterCsCategory = function(cat) {
         const list = document.getElementById('cs-template-list');
         if (!list) return;
         if (filtered.length === 0) {
-            list.innerHTML = '<p style="color:var(--text-light); font-size:0.875rem; text-align:center; padding:40px 0;">등록된 문구가 없습니다</p>';
+            list.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-md); text-align:center; padding:40px 0;">등록된 문구가 없습니다</p>';
             return;
         }
         list.innerHTML = filtered.map(t => {
@@ -5538,7 +5538,7 @@ function renderCsCategoryList() {
     const container = document.getElementById('cs-category-list');
     if (!container) return;
     if (csCategoriesData.length === 0) {
-        container.innerHTML = '<p style="color:var(--text-light); font-size:0.8125rem; text-align:center; padding:12px;">등록된 카테고리가 없습니다</p>';
+        container.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-sm); text-align:center; padding:12px;">등록된 카테고리가 없습니다</p>';
         return;
     }
     container.innerHTML = csCategoriesData.map(c => `
@@ -5575,7 +5575,7 @@ window.editCsCategory = function(id) {
     if (!item) return;
     item.innerHTML = `
         <input type="color" value="${cat.color}" style="width:32px; height:32px; border:none; cursor:pointer;" id="cs-edit-cat-color-${id}">
-        <input type="text" value="${cat.name}" class="form-input" style="flex:1; padding:4px 8px; font-size:0.8125rem;" id="cs-edit-cat-name-${id}">
+        <input type="text" value="${cat.name}" class="form-input" style="flex:1; padding:4px 8px; font-size:var(--fs-sm);" id="cs-edit-cat-name-${id}">
         <div class="cs-cat-actions">
             <button onclick="saveCsCategory(${id})">저장</button>
             <button onclick="renderCsCategoryList()">취소</button>
@@ -5674,7 +5674,7 @@ async function renderPlannerCalendar() {
     if (todayDdays && todayDdays.length > 0) {
         alertDiv.style.display = '';
         alertDiv.innerHTML = todayDdays.map(title =>
-            `<div class="planner-dday-alert-item">🎉 오늘이 <strong>${title}</strong>의 날입니다!</div>`
+            `<div class="planner-dday-alert-item"><i data-ic=party></i> 오늘이 <strong>${title}</strong>의 날입니다!</div>`
         ).join('');
     } else {
         alertDiv.style.display = 'none';
@@ -5716,7 +5716,7 @@ async function renderPlannerCalendar() {
                 const memo = plannerCalDots.memosByDate?.[dateStr];
                 if (memo) {
                     const short = memo.length > 8 ? memo.substring(0, 8) + '…' : memo;
-                    events += `<div class="cal-evt-memo">📝 ${short}</div>`;
+                    events += `<div class="cal-evt-memo"><i data-ic=note></i> ${short}</div>`;
                 }
                 events += '</div>';
 
@@ -5742,13 +5742,13 @@ async function renderPlannerTodos() {
     const todayStr = new Date().toISOString().split('T')[0];
     const isToday = plannerSelectedDate === todayStr;
     const label = isToday ? '오늘의 할일' : `${d.getMonth()+1}/${d.getDate()} 할일`;
-    document.getElementById('planner-todo-title').textContent = `✅ ${label}`;
+    document.getElementById('planner-todo-title').innerHTML = `<i data-ic=check></i> ${label}`;
 
     try {
         const todos = await api(`/api/planner/todos?date=${plannerSelectedDate}`);
         const list = document.getElementById('planner-todo-list');
         if (todos.length === 0) {
-            list.innerHTML = '<p style="color:var(--text-light); font-size:0.8125rem; text-align:center; padding:16px 0;">할일이 없습니다</p>';
+            list.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-sm); text-align:center; padding:16px 0;">할일이 없습니다</p>';
             return;
         }
         list.innerHTML = todos.map(t => `
@@ -5809,7 +5809,7 @@ async function renderPlannerMemo() {
     const todayStr = new Date().toISOString().split('T')[0];
     const isToday = plannerSelectedDate === todayStr;
     const label = isToday ? '한줄 메모' : `${d.getMonth()+1}/${d.getDate()} 메모`;
-    document.getElementById('planner-memo-title').textContent = `📝 ${label}`;
+    document.getElementById('planner-memo-title').innerHTML = `<i data-ic=note></i> ${label}`;
 
     try {
         const memo = await api(`/api/planner/memos?date=${plannerSelectedDate}`);
@@ -5832,7 +5832,7 @@ async function renderPlannerDdays() {
         const ddays = await api('/api/planner/ddays');
         const list = document.getElementById('planner-dday-list');
         if (ddays.length === 0) {
-            list.innerHTML = '<p style="color:var(--text-light); font-size:0.8125rem; text-align:center; padding:12px 0;">D-day를 추가해보세요</p>';
+            list.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-sm); text-align:center; padding:12px 0;">D-day를 추가해보세요</p>';
             return;
         }
         const today = new Date(); today.setHours(0,0,0,0);
@@ -5900,7 +5900,7 @@ async function renderPlannerHabits() {
 
         const list = document.getElementById('planner-habit-list');
         if (habits.length === 0) {
-            list.innerHTML = '<p style="color:var(--text-light); font-size:0.8125rem; text-align:center; padding:12px 0;">습관을 추가해보세요</p>';
+            list.innerHTML = '<p style="color:var(--text-light); font-size:var(--fs-sm); text-align:center; padding:12px 0;">습관을 추가해보세요</p>';
             return;
         }
 
@@ -5974,7 +5974,7 @@ async function renderBoxInventory() {
             const total = item.companyStock + item.daesongStock + hyodon;
             return `
                 <div class="leave-summary-card box-card-clickable" onclick="showBoxHistoryModal('${item.productName.replace(/'/g, "\\'")}')">
-                    <div class="emp-name">${item.productName} <span style="color:#9ca3af;font-size:0.6875rem;font-weight:400;">📊 클릭하면 차감 이력</span></div>
+                    <div class="emp-name">${item.productName} <span style="color:#9ca3af;font-size:var(--fs-xs);font-weight:400;"><i data-ic=chart></i> 클릭하면 차감 이력</span></div>
                     <div class="leave-numbers" style="margin-top:12px;">
                         <div>총 재고<span class="num">${total}</span></div>
                         <div>업체재고<span class="num used ${isAdmin ? 'box-editable' : ''}" ${isAdmin ? `onclick="event.stopPropagation();editBoxStock(${item.id},'company')"` : ''} data-box-id="${item.id}" data-box-field="company">${item.companyStock}</span></div>
@@ -6049,11 +6049,11 @@ async function loadBoxHistoryAll() {
             else if (e.type === 'transfer_hyodon') sHyodon += e.qty;
             else if (e.type === 'consume') sConsume += e.qty;
         });
-        summaryEl.innerHTML = `<div style="background:#F0F7FF;padding:10px 14px;border-radius:var(--r-sm);display:flex;gap:18px;flex-wrap:wrap;font-size:0.8125rem;">
-            <span><strong style="color:#16a34a;">📥 업체 입고:</strong> +${sOrder}</span>
-            <span><strong style="color:#0066CC;">🚚 시온 이동:</strong> ${sTransfer}</span>
-            <span><strong style="color:#F5A623;">🚚 효돈 이동:</strong> ${sHyodon}</span>
-            <span><strong style="color:#dc2626;">📤 정산 차감:</strong> −${sConsume}</span>
+        summaryEl.innerHTML = `<div style="background:#F0F7FF;padding:10px 14px;border-radius:var(--r-sm);display:flex;gap:18px;flex-wrap:wrap;font-size:var(--fs-sm);">
+            <span><strong style="color:#16a34a;"><i data-ic=download></i> 업체 입고:</strong> +${sOrder}</span>
+            <span><strong style="color:#0066CC;"><i data-ic=truck></i> 시온 이동:</strong> ${sTransfer}</span>
+            <span><strong style="color:#F5A623;"><i data-ic=truck></i> 효돈 이동:</strong> ${sHyodon}</span>
+            <span><strong style="color:#dc2626;"><i data-ic=upload></i> 정산 차감:</strong> −${sConsume}</span>
             <span style="color:#9ca3af;">건수: ${events.length}</span>
         </div>`;
 
@@ -6070,10 +6070,10 @@ async function loadBoxHistoryAll() {
                     <td style="font-weight:600;white-space:nowrap;">${esc(e.productName)}</td>
                     <td style="color:${meta.color};font-weight:600;white-space:nowrap;">${meta.label}</td>
                     <td style="text-align:right;font-weight:700;color:${qtyColor};white-space:nowrap;">${qtyDisplay}</td>
-                    <td class="bh-note" style="font-size:0.75rem;color:#6b7280;">${esc(e.note)}</td>
+                    <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;">${esc(e.note)}</td>
                 </tr>`;
             }).join('');
-            tableEl.innerHTML = `<table class="data-table bh-table" style="font-size:0.8125rem;width:100%;">
+            tableEl.innerHTML = `<table class="data-table bh-table" style="font-size:var(--fs-sm);width:100%;">
                 <thead><tr><th style="white-space:nowrap;">날짜</th><th style="white-space:nowrap;">박스 종류</th><th style="white-space:nowrap;">구분</th><th style="text-align:right;white-space:nowrap;">수량</th><th>비고/품목</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>`;
@@ -6222,20 +6222,20 @@ window.showBoxHistoryModal = async function(productName) {
             const qtyColor = e.sign > 0 ? '#16a34a' : (e.sign < 0 ? '#dc2626' : '#0066CC');
             const noteText = (e.note || '').replace(/</g,'&lt;').replace(/>/g,'&gt;');
             const delBtn = (e.type === 'order' || e.type === 'transfer')
-                ? `<button class="btn-danger" style="padding:2px 8px;font-size:0.6875rem;" onclick="deleteBoxMovement(${e.refId}, '${productName.replace(/'/g,"\\'")}')">삭제</button>`
-                : (e.isAdjusted === false ? '<span style="color:#f59e0b;font-size:0.6875rem;">⏳ 미차감</span>' : '<span style="color:#16a34a;font-size:0.6875rem;">✅</span>');
+                ? `<button class="btn-danger" style="padding:2px 8px;font-size:var(--fs-xs);" onclick="deleteBoxMovement(${e.refId}, '${productName.replace(/'/g,"\\'")}')">삭제</button>`
+                : (e.isAdjusted === false ? '<span style="color:#f59e0b;font-size:var(--fs-xs);"><i data-ic=hourglass></i> 미차감</span>' : '<span style="color:#16a34a;font-size:var(--fs-xs);"><i data-ic=check></i></span>');
             return `<tr>
                 <td>${e.date}</td>
                 <td style="color:${meta.color};font-weight:600;">${meta.label}</td>
                 <td style="text-align:right;font-weight:700;color:${qtyColor};">${qtyDisplay}</td>
-                <td style="font-size:0.75rem;color:#6b7280;">${noteText}</td>
+                <td style="font-size:var(--fs-xs);color:#6b7280;">${noteText}</td>
                 <td style="text-align:center;">${delBtn}</td>
             </tr>`;
         }).join('');
 
         const bodyHtml = events.length === 0
             ? '<div style="padding:20px;text-align:center;color:#9ca3af;">아직 기록된 이력이 없습니다.</div>'
-            : `<table class="data-table" style="font-size:0.8125rem;width:100%;">
+            : `<table class="data-table" style="font-size:var(--fs-sm);width:100%;">
                 <thead><tr><th>날짜</th><th>구분</th><th style="text-align:right;">수량</th><th>비고/품목</th><th style="text-align:center;">관리</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>`;
@@ -6245,15 +6245,15 @@ window.showBoxHistoryModal = async function(productName) {
         overlay.innerHTML = `
             <div class="modal" style="max-width:820px;">
                 <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-                <h3 style="margin-bottom:12px;">📊 ${productName} — 박스 이력</h3>
-                <div style="background:#F0F7FF;padding:12px;border-radius:var(--r-sm);margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:0.8125rem;">
-                    <span><strong style="color:#16a34a;">📥 업체 입고:</strong> +${s.ordered}</span>
-                    <span><strong style="color:#0066CC;">🚚 시온 이동:</strong> ${s.transferred}</span>
-                    <span><strong style="color:#dc2626;">📤 정산 차감:</strong> −${s.consumed}</span>
+                <h3 style="margin-bottom:12px;"><i data-ic=chart></i> ${productName} — 박스 이력</h3>
+                <div style="background:#F0F7FF;padding:12px;border-radius:var(--r-sm);margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:var(--fs-sm);">
+                    <span><strong style="color:#16a34a;"><i data-ic=download></i> 업체 입고:</strong> +${s.ordered}</span>
+                    <span><strong style="color:#0066CC;"><i data-ic=truck></i> 시온 이동:</strong> ${s.transferred}</span>
+                    <span><strong style="color:#dc2626;"><i data-ic=upload></i> 정산 차감:</strong> −${s.consumed}</span>
                 </div>
                 ${bodyHtml}
                 <div style="display:flex;justify-content:space-between;margin-top:16px;">
-                    <button class="btn-outline" onclick="downloadBoxHistoryExcel('${productName.replace(/'/g,"\\'")}')">📄 거래처 자료 (엑셀)</button>
+                    <button class="btn-outline" onclick="downloadBoxHistoryExcel('${productName.replace(/'/g,"\\'")}')"><i data-ic=file></i> 거래처 자료 (엑셀)</button>
                     <button class="btn-outline" onclick="this.closest('.modal-overlay').remove()">닫기</button>
                 </div>
             </div>
@@ -6341,49 +6341,49 @@ document.getElementById('box-movement-btn')?.addEventListener('click', () => {
     overlay.innerHTML = `
         <div class="modal" style="max-width:480px;">
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-            <h3 style="margin-bottom:14px;">📥 박스 입고/이동 등록</h3>
-            <div style="font-size:0.75rem;color:#6b7280;margin-bottom:12px;line-height:1.5;">
-                💡 <strong>업체 입고</strong>: 제작 업체에서 박스가 들어옴 → <strong>업체재고 +</strong><br>
-                💡 <strong>시온 이동</strong>: 업체재고에서 대성으로 배달 → <strong>업체재고 - / 대성재고 +</strong><br>
-                💡 <strong>효돈 이동</strong>: 업체재고에서 효돈으로 배달 → <strong>업체재고 - / 효돈재고 +</strong>
+            <h3 style="margin-bottom:14px;"><i data-ic=download></i> 박스 입고/이동 등록</h3>
+            <div style="font-size:var(--fs-xs);color:#6b7280;margin-bottom:12px;line-height:1.5;">
+                <i data-ic=bulb></i> <strong>업체 입고</strong>: 제작 업체에서 박스가 들어옴 → <strong>업체재고 +</strong><br>
+                <i data-ic=bulb></i> <strong>시온 이동</strong>: 업체재고에서 대성으로 배달 → <strong>업체재고 - / 대성재고 +</strong><br>
+                <i data-ic=bulb></i> <strong>효돈 이동</strong>: 업체재고에서 효돈으로 배달 → <strong>업체재고 - / 효돈재고 +</strong>
             </div>
             <div style="display:flex;flex-direction:column;gap:10px;">
                 <div>
-                    <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">구분</label>
+                    <label style="font-size:var(--fs-sm);font-weight:600;display:block;margin-bottom:4px;">구분</label>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <label style="flex:1;min-width:120px;padding:10px;border:2px solid #16a34a;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#f0fdf4;">
-                            <input type="radio" name="mov-type" value="order" checked style="margin-right:6px;">📥 업체 입고
+                            <input type="radio" name="mov-type" value="order" checked style="margin-right:6px;"><i data-ic=download></i> 업체 입고
                         </label>
                         <label style="flex:1;min-width:120px;padding:10px;border:2px solid #0066CC;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#F0F7FF;">
-                            <input type="radio" name="mov-type" value="transfer" style="margin-right:6px;">🚚 시온 이동
+                            <input type="radio" name="mov-type" value="transfer" style="margin-right:6px;"><i data-ic=truck></i> 시온 이동
                         </label>
                         <label style="flex:1;min-width:120px;padding:10px;border:2px solid #4F46E5;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#EEF0FF;">
-                            <input type="radio" name="mov-type" value="transfer_hyodon" style="margin-right:6px;">🚚 효돈 이동
+                            <input type="radio" name="mov-type" value="transfer_hyodon" style="margin-right:6px;"><i data-ic=truck></i> 효돈 이동
                         </label>
                     </div>
                 </div>
                 <div>
-                    <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">박스 종류</label>
+                    <label style="font-size:var(--fs-sm);font-weight:600;display:block;margin-bottom:4px;">박스 종류</label>
                     <select id="mov-product" class="form-input" style="width:100%;">${optionsHtml}</select>
                 </div>
                 <div style="display:flex;gap:10px;">
                     <div style="flex:1;">
-                        <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">수량</label>
+                        <label style="font-size:var(--fs-sm);font-weight:600;display:block;margin-bottom:4px;">수량</label>
                         <input type="number" id="mov-qty" class="form-input" placeholder="예: 100" min="1" style="width:100%;">
                     </div>
                     <div style="flex:1;">
-                        <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">날짜</label>
+                        <label style="font-size:var(--fs-sm);font-weight:600;display:block;margin-bottom:4px;">날짜</label>
                         <input type="text" id="mov-date" class="form-input akm-date" value="${todayStr}" style="width:100%;" readonly autocomplete="off" placeholder="날짜 선택">
                     </div>
                 </div>
                 <div>
-                    <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">비고 (선택)</label>
+                    <label style="font-size:var(--fs-sm);font-weight:600;display:block;margin-bottom:4px;">비고 (선택)</label>
                     <input type="text" id="mov-note" class="form-input" placeholder="예: 한라포장 주문분 / 시온 1차 배달" style="width:100%;">
                 </div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
                 <button class="btn-outline" onclick="this.closest('.modal-overlay').remove()">취소</button>
-                <button class="btn-primary" id="mov-save">💾 저장</button>
+                <button class="btn-primary" id="mov-save"><i data-ic=save></i> 저장</button>
             </div>
         </div>
     `;
@@ -6609,12 +6609,12 @@ async function aoRenderInvoiceCatalog() {
     const box = document.getElementById('invoice-catalog-list');
     if (!box) return;
     if (!aoInvoicePricingNames.length) {
-        box.innerHTML = '<div style="color:#9ca3af;font-size:0.8125rem;">오늘 기준 품목별 금액이 없습니다 — 품목별 금액 메뉴에서 이번 기간을 등록하세요.</div>';
+        box.innerHTML = '<div style="color:#9ca3af;font-size:var(--fs-sm);">오늘 기준 품목별 금액이 없습니다 — 품목별 금액 메뉴에서 이번 기간을 등록하세요.</div>';
         return;
     }
-    box.innerHTML = `<div style="color:var(--text-mid);font-size:0.8125rem;margin-bottom:8px;">총 <strong>${aoInvoicePricingNames.length}</strong>개 품목</div>`
+    box.innerHTML = `<div style="color:var(--text-mid);font-size:var(--fs-sm);margin-bottom:8px;">총 <strong>${aoInvoicePricingNames.length}</strong>개 품목</div>`
         + '<div style="display:flex;flex-direction:column;gap:4px;">'
-        + aoInvoicePricingNames.map(n => `<div style="padding:6px 10px;background:#f7f9fc;border-radius:var(--r-sm);font-size:0.8125rem;">${aoEsc(n)}</div>`).join('')
+        + aoInvoicePricingNames.map(n => `<div style="padding:6px 10px;background:#f7f9fc;border-radius:var(--r-sm);font-size:var(--fs-sm);">${aoEsc(n)}</div>`).join('')
         + '</div>';
 }
 // #497: 옵션 문자열 ↔ pricing 품목명 「통째 포함」 대조용 정규화 키 — 공백·구분 기호·칸 이름만 제거(글자 자체는 안 바꿈)
@@ -6996,12 +6996,12 @@ function aoProgressBarTicker(el, estSec, label, extraFn) {
     const render = () => {
         const s = Math.round((Date.now() - t0) / 1000);
         const pct = Math.min(95, Math.round((s / Math.max(estSec, 3)) * 100));
-        el.innerHTML = `<div style="font-size:0.8125rem;color:#e67700;font-weight:600;">⏳ ${label} <strong>${pct}%</strong> <span style="color:var(--text-mid);font-weight:400;">(${s}초 경과)</span></div>
+        el.innerHTML = `<div style="font-size:var(--fs-sm);color:#e67700;font-weight:600;"><i data-ic=hourglass></i> ${label} <strong>${pct}%</strong> <span style="color:var(--text-mid);font-weight:400;">(${s}초 경과)</span></div>
             <div style="height:10px;background:#eee;border-radius:var(--r-sm);overflow:hidden;margin-top:4px;">
               <div style="height:100%;width:${pct}%;background:var(--primary);transition:width .5s ease;"></div>
             </div>`
-            + (extraFn ? `<div style="font-size:0.75rem;color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '')
-            + `<div style="font-size:0.6875rem;color:var(--text-mid);margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
+            + (extraFn ? `<div style="font-size:var(--fs-xs);color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '')
+            + `<div style="font-size:var(--fs-xs);color:var(--text-mid);margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
     };
     render();
     const iv = setInterval(render, 1000);
@@ -7117,12 +7117,12 @@ function parseInvoiceRows(data) {
             qtyRowsMain = rows;                 // 기존 합산 로직이 그대로 처리(matchProduct가 옵션정보 파싱)
             recomputeQtyAggregate();
             document.getElementById('invoice-qty-result').style.display = '';
-            const cnt = (r) => r.ok ? `<strong>${r.count || 0}건</strong>` : '<span style="color:var(--danger,#F04438);">⚠️ 실패</span>';
+            const cnt = (r) => r.ok ? `<strong>${r.count || 0}건</strong>` : '<span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패</span>';
             const partialSum = (nv.ok ? nv.partial_adjusted || 0 : 0) + (cp.ok ? cp.partial_adjusted || 0 : 0) + (cf.ok ? cf.partial_adjusted || 0 : 0);
             const partial = partialSum ? ` · 부분취소 수량 반영 <strong>${partialSum}건</strong>` : '';
             const failNote = [!nv.ok && `네이버: ${aoEsc(nv.message)}`, !cp.ok && `쿠팡: ${aoEsc(cp.message)}`, !cf.ok && `자사몰: ${aoEsc(cf.message)}`].filter(Boolean).join(' / ');
-            if (msg) msg.innerHTML = `✅ <strong style="font-size:0.9375rem;">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
-                + (failNote ? `<br><span style="color:var(--danger,#F04438);">⚠️ 실패 채널 제외하고 집계됨 — ${failNote}</span>` : '');
+            if (msg) msg.innerHTML = `✅ <strong style="font-size:var(--fs-lg);">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
+                + (failNote ? `<br><span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패 채널 제외하고 집계됨 — ${failNote}</span>` : '');
         } catch (e) {
             if (msg) msg.textContent = '❌ 실패: ' + (e.message || String(e));
         } finally { stopTick(); btn.disabled = false; }
@@ -7532,7 +7532,7 @@ async function renderWeeklySettlement() {
             const eDate = new Date(week.end + 'T00:00:00');
             const startLabel = `${sDate.getMonth() + 1}/${sDate.getDate()}`;
             const endLabel = `${eDate.getMonth() + 1}/${eDate.getDate()}`;
-            const weekLabel = `${idx + 1}주차<br><span style="font-size:0.6875rem; color:#6b7280;">${startLabel} ~ ${endLabel}</span>`;
+            const weekLabel = `${idx + 1}주차<br><span style="font-size:var(--fs-xs); color:#6b7280;">${startLabel} ~ ${endLabel}</span>`;
 
             // 클릭 가능한 거래처 금액 셀 (해당 주차 결제금액 엑셀 다운로드)
             const partnerLink = (partner, total) => total > 0
@@ -7937,7 +7937,7 @@ function renderWorklogCalendar() {
                     if (currentUser?.role === 'admin' && log) {
                         const parsed = parseWorklogContent(log.content);
                         if (parsed.meeting) {
-                            html += `<span class="worklog-meeting-dot" title="회의록 있음">📋</span>`;
+                            html += `<span class="worklog-meeting-dot" title="회의록 있음"><i data-ic=clipboard></i></span>`;
                         }
                     }
                 }
@@ -8581,7 +8581,7 @@ function showBulkExpensePreview(txs) {
 
     const slug = name => (name || '기타').replace(/\s+/g, '');
     const noticeHtml = skippedDup > 0
-        ? `<span style="color:#9ca3af;font-size:0.8125rem;margin-left:8px;">(중복 ${skippedDup}건 자동 제외)</span>`
+        ? `<span style="color:#9ca3af;font-size:var(--fs-sm);margin-left:8px;">(중복 ${skippedDup}건 자동 제외)</span>`
         : '';
 
     const overlay = document.createElement('div');
@@ -8591,11 +8591,11 @@ function showBulkExpensePreview(txs) {
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
             <h3 style="margin:0 0 12px 0;">지출결의서 일괄 업로드 미리보기</h3>
             <div style="background:#F0F7FF;padding:14px;border-radius:var(--r-md);margin-bottom:12px;">
-                <div style="font-size:0.9375rem;margin-bottom:8px;">
+                <div style="font-size:var(--fs-lg);margin-bottom:8px;">
                     <strong>총 ${txs.length}건</strong> · 합계 <strong style="color:#0066CC;">${total.toLocaleString()}원</strong>
                     ${noticeHtml}
                 </div>
-                <div style="font-size:0.75rem;color:#6b7280;margin-bottom:6px;">💡 <strong>카테고리</strong>는 자동 분류된 결과예요. <strong>메모</strong>에 실제 사용 내역을 직접 적으면 결재 시 명확해져요.</div>
+                <div style="font-size:var(--fs-xs);color:#6b7280;margin-bottom:6px;"><i data-ic=bulb></i> <strong>카테고리</strong>는 자동 분류된 결과예요. <strong>메모</strong>에 실제 사용 내역을 직접 적으면 결재 시 명확해져요.</div>
                 <div>
                     ${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([cat, sum]) =>
                         `<span class="card-category-summary cat-${slug(cat)}" style="margin:2px 4px 2px 0;">${cat}: ${sum.toLocaleString()}원</span>`
@@ -8603,7 +8603,7 @@ function showBulkExpensePreview(txs) {
                 </div>
             </div>
             <div style="flex:1;overflow-y:auto;border:1px solid #e5e7eb;border-radius:var(--r-sm);">
-                <table class="data-table" style="font-size:0.75rem;margin:0;">
+                <table class="data-table" style="font-size:var(--fs-xs);margin:0;">
                     <thead style="position:sticky;top:0;background:#f9fafb;z-index:1;">
                         <tr>
                             <th style="width:90px;">사용날짜</th>
@@ -8617,7 +8617,7 @@ function showBulkExpensePreview(txs) {
                         ${txs.map((t, idx) => `<tr>
                             <td>${t.useDate}</td>
                             <td>
-                                <select class="bulk-cat-select" data-idx="${idx}" style="padding:3px 6px;font-size:0.6875rem;border:1px solid #d1d5db;border-radius:var(--r-sm);">
+                                <select class="bulk-cat-select" data-idx="${idx}" style="padding:3px 6px;font-size:var(--fs-xs);border:1px solid #d1d5db;border-radius:var(--r-sm);">
                                     ${EXPENSE_CATEGORIES.map(c => `<option value="${c.name}" ${c.name === t.category ? 'selected' : ''}>${c.name}</option>`).join('')}
                                 </select>
                             </td>
@@ -8626,7 +8626,7 @@ function showBulkExpensePreview(txs) {
                                 <input type="text" class="bulk-memo-input" data-idx="${idx}"
                                     value="${escapeHtml(t.purpose || '')}"
                                     placeholder="예: 5월 효돈 정산 / 사무용품 구입 등"
-                                    style="width:100%;padding:3px 6px;font-size:0.75rem;border:1px solid #d1d5db;border-radius:var(--r-sm);">
+                                    style="width:100%;padding:3px 6px;font-size:var(--fs-xs);border:1px solid #d1d5db;border-radius:var(--r-sm);">
                             </td>
                             <td style="text-align:right;font-weight:600;">${t.amount.toLocaleString()}</td>
                         </tr>`).join('')}
@@ -8699,7 +8699,7 @@ async function renderExpenseMyList() {
             <td>${Number(d.total_amount).toLocaleString()} 원</td>
             <td>${akmDate(d.created_at)}</td>
             <td>${getExpenseStatusBadge(d.status)}</td>
-            <td><button class="btn-view" onclick="viewExpenseDetail(${d.id})">상세</button>${d.status === 'pending' ? ` <button class="btn-outline expense-edit-btn" onclick="editExpense(${d.id})" style="margin-left:4px;padding:4px 10px;font-size:0.75rem;">✏️ 수정</button>` : ''}${d.status !== 'approved' ? ` <button class="btn-danger expense-del-btn" onclick="deleteExpense(${d.id})" style="margin-left:4px;padding:4px 10px;font-size:0.75rem;">삭제</button>` : ''}</td>
+            <td><button class="btn-view" onclick="viewExpenseDetail(${d.id})">상세</button>${d.status === 'pending' ? ` <button class="btn-outline expense-edit-btn" onclick="editExpense(${d.id})" style="margin-left:4px;padding:4px 10px;font-size:var(--fs-xs);"><i data-ic=pencil></i> 수정</button>` : ''}${d.status !== 'approved' ? ` <button class="btn-danger expense-del-btn" onclick="deleteExpense(${d.id})" style="margin-left:4px;padding:4px 10px;font-size:var(--fs-xs);">삭제</button>` : ''}</td>
         </tr>`).join('');
     } catch (err) { console.error('내 신청 목록 로드 오류:', err); }
 }
@@ -8731,7 +8731,7 @@ async function renderExpensePendingList() {
             <td>${getExpenseStatusBadge(d.status)}</td>
             <td>
                 <button class="btn-view" onclick="viewExpenseDetail(${d.id})" style="margin-right:4px;">상세</button>
-                <button class="btn-primary" onclick="approveExpense(${d.id})" style="padding:4px 12px;font-size:0.75rem;margin-right:4px;">승인</button>
+                <button class="btn-primary" onclick="approveExpense(${d.id})" style="padding:4px 12px;font-size:var(--fs-xs);margin-right:4px;">승인</button>
                 <button class="btn-danger" onclick="rejectExpense(${d.id})">반려</button>
             </td>
         </tr>`).join('');
@@ -8810,7 +8810,7 @@ async function renderExpenseHistoryList() {
                     } catch {}
                 });
                 const slug = name => (name || '기타').replace(/\s+/g, '');
-                const totalCard = `<span class="card-category-summary" style="background:#0066CC;color:#fff;font-size:0.875rem;font-weight:700;">총 합계: ${sum.toLocaleString()}원 (${data.length}건)</span>`;
+                const totalCard = `<span class="card-category-summary" style="background:#0066CC;color:#fff;font-size:var(--fs-md);font-weight:700;">총 합계: ${sum.toLocaleString()}원 (${data.length}건)</span>`;
                 const catCards = Object.entries(byCategory)
                     .sort((a, b) => b[1] - a[1])
                     .map(([cat, amt]) => `<span class="card-category-summary cat-${slug(cat)}">${cat}: ${amt.toLocaleString()}원</span>`)
@@ -8859,7 +8859,7 @@ async function renderExpenseHistoryList() {
                 <td>${d.applicant_position} ${d.applicant_name}</td>
                 <td>${Number(d.total_amount).toLocaleString()} 원</td>
                 <td>${useDateStr}</td>
-                <td style="max-width:280px;white-space:normal;word-break:break-word;font-size:0.8125rem;color:#374151;" title="${noteText ? escapeHtml(noteText) : ''}">${noteCell}</td>
+                <td style="max-width:280px;white-space:normal;word-break:break-word;font-size:var(--fs-sm);color:#374151;" title="${noteText ? escapeHtml(noteText) : ''}">${noteCell}</td>
                 <td>${getExpenseStatusBadge(d.status)}</td>
                 <td>
                     <button class="btn-view" onclick="viewExpenseDetail(${d.id})">상세</button>
@@ -9041,7 +9041,7 @@ window.viewExpenseDetail = async function(id) {
         // 항목 테이블
         const itemRows = items.map(i => {
             const name = i.category || i.item || '';
-            const detail = i.detail ? `<div style="font-size:0.75rem;color:#6b7280;">${i.detail}</div>` : '';
+            const detail = i.detail ? `<div style="font-size:var(--fs-xs);color:#6b7280;">${i.detail}</div>` : '';
             return `<tr><td>${name}${detail}</td><td style="text-align:right">${Number(i.amount).toLocaleString()} 원</td><td>${i.note || ''}</td></tr>`;
         }).join('');
 
@@ -9055,12 +9055,12 @@ window.viewExpenseDetail = async function(id) {
 
         // 재요청 버튼 (반려된 결의서 + 신청자 본인일 때만)
         const resubmitBtn = d.status === 'rejected' && d.applicant_id === currentUser.id
-            ? `<button class="btn-primary" onclick="resubmitExpense(${d.id})" style="margin-right:8px;background:#0066CC;border-color:#0066CC;">🔄 재요청</button>`
+            ? `<button class="btn-primary" onclick="resubmitExpense(${d.id})" style="margin-right:8px;background:#0066CC;border-color:#0066CC;"><i data-ic=refresh></i> 재요청</button>`
             : '';
         // #493: 승인 전(결재 대기) + 신청자 본인 또는 대표 → 수정 · #493-b: 승인 전이면 삭제도(승인된 건은 누구도 삭제 불가)
         const mine = d.applicant_id === currentUser.id || currentUser.position === '대표';
         const editBtn = d.status === 'pending' && mine
-            ? `<button class="btn-outline expense-edit-btn" onclick="editExpense(${d.id})" style="margin-right:8px;">✏️ 수정</button>`
+            ? `<button class="btn-outline expense-edit-btn" onclick="editExpense(${d.id})" style="margin-right:8px;"><i data-ic=pencil></i> 수정</button>`
             : '';
         const delBtn = d.status !== 'approved' && mine
             ? `<button class="btn-danger expense-del-btn" onclick="deleteExpense(${d.id})" style="margin-right:8px;">삭제</button>`
@@ -9172,7 +9172,7 @@ window.downloadExpensePDF = async function(id) {
         // 항목 행 HTML
         const itemRows = items.map(i => {
             const name = i.category || i.item || '';
-            const detail = i.detail ? `<div style="font-size:11px;color:#6b7280;">${i.detail}</div>` : '';
+            const detail = i.detail ? `<div style="font-size:var(--fs-xs);color:#6b7280;">${i.detail}</div>` : '';
             return `<tr><td style="padding:8px 12px;border:1px solid #000;text-align:left;">${name}${detail}</td>` +
                 `<td style="padding:8px 12px;border:1px solid #000;text-align:right;">${Number(i.amount).toLocaleString()}</td>` +
                 `<td style="padding:8px 12px;border:1px solid #000;text-align:left;">${i.note || ''}</td></tr>`;
@@ -9405,7 +9405,7 @@ function renderCardTransactions() {
 
         const actionCell = isAccountant
             ? ''
-            : `<button class="btn-icon-delete" onclick="deleteCardTransaction(${tx.id})" title="삭제">🗑</button>`;
+            : `<button class="btn-icon-delete" onclick="deleteCardTransaction(${tx.id})" title="삭제"><i data-ic=trash></i></button>`;
 
         return `<tr>
             <td class="card-tx-date">${dateStr}</td>
@@ -9727,7 +9727,7 @@ async function ssReconRead(v) {
     finally { _ssReading = false; }
 }
 document.addEventListener('click', e => { const b = e.target && e.target.closest ? e.target.closest('.ss-why[data-recon-read]') : null; if (b) ssReconRead(b.dataset.reconRead); });
-const ssReconIcon = (st) => st === 'ok' ? '✅' : (st === 'warn' || st === 'unpaid') ? '⚠️' : st === 'no-input' ? '📝' : '';
+const ssReconIcon = (st) => st === 'ok' ? '<i data-ic=check></i>' : (st === 'warn' || st === 'unpaid') ? '<i data-ic=warn></i>' : st === 'no-input' ? '<i data-ic=note></i>' : '';
 function ssReconCardHtml(dateStr) {
     // #468-c(대표 9/24 "결과값을 제일 잘 보이게, 세부는 밑으로 · 다른 사람이 봐도 실제와의 차이인 걸 알게"):
     //   구조 = ① 「실제와의 차이」 큰 숫자 타일(총 합계 타일과 같은 인디고 타일) → ② 그 차이를 채우는 항목표(결과값 크게·세부는 작은 줄) → ③ 검산 합계.
@@ -9738,22 +9738,22 @@ function ssReconCardHtml(dateStr) {
     const dow = (s) => s ? ['일', '월', '화', '수', '목', '금', '토'][new Date(s + 'T00:00:00').getDay()] : '';
     const entry = ssAll.find(e => e.date === dateStr);
     const inputHere = entry ? (Number(entry.record.settlement_scheduled) || 0) + (Number(entry.record.unsettled) || 0) : 0;
-    const head = (right) => `<div class="ss-ch ss-recon-ch"><span class="ss-recon-ch-t">🛰️ 네이버 정산 대조</span>${right ? `<span class="ss-recon-head-r">${right}</span>` : ''}</div>`;
+    const head = (right) => `<div class="ss-ch ss-recon-ch"><span class="ss-recon-ch-t"><i data-ic=link></i> 네이버 정산 대조</span>${right ? `<span class="ss-recon-head-r">${right}</span>` : ''}</div>`;
     if (!r) {
         const note = inputHere > 0
             ? `⏳ ${md(dateStr)}(${dow(dateStr)}) 발송분은 다음 영업일에 네이버 정산이 잡히면(매일 09:30) 여기서 실입금과 비교됩니다.`
             : `이 날짜에 넣은 정산예정이 없어 비교할 네이버 정산이 없습니다(발주 없는 날).`;
-        return `<div class="ss-card" id="ss-recon-card">${head(inputHere > 0 ? '<span class="ss-badge ss-recon-badge wait">⏳ 입금 전</span>' : '')}<div class="ss-recon-note${inputHere > 0 ? '' : ' text-muted'}">${note}</div></div>`;
+        return `<div class="ss-card" id="ss-recon-card">${head(inputHere > 0 ? '<span class="ss-badge ss-recon-badge wait"><i data-ic=hourglass></i> 입금 전</span>' : '')}<div class="ss-recon-note${inputHere > 0 ? '' : ' text-muted'}">${note}</div></div>`;
     }
     const input = r.input_sum == null ? null : Number(r.input_sum);
     const settle = Number(r.settle_amount) || 0;
     const adj = Number(r.benefit) + Number(r.return_care) + Number(r.deduction);
     const period = r.basis_start === r.basis_end ? `${md(r.basis_start)}(${dow(r.basis_start)}) 발송분` : `${md(r.basis_start)}~${md(r.basis_end)} 발송분 묶음`;
     const paid = r.complete_date ? `${md(r.complete_date)}(${dow(r.complete_date)}) 입금` : (r.expect_date < ssRecon.today ? '입금 확인 안 됨' : `${md(r.expect_date)}(${dow(r.expect_date)}) 입금 예정`);
-    const badge = r.status === 'ok' ? '<span class="ss-badge ss-recon-badge ok">✅ 일치</span>'
-        : r.status === 'warn' ? '<span class="ss-badge ss-recon-badge warn">⚠️ 차이 큼</span>'
-        : r.status === 'unpaid' ? '<span class="ss-badge ss-recon-badge warn">⚠️ 미입금</span>'
-        : '<span class="ss-badge ss-recon-badge wait">📝 미입력</span>';
+    const badge = r.status === 'ok' ? '<span class="ss-badge ss-recon-badge ok"><i data-ic=check></i> 일치</span>'
+        : r.status === 'warn' ? '<span class="ss-badge ss-recon-badge warn"><i data-ic=warn></i> 차이 큼</span>'
+        : r.status === 'unpaid' ? '<span class="ss-badge ss-recon-badge warn"><i data-ic=warn></i> 미입금</span>'
+        : '<span class="ss-badge ss-recon-badge wait"><i data-ic=note></i> 미입력</span>';
     const usedInp = (r.input_dates || []).find(x => x.used) || (r.input_dates || [])[(r.input_dates || []).length - 1];
     const inputNote = usedInp && (r.input_dates || []).length > 1 ? `<br>넣은 값 = ${md(usedInp.date)} 기록(정산예정 ${f(usedInp.scheduled)} + 미정산 ${f(usedInp.unsettled)})` : '';
 
@@ -9799,8 +9799,8 @@ function ssReconCardHtml(dateStr) {
         if (residual !== 0) rows.push(row('기타 (분류 안 됨)', residual, '네이버 회차 총액과 건별 합의 차이'));
         sumRow = row('합계 = 실제와의 차이', settle - input, '위 항목을 모두 더한 값 · 큰 숫자와 같습니다', { cls: 'ss-tr' });
     }
-    const warnNote = r.status === 'warn' ? `<div class="ss-recon-note ss-recon-neg">⚠️ 취소·이월 차이가 큽니다(허용 0.5%·10만원 초과). 발주 시트에 취소 주문이 섞였거나 집화가 다음날로 넘어갔는지 확인하세요.</div>`
-        : r.status === 'unpaid' ? `<div class="ss-recon-note ss-recon-neg">⚠️ 정산 예정일이 지났는데 완료 기록이 없습니다. 스마트스토어 정산 관리에서 확인하세요.</div>` : '';
+    const warnNote = r.status === 'warn' ? `<div class="ss-recon-note ss-recon-neg"><i data-ic=warn></i> 취소·이월 차이가 큽니다(허용 0.5%·10만원 초과). 발주 시트에 취소 주문이 섞였거나 집화가 다음날로 넘어갔는지 확인하세요.</div>`
+        : r.status === 'unpaid' ? `<div class="ss-recon-note ss-recon-neg"><i data-ic=warn></i> 정산 예정일이 지났는데 완료 기록이 없습니다. 스마트스토어 정산 관리에서 확인하세요.</div>` : '';
     const foot = `${warnNote}<div class="ss-recon-foot">결제 ${f(r.pay_amount)} · 수수료 ${f(r.commission)} · 실입금 = 결제 − 수수료 − 네이버 조정</div>`;
     return `<div class="ss-card" id="ss-recon-card">${head(`${period} → ${paid} ${badge}`)}
       <div class="ss-recon-body">${ssReconMark() === r ? ssReconWhyHtml(r) : ''}${hero}
@@ -9910,9 +9910,9 @@ function ssRenderCalendar() {
 
     let html = `
     <div class="ss-cal-header">
-      <button class="ss-cal-nav" onclick="ssCalPrev()">◀</button>
+      <button class="ss-cal-nav" onclick="ssCalPrev()"><i data-ic=chev-l></i></button>
       <div class="ss-cal-title">${year}년 ${month + 1}월</div>
-      <button class="ss-cal-nav" onclick="ssCalNext()">▶</button>
+      <button class="ss-cal-nav" onclick="ssCalNext()"><i data-ic=chev-r></i></button>
     </div>
     <div class="ss-cal-grid">`;
 
@@ -10003,7 +10003,7 @@ function ssLbl(d) { const [y, m, day] = d.split('-'); return `${y.slice(2)}.${m}
 async function ssRenderMain() {
     const wrap = document.getElementById('ss-wrap');
     if (!ssCur) {
-        wrap.innerHTML = `<div class="ss-empty"><div class="ss-ico">📋</div><p>위에서 <b>날짜를 선택</b>하면 정산 현황을 확인할 수 있습니다.</p></div>`;
+        wrap.innerHTML = `<div class="ss-empty"><div class="ss-ico"><i data-ic=clipboard></i></div><p>위에서 <b>날짜를 선택</b>하면 정산 현황을 확인할 수 있습니다.</p></div>`;
         return;
     }
     document.getElementById('ss-date-input').value = ssCur;
@@ -10037,7 +10037,7 @@ async function ssRenderMain() {
         <div class="ss-date-banner-badge">${ssCur}</div>
       </div>
     </div>
-    <div class="ss-slbl">📊 요약</div>
+    <div class="ss-slbl"><i data-ic=chart></i> 요약</div>
     <div class="ss-sc-total-wrap">
       <div class="ss-sc total">
         <div class="ss-total-left">
@@ -10072,9 +10072,9 @@ async function ssRenderMain() {
       </div>
     </div>
 
-    <div class="ss-slbl" id="ss-sec-settle">💰 정산 현황</div>
+    <div class="ss-slbl" id="ss-sec-settle"><i data-ic=wallet></i> 정산 현황</div>
     <div class="ss-card">
-      <div class="ss-ch">📑 정산 내역 <a class="ss-ch-link" href="https://sell.smartstore.naver.com/#/home/dashboard" target="_blank">스마트스토어 확인하기 </a></div>
+      <div class="ss-ch"><i data-ic=file></i> 정산 내역 <a class="ss-ch-link" href="https://sell.smartstore.naver.com/#/home/dashboard" target="_blank">스마트스토어 확인하기 </a></div>
       <table class="ss-tbl">
         <tr class="ss-hl"><th>현재 현금 (계좌내역) <span class="ss-badge ss-badge-plus">＋</span></th>
           <td><input class="ss-ni ss-pos" type="text" inputmode="numeric" value="${ssAddComma(r.current_cash)}" placeholder="0" onfocus="ssOnFocusNi(this)" oninput="ssOnInputNi(this,'current_cash')" onblur="ssOnBlurNi(this,'current_cash')"></td></tr>
@@ -10092,9 +10092,9 @@ async function ssRenderMain() {
     </div>
     ${ssReconCardHtml(ssCur)}
 
-    <div class="ss-slbl" id="ss-sec-ad">📢 광고비 <span class="ss-badge ss-badge-plus">+ 자산</span></div>
+    <div class="ss-slbl" id="ss-sec-ad"><i data-ic=megaphone></i> 광고비 <span class="ss-badge ss-badge-plus">+ 자산</span></div>
     <div class="ss-card">
-      <div class="ss-ch">📈 광고비 (수취 예정 자산) <a class="ss-ch-link" href="https://ads.naver.com/manage/" target="_blank">광고 확인하기 </a></div>
+      <div class="ss-ch"><i data-ic=trend></i> 광고비 (수취 예정 자산) <a class="ss-ch-link" href="https://ads.naver.com/manage/" target="_blank">광고 확인하기 </a></div>
       <table class="ss-tbl">
         <tr><th>네이버 광고 <span class="ss-badge ss-badge-plus">+</span></th>
           <td><input class="ss-ni ss-pos" type="text" inputmode="numeric" value="${ssAddComma(r.ad_naver)}" placeholder="0" onfocus="ssOnFocusNi(this)" oninput="ssOnInputNi(this,'ad_naver')" onblur="ssOnBlurNi(this,'ad_naver')"></td></tr>
@@ -10105,9 +10105,9 @@ async function ssRenderMain() {
       </table>
     </div>
 
-    <div class="ss-slbl" id="ss-sec-card">💳 카드 비용 <span class="ss-badge ss-badge-minus">- 비용</span></div>
+    <div class="ss-slbl" id="ss-sec-card"><i data-ic=card></i> 카드 비용 <span class="ss-badge ss-badge-minus">- 비용</span></div>
     <div class="ss-card">
-      <div class="ss-ch">💳 카드 비용 (차감 금액)</div>
+      <div class="ss-ch"><i data-ic=card></i> 카드 비용 (차감 금액)</div>
       <table class="ss-tbl">
         <tr><th>카드이용금액 <span class="ss-badge ss-badge-minus">－</span></th>
           <td><input class="ss-ni ss-neg" type="text" inputmode="numeric" value="${ssAddComma(r.card_fee)}" placeholder="0" onfocus="ssOnFocusNi(this)" oninput="ssOnInputNi(this,'card_fee')" onblur="ssOnBlurNi(this,'card_fee')"></td></tr>
@@ -10118,9 +10118,9 @@ async function ssRenderMain() {
       </table>
     </div>
 
-    <div class="ss-slbl" id="ss-sec-items">📦 정산항목</div>
+    <div class="ss-slbl" id="ss-sec-items"><i data-ic=package></i> 정산항목</div>
     <div class="ss-card">
-      <div class="ss-ch">🗂️ 정산항목 <a class="ss-ch-link" href="https://jeju-acom-company.onrender.com/" target="_blank">회사 관리 확인하기 </a></div>
+      <div class="ss-ch"><i data-ic=folder></i> 정산항목 <a class="ss-ch-link" href="https://jeju-acom-company.onrender.com/" target="_blank">회사 관리 확인하기 </a></div>
       <table class="ss-tbl">
         <tr><th>대성 정산예정금액 <span class="ss-badge ss-badge-minus">－</span></th>
           <td><input class="ss-ni ss-neg" type="text" inputmode="numeric" value="${ssAddComma(r.daesong)}" placeholder="0" onfocus="ssOnFocusNi(this)" oninput="ssOnInputNi(this,'daesong')" onblur="ssOnBlurNi(this,'daesong')"></td></tr>
@@ -10150,11 +10150,11 @@ async function ssRenderMain() {
     </div>
 
     <div style="text-align:center;margin:16px 0;display:flex;justify-content:center;gap:12px;">
-      <button class="ss-btn ss-by" style="padding:12px 40px;font-size:0.9375rem;font-weight:700;" onclick="ssSaveNow()">💾 저장</button>
-      <button class="ss-btn ss-br" style="padding:12px 40px;font-size:0.9375rem;font-weight:700;" onclick="ssDeleteDate('${ssCur}')">🗑️ 삭제</button>
+      <button class="ss-btn ss-by" style="padding:12px 40px;font-size:var(--fs-lg);font-weight:700;" onclick="ssSaveNow()"><i data-ic=save></i> 저장</button>
+      <button class="ss-btn ss-br" style="padding:12px 40px;font-size:var(--fs-lg);font-weight:700;" onclick="ssDeleteDate('${ssCur}')"><i data-ic=trash></i> 삭제</button>
     </div>
 
-    <div class="ss-slbl">📝 비고</div>
+    <div class="ss-slbl"><i data-ic=note></i> 비고</div>
     <div class="ss-card">
       <textarea class="ss-memo" placeholder="비고 (예: 대성사오 21일 86만, 23일 95만 등)"
         oninput="ssInp('memo',this.value)">${r.memo || ''}</textarea>
@@ -10354,6 +10354,21 @@ function ssExportCSV() {
     ssShowToast('📤 CSV 파일 다운로드 완료');
 }
 
+// E3(#1538): 선 아이콘(i[data-ic])은 CSS mask 라 html2canvas 1.4 가 못 그림(네모로 찍힘) → 캡처 사본에서만 같은 모양 그림(img)으로 바꿈 · 색은 그 자리 글 색
+function akmIcForCapture(doc) {
+    const w = doc.defaultView;
+    doc.querySelectorAll('i[data-ic]').forEach(i => {
+        const cs = w.getComputedStyle(i);
+        const m = /url\("?(data:image\/svg\+xml,[^")]+)"?\)/.exec(cs.getPropertyValue('--ic'));
+        if (!m) { i.remove(); return; }
+        const im = doc.createElement('img');
+        im.src = m[1].replace(/%23000/g, encodeURIComponent(cs.color)).replace('%3Csvg ', "%3Csvg width='24' height='24' ");   /* 크기 없는 SVG 는 html2canvas 가 300×150 으로 잘라 그림 */
+        im.alt = '';
+        im.style.cssText = 'display:inline-block;width:' + cs.width + ';height:' + cs.height + ';vertical-align:' + cs.verticalAlign + ';';
+        i.replaceWith(im);
+    });
+}
+
 // 캡처
 async function ssCaptureScreen() {
     const btn = document.getElementById('ss-captureBtn');
@@ -10371,6 +10386,7 @@ async function ssCaptureScreen() {
             onclone: (doc) => {
                 const wrap = doc.getElementById('ss-wrap');
                 wrap.style.setProperty('--card-bg', '#fff');   /* E1 캡처 그림의 카드는 흰색 그대로(화면 카드 바탕 토큰만 옅은 톤) */
+                akmIcForCapture(doc);
                 const header = doc.createElement('div');
                 header.style.cssText = 'background:#1B3A6B;color:#fff;padding:14px 24px;font-family:sans-serif;font-size:0.9375rem;font-weight:700;';
                 header.textContent = '🍊 제주아꼼이네 정산 내역  |  ' + (ssCur || '');
@@ -10467,10 +10483,10 @@ function renderRankAuto(last) {
     if (!a && !b) { if (box) box.remove(); return; }
     if (!box) { box = document.createElement('div'); box.id = 'rank-kw-auto'; box.style.margin = '0 0 10px'; chips.after(box); }
     const fixed = _rankKw || [], list = (a && Array.isArray(a.keywords) ? a.keywords : []).map(String).filter(k => !fixed.includes(k));
-    const warn = t => `<div style="margin-top:6px;font-size:0.75rem;color:#B54708">${_rankKwEsc(t)}</div>`;
+    const warn = t => `<div style="margin-top:6px;font-size:var(--fs-xs);color:#B54708">${_rankKwEsc(t)}</div>`;
     const md = /^\d{4}-\d{2}-\d{2}$/.test(String(last.date || '')) ? `${Number(last.date.slice(5, 7))}/${Number(last.date.slice(8, 10))} 기준 · ` : '';
     let h = '';
-    if (a) h += `<div style="margin-bottom:6px;font-size:0.75rem;color:#667085">판매 중 자동 · ${md}상품 판매 상태로 저절로 들어오고 빠져요</div>`
+    if (a) h += `<div style="margin-bottom:6px;font-size:var(--fs-xs);color:#667085">판매 중 자동 · ${md}상품 판매 상태로 저절로 들어오고 빠져요</div>`
         + `<div class="rank-kw-chips" style="margin-bottom:0">${list.length ? list.map(k => `<span class="rank-kw-chip" style="padding-right:12px;background:#F2F4F7;color:#344054">${_rankKwEsc(k)}</span>`).join('') : '<span class="rank-kw-empty">지금은 없어요</span>'}</div>`;
     if (b) h += warn(b.kind === 'list_missing' ? '네이버 쇼핑 목록을 못 읽어 수집이 멈췄어요 · 보안 확인일 수 있어요' : '네이버 보안 확인에 막혀 수집이 멈췄어요 · 어사이드 창에서 풀어 주세요');
     const um = a && Array.isArray(a.unmapped) ? a.unmapped : [];
@@ -10580,7 +10596,7 @@ document.getElementById('rank-parse-btn')?.addEventListener('click', () => {
         <td style="text-align:center;color:#6b7280;">${r.adRank}위</td>
         <td style="text-align:center;color:#6b7280;">${r.powerlinkRank}위</td>
     </tr>`).join('');
-    wrap.innerHTML = `<table class="data-table" style="font-size:0.8125rem;">
+    wrap.innerHTML = `<table class="data-table" style="font-size:var(--fs-sm);">
         <thead><tr><th>키워드</th><th>쇼핑</th><th>광고</th><th>파워링크</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
     </table>`;
@@ -10919,7 +10935,7 @@ const AkmMdCal = (() => {
         pop.innerHTML = `
             <div class="akm-cal-head">
                 <button type="button" class="akm-cal-nav" data-nav="-1" title="이전 달">‹</button>
-                <div class="akm-cal-title">${viewM + 1}월 <span style="font-size:0.6875rem; color:var(--text-mid,#888); font-weight:600;">(매년 반복)</span></div>
+                <div class="akm-cal-title">${viewM + 1}월 <span style="font-size:var(--fs-xs); color:var(--text-mid,#888); font-weight:600;">(매년 반복)</span></div>
                 <button type="button" class="akm-cal-nav" data-nav="1" title="다음 달">›</button>
             </div>
             <div class="akm-cal-week"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
@@ -10970,7 +10986,7 @@ function aoSettleBodyHtml(r, partner) {
     const rows = (c.rows || []).map((x, i) => {
         const unmatched = x.price == null;
         const subCell = unmatched
-            ? `<span class="ao-settle-pick" style="color:#e00;font-weight:700;cursor:pointer;text-decoration:underline;" onclick="aoSettlePickItem(${i})">🔗 매칭하기</span>`
+            ? `<span class="ao-settle-pick" style="color:#e00;font-weight:700;cursor:pointer;text-decoration:underline;" onclick="aoSettlePickItem(${i})"><i data-ic=link></i> 매칭하기</span>`
             : `<span class="ao-settle-pick" style="cursor:pointer;" onclick="aoSettlePickItem(${i})">${x.subtotal.toLocaleString()}원 ✏️</span>`;
         return `<tr>
         <td style="padding:6px 8px;border-bottom:1px solid #eee;">${aoEsc(x.matched || x.name)}</td>
@@ -10979,35 +10995,35 @@ function aoSettleBodyHtml(r, partner) {
         <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;font-weight:600;">${subCell}</td>
     </tr>`; }).join('');
     const warn = (c.unmatched || []).length
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#fff3f3;border:1px solid #f5b5b5;border-radius:var(--r-md);color:#c00;font-size:0.8125rem;">⚠️ 이 거래처 가격표에 없는 품목 ${c.unmatched.length}건 (0원 처리) — 거래처가 맞는지 확인하거나 정산관리 화면에서 수정하세요.</div>`
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#fff3f3;border:1px solid #f5b5b5;border-radius:var(--r-md);color:#c00;font-size:var(--fs-sm);"><i data-ic=warn></i> 이 거래처 가격표에 없는 품목 ${c.unmatched.length}건 (0원 처리) — 거래처가 맞는지 확인하거나 정산관리 화면에서 수정하세요.</div>`
         : '';
     // #1383 정산 이미지 창 2개: 저장 = 올린 종류(일반 / 택배예외 줄)만 바꿔 넣음 → 이미 있는 정산 안내 글을 그 뜻대로(예외 줄이 얽히지 않은 날은 종전 글 그대로)
     const exOnly = !!(c.except && c.except.only), hasExRow = (c.rows || []).some(x => /\s\[[^\[\]]{1,10}\]$/.test(String(x.matched || ''))), exLab = c.except ? aoEsc(c.except.label) : '';
     const dupHow = !c.existing ? '' : exOnly ? `저장하면 <strong>${exLab} 줄만 바꿔 넣고 일반 줄${c.existing.normal_rows ? '(' + c.existing.normal_rows + '개)' : ''}은 그대로 둡니다</strong>.` : (c.existing.ex_rows > 0 && !hasExRow) ? `저장하면 <strong>일반 줄만 바꿔 넣고 택배예외 줄 ${c.existing.ex_rows}개는 그대로 둡니다</strong>.` : '<strong>저장하면 덮어씁니다</strong>.';
     const dupWarn = c.existing
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:var(--r-md);color:#a67c00;font-size:0.8125rem;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). ${dupHow}</div>`
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:var(--r-md);color:#a67c00;font-size:var(--fs-sm);"><i data-ic=repeat></i> <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). ${dupHow}</div>`
         : '';
-    const paidNote = c.existing && c.existing.paid ? `<div id="ao-settle-expaid" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:0.8125rem;">⚠️ 이 날 ${aoEsc(partner)} 정산은 <strong>이미 입금 표시</strong>가 있어요. 저장하면 줄이 바뀌어 금액이 달라져요(입금 표시는 그대로 둡니다 · 정산 달력에서 입금 금액을 확인해 주세요).</div>` : '';   // #1383 돈 상태는 조용히 안 바꿈 = 알리기만
+    const paidNote = c.existing && c.existing.paid ? `<div id="ao-settle-expaid" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:var(--fs-sm);"><i data-ic=warn></i> 이 날 ${aoEsc(partner)} 정산은 <strong>이미 입금 표시</strong>가 있어요. 저장하면 줄이 바뀌어 금액이 달라져요(입금 표시는 그대로 둡니다 · 정산 달력에서 입금 금액을 확인해 주세요).</div>` : '';   // #1383 돈 상태는 조용히 안 바꿈 = 알리기만
     const exShort = n => aoEsc(String(n).split(' - ').pop()), exImg = c.except && (c.except.mode === 'image' || c.except.mode === 'tail');
     const exDiff = exImg && (c.except.applied || []).some(a => a.got !== a.moved);
     const exNote = c.except && (exImg || (Array.isArray(c.except.applied) && c.except.applied.length))
-        ? `<div id="ao-settle-exnote" style="margin:8px 0;padding:8px 10px;background:${exDiff ? '#fff4e5' : '#eef4ff'};border:1px solid ${exDiff ? '#f5c16c' : '#c7d7fe'};border-radius:var(--r-md);color:${exDiff ? '#93370d' : '#1e3a8a'};font-size:0.8125rem;">${exImg
+        ? `<div id="ao-settle-exnote" style="margin:8px 0;padding:8px 10px;background:${exDiff ? '#fff4e5' : '#eef4ff'};border:1px solid ${exDiff ? '#f5c16c' : '#c7d7fe'};border-radius:var(--r-md);color:${exDiff ? '#93370d' : '#1e3a8a'};font-size:var(--fs-sm);">${exImg
             ? `<strong>택배예외(${exLab}) 그림</strong>${c.except.only ? '' : ' 줄이 섞여 있어요'} — ${(c.except.applied || []).length ? c.except.applied.map(a => `${exShort(a.name)} 그림 ${a.moved}박스 · 최종발주 실적 ${a.got}박스${a.got !== a.moved ? ' ⚠ 다름' : ''}`).join(' / ') : '맞는 품목을 못 찾았어요 · 아래에서 매칭해 주세요'}. 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.${exDiff ? ' 실적과 그림 수가 달라요 — 저장 전에 확인해 주세요(저장은 그림 수대로 됩니다).' : ''}`
             : `택배예외(${exLab}) 반영: ${c.except.applied.map(a => `${exShort(a.name)} ${a.moved}박스`).join(' · ')} — 최종발주에 넣은 택배예외수량으로 나간 박스예요. 아래 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.`}</div>`
         : '';   // #1383
     const exMiss = c.except_missing && Array.isArray(c.except_missing.got) && c.except_missing.got.length
-        ? `<div id="ao-settle-exmiss" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:0.8125rem;">⚠️ <strong>${aoEsc(c.except_missing.label)} 그림이 아직 안 올라왔어요</strong> — 이 날 최종발주 실적: ${c.except_missing.got.map(g => `${exShort(g.name)} ${g.got}박스`).join(' · ')}. [+] › 「정산 이미지(${aoEsc(partner).replace('농협', '')} ${aoEsc(c.except_missing.label)})」로 그 수량 그림을 따로 올려 주세요(이 확인표는 그대로 저장해도 됩니다 · 서로 덮지 않아요).</div>`
+        ? `<div id="ao-settle-exmiss" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:var(--fs-sm);"><i data-ic=warn></i> <strong>${aoEsc(c.except_missing.label)} 그림이 아직 안 올라왔어요</strong> — 이 날 최종발주 실적: ${c.except_missing.got.map(g => `${exShort(g.name)} ${g.got}박스`).join(' · ')}. [+] › 「정산 이미지(${aoEsc(partner).replace('농협', '')} ${aoEsc(c.except_missing.label)})」로 그 수량 그림을 따로 올려 주세요(이 확인표는 그대로 저장해도 됩니다 · 서로 덮지 않아요).</div>`
         : '';
     return `${dupWarn}${paidNote}${warn}${exNote}${exMiss}
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-        <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;min-width:420px;">
+        <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);min-width:420px;">
             <thead><tr style="background:#f7f7f7;">
                 <th style="padding:8px;text-align:left;">품목</th><th style="padding:8px;text-align:right;">수량</th>
                 <th style="padding:8px;text-align:right;">단가</th><th style="padding:8px;text-align:right;">소계</th>
             </tr></thead><tbody>${rows}</tbody>
             <tfoot><tr style="border-top:2px solid #333;">
                 <td colspan="3" style="padding:8px;text-align:right;font-weight:700;">합계</td>
-                <td style="padding:8px;text-align:right;font-weight:700;font-size:0.9375rem;color:#0a6;">${(c.total||0).toLocaleString()}원</td>
+                <td style="padding:8px;text-align:right;font-weight:700;font-size:var(--fs-lg);color:#0a6;">${(c.total||0).toLocaleString()}원</td>
             </tr></tfoot>
         </table></div>`;
 }
@@ -11018,24 +11034,24 @@ function aoShowSettlementConfirm(r) {
     const hasCand = !!r.candidates;
     // 거래처 드롭다운 (자동 인식된 값 기본 선택, 대표가 수정 가능)
     const partnerSelect = hasCand
-        ? `<select id="ao-settle-partner-sel" onchange="aoSettleChangePartner(this.value)" style="font-size:0.9375rem;font-weight:600;padding:6px 10px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;">
+        ? `<select id="ao-settle-partner-sel" onchange="aoSettleChangePartner(this.value)" style="font-size:var(--fs-lg);font-weight:600;padding:6px 10px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;">
             ${AO_SETTLE_PARTNERS.map(p => `<option value="${aoEsc(p)}"${p===partner?' selected':''}>${aoEsc(p)}${r.candidates[p] && r.candidates[p].matched ? ` (품목 ${r.candidates[p].matched}개 일치)` : ' (일치 없음)'}</option>`).join('')}
-        </select>${r.auto_detected ? ' <span style="font-size:0.75rem;color:#4F46E5;">🔍 품목으로 자동 인식 — 다르면 바꿔주세요</span>' : ''}`
-        : `<strong style="color:var(--text-dark);font-size:1rem;">${aoEsc(partner)}</strong>`;
+        </select>${r.auto_detected ? ' <span style="font-size:var(--fs-xs);color:#4F46E5;"><i data-ic=search></i> 품목으로 자동 인식 — 다르면 바꿔주세요</span>' : ''}`
+        : `<strong style="color:var(--text-dark);font-size:var(--fs-lg);">${aoEsc(partner)}</strong>`;
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay ao-settle-overlay';
     overlay.innerHTML = `<div class="modal" style="max-width:560px;width:94vw;">
         <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-        <h3 style="margin:0 0 8px;">📋 정산관리 입력 확인</h3>
+        <h3 style="margin:0 0 8px;"><i data-ic=clipboard></i> 정산관리 입력 확인</h3>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">거래처: ${partnerSelect}</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            날짜: <input class="akm-date" type="text" id="ao-settle-date" value="${aoEsc(r.date||'')}" onchange="aoSettleChangeDate(this.value)" style="font-size:0.875rem;padding:5px 8px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;" readonly autocomplete="off" placeholder="날짜 선택">
-            <span style="color:var(--text-mid);font-size:0.75rem;">틀리면 바꿔주세요</span> · <span style="color:var(--text-mid);font-size:0.8125rem;">총 ${r.box_total}박스</span>
+            날짜: <input class="akm-date" type="text" id="ao-settle-date" value="${aoEsc(r.date||'')}" onchange="aoSettleChangeDate(this.value)" style="font-size:var(--fs-md);padding:5px 8px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;" readonly autocomplete="off" placeholder="날짜 선택">
+            <span style="color:var(--text-mid);font-size:var(--fs-xs);">틀리면 바꿔주세요</span> · <span style="color:var(--text-mid);font-size:var(--fs-sm);">총 ${r.box_total}박스</span>
         </div>
         <div id="ao-settle-body">${aoSettleBodyHtml(r, partner)}</div>
         <div style="display:flex;gap:8px;margin-top:16px;">
-            <button class="btn-primary" id="ao-settle-save" style="flex:1;padding:12px;font-size:0.9375rem;" onclick="aoSettleSaveOcr()">✅ 저장하기</button>
-            <button class="btn-secondary" style="flex:1;padding:12px;font-size:0.9375rem;" onclick="aoSettleCloseModal()">취소</button>
+            <button class="btn-primary" id="ao-settle-save" style="flex:1;padding:12px;font-size:var(--fs-lg);" onclick="aoSettleSaveOcr()"><i data-ic=check></i> 저장하기</button>
+            <button class="btn-secondary" style="flex:1;padding:12px;font-size:var(--fs-lg);" onclick="aoSettleCloseModal()">취소</button>
         </div>
     </div>`;
     overlay.addEventListener('click', e => { if (e.target === overlay) aoSettleCloseModal(); });
@@ -11063,9 +11079,9 @@ window.aoSettlePickItem = function(rowIdx) {
     overlay.className = 'modal-overlay ao-pick-overlay';
     overlay.innerHTML = `<div class="modal" style="max-width:520px;width:94vw;">
         <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
-        <h3 style="margin:0 0 4px;">🔗 품목 매칭</h3>
-        <div style="color:#666;font-size:0.8125rem;margin-bottom:6px;">읽은 품목: <strong>${aoEsc(row.name)}</strong> (${row.qty}박스)</div>
-        <div style="color:var(--text-mid);font-size:0.75rem;margin-bottom:12px;">아래 품목별 금액 상품 중 맞는 것을 누르세요</div>
+        <h3 style="margin:0 0 4px;"><i data-ic=link></i> 품목 매칭</h3>
+        <div style="color:#666;font-size:var(--fs-sm);margin-bottom:6px;">읽은 품목: <strong>${aoEsc(row.name)}</strong> (${row.qty}박스)</div>
+        <div style="color:var(--text-mid);font-size:var(--fs-xs);margin-bottom:12px;">아래 품목별 금액 상품 중 맞는 것을 누르세요</div>
         <div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto;">${opts}</div>
     </div>`;
     overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
@@ -11272,8 +11288,8 @@ function drawInquiryList() {
             <td>${escapeHtml(s.action)}</td>
             <td style="white-space:nowrap;" onclick="event.stopPropagation()"><input type="checkbox" class="ui-switch" ${s.enabled ? 'checked' : ''} onchange="toggleScenario(${s.id}, this.checked)">
                 ${s.enabled
-                    ? '<span class="pill pill-ok">🟢 사용중</span>'
-                    : '<span class="pill pill-off">⏸ 꺼짐</span>'}</td>
+                    ? '<span class="pill pill-ok"><i data-ic=dot-on></i> 사용중</span>'
+                    : '<span class="pill pill-off"><i data-ic=pause></i> 꺼짐</span>'}</td>
             <td><button class="btn-sm btn-outline" onclick="event.stopPropagation(); openScenarioEdit(${s.id})">수정</button></td>
         </tr>`).join('');
     document.getElementById('inquiry-list').innerHTML = `
@@ -11429,26 +11445,26 @@ async function renderRewardTab() {
         box.innerHTML = `
         <div class="card">
             <div class="card-header-row">
-                <h2>🎁 룰렛 실물 당첨 지급 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">쿠폰(5%·10%)은 당첨 즉시 자동 발급·발급 안내 알림톡, 만료 7일 전 안내(#467). 귤박스·업그레이드권은 직접 드린 뒤 [지급완료]</span></h2>
+                <h2><i data-ic=gift></i> 룰렛 실물 당첨 지급 <span class="text-muted" style="font-size:var(--fs-sm); font-weight:400;">쿠폰(5%·10%)은 당첨 즉시 자동 발급·발급 안내 알림톡, 만료 7일 전 안내(#467). 귤박스·업그레이드권은 직접 드린 뒤 [지급완료]</span></h2>
                 <div class="row" style="gap:6px;">
-                    <button class="btn-sm btn-outline" id="btn-reward-refresh">🔄 새로고침</button>
+                    <button class="btn-sm btn-outline" id="btn-reward-refresh"><i data-ic=refresh></i> 새로고침</button>
                 </div>
             </div>
             <div class="settlement-tab-bar inq-subtab-bar" style="margin:2px 0 10px;">
-                <button class="settlement-tab active" id="reward-sub-btn-pending" onclick="switchRewardSub('pending')">⏳ 미지급</button>
-                <button class="settlement-tab" id="reward-sub-btn-all" onclick="switchRewardSub('all')">📋 전체 이력</button>
+                <button class="settlement-tab active" id="reward-sub-btn-pending" onclick="switchRewardSub('pending')"><i data-ic=hourglass></i> 미지급</button>
+                <button class="settlement-tab" id="reward-sub-btn-all" onclick="switchRewardSub('all')"><i data-ic=clipboard></i> 전체 이력</button>
             </div>
-            <div id="reward-stats" style="font-size:0.8125rem; margin:4px 0 10px;"></div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:0.8125rem; margin-bottom:10px;">
-                <label>기간 <select id="reward-period" class="form-input" style="width:auto; padding:7px 10px; font-size:0.8125rem;">
+            <div id="reward-stats" style="font-size:var(--fs-sm); margin:4px 0 10px;"></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:var(--fs-sm); margin-bottom:10px;">
+                <label>기간 <select id="reward-period" class="form-input" style="width:auto; padding:7px 10px; font-size:var(--fs-sm);">
                     <option value="1m" selected>최근 1개월</option>
                     <option value="3m">최근 3개월</option>
                     <option value="6m">최근 6개월</option>
                     <option value="1y">최근 1년</option>
                     <option value="all">전체</option>
                 </select></label>
-                <label>날짜 <input class="akm-date form-input" id="reward-date" placeholder="YYYY-MM-DD" readonly autocomplete="off" style="width:136px; padding:7px 10px; font-size:0.8125rem;"></label>
-                <label>검색 <input type="text" id="reward-q" class="form-input" placeholder="회원ID·경품 검색" style="width:170px; padding:7px 10px; font-size:0.8125rem;"></label>
+                <label>날짜 <input class="akm-date form-input" id="reward-date" placeholder="YYYY-MM-DD" readonly autocomplete="off" style="width:136px; padding:7px 10px; font-size:var(--fs-sm);"></label>
+                <label>검색 <input type="text" id="reward-q" class="form-input" placeholder="회원ID·경품 검색" style="width:170px; padding:7px 10px; font-size:var(--fs-sm);"></label>
             </div>
             <div id="reward-list" class="table-scroll-wrapper"></div>
         </div>`;
@@ -11499,30 +11515,30 @@ async function loadRewardList() {
 
     aoRewardBadge(d.pending);
     const stats = document.getElementById('reward-stats');
-    if (stats) stats.innerHTML = `<span class="pill ${d.pending ? 'pill-wait' : 'pill-ok'}">⏳ 미지급 ${d.pending}건</span>
-        <span class="pill" style="margin-left:6px">📋 조회 ${rows.length}건</span>`;
+    if (stats) stats.innerHTML = `<span class="pill ${d.pending ? 'pill-wait' : 'pill-ok'}"><i data-ic=hourglass></i> 미지급 ${d.pending}건</span>
+        <span class="pill" style="margin-left:6px"><i data-ic=clipboard></i> 조회 ${rows.length}건</span>`;
 
     // #467: 쿠폰 칸 — 발급 안내·만료·사용 여부를 건별로(발송 원장은 [알림 발송 이력] 채널 「룰렛」)
     const mmdd = (t) => { const s = aoKstDate(t); return s ? s.slice(5).replace('-', '/') : ''; };
-    const nst = (s) => s === 'sent' ? '✅' : s === 'dry-run' ? '🧪 검수중' : s === 'no-tel' || s === 'bad-tel' ? '📵 번호 없음' : s ? '❌ ' + aoEsc(s) : '—';
+    const nst = (s) => s === 'sent' ? '<i data-ic=check></i>' : s === 'dry-run' ? '<i data-ic=search></i> 검수중' : s === 'no-tel' || s === 'bad-tel' ? '<i data-ic=phone-off></i> 번호 없음' : s ? '<i data-ic=x></i> ' + aoEsc(s) : '—';
     const couponCell = (g) => {
         if (!/^coupon/.test(g.kind || '')) return '<span class="text-muted">—</span>';
         const p = [];
-        if (g.status !== 'granted') { if (g.grant_error) p.push(`<span style="color:#C0392B" title="${aoEsc(g.grant_error)}">⚠️ 자동 발급 실패 — ${aoEsc(String(g.grant_error).slice(0, 48))}</span>`); else p.push('<span class="text-muted">자동 발급 대기</span>'); return p.join(''); }
+        if (g.status !== 'granted') { if (g.grant_error) p.push(`<span style="color:#C0392B" title="${aoEsc(g.grant_error)}"><i data-ic=warn></i> 자동 발급 실패 — ${aoEsc(String(g.grant_error).slice(0, 48))}</span>`); else p.push('<span class="text-muted">자동 발급 대기</span>'); return p.join(''); }
         if (g.expires_at) p.push(`만료 ${mmdd(g.expires_at)}`);
         p.push(`발급안내 ${nst(g.notify_issue_status)}`);
         if (g.used_at) p.push(`<b style="color:#1E8E4E">사용됨 ${mmdd(g.used_at)}</b>`);
         else if (g.expires_at && new Date(g.expires_at).getTime() < Date.now()) p.push('<span class="text-muted">만료·미사용</span>');
         else if (g.notify_expire_status) p.push(`만료안내 ${nst(g.notify_expire_status)}`);
         else if (!g.issue_no) p.push('<span class="text-muted">쿠폰번호 없음(수동 발급분)</span>');
-        return `<span style="font-size:0.75rem">${p.join(' · ')}</span>`;
+        return `<span style="font-size:var(--fs-xs)">${p.join(' · ')}</span>`;
     };
     const body = rows.length ? rows.map(g => {
         const done = g.status === 'granted';
         const isCoupon = /^coupon/.test(g.kind || '');
         const btns = done
             ? `<button class="btn-sm btn-outline" onclick="aoRewardMark(${g.id}, 'pending')">되돌리기</button>`
-            : (isCoupon ? `<button class="btn-sm btn-primary" onclick="aoRewardGrant(${g.id})">🎫 발급+안내</button> <button class="btn-sm btn-outline" onclick="aoRewardMark(${g.id}, 'granted')" title="카페24에서 직접 발급한 경우만">수동 지급완료</button>`
+            : (isCoupon ? `<button class="btn-sm btn-primary" onclick="aoRewardGrant(${g.id})"><i data-ic=ticket></i> 발급+안내</button> <button class="btn-sm btn-outline" onclick="aoRewardMark(${g.id}, 'granted')" title="카페24에서 직접 발급한 경우만">수동 지급완료</button>`
                         : `<button class="btn-sm btn-primary" onclick="aoRewardMark(${g.id}, 'granted')">지급완료</button>`);
         return `<tr>
             <td class="cell-dt">${aoEsc(aoFmtDtShort(g.created_at))}</td>
@@ -11587,30 +11603,30 @@ async function renderUserInqTab() {
     const done = rows.filter(r => r.posted_at || r.answered);
     const fmtDt = aoFmtDtShort;   /* #283: "08-08 13:23" 짧은 표기 — 좁은 열에서 분이 잘리지 않게 */
     const toggle = isAdmin ? `
-        <label style="white-space:nowrap; display:flex; align-items:center; gap:6px; font-size:0.8125rem;">
+        <label style="white-space:nowrap; display:flex; align-items:center; gap:6px; font-size:var(--fs-sm);">
             <input type="checkbox" class="ui-switch" ${d.auto_post ? 'checked' : ''} onchange="toggleInquiryAutoPost(this.checked)">
-            🤖 자동 답변 ${d.auto_post ? '<span class="pill pill-ok">ON</span>' : '<span class="pill pill-off">OFF (승인 모드)</span>'}
-        </label>` : (d.auto_post ? '<span class="pill pill-ok">🤖 자동 답변 ON</span>' : '<span class="pill pill-off">🤖 자동 답변 OFF (승인 모드)</span>');
+            <i data-ic=bot></i> 자동 답변 ${d.auto_post ? '<span class="pill pill-ok">ON</span>' : '<span class="pill pill-off">OFF (승인 모드)</span>'}
+        </label>` : (d.auto_post ? '<span class="pill pill-ok"><i data-ic=bot></i> 자동 답변 ON</span>' : '<span class="pill pill-off"><i data-ic=bot></i> 자동 답변 OFF (승인 모드)</span>');
     const pendingHtml = pending.length ? pending.map(r => {
         const raw = r.raw || {};
-        const badge = r.post_error ? '<span class="pill pill-off" style="color:#c0392b;">⚠️ 답변 실패</span>'
-            : r.ai_status === 'claim' ? '<span class="pill pill-off">🧾 클레임 — 직원 처리</span>'
-            : r.ai_status === 'draft' ? '<span class="pill pill-wait">🤖 AI 초안 (대기)</span>'
-            : '<span class="pill pill-off">✍️ 직원 답변 필요</span>';
+        const badge = r.post_error ? '<span class="pill pill-off" style="color:#c0392b;"><i data-ic=warn></i> 답변 실패</span>'
+            : r.ai_status === 'claim' ? '<span class="pill pill-off"><i data-ic=receipt></i> 클레임 — 직원 처리</span>'
+            : r.ai_status === 'draft' ? '<span class="pill pill-wait"><i data-ic=bot></i> AI 초안 (대기)</span>'
+            : '<span class="pill pill-off"><i data-ic=pen></i> 직원 답변 필요</span>';
         return `
         <div style="border:1px solid var(--border,#e2e2e6); border-radius:var(--r-md); padding:12px; margin-bottom:10px;">
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:0.8125rem;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:var(--fs-sm);">
                 ${badge}
-                <span class="pill pill-wait" style="font-size:0.6875rem;">${aoEsc(raw.category || '기타')}</span>
+                <span class="pill pill-wait" style="font-size:var(--fs-xs);">${aoEsc(raw.category || '기타')}</span>
                 <b>${aoEsc(raw.product_name || '(상품 없음)')}</b>
                 <span class="text-muted">${fmtDt(raw.registered_at)}</span>
                 ${(() => { const l = scenLinksFromNames(r.scenario_name, scenMap); return l ? `<span class="text-muted">재료: ${l}</span>` : ''; })()}
             </div>
-            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc([raw.title, raw.content].filter(Boolean).join('\n'))}</div>
-            ${r.post_error ? `<div style="color:#c0392b; font-size:0.75rem; margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
-            <div class="text-muted" style="font-size:0.75rem; margin-bottom:4px;">1:1 문의 답변입니다 — 고객 이름·연락처·주문번호를 넣지 마세요 (걸리면 차단됩니다)</div>
-            <textarea id="inq-answer-${r.inquiry_id}" rows="5" class="form-input" style="font-size:0.8125rem;" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
-            <div style="margin-top:6px;"><button class="btn-primary" onclick="postInquiryAnswer('${r.inquiry_id}')">📤 답변 등록</button></div>
+            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:var(--fs-sm);">${aoEsc([raw.title, raw.content].filter(Boolean).join('\n'))}</div>
+            ${r.post_error ? `<div style="color:#c0392b; font-size:var(--fs-xs); margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
+            <div class="text-muted" style="font-size:var(--fs-xs); margin-bottom:4px;">1:1 문의 답변입니다 — 고객 이름·연락처·주문번호를 넣지 마세요 (걸리면 차단됩니다)</div>
+            <textarea id="inq-answer-${r.inquiry_id}" rows="5" class="form-input" style="font-size:var(--fs-sm);" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
+            <div style="margin-top:6px;"><button class="btn-primary" onclick="postInquiryAnswer('${r.inquiry_id}')"><i data-ic=upload></i> 답변 등록</button></div>
         </div>`;
     }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다 🎉</p>';
     // 대표 7/27 2차: 톡톡·상품문의와 동일 규격 (고정 열폭·상품 말줄임·min-width 가로 스크롤)
@@ -11627,26 +11643,26 @@ async function renderUserInqTab() {
                 <td style="overflow:hidden;"><div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${aoEsc(raw.product_name || '')}">${aoEsc(raw.product_name || '')}</div></td>
                 <td style="overflow:hidden;">${qnaClipHtml([raw.title, raw.content].filter(Boolean).join('\n'))}</td>
                 <td style="overflow:hidden;">${qnaClipHtml(raw.answer_content || r.ai_draft || '(판매자센터에서 답변 — 답변 본문은 다음 수집 때 반영)')}</td>
-                <td>${by}<div class="text-muted" style="font-size:0.6875rem;">${scenLinksFromNames(r.scenario_name, scenMap) || '기록 없음'}</div></td>
+                <td>${by}<div class="text-muted" style="font-size:var(--fs-xs);">${scenLinksFromNames(r.scenario_name, scenMap) || '기록 없음'}</div></td>
             </tr>`;
         }).join('')}</tbody></table>` : '<p class="text-muted">아직 답변된 문의가 없습니다</p>';
     box.innerHTML = `
         <div class="card">
             <div class="card-header-row">
-                <h2>📮 고객문의 자동답변 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">30분마다 수집 · 1:1 비공개 답변 · 반품·교환·환불은 항상 직원 처리</span></h2>
+                <h2><i data-ic=mail></i> 고객문의 자동답변 <span class="text-muted" style="font-size:var(--fs-sm); font-weight:400;">30분마다 수집 · 1:1 비공개 답변 · 반품·교환·환불은 항상 직원 처리</span></h2>
                 <div style="display:flex; gap:10px; align-items:center;">
                     ${toggle}
-                    <button class="btn-sm btn-outline" onclick="renderUserInqTab()">🔄 새로고침</button>
+                    <button class="btn-sm btn-outline" onclick="renderUserInqTab()"><i data-ic=refresh></i> 새로고침</button>
                 </div>
             </div>
             <div class="sch-brief" style="margin:4px 0 12px;">
-                <span class="sch-b-chip">✍️ 대기 <b>${pending.length}건</b></span>
-                <span class="sch-b-chip">✅ 답변됨 <b>${done.length}건</b></span>
-                <span style="color:var(--text-mid,#667085); font-size:0.75rem;">등록된 답변 수정은 판매자센터에서 해주세요</span>
+                <span class="sch-b-chip"><i data-ic=pen></i> 대기 <b>${pending.length}건</b></span>
+                <span class="sch-b-chip"><i data-ic=check></i> 답변됨 <b>${done.length}건</b></span>
+                <span style="color:var(--text-mid,#667085); font-size:var(--fs-xs);">등록된 답변 수정은 판매자센터에서 해주세요</span>
             </div>
-            <h3 style="font-size:0.875rem; margin:6px 0;">✍️ 직원 답변 필요</h3>
+            <h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=pen></i> 직원 답변 필요</h3>
             ${pendingHtml}
-            <h3 style="font-size:0.875rem; margin:14px 0 6px;">✅ 답변 완료 <span class="text-muted" style="font-size:0.75rem; font-weight:400;">(자동 답변분을 확인해주세요)</span></h3>
+            <h3 style="font-size:var(--fs-md); margin:14px 0 6px;"><i data-ic=check></i> 답변 완료 <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(자동 답변분을 확인해주세요)</span></h3>
             <div class="table-scroll-wrapper">${doneHtml}</div>
         </div>`;
 }
@@ -11684,28 +11700,28 @@ async function renderQnaTab() {
     const done = rows.filter(r => r.posted_at || r.answered);
     const fmtDt = aoFmtDtShort;   /* #283: "08-08 13:23" 짧은 표기 — 좁은 열에서 분이 잘리지 않게 */
     const toggle = isAdmin ? `
-        <label style="white-space:nowrap; display:flex; align-items:center; gap:6px; font-size:0.8125rem;">
+        <label style="white-space:nowrap; display:flex; align-items:center; gap:6px; font-size:var(--fs-sm);">
             <input type="checkbox" class="ui-switch" ${d.auto_post ? 'checked' : ''} onchange="toggleQnaAutoPost(this.checked)">
-            🤖 자동 게시 ${d.auto_post ? '<span class="pill pill-ok">ON</span>' : '<span class="pill pill-off">OFF (승인 모드)</span>'}
-        </label>` : (d.auto_post ? '<span class="pill pill-ok">🤖 자동 게시 ON</span>' : '<span class="pill pill-off">🤖 자동 게시 OFF (승인 모드)</span>');
+            <i data-ic=bot></i> 자동 게시 ${d.auto_post ? '<span class="pill pill-ok">ON</span>' : '<span class="pill pill-off">OFF (승인 모드)</span>'}
+        </label>` : (d.auto_post ? '<span class="pill pill-ok"><i data-ic=bot></i> 자동 게시 ON</span>' : '<span class="pill pill-off"><i data-ic=bot></i> 자동 게시 OFF (승인 모드)</span>');
     const pendingHtml = pending.length ? pending.map(r => {
         const raw = r.raw || {};
-        const badge = r.post_error ? '<span class="pill pill-off" style="color:#c0392b;">⚠️ 게시 실패</span>'
-            : r.ai_status === 'draft' ? '<span class="pill pill-wait">🤖 AI 초안 (게시 대기)</span>'
-            : '<span class="pill pill-off">✍️ 직원 답변 필요</span>';
+        const badge = r.post_error ? '<span class="pill pill-off" style="color:#c0392b;"><i data-ic=warn></i> 게시 실패</span>'
+            : r.ai_status === 'draft' ? '<span class="pill pill-wait"><i data-ic=bot></i> AI 초안 (게시 대기)</span>'
+            : '<span class="pill pill-off"><i data-ic=pen></i> 직원 답변 필요</span>';
         return `
         <div style="border:1px solid var(--border,#e2e2e6); border-radius:var(--r-md); padding:12px; margin-bottom:10px;">
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:0.8125rem;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:var(--fs-sm);">
                 ${badge}
                 <b>${aoEsc(raw.product_name || '(상품명 없음)')}</b>
                 <span class="text-muted">${aoEsc(raw.masked_writer_id || '')} · ${fmtDt(raw.create_date)}</span>
                 ${(() => { const l = scenLinksFromNames(r.scenario_name, scenMap); return l ? `<span class="text-muted">재료: ${l}</span>` : ''; })()}
             </div>
-            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc(raw.question || '')}</div>
-            ${r.post_error ? `<div style="color:#c0392b; font-size:0.75rem; margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
-            <div class="text-muted" style="font-size:0.75rem; margin-bottom:4px;">⚠️ 공개 게시판입니다 — 고객 이름·연락처·주문번호·주소를 넣지 마세요 (걸리면 게시가 차단됩니다)</div>
-            <textarea id="qna-answer-${r.question_id}" rows="5" class="form-input" style="font-size:0.8125rem;" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
-            <div style="margin-top:6px;"><button class="btn-primary" onclick="postQnaAnswer('${r.question_id}')">📤 게시</button></div>
+            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:var(--fs-sm);">${aoEsc(raw.question || '')}</div>
+            ${r.post_error ? `<div style="color:#c0392b; font-size:var(--fs-xs); margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
+            <div class="text-muted" style="font-size:var(--fs-xs); margin-bottom:4px;"><i data-ic=warn></i> 공개 게시판입니다 — 고객 이름·연락처·주문번호·주소를 넣지 마세요 (걸리면 게시가 차단됩니다)</div>
+            <textarea id="qna-answer-${r.question_id}" rows="5" class="form-input" style="font-size:var(--fs-sm);" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
+            <div style="margin-top:6px;"><button class="btn-primary" onclick="postQnaAnswer('${r.question_id}')"><i data-ic=upload></i> 게시</button></div>
         </div>`;
     }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다 🎉</p>';
     // 대표 7/27 2차: 톡톡 문의와 동일 규격 — 고정 열폭·상품 말줄임·모바일은 표만 가로 스크롤(min-width)
@@ -11722,26 +11738,26 @@ async function renderQnaTab() {
                 <td style="overflow:hidden;"><div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${aoEsc(raw.product_name || '')}">${aoEsc(raw.product_name || '')}</div></td>
                 <td style="overflow:hidden;">${qnaClipHtml(raw.question || '')}</td>
                 <td style="overflow:hidden;">${qnaClipHtml(ans)}</td>
-                <td>${by}<div class="text-muted" style="font-size:0.6875rem;">${scenLinksFromNames(r.scenario_name, scenMap) || '기록 없음'}</div></td>
+                <td>${by}<div class="text-muted" style="font-size:var(--fs-xs);">${scenLinksFromNames(r.scenario_name, scenMap) || '기록 없음'}</div></td>
             </tr>`;
         }).join('')}</tbody></table>` : '<p class="text-muted">아직 게시된 답변이 없습니다</p>';
     box.innerHTML = `
         <div class="card">
             <div class="card-header-row">
-                <h2>🛰️ 상품문의 자동답변 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">30분마다 수집 · AI가 시나리오를 재료로 답변 작성(재료에 없는 내용은 SKIP) · 나머지는 아래에서 직접</span></h2>
+                <h2><i data-ic=link></i> 상품문의 자동답변 <span class="text-muted" style="font-size:var(--fs-sm); font-weight:400;">30분마다 수집 · AI가 시나리오를 재료로 답변 작성(재료에 없는 내용은 SKIP) · 나머지는 아래에서 직접</span></h2>
                 <div style="display:flex; gap:10px; align-items:center;">
                     ${toggle}
-                    <button class="btn-sm btn-outline" onclick="renderQnaTab()">🔄 새로고침</button>
+                    <button class="btn-sm btn-outline" onclick="renderQnaTab()"><i data-ic=refresh></i> 새로고침</button>
                 </div>
             </div>
             <div class="sch-brief" style="margin:4px 0 12px;">
-                <span class="sch-b-chip">✍️ 대기 <b>${pending.length}건</b></span>
-                <span class="sch-b-chip">✅ 게시·답변됨 <b>${done.length}건</b></span>
-                <span style="color:var(--text-mid,#667085); font-size:0.75rem;">게시된 답변 수정·삭제는 판매자센터에서 해주세요</span>
+                <span class="sch-b-chip"><i data-ic=pen></i> 대기 <b>${pending.length}건</b></span>
+                <span class="sch-b-chip"><i data-ic=check></i> 게시·답변됨 <b>${done.length}건</b></span>
+                <span style="color:var(--text-mid,#667085); font-size:var(--fs-xs);">게시된 답변 수정·삭제는 판매자센터에서 해주세요</span>
             </div>
-            <h3 style="font-size:0.875rem; margin:6px 0;">✍️ 직원 답변 필요</h3>
+            <h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=pen></i> 직원 답변 필요</h3>
             ${pendingHtml}
-            <h3 style="font-size:0.875rem; margin:14px 0 6px;">✅ 게시·답변 완료 <span class="text-muted" style="font-size:0.75rem; font-weight:400;">(매일 자동 게시분을 확인해주세요)</span></h3>
+            <h3 style="font-size:var(--fs-md); margin:14px 0 6px;"><i data-ic=check></i> 게시·답변 완료 <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(매일 자동 게시분을 확인해주세요)</span></h3>
             <div class="table-scroll-wrapper">${doneHtml}</div>
         </div>`;
 }
@@ -11752,7 +11768,7 @@ function qnaClipHtml(text) {
     if (t.length <= 60) return `<div style="white-space:pre-wrap;">${aoEsc(t)}</div>`;
     return `<div onclick="qnaClipToggle(this)" style="cursor:pointer;" title="누르면 전체 보기/접기">
         <div class="qna-clip">${aoEsc(t)}</div>
-        <div class="qna-clip-hint" style="color:var(--primary,#4f46e5); font-size:0.6875rem; margin-top:3px;">▼ 눌러서 전체 보기</div>
+        <div class="qna-clip-hint" style="color:var(--primary,#4f46e5); font-size:var(--fs-xs); margin-top:3px;">▼ 눌러서 전체 보기</div>
     </div>`;
 }
 window.qnaClipToggle = function(el) {
@@ -11832,33 +11848,33 @@ function drawBotProducts() {
         const cnt = s => list.filter(p => p.status === s).length;
         const parts = [['준비중', '가격 입력 필요'], ['판매중', '판매중'], ['품절', '품절'], ['시즌종료', '시즌종료']]
             .filter(([s]) => cnt(s)).map(([s, l]) => `${l} ${cnt(s)}`);
-        return `<tr class="bp-group"><td colspan="7" style="background:var(--bg,#F2F3F5); font-weight:700; padding:10px 12px;">${escapeHtml(g)} <span style="font-weight:500; color:var(--text-mid,#667085); font-size:0.75rem; margin-left:6px;">${list.length}개 · ${parts.join(' · ')}</span></td></tr>`;
+        return `<tr class="bp-group"><td colspan="7" style="background:var(--bg,#F2F3F5); font-weight:700; padding:10px 12px;">${escapeHtml(g)} <span style="font-weight:500; color:var(--text-mid,#667085); font-size:var(--fs-xs); margin-left:6px;">${list.length}개 · ${parts.join(' · ')}</span></td></tr>`;
     };
     // 지시 #152: 행 일괄 저장(변경 행만 활성)·예약발송 토글(O일 때만 날짜칸)·안내문 펼치기
     const bpRow = p => `
         <tr id="botprod-row-${p.id}">
-            <td>${escapeHtml(p.name)}${p.status === '준비중' ? ' <span class="pill pill-wait" style="font-size:0.6875rem;">가격 미세팅 · 봇 미노출</span>' : ''}${p.naver_product_no ? `<div style="font-size:0.6875rem; color:var(--text-muted,#888); margin-top:2px;">🛰️ 네이버 ${p.naver_product_no}</div>` : ''}</td>
+            <td>${escapeHtml(p.name)}${p.status === '준비중' ? ' <span class="pill pill-wait" style="font-size:var(--fs-xs);">가격 미세팅 · 봇 미노출</span>' : ''}${p.naver_product_no ? `<div style="font-size:var(--fs-xs); color:var(--text-muted,#888); margin-top:2px;"><i data-ic=link></i> 네이버 ${p.naver_product_no}</div>` : ''}</td>
             <td class="bp-st" style="white-space:nowrap;">${BOTPROD_STATUSES.map(s =>
                 `<button class="btn-sm ${p.status === s ? 'btn-primary' : 'btn-outline'}" data-bp-status="${s}" onclick="pickBotProdStatus(${p.id}, '${s}')">${s}</button>`).join(' ')}</td>
             <td class="bp-price"><input type="text" id="botprod-price-${p.id}" value="${escapeHtml(p.price || '')}" placeholder="가격" oninput="markBotProdDirty(${p.id})" style="width:110px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></td>
             <td style="white-space:nowrap;">${(() => {   /* 지시 #156→#160: 단계형 뱃지 — ✅ 전부 준비 / 🔵 주문톡 OK·발송안내문 필요(정상 중간 상태) / ⚠️ 실제 결함만 / 회색 발송 대상 아님 */
                 const hasGuide = !!String(p.shipping_guide || '').trim();
-                if (!BOTPROD_STATUSES.includes(p.status)) return `<span class="pill" style="background:#FDECEA; color:#C0392B; font-size:0.6875rem; cursor:help;" title="상태값 이상(${escapeHtml(String(p.status))}) — 주문 알림톡 처리 불가, 상태를 다시 지정해주세요">⚠️ 미설정</span>`;
-                if (p.status !== '판매중') return `<span class="pill" style="background:#EEF0F4; color:#767A83; font-size:0.6875rem; cursor:help;" title="판매중이 아니라 주문·알림톡 발송 대상이 아닙니다 (판매중 전환 시 자동 판정)">— 발송 대상 아님</span>`;
-                if (!hasGuide) return `<span class="pill" style="background:#EAF1FD; color:#1D5BBF; font-size:0.6875rem; cursor:help;" title="주문완료 알림톡(승인 템플릿)은 정상 발송되는 상태입니다. 발송 시점 안내문(LMS·발송안내 알림톡 재료)이 아직 없습니다${p.reserve_ship_start ? ' — 예약 상품은 시즌 전 정상, 발송 시작 전까지 안내문 입력 권장' : ''}">🔵 주문톡 OK · 발송안내문 필요</span>`;
-                return `<span class="pill" style="background:#E8F8EF; color:#1E8E4E; font-size:0.6875rem;" title="주문·발송 알림톡 전부 준비 완료 (승인 템플릿 자동 발송)">✅ 알림톡 템플릿 설정완료</span>`;
+                if (!BOTPROD_STATUSES.includes(p.status)) return `<span class="pill" style="background:#FDECEA; color:#C0392B; font-size:var(--fs-xs); cursor:help;" title="상태값 이상(${escapeHtml(String(p.status))}) — 주문 알림톡 처리 불가, 상태를 다시 지정해주세요"><i data-ic=warn></i> 미설정</span>`;
+                if (p.status !== '판매중') return `<span class="pill" style="background:#EEF0F4; color:#767A83; font-size:var(--fs-xs); cursor:help;" title="판매중이 아니라 주문·알림톡 발송 대상이 아닙니다 (판매중 전환 시 자동 판정)">— 발송 대상 아님</span>`;
+                if (!hasGuide) return `<span class="pill" style="background:#EAF1FD; color:#1D5BBF; font-size:var(--fs-xs); cursor:help;" title="주문완료 알림톡(승인 템플릿)은 정상 발송되는 상태입니다. 발송 시점 안내문(LMS·발송안내 알림톡 재료)이 아직 없습니다${p.reserve_ship_start ? ' — 예약 상품은 시즌 전 정상, 발송 시작 전까지 안내문 입력 권장' : ''}"><i data-ic=dot-info></i> 주문톡 OK · 발송안내문 필요</span>`;
+                return `<span class="pill" style="background:#E8F8EF; color:#1E8E4E; font-size:var(--fs-xs);" title="주문·발송 알림톡 전부 준비 완료 (승인 템플릿 자동 발송)"><i data-ic=check></i> 알림톡 템플릿 설정완료</span>`;
             })()}</td>
             <td>
-                <textarea id="botprod-guide-${p.id}" rows="2" placeholder="발송 안내문 (LMS 장문 — 먹는법·보관법. {{내일요일}}·{{모레요일}} = 발송 시 요일 자동 치환)" oninput="markBotProdDirty(${p.id})" style="width:230px; min-width:180px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(p.shipping_guide || '')}</textarea>
-                <button class="btn-sm btn-outline" onclick="toggleBotProdMore('botprod-guide-${p.id}', this)" style="vertical-align:top; font-size:0.6875rem;">펼치기</button>
+                <textarea id="botprod-guide-${p.id}" rows="2" placeholder="발송 안내문 (LMS 장문 — 먹는법·보관법. {{내일요일}}·{{모레요일}} = 발송 시 요일 자동 치환)" oninput="markBotProdDirty(${p.id})" style="width:230px; min-width:180px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:var(--fs-xs); resize:vertical;">${escapeHtml(p.shipping_guide || '')}</textarea>
+                <button class="btn-sm btn-outline" onclick="toggleBotProdMore('botprod-guide-${p.id}', this)" style="vertical-align:top; font-size:var(--fs-xs);">펼치기</button>
             </td>
             <td style="white-space:nowrap;">
-                <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
+                <label style="display:inline-flex; align-items:center; gap:4px; font-size:var(--fs-xs); cursor:pointer;">
                     <input type="checkbox" id="botprod-rsvon-${p.id}" ${p.reserve_ship_start ? 'checked' : ''} onchange="toggleBotProdReserve(${p.id})"> 예약발송
                 </label>
                 <input type="text" id="botprod-rss-${p.id}" class="akm-date" value="${escapeHtml(p.reserve_ship_start ? String(p.reserve_ship_start).slice(0, 10) : '')}" placeholder="날짜 선택" readonly autocomplete="off"
                     oninput="markBotProdDirty(${p.id})" onchange="markBotProdDirty(${p.id})"
-                    style="width:105px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.75rem; cursor:pointer; ${p.reserve_ship_start ? '' : 'display:none;'}">
+                    style="width:105px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:var(--fs-xs); cursor:pointer; ${p.reserve_ship_start ? '' : 'display:none;'}">
             </td>
             <td style="white-space:nowrap;">
                 <button class="btn-sm btn-outline" id="botprod-save-${p.id}" onclick="saveBotProdRow(${p.id})" disabled style="opacity:.45;">저장</button>
@@ -11867,9 +11883,9 @@ function drawBotProducts() {
         </tr>`;
     const rows = bpOrdered.map(([g, list]) => bpHead(g, list) + list.map(bpRow).join('')).join('');
     document.getElementById('botprod-list').innerHTML = `
-        <table class="data-table"><thead><tr><th>품목명</th><th>상태</th><th>가격</th><th>📨 알림톡</th><th>📦 발송 안내문(LMS)</th><th>📅 예약발송 여부</th><th></th></tr></thead>
+        <table class="data-table"><thead><tr><th>품목명</th><th>상태</th><th>가격</th><th><i data-ic=send></i> 알림톡</th><th><i data-ic=package></i> 발송 안내문(LMS)</th><th><i data-ic=calendar></i> 예약발송 여부</th><th></th></tr></thead>
         <tbody>${rows || `<tr class="empty-row"><td colspan="7">${!botProducts.length ? '등록된 품목이 없습니다.' : q ? '찾는 품목이 없어요. 글자를 줄여서 다시 찾아 보세요.' : `「${escapeHtml(bpFilter)}」 품목이 없어요.`}</td></tr>`}</tbody></table>
-        <p class="text-muted" style="font-size:0.75rem; margin-top:6px;">📨 알림톡: 카카오 승인 템플릿(알리고)으로만 발송되므로 품목별 문구 입력이 아니라 준비 상태 뱃지로 표시 — ⚠️ 미설정에 마우스를 올리면 미비 항목이 보입니다. · 📦 발송 안내문: 발송 시점에 문자(LMS)로 나갈 장문 안내(먹는법·보관법 — {{내일요일}}·{{모레요일}}은 발송 시 요일로 자동 치환). · 📅 예약발송(#152): 체크하면 날짜칸이 열리고, 주문 알림톡에 "N월 N일부터 순차 발송 예정"으로 들어갑니다. 체크 해제 = 일반 자동 발송일 계산으로 복귀. · 변경한 행만 [저장] 버튼이 켜지며, 행의 상태·가격·안내문·예약발송이 한 번에 저장됩니다.</p>`;
+        <p class="text-muted" style="font-size:var(--fs-xs); margin-top:6px;"><i data-ic=send></i> 알림톡: 카카오 승인 템플릿(알리고)으로만 발송되므로 품목별 문구 입력이 아니라 준비 상태 뱃지로 표시 — <i data-ic=warn></i> 미설정에 마우스를 올리면 미비 항목이 보입니다. · <i data-ic=package></i> 발송 안내문: 발송 시점에 문자(LMS)로 나갈 장문 안내(먹는법·보관법 — {{내일요일}}·{{모레요일}}은 발송 시 요일로 자동 치환). · <i data-ic=calendar></i> 예약발송(#152): 체크하면 날짜칸이 열리고, 주문 알림톡에 "N월 N일부터 순차 발송 예정"으로 들어갑니다. 체크 해제 = 일반 자동 발송일 계산으로 복귀. · 변경한 행만 [저장] 버튼이 켜지며, 행의 상태·가격·안내문·예약발송이 한 번에 저장됩니다.</p>`;
 }
 // --- 📬 알림 발송 이력 통합 (지시 #176) — 한 줄 = 한 주문. 주문안내·발송안내 두 칸이 각각 채워짐 ---
 //     구 2화면(#92 주문 알림톡·발주확인 이력 / #76 발송 안내 이력) 기능 전수 흡수: 발주확인 표기·수기 처리 필요만(→실패·보류 필터)·
@@ -11896,14 +11912,14 @@ function nlogRecvHtml(r) {
     const isBad = r.k_status === 'bad-tel' || r.l_status === 'bad-tel' || akmIsBadTelStr(r.receiver_full);
     const isGift = r.k_status === 'gift-masked' || r.l_status === 'gift-masked' || /[*]/.test(String(r.receiver_full || ''));
     const main = cpSafeTel
-        ? `${escapeHtml(cpSafeTel)} <span class="pill" style="background:#EEF1F6; color:#5A616B; font-size:0.6875rem;">🛡️ 안심번호</span>`
-        : isBad ? `<span class="pill" style="background:var(--bg,#F2F3F5); color:var(--text-mid,#667085); font-size:0.6875rem;">📵 번호 오류 (유선)</span>`
-        : isGift ? `<span class="pill" style="background:var(--bg,#F2F3F5); color:var(--text-mid,#667085); font-size:0.6875rem;">🎁 선물하기 (번호 비공개)</span>`
+        ? `${escapeHtml(cpSafeTel)} <span class="pill" style="background:#EEF1F6; color:#5A616B; font-size:var(--fs-xs);"><i data-ic=shield></i> 안심번호</span>`
+        : isBad ? `<span class="pill" style="background:var(--bg,#F2F3F5); color:var(--text-mid,#667085); font-size:var(--fs-xs);"><i data-ic=phone-off></i> 번호 오류 (유선)</span>`
+        : isGift ? `<span class="pill" style="background:var(--bg,#F2F3F5); color:var(--text-mid,#667085); font-size:var(--fs-xs);"><i data-ic=gift></i> 선물하기 (번호 비공개)</span>`
         : escapeHtml(r.receiver_full || r.receiver_masked || '-');
     /* 지시 #193 C: *** 건 = 경고 뱃지 + [재조회] — 종전 조건 그대로 */
     const addon = (cpSafeTel || isBad || isGift) ? '' : (r.receiver_full ? '' : (r.receiver_masked === '***'
-        ? `<div style="margin-top:3px;"><span class="pill" style="background:#FDECEA; color:var(--danger,#F04438); font-size:0.6875rem;">⚠️ 수동 연락 필요</span>
-             <button class="btn-sm btn-outline" style="margin-left:4px; padding:2px 8px; font-size:0.6875rem;" onclick="retryReceiverTel('${escapeHtml(r.order_key || '')}', this)">재조회</button></div>`
+        ? `<div style="margin-top:3px;"><span class="pill" style="background:#FDECEA; color:var(--danger,#F04438); font-size:var(--fs-xs);"><i data-ic=warn></i> 수동 연락 필요</span>
+             <button class="btn-sm btn-outline" style="margin-left:4px; padding:2px 8px; font-size:var(--fs-xs);" onclick="retryReceiverTel('${escapeHtml(r.order_key || '')}', this)">재조회</button></div>`
         : ''));
     return main + addon;
 }
@@ -11982,14 +11998,14 @@ async function renderNotifyLogs(opts) {
         const resendLabel = !resend ? '' : ((kind === 'order' && row.k_backfill)
             ? (resend > 1 ? `소급 발송 · 재발송 ${resend - 1}회` : '소급 발송')
             : `재발송 ${resend}회`);
-        const badge = (bg, color, text, extra) => `<span class="pill" style="background:${bg}; color:${color}; font-size:0.6875rem;"${tip}>${text}</span>${extra || ''}${resendLabel ? `<span class="text-muted" style="font-size:0.6875rem; margin-left:4px;">${resendLabel}</span>` : ''}`;
+        const badge = (bg, color, text, extra) => `<span class="pill" style="background:${bg}; color:${color}; font-size:var(--fs-xs);"${tip}>${text}</span>${extra || ''}${resendLabel ? `<span class="text-muted" style="font-size:var(--fs-xs); margin-left:4px;">${resendLabel}</span>` : ''}`;
         if (!st) {   // 미도래 — 예약 상품이면 안내 문구로 구분
             if (kind === 'ship') {
                 const reserve = /순차 발송|시즌 시작/.test(row.k_message || '');
                 const when = (String(row.k_message || '').match(/(\d{1,2}월 \d{1,2}일)부터 순차/) || [])[1];
-                return `<span class="text-muted" style="font-size:0.75rem;">— ${reserve ? (when ? when + ' 발송 예정' : '시즌 발송 예정') : '발송 전'}</span>`;
+                return `<span class="text-muted" style="font-size:var(--fs-xs);">— ${reserve ? (when ? when + ' 발송 예정' : '시즌 발송 예정') : '발송 전'}</span>`;
             }
-            return '<span class="text-muted" style="font-size:0.75rem;">— 기록 없음</span>';
+            return '<span class="text-muted" style="font-size:var(--fs-xs);">— 기록 없음</span>';
         }
         if (st === 'hold-0809') {
             // 지시 #198: 그 주문의 **발송안내가 이미 나갔으면** 주문안내는 보낼 이유가 없다
@@ -12025,7 +12041,7 @@ async function renderNotifyLogs(opts) {
         const k = String(row.order_key || '');
         const m = k.startsWith('c24:') ? ['🏠 자사몰', '#EEF2FF', '#4F46E5'] : k.startsWith('cp:') ? ['🛍️ 쿠팡', '#FDF3E2', '#B26A00'] : k.startsWith('join:') ? ['👋 가입', '#FDF2F8', '#BE185D']
             : /^coupon(-exp)?:/.test(k) ? ['🎡 룰렛', '#FFF7E6', '#B45309'] : row.store === 'biz' ? ['🛒 네이버 직영몰', '#E8F8EF', '#1E8E4E'] : ['🛒 네이버', '#E8F8EF', '#1E8E4E'];   /* #467 · #1198 직영몰 = 서버가 등록부로 붙인 store 'biz'(글로만 구분 · 필터는 「네이버」에 같이) */
-        return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:0.6875rem; white-space:nowrap;">${m[0]}</span>`;
+        return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:var(--fs-xs); white-space:nowrap;">${m[0]}</span>`;
     };
     /* 지시 #405(대표): [발주확인] 컬럼 폐지 — 주문안내 발송 성공 = 발주확인 완료가 원칙이라 정상 건 표기는 불요.
        단, 예외(발주확인 실패·수기 필요)만은 놓치면 실물 사고라 주문안내 칸에 경고 뱃지로 유지(실패·보류 필터도 이 상태를 계속 잡는다). */
@@ -12034,14 +12050,14 @@ async function renderNotifyLogs(opts) {
         /* 지시 #405: 문면은 각 칸(주문안내/발송안내) 아래에서 바로 펼쳐본다 — 우측 [문면] 컬럼 폐지.
            구 [문면] 컬럼의 [발송안내 수동 재발송] 버튼은 기능 유지: 발송안내 문면이 있으면 그 안에,
            아직 발송 전이면(주문안내 문면 안에 '수동 발송'으로) — 기능 삭제 없음(confirm 가드는 sendLmsGuide 내장). */
-        const msgDetails = (label, text, extraHtml) => `<details style="margin-top:4px;"><summary style="cursor:pointer; font-size:0.71875rem; color:var(--text-mid,#667085);">📄 문면 보기</summary><div class="text-muted" style="font-size:0.6875rem; margin:4px 0 2px;">${label}</div><pre style="white-space:pre-wrap; font:inherit; font-size:0.75rem; margin:0; max-width:360px;">${escapeHtml(text)}</pre>${extraHtml || ''}</details>`;
+        const msgDetails = (label, text, extraHtml) => `<details style="margin-top:4px;"><summary style="cursor:pointer; font-size:var(--fs-xs); color:var(--text-mid,#667085);"><i data-ic=file></i> 문면 보기</summary><div class="text-muted" style="font-size:var(--fs-xs); margin:4px 0 2px;">${label}</div><pre style="white-space:pre-wrap; font:inherit; font-size:var(--fs-xs); margin:0; max-width:360px;">${escapeHtml(text)}</pre>${extraHtml || ''}</details>`;
         const resendBtn = (label) => r.order_key ? `<button class="btn-sm btn-outline" style="margin-top:6px;" onclick="sendLmsGuide('${escapeHtml(r.order_key)}')">${label}</button>` : '';
         const kMsg = r.k_message ? msgDetails(`${kl[0]}${kl[1] ? ' · 템플릿 ' + kl[1] : ''}`, r.k_message, r.l_message ? '' : resendBtn('발송안내 수동 발송')) : '';
         const lMsg = r.l_message ? msgDetails('발송안내 · 템플릿 UK_5756 (알림톡 우선 → 실패 시 문자 대체)', r.l_message, resendBtn('발송안내 수동 재발송')) : '';   /* #414 */
         const cfWarn = (r.confirm_status === 'failed' || r.confirm_status === 'manual-needed')
-            ? `<div style="margin-top:3px;"><span class="pill" style="background:#FDECEA; color:#C0392B; font-size:0.6875rem;" title="${escapeHtml(String(r.confirm_error || '').slice(0, 120))}">✍️ 발주확인 수기 필요</span></div>` : '';
+            ? `<div style="margin-top:3px;"><span class="pill" style="background:#FDECEA; color:#C0392B; font-size:var(--fs-xs);" title="${escapeHtml(String(r.confirm_error || '').slice(0, 120))}"><i data-ic=pen></i> 발주확인 수기 필요</span></div>` : '';
         /* #1434 선물하기 줄 = 자동 발주확인 결과를 배지 밑에 작은 글로(실패는 위 빨간 「수기 필요」 그대로 · 대기 글은 최근 14일 줄만) */
-        const giftNote = r.k_status !== 'gift-masked' ? '' : (t => t ? `<div class="text-muted" style="margin-top:3px; font-size:0.6875rem;">${t}</div>` : '')(
+        const giftNote = r.k_status !== 'gift-masked' ? '' : (t => t ? `<div class="text-muted" style="margin-top:3px; font-size:var(--fs-xs);">${t}</div>` : '')(
             r.confirm_status === 'confirmed' ? '발주확인 자동 처리' : r.confirm_status === 'already' ? '발주확인 됨' : r.confirm_status === 'gift-canceled' ? '취소됨'
             : ((r.confirm_status === 'none' || r.confirm_status === 'gift-confirming') && Date.now() - new Date(r.at_main).getTime() < 14 * 86400000) ? '받는 분 주소 입력 대기' : '');
         /* #412: 수신 칸 로직은 nlogRecvHtml로 이동(후채움 패치가 같은 함수로 다시 그림 — #409 안심번호·#219·#199·#193 규칙 그대로) */
@@ -12052,7 +12068,7 @@ async function renderNotifyLogs(opts) {
             <td style="white-space:nowrap;">${chCell(r)}</td>
             <td style="white-space:nowrap;">${new Date(r.at_main).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
             <td class="nlog-buyer" style="white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.buyer_name || '')}">${escapeHtml(r.buyer_name || '-')}</td>
-            <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(r.product_name || '')}">${escapeHtml(r.product_name || '-')}${!r.k_id ? ('<div class="text-muted" style="font-size:0.6875rem;">' + (/^(c24|cp):/.test(String(r.order_key || '')) ? '알림톡 도입 전 주문 (발송 안내만)' : '주문 기록 밖 (발송만 감지)') + '</div>') : ''}</td>
+            <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(r.product_name || '')}">${escapeHtml(r.product_name || '-')}${!r.k_id ? ('<div class="text-muted" style="font-size:var(--fs-xs);">' + (/^(c24|cp):/.test(String(r.order_key || '')) ? '알림톡 도입 전 주문 (발송 안내만)' : '주문 기록 밖 (발송만 감지)') + '</div>') : ''}</td>
             <td class="nlog-recv" style="white-space:nowrap;">${nlogRecvHtml(r)}</td>
             <td>${cell(r, 'order')}${cfWarn}${giftNote}${kMsg}</td>
             <td>${cell(r, 'ship')}${lMsg}</td>
@@ -12066,11 +12082,11 @@ async function renderNotifyLogs(opts) {
         document.getElementById('nlogBulkBar')?.remove();
         if (rows) el.insertAdjacentHTML('beforebegin',
           `<div id="nlogBulkBar" style="display:none; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; background:var(--card-bg); border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); flex-wrap:wrap; position:sticky; top:8px; z-index:30; box-shadow:var(--shadow-md);">
-             <b style="font-size:0.8125rem;">선택 <span id="nlogSelCnt">0</span>건</b>
+             <b style="font-size:var(--fs-sm);">선택 <span id="nlogSelCnt">0</span>건</b>
              <button class="btn-sm btn-primary" onclick="nlogBulkSend('today', this)">보류 → 오늘 발송으로 안내</button>
              <button class="btn-sm btn-outline" onclick="nlogBulkSend('tomorrow', this)">보류 → 내일 발송으로 안내</button>
-             <span class="text-muted" style="font-size:0.71875rem;">💡 일괄 발송은 <b>⏸ 보류(8~9시)</b> 건에만 적용돼요 — 보류가 아닌 건은 자동으로 건너뜁니다</span>
-             <button class="btn-sm btn-outline" style="color:var(--danger,#F04438); border-color:var(--danger,#F04438); margin-left:auto;" onclick="nlogBulkDelete(this)">🗑 선택 삭제</button>
+             <span class="text-muted" style="font-size:var(--fs-xs);"><i data-ic=bulb></i> 일괄 발송은 <b><i data-ic=pause></i> 보류(8~9시)</b> 건에만 적용돼요 — 보류가 아닌 건은 자동으로 건너뜁니다</span>
+             <button class="btn-sm btn-outline" style="color:var(--danger,#F04438); border-color:var(--danger,#F04438); margin-left:auto;" onclick="nlogBulkDelete(this)"><i data-ic=trash></i> 선택 삭제</button>
            </div>`);
         el.innerHTML = rows
         ? `<table class="data-table"><thead><tr><th style="width:30px; text-align:center;"><input type="checkbox" id="nlogChkAll" onchange="nlogToggleAll(this)"></th><th>플랫폼</th><th>일시(주문)</th><th>구매자</th><th>품목</th><th>수신</th><th>주문안내</th><th>발송안내</th></tr></thead><tbody>${rows}</tbody></table>`
@@ -12100,7 +12116,7 @@ function renderNotifyMoreBtn() {
     if (!notifyLogTotal) { box.innerHTML = ''; return; }
     box.innerHTML = notifyLogShown < notifyLogTotal
         ? `<button class="btn-outline btn-sm" id="btn-notify-log-more">더보기 (${notifyLogShown} / ${notifyLogTotal}건)</button>`
-        : `<span class="text-muted" style="font-size:0.78125rem;">모두 표시됨 (${notifyLogShown} / ${notifyLogTotal}건)</span>`;
+        : `<span class="text-muted" style="font-size:var(--fs-xs);">모두 표시됨 (${notifyLogShown} / ${notifyLogTotal}건)</span>`;
     const b = document.getElementById('btn-notify-log-more');   // 매 렌더마다 새 노드 — 여기서 즉시 바인딩(detached 노드 참조 금지)
     if (b) b.addEventListener('click', () => {
         b.disabled = true; b.textContent = '불러오는 중...';
@@ -12208,13 +12224,13 @@ function drawSeasonKnowledge() {
         const sn = r.sell_now || null, n = (sn && typeof sn.match === 'number') ? sn.match : null;
         const color = (sn && n === 0) ? '#D97706' : '#5F9E1F';
         const txt = `판매 연동 · ${skRuleName[r.sell_rule] || '규칙 없음'} · ${(r.sell_match || '(매칭 글 없음)').split('|').join(' / ')}` + (n !== null ? ` · 판매중 매칭 ${n}건` : '') + ((sn && sn.hidden) ? ' · 지금 빠짐' : '');
-        return `<div style="margin-top:4px;"><span class="pill" style="font-size:0.65625rem; background:${color}; color:#fff;" title="판매현황 「판매중」 상품 이름 기준(#836)">${escapeHtml(txt)}</span></div>`;
+        return `<div style="margin-top:4px;"><span class="pill" style="font-size:var(--fs-xs); background:${color}; color:#fff;" title="판매현황 「판매중」 상품 이름 기준(#836)">${escapeHtml(txt)}</span></div>`;
     };
     const skSellEdit = r => `
                 <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; align-items:center;" title="#836 판매 연동: 판매현황 「판매중」 상품 이름에 들어가는 낱말 · 여러 개는 | 로 · 예: 타이벡 / 노지황금향 · 비우면 연동 없음">
-                    <span style="font-size:0.71875rem; font-weight:700; color:var(--text-mid,#667085);">판매 연동</span>
-                    <input type="text" id="sk-sell-${r.id}" value="${escapeHtml(r.sell_match || '')}" placeholder="판매중 상품 이름 낱말(예: 타이벡 · 여러 개는 |)" autocomplete="off" style="width:190px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:0.75rem;${skTouch}">
-                    <select id="sk-rule-${r.id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:0.75rem;${skTouch}">
+                    <span style="font-size:var(--fs-xs); font-weight:700; color:var(--text-mid,#667085);">판매 연동</span>
+                    <input type="text" id="sk-sell-${r.id}" value="${escapeHtml(r.sell_match || '')}" placeholder="판매중 상품 이름 낱말(예: 타이벡 · 여러 개는 |)" autocomplete="off" style="width:190px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:var(--fs-xs);${skTouch}">
+                    <select id="sk-rule-${r.id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:var(--fs-xs);${skTouch}">
                         <option value=""${!r.sell_rule ? ' selected' : ''}>연동 없음</option>
                         <option value="hide_when_selling"${r.sell_rule === 'hide_when_selling' ? ' selected' : ''}>판매중이면 이 행 숨김</option>
                         <option value="only_when_selling"${r.sell_rule === 'only_when_selling' ? ' selected' : ''}>판매중일 때만 이 행 사용</option>
@@ -12222,7 +12238,7 @@ function drawSeasonKnowledge() {
                 </div>`;
     const rows = skShown.map(r => {
         const now = inR(md, r.start_md, r.end_md);
-        const itemCell = `${now ? '<span class="pill" style="font-size:0.625rem; background:#8CC63E; color:#fff;">오늘 적용 중</span> ' : ''}${escapeHtml(r.item_key)}`;
+        const itemCell = `${now ? '<span class="pill" style="font-size:var(--fs-xs); background:#8CC63E; color:#fff;">오늘 적용 중</span> ' : ''}${escapeHtml(r.item_key)}`;
         if (skEditingId === r.id) {
             const p = skLabelParse(r.label);
             return `
@@ -12233,7 +12249,7 @@ function drawSeasonKnowledge() {
                 <input type="text" class="akm-md" id="sk-start-${r.id}" value="${skMdShow(r.start_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm);"> ~
                 <input type="text" class="akm-md" id="sk-end-${r.id}" value="${skMdShow(r.end_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm);">
             </td>
-            <td><textarea id="sk-know-${r.id}" rows="3" style="width:300px; min-width:220px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(r.knowledge)}</textarea>${skSellEdit(r)}</td>
+            <td><textarea id="sk-know-${r.id}" rows="3" style="width:300px; min-width:220px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:var(--fs-xs); resize:vertical;">${escapeHtml(r.knowledge)}</textarea>${skSellEdit(r)}</td>
             <td style="white-space:nowrap;">
                 <button class="btn-sm btn-primary" onclick="saveSeasonKnow(${r.id})">저장</button>
                 <button class="btn-sm btn-outline" onclick="cancelSeasonKnow()">취소</button>
@@ -12245,7 +12261,7 @@ function drawSeasonKnowledge() {
             <td style="white-space:nowrap;">${itemCell}</td>
             <td style="white-space:nowrap;">${escapeHtml(r.label)}</td>
             <td style="white-space:nowrap;" class="num">${skMdShow(r.start_md)} ~ ${skMdShow(r.end_md)}</td>
-            <td style="max-width:340px; font-size:0.75rem; line-height:1.5;">${escapeHtml(r.knowledge)}${skSellBadge(r)}</td>
+            <td style="max-width:340px; font-size:var(--fs-xs); line-height:1.5;">${escapeHtml(r.knowledge)}${skSellBadge(r)}</td>
             <td style="white-space:nowrap;">
                 <button class="btn-sm btn-outline" onclick="editSeasonKnow(${r.id})">수정</button>
                 <button class="btn-sm btn-outline" style="color:#c0392b;" onclick="deleteSeasonKnow(${r.id})">삭제</button>
@@ -12254,7 +12270,7 @@ function drawSeasonKnowledge() {
     }).join('');
     el.innerHTML = rows
         ? `<table class="data-table"><thead><tr><th>품목</th><th>구간</th><th>기간(월/일 — 매년 반복)</th><th>이 시기의 맛·상태·안내</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-           <p class="text-muted" style="font-size:0.75rem; margin-top:6px;">초록 행 = 오늘 날짜 구간 (지금 AI 답변에 들어가는 내용). [수정] → 날짜 칸 클릭 시 월/일 달력. 저장 즉시 3채널 반영(톡톡은 봇 캐시 최대 5분). 「판매 연동」 = 판매현황 판매중 상품 이름에 들어가는 낱말(여러 개는 | 로 · 예: 타이벡 / 노지황금향 · 공백 무시)이 맞으면 규칙대로 이 행을 넣거나 빼요(예: 타이벡 「오픈 예정」 행에 낱말 타이벡 + 판매중이면 숨김 → 타이벡 판매현황 행이 생기는 날 예정 글이 저절로 빠짐).</p>`
+           <p class="text-muted" style="font-size:var(--fs-xs); margin-top:6px;">초록 행 = 오늘 날짜 구간 (지금 AI 답변에 들어가는 내용). [수정] → 날짜 칸 클릭 시 월/일 달력. 저장 즉시 3채널 반영(톡톡은 봇 캐시 최대 5분). 「판매 연동」 = 판매현황 판매중 상품 이름에 들어가는 낱말(여러 개는 | 로 · 예: 타이벡 / 노지황금향 · 공백 무시)이 맞으면 규칙대로 이 행을 넣거나 빼요(예: 타이벡 「오픈 예정」 행에 낱말 타이벡 + 판매중이면 숨김 → 타이벡 판매현황 행이 생기는 날 예정 글이 저절로 빠짐).</p>`
         : `<p class="text-muted">${mq && skRows.length ? '찾는 글이 든 기간 글이 없어요.' : '등록된 시기 지식이 없습니다.'}</p>`;
 }
 // ── #1110 답변 재료 머리: 찾기 · [늘 쓰는 글 n][기간 있는 글 n · 오늘 적용 n] · 사용 설정(자동 등록 스위치) ──
@@ -12633,7 +12649,7 @@ async function renderSeasonWaitlist() {
         const trs = rows.map(r => `
             <tr>
                 <td style="white-space:nowrap; font-variant-numeric:tabular-nums; padding-left:12px; padding-right:12px;">${escapeHtml(fmtWaitTel(r.contact))}</td>
-                ${withItem ? `<td style="white-space:nowrap; max-width:180px; overflow:hidden; text-overflow:ellipsis; font-size:0.75rem; color:var(--text-mid,#667085);" title="${escapeHtml(r.item || '')}">${escapeHtml(r.item || '')}</td>` : ''}
+                ${withItem ? `<td style="white-space:nowrap; max-width:180px; overflow:hidden; text-overflow:ellipsis; font-size:var(--fs-xs); color:var(--text-mid,#667085);" title="${escapeHtml(r.item || '')}">${escapeHtml(r.item || '')}</td>` : ''}
                 <td style="white-space:nowrap; padding-left:10px; padding-right:10px;">${escapeHtml(r.memo || '')}</td>
                 <td style="white-space:nowrap;">${sentCell(r)}</td>
                 <td style="white-space:nowrap;">${akmDate(r.created_at)}</td>
@@ -12641,7 +12657,7 @@ async function renderSeasonWaitlist() {
             </tr>`).join('');
         return `<div class="season-wait-group" style="margin-bottom:14px; border:1px solid var(--card-border,#E4E7EC); border-radius:var(--r-lg); overflow:hidden;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 12px; background:var(--bg,#F5F6F8);">
-                <strong style="flex:1 1 160px; min-width:0; word-break:keep-all;">${escapeHtml(title)}${sub ? `<span style="display:block; font-size:0.71875rem; font-weight:600; color:var(--text-mid,#667085); margin-top:2px; word-break:keep-all;">${escapeHtml(sub)}</span>` : ''}</strong>
+                <strong style="flex:1 1 160px; min-width:0; word-break:keep-all;">${escapeHtml(title)}${sub ? `<span style="display:block; font-size:var(--fs-xs); font-weight:600; color:var(--text-mid,#667085); margin-top:2px; word-break:keep-all;">${escapeHtml(sub)}</span>` : ''}</strong>
                 <span class="pill pill-wait">미발송 ${pending}</span><span class="pill pill-ok">발송 ${sent}</span>${skipped ? `<span class="pill pill-off">안 보냄 ${skipped}</span>` : ''}
                 ${btns}
             </div>
@@ -12664,13 +12680,13 @@ window.seasonWaitPreview = async function(item) {
     const ov = document.createElement('div');
     ov.className = 'modal-overlay akm-notice akm-season-pv';
     ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="max-width:560px;">
-        <h3 class="sw-pv-title" style="margin:0 0 8px; font-size:0.9375rem; word-break:keep-all;"></h3>
+        <h3 class="sw-pv-title" style="margin:0 0 8px; font-size:var(--fs-lg); word-break:keep-all;"></h3>
         <p class="akm-notice-msg sw-pv-head" style="white-space:pre-wrap; margin:0;"></p>
         <div class="sw-tpl" ${canEdit ? '' : 'hidden'}>
-            <label style="display:block; font-size:0.78125rem; font-weight:800; margin:12px 0 4px;">문구 <span class="sw-tpl-src" style="font-weight:600; color:var(--text-mid,#667085);"></span></label>
+            <label style="display:block; font-size:var(--fs-xs); font-weight:800; margin:12px 0 4px;">문구 <span class="sw-tpl-src" style="font-weight:600; color:var(--text-mid,#667085);"></span></label>
             <textarea class="form-input sw-tpl-text" rows="7" style="width:100%; box-sizing:border-box; white-space:pre-wrap; line-height:1.5;"></textarea>
-            <p style="font-size:0.75rem; color:var(--text-mid,#667085); margin:6px 0 0; line-height:1.5;">문자(LMS)라 자유롭게 · 이모지는 자동 삭제 · {item} = 품목 이름 · 비우고 저장하면 기본 문구로 돌아가요</p>
-            <p class="sw-tpl-more" style="font-size:0.75rem; color:var(--text-mid,#667085); margin:6px 0 0; white-space:pre-wrap;" hidden></p>
+            <p style="font-size:var(--fs-xs); color:var(--text-mid,#667085); margin:6px 0 0; line-height:1.5;">문자(LMS)라 자유롭게 · 이모지는 자동 삭제 · {item} = 품목 이름 · 비우고 저장하면 기본 문구로 돌아가요</p>
+            <p class="sw-tpl-more" style="font-size:var(--fs-xs); color:var(--text-mid,#667085); margin:6px 0 0; white-space:pre-wrap;" hidden></p>
         </div>
         <pre class="sw-pv-ro" ${canEdit ? 'hidden' : ''} style="white-space:pre-wrap; font:inherit; margin:10px 0 0; padding:10px 12px; background:var(--bg,#F5F6F8); border-radius:var(--r-md);"></pre>
         <div class="akm-notice-foot" style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px;">
@@ -12779,11 +12795,11 @@ async function renderShippingHolidays() {
     cal.innerHTML = `
     <div class="shcal-wrap">
       <div class="shcal-head">
-        <button class="btn-sm btn-outline" data-shcal-mv="-1">◀</button>
+        <button class="btn-sm btn-outline" data-shcal-mv="-1"><i data-ic=chev-l></i></button>
         <b>${y}년 ${m + 1}월</b>
-        <button class="btn-sm btn-outline" data-shcal-mv="1">▶</button>
+        <button class="btn-sm btn-outline" data-shcal-mv="1"><i data-ic=chev-r></i></button>
         <button class="btn-sm btn-outline" data-shcal-mv="0" style="margin-left:6px;">오늘</button>
-        <span class="shcal-hint" style="margin-left:auto;">👆 날짜를 누르면 편집 창이 열립니다 — 기간·구분(발송휴무·도착불가)·사유를 정해 저장하세요</span>
+        <span class="shcal-hint" style="margin-left:auto;"><i data-ic=pointer></i> 날짜를 누르면 편집 창이 열립니다 — 기간·구분(발송휴무·도착불가)·사유를 정해 저장하세요</span>
       </div>
       <div class="shcal-grid shcal-dow">${DAY_KO.map((x, i) => `<div class="shcal-dowc${i === 0 ? ' sun' : (i === 6 ? ' sat' : '')}">${x}</div>`).join('')}</div>
       <div class="shcal-grid">${cells}</div>
@@ -12801,24 +12817,24 @@ async function renderShippingHolidays() {
         .shcal-wrap{ border:1px solid var(--border,#ECEDF1); border-radius:var(--r-lg); padding:16px 18px 18px; background:var(--card-bg,#fff);
                      width:100%; box-shadow:var(--shadow-sm); }
         .shcal-head{ display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
-        .shcal-head b{ font-size:1.0625rem; }
+        .shcal-head b{ font-size:var(--fs-lg); }
         /* 지시 #180-A2: 조작 안내를 한눈에 — danger 토큰 기반 포인트(임의 색 신설 없음) */
-        .shcal-hint{ font-size:0.84375rem; font-weight:700; color:var(--danger,#F04438);
+        .shcal-hint{ font-size:var(--fs-sm); font-weight:700; color:var(--danger,#F04438);
                      background:#FDECEA; border:1px solid #F6C9C4; border-radius:var(--r-pill); padding:4px 11px; }
         /* minmax(0,1fr) + min-width:0 — 없으면 칸 안 긴 사유 텍스트가 grid 칸을 밀어 페이지 가로 넘침이 난다(디자인 가이드 §6) */
         .shcal-grid{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
         .shcal-dow{ margin-bottom:5px; }
-        .shcal-dowc{ text-align:center; font-size:0.8125rem; font-weight:700; color:var(--text-mid,#667085); padding:4px 0; }
+        .shcal-dowc{ text-align:center; font-size:var(--fs-sm); font-weight:700; color:var(--text-mid,#667085); padding:4px 0; }
         .shcal-dowc.sun{ color:var(--danger,#F04438); } .shcal-dowc.sat{ color:#3B82F6; }
         .shcal-cell{ position:relative; min-width:0; min-height:86px; border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); padding:7px 8px; cursor:pointer; background:var(--card-bg); transition:background .12s, border-color .12s; }
         .shcal-cell:hover{ border-color:var(--primary,#4F46E5); background:var(--primary-light,#EEF0FF); }
-        .shcal-cell .d{ font-size:0.9375rem; font-weight:700; color:var(--text-dark,#101828); }
+        .shcal-cell .d{ font-size:var(--fs-lg); font-weight:700; color:var(--text-dark,#101828); }
         /* 사유는 두 줄까지만 — 넘치면 …로 줄여 칸 폭을 침범하지 않게(전문은 칸 title에) */
         .shcal-cell .r{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
-                        font-size:0.6875rem; line-height:1.3; color:var(--text-mid,#667085); margin-top:3px; word-break:break-all; }
+                        font-size:var(--fs-xs); line-height:1.3; color:var(--text-mid,#667085); margin-top:3px; word-break:break-all; }
         /* #336: 상태 배지 — 발송휴무(danger) / 도착불가(앰버). 한 칸에 둘 다 붙을 수 있다 */
         .shcal-cell .tg{ display:flex; flex-wrap:wrap; gap:3px; margin-top:3px; }
-        .shcal-cell .tg i{ font-style:normal; font-size:0.65625rem; font-weight:700; line-height:1; padding:3px 6px; border-radius:var(--r-pill); white-space:nowrap; }
+        .shcal-cell .tg i{ font-style:normal; font-size:var(--fs-xs); font-weight:700; line-height:1; padding:3px 6px; border-radius:var(--r-pill); white-space:nowrap; }
         .shcal-cell .tg .t-off{ background:#FDECEA; color:#C0392B; border:1px solid #F6C9C4; }
         .shcal-cell .tg .t-arr{ background:#FEF3E2; color:#B4690E; border:1px solid #F7D9A8; }
         .shcal-empty{ border:none; background:transparent; cursor:default; }
@@ -12828,7 +12844,7 @@ async function renderShippingHolidays() {
         .shcal-sat{ background:#F4F6FB; }
         .shcal-today{ box-shadow:inset 0 0 0 2px var(--primary,#4F46E5); }
         .shcal-pick{ box-shadow:inset 0 0 0 2px #3B82F6; }
-        .shcal-legend{ margin-top:12px; font-size:0.75rem; color:var(--text-mid,#667085); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+        .shcal-legend{ margin-top:12px; font-size:var(--fs-xs); color:var(--text-mid,#667085); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
         .shcal-legend .lg{ width:12px; height:12px; border-radius:var(--r-sm); display:inline-block; }
         .shcal-legend .lgx{ color:var(--text-light,#98A0AE); margin-right:10px; }
         .shcal-legend .lg.off{ background:#FDECEA; border:1px solid #F6C9C4; }
@@ -12840,14 +12856,14 @@ async function renderShippingHolidays() {
               모달(z-index:1000) 위에 뜨므로 기간 선택이 가려지지 않는다(기존 일정 모달과 동일 구조). */
         .shcal-modal .shcal-md{ max-width:440px; padding:22px 24px 18px; border-radius:var(--r-lg);
                                 box-shadow:var(--shadow-md); }
-        .shcal-modal .shcal-md h3{ font-size:1.0625rem; font-weight:700; margin-bottom:16px; color:var(--text-dark,#101828); }
+        .shcal-modal .shcal-md h3{ font-size:var(--fs-lg); font-weight:700; margin-bottom:16px; color:var(--text-dark,#101828); }
         .shcal-modal .shm-sec{ margin-bottom:16px; }
-        .shcal-modal .shm-lb{ display:block; font-size:0.8125rem; font-weight:700; color:var(--text-dark,#101828); margin-bottom:7px; }
-        .shcal-modal .shm-req{ font-weight:600; font-size:0.71875rem; color:var(--text-light,#98A0AE); margin-left:5px; }
+        .shcal-modal .shm-lb{ display:block; font-size:var(--fs-sm); font-weight:700; color:var(--text-dark,#101828); margin-bottom:7px; }
+        .shcal-modal .shm-req{ font-weight:600; font-size:var(--fs-xs); color:var(--text-light,#98A0AE); margin-left:5px; }
         .shcal-modal .shm-range{ display:flex; align-items:center; gap:8px; }
         .shcal-modal .shm-range input{ flex:1; min-width:0; text-align:center; cursor:pointer; }
         .shcal-modal .shm-tilde{ color:var(--text-light,#98A0AE); font-weight:700; }
-        .shcal-modal .shm-days{ margin:7px 0 0; font-size:0.75rem; color:var(--text-mid,#667085); }
+        .shcal-modal .shm-days{ margin:7px 0 0; font-size:var(--fs-xs); color:var(--text-mid,#667085); }
         .shcal-modal .shm-days.bad{ color:var(--danger,#F04438); font-weight:700; }
         /* 체크 항목 = 터치 영역 44px 이상 (가이드 §6) */
         .shcal-modal .shm-ck{ display:flex; align-items:flex-start; gap:10px; min-height:44px; padding:9px 11px; cursor:pointer;
@@ -12855,21 +12871,21 @@ async function renderShippingHolidays() {
         .shcal-modal .shm-ck:hover{ border-color:var(--primary,#4F46E5); background:var(--primary-light,#EEF0FF); }
         .shcal-modal .shm-ck input{ width:18px; height:18px; margin-top:2px; accent-color:var(--primary,#4F46E5); cursor:pointer; flex:none; }
         .shcal-modal .shm-ck span{ display:flex; flex-direction:column; gap:2px; min-width:0; }
-        .shcal-modal .shm-ck b{ font-size:0.84375rem; font-weight:700; color:var(--text-dark,#101828); }
-        .shcal-modal .shm-ck i{ font-style:normal; font-size:0.71875rem; color:var(--text-mid,#667085); }
-        .shcal-modal .shm-tip{ margin:6px 0 0; font-size:0.71875rem; color:var(--text-light,#98A0AE); }
-        .shcal-modal .shm-ex{ margin:7px 0 0; font-size:0.71875rem; line-height:1.5; color:var(--text-mid,#667085); word-break:keep-all; }
+        .shcal-modal .shm-ck b{ font-size:var(--fs-sm); font-weight:700; color:var(--text-dark,#101828); }
+        .shcal-modal .shm-ck i{ font-style:normal; font-size:var(--fs-xs); color:var(--text-mid,#667085); }
+        .shcal-modal .shm-tip{ margin:6px 0 0; font-size:var(--fs-xs); color:var(--text-light,#98A0AE); }
+        .shcal-modal .shm-ex{ margin:7px 0 0; font-size:var(--fs-xs); line-height:1.5; color:var(--text-mid,#667085); word-break:keep-all; }
         .shcal-modal .shm-foot{ display:flex; align-items:center; gap:8px; padding-top:14px; border-top:1px solid var(--border,#ECEDF1); }
-        .shcal-modal .shm-foot button{ min-height:38px; padding:0 16px; border-radius:var(--r-md); font-size:0.84375rem; font-weight:700; }
+        .shcal-modal .shm-foot button{ min-height:38px; padding:0 16px; border-radius:var(--r-md); font-size:var(--fs-sm); font-weight:700; }
         .shcal-modal .shm-del{ color:var(--danger,#F04438); border-color:#F6C9C4; }
         .shcal-modal .shm-del:hover{ background:#FDECEA; }
         @media (max-width:768px){   /* 모바일: 칸 우선 — 여백만 줄이고 터치 영역은 유지 */
             .shcal-wrap{ padding:10px 10px 12px; }
             .shcal-grid{ gap:3px; }
             .shcal-cell{ min-height:68px; padding:4px 5px; }
-            .shcal-cell .d{ font-size:0.8125rem; }
+            .shcal-cell .d{ font-size:var(--fs-sm); }
             .shcal-cell .r{ display:none; }                       /* 좁은 화면에선 배지만 — 사유는 길게 눌러 title로 확인 */
-            .shcal-cell .tg i{ font-size:0.59375rem; padding:2px 4px; }
+            .shcal-cell .tg i{ font-size:var(--fs-xs); padding:2px 4px; }
             .shcal-modal .shcal-md{ padding:18px 16px 14px; }
             .shcal-modal .shm-range{ flex-wrap:nowrap; }
             .shcal-modal .shm-foot button{ min-height:44px; }      /* 터치 40px+ */
@@ -12905,10 +12921,10 @@ function renderShipHolidaySummary() {
             <td><button class="btn-sm btn-outline" style="color:#c0392b;" onclick="deleteShipHolidayGroup('${g.ids.join(',')}')">삭제</button></td>
         </tr>`).join('');
     el.innerHTML = rows
-        ? `<details><summary style="cursor:pointer; font-size:0.8125rem; font-weight:700; margin-bottom:6px;">등록 현황 목록 (${groups.length}건)</summary>
+        ? `<details><summary style="cursor:pointer; font-size:var(--fs-sm); font-weight:700; margin-bottom:6px;">등록 현황 목록 (${groups.length}건)</summary>
            <table class="data-table"><thead><tr><th>기간</th><th>구분</th><th>사유 (고객 안내 문구)</th><th>등록자</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-           <p class="text-muted" style="font-size:0.75rem; margin-top:6px;">발송이 휴무로 밀리면 알림톡 발송 안내 뒤에 이 <b>사유가 그대로 병기</b>됩니다 — 예: 「월요일(8/17) 오전 발송, 화~수 도착 예정 (택배사 휴무)」</p></details>`
-        : '<p class="text-muted" style="font-size:0.8125rem;">등록된 휴무일이 없습니다 — 달력에서 날짜를 클릭해 지정하세요</p>';
+           <p class="text-muted" style="font-size:var(--fs-xs); margin-top:6px;">발송이 휴무로 밀리면 알림톡 발송 안내 뒤에 이 <b>사유가 그대로 병기</b>됩니다 — 예: 「월요일(8/17) 오전 발송, 화~수 도착 예정 (택배사 휴무)」</p></details>`
+        : '<p class="text-muted" style="font-size:var(--fs-sm);">등록된 휴무일이 없습니다 — 달력에서 날짜를 클릭해 지정하세요</p>';
 }
 // 달력 클릭 위임 (월 이동 · 날짜 토글/기간)
 document.addEventListener('click', async (e) => {
@@ -13204,7 +13220,7 @@ const INQ_LOG_TARGETS = {
 function showInqLogPrompt() {
     const el = document.getElementById('inquiry-logs');
     const t = INQ_LOG_TARGETS[inquiryActiveTab];
-    if (el) el.innerHTML = `<p class="text-muted" style="font-size:0.8125rem;">📅 날짜를 선택하고 [조회]를 누르면 <b>${t ? escapeHtml(t.label) : '해당 탭'}</b>의 수정 이력이 표시됩니다.</p>`;
+    if (el) el.innerHTML = `<p class="text-muted" style="font-size:var(--fs-sm);"><i data-ic=calendar></i> 날짜를 선택하고 [조회]를 누르면 <b>${t ? escapeHtml(t.label) : '해당 탭'}</b>의 수정 이력이 표시됩니다.</p>`;
     const sum = document.getElementById('inq-log-summary');
     if (sum) sum.textContent = '';   // 탭 전환 시 이전 조회 요약도 함께 비움
     inqLogSeq++;                     // 진행 중이던 응답이 뒤늦게 그리는 것 차단
@@ -13217,7 +13233,7 @@ function syncInqLogCard() {
     const canShow = !!t && (currentUser?.role === 'admin' && currentUser?.position === '대표');
     card.style.display = canShow ? '' : 'none';   // 이력 대상이 없는 탭(톡톡/상품문의/고객문의)에서는 카드 자체를 숨김
     const h = card.querySelector('h2');
-    if (h && t) h.innerHTML = `🕓 ${escapeHtml(t.label)} 수정 이력 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">기간을 선택해 조회하세요</span>`;
+    if (h && t) h.innerHTML = `<i data-ic=clock></i> ${escapeHtml(t.label)} 수정 이력 <span class="text-muted" style="font-size:var(--fs-sm); font-weight:400;">기간을 선택해 조회하세요</span>`;
     if (canShow) showInqLogPrompt();   // 이전 탭 결과 잔류 방지
 }
 function runInqLogSearch() {
@@ -13346,14 +13362,14 @@ async function renderUnansweredLogs() {
     // 디자인 가이드: 브리핑 스트립(sch-brief) + 칩(sch-b-chip) 재사용 — 서브탭별 맞춤 칩 (대표 7/27 2차)
     let statsHtml = `<div class="sch-brief" style="margin-bottom:10px;">`;
     if (unansSubTab === 'skip') {
-        statsHtml += `<span class="sch-b-chip">📭 7일 미매칭 <b>${skipped}건</b></span>`;
+        statsHtml += `<span class="sch-b-chip"><i data-ic=inbox></i> 7일 미매칭 <b>${skipped}건</b></span>`;
         if ((d.top_unmatched || []).length) {
             statsHtml += `<span style="color:var(--text-mid,#667085);">TOP: ` + d.top_unmatched.map(t => `${aoEsc(t.item)} ${t.n}건`).join(' · ') + `</span>`;
         }
     } else {
-        statsHtml += `<span class="sch-b-chip">📊 7일 문의 <b>${total}건</b></span>`
+        statsHtml += `<span class="sch-b-chip"><i data-ic=chart></i> 7일 문의 <b>${total}건</b></span>`
             + `<span class="sch-b-chip">자동응답률 <b>${rate}%</b></span>`
-            + `<span class="sch-b-chip">🤖 봇 답변 <b>${wAnswered}건</b></span>`;
+            + `<span class="sch-b-chip"><i data-ic=bot></i> 봇 답변 <b>${wAnswered}건</b></span>`;
     }
     statsHtml += `</div>`;
     document.getElementById('unans-stats').innerHTML = statsHtml;
@@ -13378,7 +13394,7 @@ async function renderUnansweredLogs() {
     const answeredRows = unansRows.filter(r => r.answered);
     const pendRows = unansRows.filter(r => !r.answered);
     const scenCell = (r) => (scenLinksFromNames(r.scenario_name, scenMap, r.scenario_nos) || '<span class="text-muted">기록 없음</span>')
-        + (r.response_source === 'price_direct' ? ' <span class="text-muted" style="font-size:0.6875rem;">(가격즉답)</span>' : '');
+        + (r.response_source === 'price_direct' ? ' <span class="text-muted" style="font-size:var(--fs-xs);">(가격즉답)</span>' : '');
     // 품목: 한 줄 말줄임 (전체 이름은 마우스오버 툴팁)
     const itemCell = (v) => `<td style="overflow:hidden;"><div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${aoEsc(v || '-')}">${aoEsc(v || '-')}</div></td>`;
     // 대표 7/28: 고정 열폭 합계가 min-width(680px)를 초과해 auto(답변) 열이 모바일에서 0px로 압착되던 버그 수정 — 재배분+min-width 상향
@@ -13401,7 +13417,7 @@ async function renderUnansweredLogs() {
             ${chanCell(r.user_id, r.talk_store)}
             ${itemCell(r.item)}
             <td style="overflow:hidden;">${qnaClipHtml(r.message || '')}</td>
-            <td><span style="color:#c0392b; font-size:0.75rem;">${aoEsc(r.bot_response || '[무응답]')}</span></td>
+            <td><span style="color:#c0392b; font-size:var(--fs-xs);">${aoEsc(r.bot_response || '[무응답]')}</span></td>
             <td style="overflow:hidden;">${r.staff_response ? qnaClipHtml(r.staff_response) : '-'}</td>
         </tr>`).join('') : `<tr class="empty-row"><td colspan="6">무응답 문의가 없습니다 🎉</td></tr>`;
     const tbl = (cols, thead, body) =>
@@ -13411,8 +13427,8 @@ async function renderUnansweredLogs() {
     const excelBtn = document.getElementById('btn-unans-excel');
     if (excelBtn) excelBtn.style.display = unansSubTab === 'skip' ? '' : 'none';
     document.getElementById('unans-list').innerHTML = unansSubTab === 'skip'
-        ? `<h3 style="font-size:0.875rem; margin:6px 0;">📭 미매칭·무응답 <b>${pendRows.length}건</b> <span class="text-muted" style="font-size:0.75rem; font-weight:400;">(직원 확인 필요 — 자주 나오는 유형은 시나리오로 등록 · 우측 상단 [📥 미매칭 엑셀]로 다운로드)</span></h3>${tbl(pendCols, pendThead, pendBody)}`
-        : `<h3 style="font-size:0.875rem; margin:6px 0;">🤖 봇 답변 <b>${answeredRows.length}건</b> <span class="text-muted" style="font-size:0.75rem; font-weight:400;">(재료 번호 클릭 → 시나리오 편집)</span></h3>${tbl(ansCols, ansThead, ansBody)}`;
+        ? `<h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=inbox></i> 미매칭·무응답 <b>${pendRows.length}건</b> <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(직원 확인 필요 — 자주 나오는 유형은 시나리오로 등록 · 우측 상단 [📥 미매칭 엑셀]로 다운로드)</span></h3>${tbl(pendCols, pendThead, pendBody)}`
+        : `<h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=bot></i> 봇 답변 <b>${answeredRows.length}건</b> <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(재료 번호 클릭 → 시나리오 편집)</span></h3>${tbl(ansCols, ansThead, ansBody)}`;
 }
 function setupUnansweredTab() {
     document.getElementById('btn-unans-refresh').addEventListener('click', () => renderUnansweredLogs().catch(console.error));
@@ -13463,22 +13479,22 @@ async function renderMallGameConfig() {
             <td><input type="number" id="mg-percent-${i}" value="${Number(p.percent) || 0}" min="0" max="100" step="0.1" oninput="mgSumPercent(${(c.probabilities || []).length})" style="width:80px; ${inp}"> <span class="text-muted">%</span></td>
             <td><input type="number" id="mg-points-${i}" value="${Number(p.points) || 0}" min="0" step="1" style="width:64px; ${inp}"></td>
             <td><input type="number" id="mg-coupon-${i}" value="${Number(p.coupon_rate) || 0}" min="0" max="100" step="1" style="width:64px; ${inp}"> <span class="text-muted">%</span></td>
-            <td class="text-muted" style="font-size:0.75rem;">${escapeHtml(p.key || '')}</td>
+            <td class="text-muted" style="font-size:var(--fs-xs);">${escapeHtml(p.key || '')}</td>
         </tr>`).join('');
     // #563(대표 10/6): 「업그레이드 이용권 — 주문 중량 → 상향 발송 중량」 표 제거 — 저장만 되고 어디서도 읽지 않던 값. upgrade_map 은 받아 둔 값(_mgConfigBase)을 그대로 다시 보낸다
     el.innerHTML = `
-        <p class="text-muted" style="margin:0 0 8px;">자사몰 API 상태: <b>${d.mall_api === 'on' ? '🟢 가동' : '⚪ 준비 중 (MALL_API=off)'}</b> — 꺼져 있는 동안은 설정만 미리 준비됩니다. 아래 값은 <b>전부 화면에서 수정</b>되며 배포가 필요 없습니다.</p>
-        <h3 style="font-size:0.875rem; margin:12px 0 6px;">🎰 룰렛 확률 <span class="text-muted" style="font-weight:400; font-size:0.75rem;">— 꽝 없음 · 합계가 100.0%가 아니면 저장되지 않습니다</span></h3>
+        <p class="text-muted" style="margin:0 0 8px;">자사몰 API 상태: <b>${d.mall_api === 'on' ? '<i data-ic=dot-on></i> 가동' : '<i data-ic=dot-off></i> 준비 중 (MALL_API=off)'}</b> — 꺼져 있는 동안은 설정만 미리 준비됩니다. 아래 값은 <b>전부 화면에서 수정</b>되며 배포가 필요 없습니다.</p>
+        <h3 style="font-size:var(--fs-md); margin:12px 0 6px;"><i data-ic=dices></i> 룰렛 확률 <span class="text-muted" style="font-weight:400; font-size:var(--fs-xs);">— 꽝 없음 · 합계가 100.0%가 아니면 저장되지 않습니다</span></h3>
         <div class="table-scroll-wrapper" style="max-width:640px;"><table class="data-table"><thead><tr><th>룰렛 칸</th><th>확률</th><th>물 개수</th><th>쿠폰 할인</th><th>키</th></tr></thead><tbody>${probRows}</tbody></table></div>
         <div id="mg-sum" style="margin:8px 0 4px; font-weight:700;"></div>
-        <h3 style="font-size:0.875rem; margin:14px 0 6px;">🌳 감귤나무 · 물 획득</h3>
+        <h3 style="font-size:var(--fs-md); margin:14px 0 6px;"><i data-ic=tree></i> 감귤나무 · 물 획득</h3>
         <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-            <label>나무 목표 물 개수 <input type="number" id="mg-tree-goal" value="${Number(c.tree_goal_water) || 100}" min="1" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:0.75rem;">개 = 하우스귤 3kg 선물용 1박스</span></label>
+            <label>나무 목표 물 개수 <input type="number" id="mg-tree-goal" value="${Number(c.tree_goal_water) || 100}" min="1" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:var(--fs-xs);">개 = 하우스귤 3kg 선물용 1박스</span></label>
             <label>구매 <input type="number" id="mg-water-krw" value="${Number(c.water_per_krw) || 10000}" min="1" step="1000" style="width:100px; ${inp}"> 원당 물 <input type="number" id="mg-water-unit" value="${Number(c.water_per_unit) || 1}" min="1" step="1" style="width:64px; ${inp}"> 개</label>
             <label>출석 물 <input type="number" id="mg-water-att" value="${Number(c.water_attendance) || 0}" min="0" step="1" style="width:64px; ${inp}"> 개/일</label>
-            <label>출석 누적 상한 <input type="number" id="mg-att-cap" value="${Number(c.attendance_cap) || 0}" min="0" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:0.75rem;">0 = 상한 없음</span></label>
+            <label>출석 누적 상한 <input type="number" id="mg-att-cap" value="${Number(c.attendance_cap) || 0}" min="0" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:var(--fs-xs);">0 = 상한 없음</span></label>
         </div>
-        <h3 style="font-size:0.875rem; margin:14px 0 6px;">🎟 참여권 · 쿠폰</h3>
+        <h3 style="font-size:var(--fs-md); margin:14px 0 6px;"><i data-ic=ticket></i> 참여권 · 쿠폰</h3>
         <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
             <label>주문 1건당 룰렛 <input type="number" id="mg-spin-order" value="${Number(c.spin_per_order) || 0}" min="0" step="1" style="width:64px; ${inp}"> 회</label>
             <label>쿠폰 유효기간 <input type="number" id="mg-coupon-days" value="${Number(c.coupon_valid_days) || 30}" min="1" step="1" style="width:70px; ${inp}"> 일</label>
@@ -13488,7 +13504,7 @@ async function renderMallGameConfig() {
             <button class="btn-primary btn-sm" onclick="saveMallGameConfig(${(c.probabilities || []).length})">저장</button>
             <button class="btn-sm btn-outline" onclick="resetMallGameConfig()">대표 확정값으로 복원</button>
         </div>
-        <p class="text-muted" style="font-size:0.75rem; margin-top:6px;">저장은 수정 이력(audit)에 남습니다 — 누가·언제·무엇을 바꿨는지 기록됩니다.</p>`;
+        <p class="text-muted" style="font-size:var(--fs-xs); margin-top:6px;">저장은 수정 이력(audit)에 남습니다 — 누가·언제·무엇을 바꿨는지 기록됩니다.</p>`;
     mgSumPercent((c.probabilities || []).length);
     window._mgConfigBase = c;   // 저장 시 미노출 필드(level_thresholds 등) 보존용
 }
@@ -13503,7 +13519,7 @@ window.mgSumPercent = function(n) {
     if (!box) return sum10;
     const ok = sum10 === 1000;
     box.innerHTML = ok
-        ? `<span style="color:var(--success,#12B76A);">합계 100.0% ✅</span>`
+        ? `<span style="color:var(--success,#12B76A);">합계 100.0% <i data-ic=check></i></span>`
         : `<span style="color:var(--danger,#F04438);">합계 ${(sum10 / 10).toFixed(1)}% — 100.0%가 되어야 저장됩니다 (${sum10 > 1000 ? '초과' : '미달'} ${Math.abs(sum10 - 1000) / 10}%)</span>`;
     return sum10;
 };
@@ -13581,13 +13597,13 @@ async function renderNaverTimers() {
             : `주기(분) <input type="number" min="3" max="1440" id="naver-timer-min-${t.key}" value="${Number(t.interval_min) || 60}" style="width:70px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`;
         const last = t.last_run_at ? akmDateTime(t.last_run_at) : '-';
         const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '✅ 성공' : `❌ 실패`);
-        const err = (t.last_status === 'fail' && t.last_error) ? `<div class="text-muted" style="font-size:0.6875rem; max-width:260px;">${escapeHtml(String(t.last_error).slice(0, 120))}</div>` : '';
+        const err = (t.last_status === 'fail' && t.last_error) ? `<div class="text-muted" style="font-size:var(--fs-xs); max-width:260px;">${escapeHtml(String(t.last_error).slice(0, 120))}</div>` : '';
         return `<tr>
             <td>${escapeHtml(label)}</td>
             <td style="white-space:nowrap;"><input type="checkbox" class="ui-switch" ${t.enabled ? 'checked' : ''} onchange="toggleNaverTimer('${t.key}', this.checked)">
                 ${t.enabled
-                    ? '<span class="pill pill-ok">🟢 작동중</span>'
-                    : '<span class="pill pill-off">⏸ 꺼짐</span>'}</td>
+                    ? '<span class="pill pill-ok"><i data-ic=dot-on></i> 작동중</span>'
+                    : '<span class="pill pill-off"><i data-ic=pause></i> 꺼짐</span>'}</td>
             <td style="white-space:nowrap;">${cycle} <button class="btn-sm btn-outline" onclick="saveNaverTimer('${t.key}')">저장</button></td>
             <td style="white-space:nowrap;">${last}</td>
             <td>${st}${err}</td>
@@ -13608,54 +13624,54 @@ async function renderNaverTimers() {
         const tpl = (alertData.templates && alertData.templates[k]) || '';
         const vars = ((alertData.variables && alertData.variables[k]) || []).map(v => `{{${v}}}`).join(' ');
         return `<details style="margin-top:6px;">
-            <summary style="cursor:pointer; font-size:0.75rem; color:var(--text-mid,#667085);">✏️ ${label} 문구 편집</summary>
+            <summary style="cursor:pointer; font-size:var(--fs-xs); color:var(--text-mid,#667085);"><i data-ic=pencil></i> ${label} 문구 편집</summary>
             <div style="margin:6px 0 2px;">
-                <textarea id="alert-tpl-${k}" rows="2" class="form-input" style="font-size:0.75rem;">${aoEsc(tpl)}</textarea>
-                <div class="text-muted" style="font-size:0.6875rem; margin:3px 0;">사용 가능 변수: ${aoEsc(vars)} — 발송 시 실제 값으로 치환됩니다</div>
+                <textarea id="alert-tpl-${k}" rows="2" class="form-input" style="font-size:var(--fs-xs);">${aoEsc(tpl)}</textarea>
+                <div class="text-muted" style="font-size:var(--fs-xs); margin:3px 0;">사용 가능 변수: ${aoEsc(vars)} — 발송 시 실제 값으로 치환됩니다</div>
                 <button class="btn-sm btn-outline" onclick="saveAlertTemplate('${k}', false)">저장</button>
                 <button class="btn-sm btn-outline" onclick="saveAlertTemplate('${k}', true)">기본 문구로 복원</button>
             </div>
         </details>`;
     }).join('') : '';
     const alertBlock = alerts ? `
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border,#eee); font-size:0.8125rem;">
-            <b>🔔 텔레그램 알림 설정</b> <span class="text-muted" style="font-size:0.75rem;">수집이 켜져 있어도 알림만 끌 수 있습니다 (설정·문구는 DB 저장)</span>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border,#eee); font-size:var(--fs-sm);">
+            <b><i data-ic=bell></i> 텔레그램 알림 설정</b> <span class="text-muted" style="font-size:var(--fs-xs);">수집이 켜져 있어도 알림만 끌 수 있습니다 (설정·문구는 DB 저장)</span>
             <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:6px;">
                 ${ALERT_LABELS.map(([k, label]) =>
                     `<label style="white-space:nowrap; display:flex; align-items:center; gap:5px;"><input type="checkbox" class="ui-switch" ${alerts[k] ? 'checked' : ''} onchange="saveAlertSetting('${k}', this.checked)"> ${label}</label>`).join('')}
-                <label style="white-space:nowrap; display:flex; align-items:center; gap:5px; opacity:.6;" title="안전상 항상 발송됩니다"><input type="checkbox" class="ui-switch" checked disabled> 오류 <span class="text-muted" style="font-size:0.6875rem;">(항상 ON — 문구 편집 대상 아님)</span></label>
+                <label style="white-space:nowrap; display:flex; align-items:center; gap:5px; opacity:.6;" title="안전상 항상 발송됩니다"><input type="checkbox" class="ui-switch" checked disabled> 오류 <span class="text-muted" style="font-size:var(--fs-xs);">(항상 ON — 문구 편집 대상 아님)</span></label>
             </div>
             ${tplEditors}
             ${alertData.quiet ? `
-            <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border,#eee); font-size:0.75rem; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                <b>🌙 야간 조용</b>
+            <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border,#eee); font-size:var(--fs-xs); display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <b><i data-ic=moon></i> 야간 조용</b>
                 <input type="text" id="alert-q-start" value="${aoEsc(alertData.quiet.night_start)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;"> ~
                 <input type="text" id="alert-q-end" value="${aoEsc(alertData.quiet.night_end)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
-                <b>🌅 브리핑</b>
+                <b><i data-ic=sunrise></i> 브리핑</b>
                 <input type="text" id="alert-q-brief" value="${aoEsc(alertData.quiet.briefing_time)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
-                <b>⏰ 리마인더 간격(분)</b>
+                <b><i data-ic=clock></i> 리마인더 간격(분)</b>
                 <input type="number" id="alert-q-remind" value="${Number(alertData.quiet.reminder_min) || 120}" min="15" max="720" style="width:60px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
                 <button class="btn-sm btn-outline" onclick="saveAlertQuiet()">저장</button>
-                <span class="text-muted" style="font-size:0.6875rem;">야간엔 ON인 알림 전체 조용 → 아침 브리핑으로 종합 (수집·자동답변은 계속 · 오류 알림은 항상 발송)</span>
+                <span class="text-muted" style="font-size:var(--fs-xs);">야간엔 ON인 알림 전체 조용 → 아침 브리핑으로 종합 (수집·자동답변은 계속 · 오류 알림은 항상 발송)</span>
             </div>` : ''}
         </div>` : '';
     // 대표 7/26 B: 자동 로그아웃 유휴 시간 (기본 3시간 — 이용 중이면 자동 연장)
     let idleH = null;
     try { idleH = (await api('/api/agent-office/session-idle')).hours; } catch (_) {}
     const idleBlock = idleH !== null ? `
-        <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border,#eee); font-size:0.8125rem;">
-            <b>🔒 자동 로그아웃</b> <span class="text-muted" style="font-size:0.75rem;">아무 이용 없이 이 시간이 지나면 자동 로그아웃 (이용 중이면 자동 연장)</span>
-            <input type="number" id="session-idle-hours" value="${idleH}" min="0.5" max="24" step="0.5" class="form-input" style="width:70px; padding:5px 6px; text-align:center; font-size:0.8125rem; margin:0 4px;">시간
+        <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border,#eee); font-size:var(--fs-sm);">
+            <b><i data-ic=lock></i> 자동 로그아웃</b> <span class="text-muted" style="font-size:var(--fs-xs);">아무 이용 없이 이 시간이 지나면 자동 로그아웃 (이용 중이면 자동 연장)</span>
+            <input type="number" id="session-idle-hours" value="${idleH}" min="0.5" max="24" step="0.5" class="form-input" style="width:70px; padding:5px 6px; text-align:center; font-size:var(--fs-sm); margin:0 4px;">시간
             <button class="btn-sm btn-outline" onclick="saveSessionIdle()">저장</button>
         </div>` : '';
     // 지시 #118: 상세 다시 불러오기 — 판매중 상품 상세 이미지 재수집 (스냅샷 저장까지·v5 프로토타입 즉시 반영 아님을 정직 표기)
     let detailInfo = null;
     try { detailInfo = await api('/api/agent-office/naver/detail-snapshot-info'); } catch (_) {}
     const detailBlock = `
-        <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border,#eee); font-size:0.8125rem; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn-sm btn-outline" id="btn-refresh-details" onclick="refreshProductDetails()">🔄 상세 다시 불러오기</button>
-            <span id="detail-refresh-status" class="text-muted" style="font-size:0.75rem;">${detailInfo && detailInfo.at ? `마지막 갱신: ${new Date(detailInfo.at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${detailInfo.count}종` : '아직 갱신 이력 없음'}</span>
-            <span class="text-muted" style="font-size:0.6875rem;">네이버에서 상세페이지 수정 후 클릭 — 자사몰 반영은 실서비스 연동 후 자동 (현재는 스냅샷 저장까지)</span>
+        <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border,#eee); font-size:var(--fs-sm); display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button class="btn-sm btn-outline" id="btn-refresh-details" onclick="refreshProductDetails()"><i data-ic=refresh></i> 상세 다시 불러오기</button>
+            <span id="detail-refresh-status" class="text-muted" style="font-size:var(--fs-xs);">${detailInfo && detailInfo.at ? `마지막 갱신: ${new Date(detailInfo.at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${detailInfo.count}종` : '아직 갱신 이력 없음'}</span>
+            <span class="text-muted" style="font-size:var(--fs-xs);">네이버에서 상세페이지 수정 후 클릭 — 자사몰 반영은 실서비스 연동 후 자동 (현재는 스냅샷 저장까지)</span>
         </div>`;
     document.getElementById('naver-timer-list').innerHTML = `
         <table class="data-table"><thead><tr><th>수집</th><th>ON</th><th>주기/시각</th><th>마지막 수집</th><th>상태</th></tr></thead>

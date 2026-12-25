@@ -1432,7 +1432,7 @@
             const sig = k + '|' + who;
             if (sig !== TYP.sig) {
                 TYP.sig = sig; el.hidden = !k; el.dataset.k = k;
-                el.innerHTML = !k ? '' : k === 'both' ? `<span class="sms-typing-t">⚠ ${esc(who)}도 같이 작성 중입니다 (${names.length + 1}명)</span>` : `<span class="sms-typing-d" aria-hidden="true"><i></i><i></i><i></i></span><span class="sms-typing-t">${esc(who)}이 입력 중..</span>`;
+                el.innerHTML = !k ? '' : k === 'both' ? `<span class="sms-typing-t"><i data-ic=warn></i> ${esc(who)}도 같이 작성 중입니다 (${names.length + 1}명)</span>` : `<span class="sms-typing-d" aria-hidden="true"><i></i><i></i><i></i></span><span class="sms-typing-t">${esc(who)}이 입력 중..</span>`;
             }
         }
         const lsig = TYP.off ? '' : JSON.stringify(Object.keys(TYP.others).sort().map(id => [id, typNames(TYP.others[id])]));
@@ -3414,7 +3414,7 @@
                 <div class="desk-card-head"><span class="desk-badge" data-k="${b[0]}">${esc(b[1])}</span>
                     <span>${o.id}번</span>${o.reply_to ? `<span class="desk-thread">↳ ${Number(o.reply_to)}번에 이어서</span>` : ''}<span>${esc(o.created_by || '')}</span>
                     <span>${esc(kst(o.created_at, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>
-                    ${o.file_name ? `<span>📎 ${esc(o.file_name)}</span>` : o.has_image ? `<span>${imgLabel(o)}</span>` : ''}
+                    ${o.file_name ? `<span><i data-ic=clip></i> ${esc(o.file_name)}</span>` : o.has_image ? `<span>${imgLabel(o)}</span>` : ''}
                     ${S.tab === 'mine' && ((!ACTIVE.includes(o.status) && !['판독완료', '확인표작성', '승인대기'].includes(o.status)) || ENDABLE.includes(o.status)) ? `<button type="button" class="desk-x" data-act="hide" data-id="${o.id}" aria-label="${o.id}번 채팅 종료" title="채팅 종료">×</button>` : ''}</div>
                 <p class="desk-q">${esc(o.content)}</p>
                 ${resultHtml(o)}

@@ -252,17 +252,17 @@
     const chPill = (ch, biz) => { const m = biz ? ['🛒 네이버 직영몰', '#E8F8EF', '#1E8E4E'] : { cafe24: ['🏠 자사몰', '#EEF2FF', '#4F46E5'], coupang: ['🛍️ 쿠팡', '#FDF3E2', '#B26A00'], naver: ['🛒 네이버', '#E8F8EF', '#1E8E4E'] }[ch] || ['?', '#F2F4F7', '#667085']; return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:11px; white-space:nowrap;">${m[0]}</span>`; };
     const WD = ['일', '월', '화', '수', '목', '금', '토'];
     const dateLabel = iso => iso ? `${mdLabel(iso)} (${WD[new Date(iso + 'T00:00:00Z').getUTCDay()]})` : '—';
-    const pillOk = '<span class="pill pill-ok">✅ 확인완료</span>', pillNone = '<span class="pill pill-off">❌ 주문 없음</span>', pillWarn = '<span class="pill pill-wait">⚠️ 확인필요</span>';
+    const pillOk = '<span class="pill pill-ok"><i data-ic=check></i> 확인완료</span>', pillNone = '<span class="pill pill-off"><i data-ic=x></i> 주문 없음</span>', pillWarn = '<span class="pill pill-wait"><i data-ic=warn></i> 확인필요</span>';
     // 처리 칸: 그 주문에 실제로 적용된 결과(e.reqKind 기준 — 같은 손님에 줄이 여럿이면 우선 줄이 이김)
     const actOf = (e, l, ctx) => {
         const k = e.reqKind, d = e.req && e.req.date;
         if (e.req !== l) return { p: pillOk, a: `<span class="act warn">다른 줄(${dateLabel(d)}) 우선 적용</span>` };
-        if (k === 'future') return { p: pillOk, a: ctx.allowIndiv ? `<span class="act del">🗑 삭제완료 · ${mdLabel(d)} 발송분</span><span class="sub">시트1·시트2 모두 빠짐</span>` : `<span class="act del">🗑 집계 제외 · ${mdLabel(d)} 발송분</span>` };
-        if (k === 'indiv') return { p: pillOk, a: `<span class="act indiv">✂ 입력삭제 · 시트2 노란 행</span><span class="sub">시트1(택배사)에서만 빠짐</span>` };
-        if (k === 'today') return { p: pillOk, a: ctx.allowIndiv ? `<span class="act ok">🚚 ${mdLabel(d)} 발송</span>${e.parse ? '<span class="sub">손님 메모보다 우선 · 시트1 배송메모 비움</span>' : ''}` : `<span class="act ok">📦 집계 포함${l.indiv ? ' · 입력삭제' : ''}</span>` };
-        if (k === 'past') return { p: pillWarn, a: `<span class="act warn">⚠ 지난 날짜 확인</span><span class="sub">아직 배송준비 — 검토 목록에서 결정</span>` };
-        if (k === 'nodate') return { p: pillWarn, a: `<span class="act warn">⚠ 날짜 없음 확인</span>` };
-        if (k === 'partial') return { p: pillWarn, a: `<span class="act warn">⚠ 부분 지정 확인</span><span class="sub">수취인 이름이 없어 자동 적용 안 함</span>` };
+        if (k === 'future') return { p: pillOk, a: ctx.allowIndiv ? `<span class="act del"><i data-ic=trash></i> 삭제완료 · ${mdLabel(d)} 발송분</span><span class="sub">시트1·시트2 모두 빠짐</span>` : `<span class="act del"><i data-ic=trash></i> 집계 제외 · ${mdLabel(d)} 발송분</span>` };
+        if (k === 'indiv') return { p: pillOk, a: `<span class="act indiv"><i data-ic=scissors></i> 입력삭제 · 시트2 노란 행</span><span class="sub">시트1(택배사)에서만 빠짐</span>` };
+        if (k === 'today') return { p: pillOk, a: ctx.allowIndiv ? `<span class="act ok"><i data-ic=truck></i> ${mdLabel(d)} 발송</span>${e.parse ? '<span class="sub">손님 메모보다 우선 · 시트1 배송메모 비움</span>' : ''}` : `<span class="act ok"><i data-ic=package></i> 집계 포함${l.indiv ? ' · 입력삭제' : ''}</span>` };
+        if (k === 'past') return { p: pillWarn, a: `<span class="act warn"><i data-ic=warn></i> 지난 날짜 확인</span><span class="sub">아직 배송준비 — 검토 목록에서 결정</span>` };
+        if (k === 'nodate') return { p: pillWarn, a: `<span class="act warn"><i data-ic=warn></i> 날짜 없음 확인</span>` };
+        if (k === 'partial') return { p: pillWarn, a: `<span class="act warn"><i data-ic=warn></i> 부분 지정 확인</span><span class="sub">수취인 이름이 없어 자동 적용 안 함</span>` };
         return { p: pillOk, a: '' };
     };
     // ── #457 줄별 판정(대표 9/19 "메모칸에서 한눈에 — 2건인데 1건은 확인필요, 주문 없음") ─────────────────────────
@@ -323,16 +323,16 @@
         const el = $(ctx.ids.res); if (!el) return;
         const all = ctx.allLines || []; const today = ctx.today || kstToday();
         if (!all.length) { el.innerHTML = ''; return; }
-        if (!ctx.merged.length) { el.innerHTML = `<div class="notice">⚠️ 먼저 주문을 불러오세요 — 저장된 ${all.length}줄은 불러오는 순간 자동으로 적용됩니다.</div>`; return; }
+        if (!ctx.merged.length) { el.innerHTML = `<div class="notice"><i data-ic=warn></i> 먼저 주문을 불러오세요 — 저장된 ${all.length}줄은 불러오는 순간 자동으로 적용됩니다.</div>`; return; }
         const rows = [];
         all.forEach((l, k) => {
             if (l.bad) { rows.push(`<tr data-k="${k}"><td>${chPill(null)}</td><td>—</td><td colspan="4" style="color:#B45309;">형식 오류: ${aoEsc(l.line)}<span class="sub">요청일자 · 번호 · 비고 · 플랫폼 순으로</span></td><td>${pillWarn}</td><td></td></tr>`); return; }
-            const warn = l.expect != null && l.hits && l.expect !== l.hits ? `<span class="sub" style="color:#B45309;">⚠ 비고 ${l.expect}건과 다름(실제 ${l.hits}건)</span>` : '';
+            const warn = l.expect != null && l.hits && l.expect !== l.hits ? `<span class="sub" style="color:#B45309;"><i data-ic=warn></i> 비고 ${l.expect}건과 다름(실제 ${l.hits}건)</span>` : '';
             if (!l.hits) { rows.push(`<tr data-k="${k}"><td>${chPill(l.ch)}</td><td>${dateLabel(l.date)}</td><td>—</td><td class="item">—${l.note ? `<span class="sub">${aoEsc(l.note)}</span>` : ''}</td><td>—</td><td>${aoEsc(fmtTel(l.key))}</td><td>${pillNone}</td><td><span class="act none">${l.date && l.date < today ? '이미 처리된 듯' : '배송준비에 없음'}</span></td></tr>`); return; }
             l.hitRows.forEach((e, j) => {
                 const { p, a } = actOf(e, l, ctx); const raw = rawOf(ctx, e) || {};
                 const buyer = e.conv['구매자명'] || raw['구매자명'] || raw['주문자명'] || raw['구매자'] || '—'; const rcv = e.conv['수취인명'] || '';
-                rows.push(`<tr data-k="${k}"><td>${chPill(e.ch, isBiz(ctx, e))}</td><td>${dateLabel(l.date)}</td><td>${aoEsc(buyer)}${rcv && rcv !== buyer ? `<span class="sub">→ ${aoEsc(rcv)}</span>` : ''}</td><td class="item" title="${aoEsc(e.conv['옵션정보'])}">${aoEsc(e.conv['옵션정보'])}${l.note ? `<span class="note">📋 ${aoEsc(l.note)}</span>` : ''}</td><td>${aoEsc(e.conv['수량'])}</td><td>${aoEsc(fmtTel(l.key))}</td><td>${p}${j === 0 ? warn : ''}</td><td>${a}</td></tr>`);
+                rows.push(`<tr data-k="${k}"><td>${chPill(e.ch, isBiz(ctx, e))}</td><td>${dateLabel(l.date)}</td><td>${aoEsc(buyer)}${rcv && rcv !== buyer ? `<span class="sub">→ ${aoEsc(rcv)}</span>` : ''}</td><td class="item" title="${aoEsc(e.conv['옵션정보'])}">${aoEsc(e.conv['옵션정보'])}${l.note ? `<span class="note"><i data-ic=clipboard></i> ${aoEsc(l.note)}</span>` : ''}</td><td>${aoEsc(e.conv['수량'])}</td><td>${aoEsc(fmtTel(l.key))}</td><td>${p}${j === 0 ? warn : ''}</td><td>${a}</td></tr>`);
             });
         });
         const okL = all.filter(l => !l.bad && l.hits && l.hitRows.every(e => e.req !== l || !['past', 'nodate', 'partial'].includes(e.reqKind))).length;
@@ -371,11 +371,11 @@
     // 배송메모 칸 = 손님 원문만(엑셀에 들어가는 값 그대로). 직원 줄(📋)은 「읽어낸 요청」 칸에 — 대표 지적(9/18): 메모 칸에 겹쳐 보이니 실제 메모로 오해
     // 배송메모는 검토의 핵심이라 흰 상자 + 왼쪽 인디고 선으로 강조(#452-u 대표). 빈 메모는 옅게 「—」
     const memoCell = e => { const m = String(e.conv['배송메세지'] || '').trim(); return m ? `<div class="memo-box">${aoEsc(m)}</div>` : '<div class="memo-box empty">—</div>'; };
-    const reqCell = e => (e.req ? `<span class="note">📋 ${aoEsc([e.req.date ? mdLabel(e.req.date) : '', e.req.key, e.req.note].filter(Boolean).join(' '))}</span>` : '') + aoEsc(reqOf(e));
+    const reqCell = e => (e.req ? `<span class="note"><i data-ic=clipboard></i> ${aoEsc([e.req.date ? mdLabel(e.req.date) : '', e.req.key, e.req.note].filter(Boolean).join(' '))}</span>` : '') + aoEsc(reqOf(e));
     const cb = (e, k) => e.individual ? '' : `<input type="checkbox" data-k="${k}" ${e.excluded ? 'checked' : ''}>`;
     // #453 미리보기 메모 칸 아래 표시: 자동 변경 = 「✉ 보내는이 → ○○○ 드림」 · 애매 = 「✉ 보내는이 확인」(아무것도 안 바꿈 — 시트에서 사람이)
-    const senderNote = e => !e.sender ? '' : e.sender.ambiguous ? '<span class="note sender-amb">✉ 보내는이 확인 · 자동 변경 안 함</span>'
-        : `<span class="note sender-ok">✉ 보내는이 → ${aoEsc(e.sender.name)} 드림${e.sender.phone ? ' · ' + aoEsc(e.sender.phone) : ''}</span>`;
+    const senderNote = e => !e.sender ? '' : e.sender.ambiguous ? '<span class="note sender-amb"><i data-ic=mail></i> 보내는이 확인 · 자동 변경 안 함</span>'
+        : `<span class="note sender-ok"><i data-ic=mail></i> 보내는이 → ${aoEsc(e.sender.name)} 드림${e.sender.phone ? ' · ' + aoEsc(e.sender.phone) : ''}</span>`;
     const rowClass = e => e.individual ? 'indiv' : e.excluded ? 'excl' : e.flag === 'review' ? 'review' : '';
     const FILTERS = [['all', '전체'], ['excl', '제외 체크'], ['review', '확인필요']];
     function render(ctx, onChange) {
@@ -392,7 +392,7 @@
         rv.innerHTML = revRows.length ? revRows.map(({ e, k }) => `<tr class="${e.excluded ? 'excl' : 'review'}"><td>${cb(e, k)}</td><td class="ch">${chLab(ctx, e)}</td><td>${aoEsc(e.conv['수취인명'])}</td><td>${aoEsc(e.conv['옵션정보'])}</td><td>${aoEsc(e.conv['수량'])}</td><td class="memo">${memoCell(e)}</td><td class="req">${reqCell(e)}</td><td>${statusOf(e, ctx)}</td></tr>`).join('')
             : `<tr><td colspan="8" style="color:#6B7280;">${f === 'all' ? '검토할 배송메모가 없습니다.' : '이 조건에 해당하는 건이 없습니다.'}</td></tr>`;
         if (ctx.ids.preview) {
-            $(ctx.ids.preview).querySelector('tbody').innerHTML = ctx.merged.map((e, k) => `<tr class="${rowClass(e)}"><td>${cb(e, k)}</td><td>${k + 1}</td><td class="ch">${chLab(ctx, e)}</td><td>${aoEsc(e.conv['수취인명'])}</td><td>${aoEsc(e.conv['옵션정보'])}</td><td>${aoEsc(e.conv['수량'])}</td><td>${aoEsc(String(e.conv['배송지'] || '').slice(0, 40))}</td><td class="memo">${memoCell(e)}${e.req ? `<span class="note">📋 ${aoEsc([e.req.date ? mdLabel(e.req.date) : '', e.req.note].filter(Boolean).join(' '))}</span>` : ''}${senderNote(e)}</td><td>${statusOf(e, ctx)}</td></tr>`).join('');
+            $(ctx.ids.preview).querySelector('tbody').innerHTML = ctx.merged.map((e, k) => `<tr class="${rowClass(e)}"><td>${cb(e, k)}</td><td>${k + 1}</td><td class="ch">${chLab(ctx, e)}</td><td>${aoEsc(e.conv['수취인명'])}</td><td>${aoEsc(e.conv['옵션정보'])}</td><td>${aoEsc(e.conv['수량'])}</td><td>${aoEsc(String(e.conv['배송지'] || '').slice(0, 40))}</td><td class="memo">${memoCell(e)}${e.req ? `<span class="note"><i data-ic=clipboard></i> ${aoEsc([e.req.date ? mdLabel(e.req.date) : '', e.req.note].filter(Boolean).join(' '))}</span>` : ''}${senderNote(e)}</td><td>${statusOf(e, ctx)}</td></tr>`).join('');
         }
         const n = ctx.merged.length, indiv = ctx.merged.filter(e => e.individual).length, excl = ctx.merged.filter(e => !e.individual && e.excluded).length, review = ctx.merged.filter(e => !e.individual && !e.excluded && e.flag === 'review').length;
         $(ctx.ids.stats).innerHTML = ctx.ids.preview
@@ -445,7 +445,7 @@
         const t0 = Date.now();
         const draw = () => {
             const s = Math.round((Date.now() - t0) / 1000); const pct = Math.min(95, Math.round((s / Math.max(estSec, 3)) * 100));
-            el.innerHTML = `<div style="font-size:13px;color:#e67700;font-weight:600;">⏳ ${label} <strong>${pct}%</strong> <span style="color:#999;font-weight:400;">(${s}초 경과)</span></div><div style="height:10px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#F5C800,#e67700);transition:width .5s ease;"></div></div>`
+            el.innerHTML = `<div style="font-size:13px;color:#e67700;font-weight:600;"><i data-ic=hourglass></i> ${label} <strong>${pct}%</strong> <span style="color:#999;font-weight:400;">(${s}초 경과)</span></div><div style="height:10px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#F5C800,#e67700);transition:width .5s ease;"></div></div>`
                 + (extraFn ? `<div style="font-size:12px;color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '') + `<div style="font-size:11px;color:#999;margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
         };
         draw(); const iv = setInterval(draw, 1000); return () => clearInterval(iv);
@@ -626,7 +626,7 @@
             Q.naver = N.ok ? { src: 'api', rows: N.rows || [] } : null; Q.coupang = P2.ok ? (P2.rows || []) : []; Q.cafe24 = F.ok ? (F.rows || []) : []; Q.merged = [];
             await refreshQ();
             const fail = [!N.ok && `네이버: ${aoEsc(N.message)}`, !P2.ok && `쿠팡: ${aoEsc(P2.message)}`, !F.ok && `자사몰: ${aoEsc(F.message)}`].filter(Boolean).join(' / ');
-            if (fail) $('invoice-qty-msg').innerHTML += `<br><span style="color:var(--danger,#F04438);">⚠️ 실패 채널 제외하고 집계됨 — ${fail}</span>`;
+            if (fail) $('invoice-qty-msg').innerHTML += `<br><span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패 채널 제외하고 집계됨 — ${fail}</span>`;
         } catch (e) { $('invoice-qty-msg').textContent = '⚠️ ' + e.message; }
         finally { stop(); btn.disabled = false; }
     }
@@ -647,7 +647,7 @@
             formatTextarea($(ctx.ids.ln));
             if (ctx === C) { await refreshC(); } else { await refreshQ(); }
             if (!ctx.merged.length) { readLines(ctx); applyLines(ctx); renderResults(ctx); }
-        } catch (e) { $(ctx.ids.res).innerHTML = `<div class="notice">⚠️ ${aoEsc(e.message)}</div>`; }
+        } catch (e) { $(ctx.ids.res).innerHTML = `<div class="notice"><i data-ic=warn></i> ${aoEsc(e.message)}</div>`; }
         finally { btn.disabled = false; }
     }
 

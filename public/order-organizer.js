@@ -370,7 +370,7 @@ window.ooOpenModal = async i => {
   if (r.status === 'fail'){
     box.innerHTML = `<div style="font-size:13px; color:var(--text-mid); margin-bottom:10px;">주소를 찾지 못했어요. 아래에 주소를 다시 입력하고 검색해보세요.</div>
       <input class="detail-edit" id="ooModalRetry" value="${esc(splitAddr(r.addr)[0])}">
-      <button class="btn primary mt10" style="margin-top:8px" onclick="ooRetrySearch()">🔍 다시 검색</button>
+      <button class="btn primary mt10" style="margin-top:8px" onclick="ooRetrySearch()"><i data-ic=search></i> 다시 검색</button>
       <div id="ooModalRetryResults" style="margin-top:10px;"></div>`;
   } else {
     box.innerHTML = (r.candidates||[]).map((c,k)=>candHtml(c,k)).join('');
