@@ -1131,7 +1131,9 @@ function showToast(msg, type, ms) {
 //  · 소리 = Web Audio 로 그 자리에서 합성(파일 없음 · 아주 작게) · 진동 = 되는 기기만(navigator.vibrate)
 //  · 내 정보 > 효과음·진동 스위치(이 기기 localStorage akm_sfx_sound / akm_sfx_vibe · 기본 켬 · '0' = 끔)
 //  · 되돌리기 = showToast 안 akmSfx 한 줄 + 이 덩이 + index.html #myinfo-sfx 카드 삭제
-const AKM_SFX = { ctx: null, last: 0 };
+const AKM_SFX = { ctx: null, last: 0, played: 0 };
+// #1538-C2(대표 12/25 폴드7 「약해 · 1.7배」) 소리 꼭짓값·진동 길이 = 이 표 한 곳 · 종전 값의 1.7배(소리 0.05·0.045·0.03 / 진동 10·18·[28,70,28] ms) · 꼭짓값 합이 1.0 아래라 찌그러짐 없음
+const AKM_SFX_SET = { okVol: [0.085, 0.0765], smsVol: 0.085, errVol: 0.051, vibe: { ok: 17, sms: 31, error: [48, 119, 48] }, gapMs: 250 };
 ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, e => {
     if (!e.isTrusted) return;
     AKM_SFX.last = Date.now();
@@ -1141,9 +1143,9 @@ const AKM_SFX = { ctx: null, last: 0 };
 function akmSfxOn(k) { try { return localStorage.getItem('akm_sfx_' + k) !== '0'; } catch (_) { return true; } }
 function akmSfxKind(msg, type) {
     const m = String(msg || '');
-    if (type === 'error' || /실패|못했|못 했|오류|에러|안 됐|안됐|할 수 없|다시 시도|연결이 끊/.test(m)) return 'error';
+    if (type === 'error' || /실패|못했|못 했|오류|에러|안 됐|안됐|할 수 없|찾을 수 없|연결이 끊/.test(m.replace(/실패 0(?![\d,])/g, ''))) return 'error';   /* C2 「다시 시도」 뺌 = 안내 글에도 들어감(실패 글에는 실패·오류가 같이 있음) · 「실패 0」(보냄 n · 실패 0)은 오류 아님 */
     if (/회사폰에서 나가면|문자를 보냈어요/.test(m)) return 'sms';
-    if (type === 'lime' || type === 'success' || /저장했|저장됐|저장 완료|저장되었|완료|반영했|반영됐|등록했|등록됐|바꿨어요|보냈어요|추가했|삭제했|지웠어요/.test(m)) return 'ok';
+    if (type === 'success' || /(저장|등록|삭제|변경|수정|반영|추가|복원|해제|조정|갱신|발송|전송)(했|됐|되었| 완료| —)|넣음|넣었|보냄 [1-9]|지웠어요|바꿨어요|보냈어요|표시했어요|되돌렸어요|처리했어요|(효과음|진동)을 켰어요/.test(m)) return 'ok';   /* C2 저장·등록·삭제·변경·발송 계열만 = 「불러오기 완료」 같은 안내 글·라임 색만으로는 안 울림('success' 는 저장·입력 결과에만 씀) */
     return '';
 }
 function akmSfxTone(c, t, f0, f1, dur, vol, wave) {
@@ -1155,13 +1157,16 @@ function akmSfxTone(c, t, f0, f1, dur, vol, wave) {
 function akmSfx(msg, type, force) {
     const kind = akmSfxKind(msg, type);
     if (!kind || (!force && Date.now() - AKM_SFX.last > 8000)) return;
-    if (akmSfxOn('vibe') && navigator.vibrate) { try { navigator.vibrate(kind === 'error' ? [28, 70, 28] : kind === 'sms' ? 18 : 10); } catch (_) { /* 진동 안 되는 기기 */ } }
+    if (Date.now() - AKM_SFX.played < AKM_SFX_SET.gapMs) return;   /* C2 알림이 0.25초 안에 연달아 뜨면 처음 것만 울림 */
+    AKM_SFX.played = Date.now();
+    if (akmSfxOn('vibe') && navigator.vibrate) { try { navigator.vibrate(AKM_SFX_SET.vibe[kind]); } catch (_) { /* 진동 안 되는 기기 */ } }
     const c = AKM_SFX.ctx;
     if (!akmSfxOn('sound') || !c || c.state !== 'running') return;
     const t = c.currentTime + 0.005;
-    if (kind === 'ok') { akmSfxTone(c, t, 880, 880, 0.09, 0.05); akmSfxTone(c, t + 0.07, 1318.5, 1318.5, 0.14, 0.045); }   /* 올라가는 두 음(라 → 미) · 짧고 작게 */
-    else if (kind === 'sms') { akmSfxTone(c, t, 620, 1240, 0.16, 0.05); }   /* 위로 휙 = 보냄 */
-    else { akmSfxTone(c, t, 392, 370, 0.1, 0.03, 'square'); akmSfxTone(c, t + 0.11, 262, 233, 0.22, 0.03, 'square'); }   /* 내려가는 각진 두 음 = 오류(earshot 「오류 경고음」 z +2.9) */
+    const V = AKM_SFX_SET;
+    if (kind === 'ok') { akmSfxTone(c, t, 880, 880, 0.09, V.okVol[0]); akmSfxTone(c, t + 0.07, 1318.5, 1318.5, 0.14, V.okVol[1]); }   /* 올라가는 두 음(라 → 미) · 짧게 */
+    else if (kind === 'sms') { akmSfxTone(c, t, 620, 1240, 0.16, V.smsVol); }   /* 위로 휙 = 보냄 */
+    else { akmSfxTone(c, t, 392, 370, 0.1, V.errVol, 'square'); akmSfxTone(c, t + 0.11, 262, 233, 0.22, V.errVol, 'square'); }   /* 내려가는 각진 두 음 = 오류(earshot 「오류 경고음」 z +2.9) */
 }
 function akmSfxInit() {
     [['sound', 'myinfo-sfx-sound'], ['vibe', 'myinfo-sfx-vibe']].forEach(([k, id]) => {
