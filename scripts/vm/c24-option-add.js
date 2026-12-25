@@ -4,7 +4,7 @@
 //   누르는 것(순서 고정 · 11/27 #1307 c109·c105 에서 끝까지 간 순서) = 옵션 [옵션값 수정](a.eOptionModify) → 새 창 [+](button.lv1Plus) → [저장] → 본 화면 「선택한 옵션 품목추가」 → 새 줄만 추가금·진열 F·판매 F → [상품수정](#eProductModify) 1회
 //     「설정한 옵션정보 초기화」·「모든 옵션 품목추가」·삭제·결제·회원 화면은 누르지도 열지도 않음(글자가 정확히 같은 단추 · 1개일 때만 누름)
 //   멈춤 = 상품 이름·품목 코드·글자·추가금·진열/판매가 plan 과 다름 / 같은 글자 있음 / 새 칸이 빈칸 1개가 아님 / 단추 0·2개↑ / 대화상자가 하나라도 뜸(11/27 성공 2번 모두 0개 · 뜨면 [취소]로 닫고 글을 남기고 멈춤 · 「화면을 나갈까요」 beforeunload 만 확인으로 넘김) / 새로 뜬 판 / 3줄 초과 / 로그인 안 됨
-//   로그인 화면 = 아이디 칸 클릭 → 최대 10초(1초마다 다시 봄 · #1447) → 금고 칩(ASIDE-INLINE-MENU)이 실제로 있을 때만 1번(값은 읽지도 치지도 않음 · 찼는지만 봄) · 2단계·인증 화면이면 멈춤
+//   로그인 화면 = 아이디 칸 클릭 → 최대 30초(1초마다 다시 봄 · 10초·20초에 아이디 칸 한 번씩 더 · #1447 · #1542) → 금고 칩(ASIDE-INLINE-MENU)이 실제로 있을 때만 1번(값은 읽지도 치지도 않음 · 찼는지만 봄) · 2단계·인증 화면이면 멈춤
 //   🔴 #1334-D5 어사이드의 tabs 는 호출이 끝난 뒤에야 새 창을 싣는다(같은 호출 안에서 12초를 기다려도 0 · 12/1 c120 실측) → 누르기(stPopupOpen)와 창 찾기(stPopup)·창 닫기(stPopupAfter)를 서로 다른 호출로 · 창 = 주소 …/ProductPopupOptionModify
 //   멈추면 그 자리 화면 정보(탭 주소·판·대화상자 수·보임)를 diag 에 남김
 //   🔴 「저장 눌렀음」 표식 ~/.akkome/vm-out/<지시>/c24-pressed.json = 새 창 [저장] 직전(popup)·[상품수정] 직전(product)에 적음 → 다시 불리면 아무것도 누르지 않고 그 사실만 돌려줌(됐는지는 창구가 API 로 판정) · 재시도 0
@@ -72,21 +72,24 @@ S.d = diag;
 const closeMine = async () => { if (!S.diag) S.diag = await diag(); for (const x of S.mine.splice(0)) { try { await env.closeTab(x); } catch (e) {} } };
 const main = () => S.main;
 `;
-// #1447 금고 칩 기다림 = 아이디 칸을 누른 뒤 최대 10초 동안 1초마다 다시 봄(대표 12/14 「10초 정도 기다려 보고 안 뜨면 실패」)(12/7·12/14 실측 = 금고는 열려 있는데 칩이 3초보다 늦게 뜸) · 5초째에 아이디 칸을 한 번 더 누름
-//   돌려주는 값 = { full:true }(칸이 이미 참) | { left:true }(로그인 화면을 벗어남) | { chip:{x,y} }(칩 자리 · 처음 보인 뒤 0.5초 있다 다시 잰 값) | {}(10초 동안 안 뜸)
+// #1447 금고 칩 기다림 = 아이디 칸을 누른 뒤 1초마다 다시 봄(12/7·12/14 실측 = 금고는 열려 있는데 칩이 3초보다 늦게 뜸)
+//   #1542(대표 12/25 「칩 기다리는 시간 늘려줘」 · VM 지시 4898 이 10초에 멈췄는데 칩은 늦게 뜸) = 최대 10초 → 30초 · 10초·20초째에 칩이 아직 없을 때만 아이디 칸을 한 번씩 더 누름(칩이 떠 있으면 안 누름 = 누름이 칩을 닫지 않게)
+//   돌려주는 값 = { full:true }(칸이 이미 참) | { left:true }(로그인 화면을 벗어남) | { chip:{x,y}, waited, reclicks }(칩 자리 · 처음 보인 뒤 0.5초 있다 다시 잰 값) | { waited, reclicks }(30초 동안 안 뜸)
 //   어사이드 repl 안에서 도는 글자로 실림(codeOf) — 바깥 변수 0 · 값·길이는 안 읽음(filled 는 참/거짓만)
 async function chipWait(t, box, wait, filled, onLogin) {
     const find = () => t.evaluate(b => { const ys = []; for (let y = b.b + 6; y <= b.b + 130; y += 6) { const e = document.elementFromPoint(b.l + 155, y); if (e && /^ASIDE-INLINE-MENU$/i.test(e.tagName)) ys.push(y); } return ys.length ? { x: b.l + 155, y: ys[Math.floor(ys.length / 2)] } : null; }, box);
-    for (let i = 1; i <= 10; i++) {
+    const MAX = 30, AGAIN = [10, 20];
+    let reclicks = 0;
+    for (let i = 1; i <= MAX; i++) {
         await wait(1000);
         if (!onLogin()) return { left: true };
         let full = false; try { full = await filled(); } catch (e) { full = false; }
         if (full) return { full: true };
         let chip = null; try { chip = await find(); } catch (e) { chip = null; }
-        if (chip) { await wait(500); let again = null; try { again = await find(); } catch (e) { again = null; } return { chip: again || chip }; }
-        if (i === 5) { try { await t.mouse.click(box.x, box.y); } catch (e) { /* 다음 초에 다시 봄 */ } }
+        if (chip) { await wait(500); let again = null; try { again = await find(); } catch (e) { again = null; } return { chip: again || chip, waited: i, reclicks }; }
+        if (AGAIN.includes(i)) { try { await t.mouse.click(box.x, box.y); reclicks++; } catch (e) { /* 다음 초에 다시 봄 */ } }
     }
-    return {};
+    return { waited: MAX, reclicks };
 }
 // ① 열기 + (로그인) + 지금 화면 = plan 인가 — 누름 0(로그인 칩 제외)
 async function stOpen(env, A, G) {
@@ -105,10 +108,10 @@ async function stOpen(env, A, G) {
         if (!box) { S0.keep = true; return { ok: false, stop: '카페24 로그인 칸을 못 찾았어요', login: 'need_human' }; }
         const filled = () => t.evaluate(() => { const v = e => e && e.value !== ''; const p = [...document.querySelectorAll('input[type=password]')].filter(e => e.getBoundingClientRect().width > 0)[0], i = [...document.querySelectorAll('input[name=loginId], #loginId, input[type=text]')].filter(e => e.getBoundingClientRect().width > 0)[0]; return !!(v(i) && v(p)); });   // 찼는지(참/거짓)만 · 값·길이는 안 읽음
         await t.mouse.click(box.x, box.y);
-        const cw = await chipWait(t, box, wait, filled, () => /eclogin\.cafe24\.com$/.test(at(t).host));   /* #1447 고정 3초 → 최대 10초(1초마다 다시 봄 · 중간에 아이디 칸 한 번 더) */
+        const cw = await chipWait(t, box, wait, filled, () => /eclogin\.cafe24\.com$/.test(at(t).host));   /* #1447 고정 3초 → 최대 10초 → #1542 최대 30초(1초마다 다시 봄 · 10초·20초에 아이디 칸 한 번씩 더) */
         if (!cw.full && !cw.left) {
             const chip = cw.chip;
-            if (!chip) { S0.keep = true; return { ok: false, stop: '금고 칩이 안 떴어요(10초 기다림)', login: 'no_chip' }; }
+            if (!chip) { S0.keep = true; let where = ''; try { where = at(t).host + at(t).pathname; } catch (e) { where = ''; } return { ok: false, stop: '금고 칩이 안 떴어요(' + (cw.waited || 30) + '초 기다림 · 아이디 칸 다시 누름 ' + (cw.reclicks || 0) + '번 · 화면 ' + where + ')', login: 'no_chip', chip_wait: { waited: cw.waited || 30, reclicks: cw.reclicks || 0, at: where } }; }
             try { await t.mouse.click(chip.x, chip.y); } catch (e) { /* 화면이 넘어가며 끊길 수 있음 */ }
             await wait(6000);
         }

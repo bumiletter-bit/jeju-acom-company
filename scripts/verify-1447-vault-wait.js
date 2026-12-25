@@ -1,7 +1,7 @@
 // #1447 검증 — scripts/vm/c24-option-add.js 의 금고 칩 기다림(chipWait)만 떼어 가짜 page 로 실행
 //   실행: node scripts/verify-1447-vault-wait.js
 //   실DB·실화면·실VM·실어사이드·실카페24·네트워크 0 · 서버 기동 0 · 시계도 가짜(wait 가 숫자만 더함 = 1초 안에 끝남)
-//   보는 것 = ①칩이 바로 뜸 → 뜸 ②8초에 뜸 → 뜸(그 사이 아이디 칸 한 번 더 누름) ③안 뜸 → 10초에 빈 값(= 「금고 칩이 안 떴어요(10초 기다림)」 멈춤) + 덤(칸이 이미 참 · 로그인 화면 벗어남 · repl 글자에 실림)
+//   보는 것(#1542 · 최대 30초 · 10초·20초에 칩이 없을 때만 아이디 칸 다시 누름) = 칩이 0초·8초·18초·27초에 뜸 → 뜨는 즉시 진행 · 끝내 안 뜸 → 30초에 빈 값(= 「금고 칩이 안 떴어요(30초 기다림 · 다시 누름 2번 · 화면 …)」 멈춤) + 덤(칸이 이미 참 · 로그인 화면 벗어남 · repl 글자에 실림)
 'use strict';
 const path = require('path');
 const C = require(path.join(__dirname, 'vm', 'c24-option-add.js'));
@@ -17,21 +17,27 @@ function scene(o) {
     return { st, run: () => C.chipWait(t, BOX, wait, filled, onLogin) };
 }
 (async () => {
-    console.log('① 칩이 바로 뜸(0초)');
-    { const s = scene({ chipAt: 0 }); const r = await s.run(); ok('뜸 · 칩 자리 돌려줌', !!(r.chip && r.chip.x === 255 && r.chip.y === 300), r); ok('1.5초 안에 끝남 · 아이디 칸 다시 안 누름', s.st.now === 1500 && s.st.clicks.length === 0, s.st); }
-    console.log('② 칩이 8초에 뜸');
-    { const s = scene({ chipAt: 8 }); const r = await s.run(); ok('뜸(종전 3초 기다림이면 멈췄을 경우)', !!r.chip, r); ok('8.5초에 끝남 · 5초째 아이디 칸을 한 번만 더 누름(칸 자리)', s.st.now === 8500 && s.st.clicks.length === 1 && s.st.clicks[0][0] === 5 && s.st.clicks[0][1] === BOX.x && s.st.clicks[0][2] === BOX.y, s.st); }
-    console.log('③ 칩이 안 뜸');
-    { const s = scene({}); const r = await s.run(); ok('빈 값(칩·참·벗어남 모두 없음) = 멈춤 갈래', !r.chip && !r.full && !r.left, r); ok('10초에 끝남 · 10번 봄 · 다시 누름 1번', s.st.now === 10000 && s.st.finds === 10 && s.st.clicks.length === 1, s.st); }
-    console.log('④ 덤');
+    const at = (s, sec) => s.st.clicks.map(c => c[0]);
+    const CASES = [[0, 1500, []], [8, 8500, []], [18, 18500, [10]], [27, 27500, [10, 20]]];
+    for (const [sec, ms, re] of CASES) {
+        console.log('칩이 ' + sec + '초에 뜸');
+        const s = scene({ chipAt: sec }); const r = await s.run();
+        ok('뜸 · 칩 자리 돌려줌', !!(r.chip && r.chip.x === 255 && r.chip.y === 300), r);
+        ok((ms / 1000) + '초에 끝남(뜨는 즉시) · 다시 누른 때 = [' + re + ']', s.st.now === ms && JSON.stringify(at(s)) === JSON.stringify(re) && r.reclicks === re.length && r.waited === Math.max(1, sec), [s.st.now, at(s), r]);
+        ok('다시 누를 때는 아이디 칸 자리', s.st.clicks.every(c => c[1] === BOX.x && c[2] === BOX.y), s.st.clicks);
+    }
+    console.log('칩이 끝내 안 뜸');
+    { const s = scene({}); const r = await s.run(); ok('빈 값(칩·참·벗어남 없음) = 멈춤 갈래 · waited 30 · reclicks 2', !r.chip && !r.full && !r.left && r.waited === 30 && r.reclicks === 2, r); ok('30초에 끝남 · 30번 봄 · 10초·20초에 다시 누름', s.st.now === 30000 && s.st.finds === 30 && JSON.stringify(at(s)) === '[10,20]', s.st); }
+    console.log('덤');
     { const s = scene({ fullAt: 2 }); const r = await s.run(); ok('칸이 이미 참 → full(칩 안 누름)', r.full === true && !r.chip && s.st.now === 2000, r); }
     { const s = scene({ leaveAt: 3, chipAt: 3 }); const r = await s.run(); ok('로그인 화면을 벗어남 → left(칩 안 찾음)', r.left === true && !r.chip, r); }
     { const AF = Object.getPrototypeOf(async () => { }).constructor; const A = { url: 'x', host: 'h', plan: { cno: 1 }, k: 1 };
-      const code = C.codeOf(C.STAGES.stOpen, A); let syn = ''; try { new AF('tabs', 'openTab', 'closeTab', code); } catch (e) { syn = String(e.message); }
+      const code = C.codeOf(C.STAGES.stOpen, A).replace(/\r\n/g, '\n'); let syn = ''; try { new AF('tabs', 'openTab', 'closeTab', code); } catch (e) { syn = String(e.message); }
       ok('stOpen repl 글자에 chipWait 가 실림 · 문법 통과', code.includes('const chipWait = async function chipWait(') && syn === '', syn || code.indexOf('chipWait'));
-      ok('멈춤 글 = 「금고 칩이 안 떴어요(10초 기다림)」 · login no_chip 그대로 · 고정 3초 기다림 없음', code.includes("stop: '금고 칩이 안 떴어요(10초 기다림)', login: 'no_chip'") && !code.includes('await t.mouse.click(box.x, box.y); await wait(3000)') && code.includes('await t.mouse.click(box.x, box.y);\n        const cw = await chipWait('));   /* 화면 읽기 다시 보기의 wait(3000) 은 다른 줄 = 그대로 */
+      ok("멈춤 글 = 「금고 칩이 안 떴어요(n초 기다림 · 아이디 칸 다시 누름 n번 · 화면 …)」 · login no_chip · chip_wait 기록", code.includes("stop: '금고 칩이 안 떴어요(' + (cw.waited || 30) + '초 기다림 · 아이디 칸 다시 누름 ' + (cw.reclicks || 0) + '번 · 화면 ' + where + ')', login: 'no_chip', chip_wait:") && !code.includes('10초 기다림') && code.includes('await t.mouse.click(box.x, box.y);\n        const cw = await chipWait('));
       const other = Object.keys(C.STAGES).filter(k => k !== 'stOpen').filter(k => C.codeOf(C.STAGES[k], A).includes('chipWait'));
       ok('다른 단계 글자에는 안 실림', other.length === 0, other); }
+    { const src = require('fs').readFileSync(path.join(__dirname, 'vm', 'vm-watch.js'), 'utf8'); ok('VM 지시 글(Claude 몫 두 곳) = 30초 · 10초 기다림 글 없음', (src.match(/30초까지 기다려 보면/g) || []).length === 2 && !/10초까지 기다려 보면|칩이 안 떴어요\(10초/.test(src)); }
     console.log('\n' + pass + '/' + (pass + fail));
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('ERR', e && e.stack || e); process.exit(1); });
