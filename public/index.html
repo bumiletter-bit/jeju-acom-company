@@ -13,8 +13,8 @@
     <!-- Pretendard 웹폰트 (실패해도 시스템 폰트로 폴백 — 하드 의존 없음) -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/static/pretendard.min.css">
-    <link rel="stylesheet" href="styles.css?v=151">
-    <link rel="stylesheet" href="theme.css?v=21">
+    <link rel="stylesheet" href="styles.css?v=152">
+    <link rel="stylesheet" href="theme.css?v=22">
     <link rel="stylesheet" href="ao-desk.css?v=106">
     <link rel="stylesheet" href="ao-inbox.css?v=9">
     <link rel="stylesheet" href="ao-ordermemo.css?v=68">
@@ -2344,6 +2344,16 @@
                     </div>
                 </div>
 
+                <!-- #1538-C 효과음·진동(이 기기에만 저장 · 기본 켬) -->
+                <div class="card" id="myinfo-sfx">
+                    <h2>효과음·진동</h2>
+                    <div style="display:flex;flex-direction:column;gap:12px;max-width:520px;">
+                        <label style="display:flex;gap:10px;align-items:center;min-height:32px;"><input type="checkbox" class="ui-switch" id="myinfo-sfx-sound"> 효과음 <span class="text-muted" style="font-size:0.8125rem;">저장·완료 · 오류 · 문자 보냄</span></label>
+                        <label style="display:flex;gap:10px;align-items:center;min-height:32px;"><input type="checkbox" class="ui-switch" id="myinfo-sfx-vibe"> 진동 <span class="text-muted" style="font-size:0.8125rem;">진동이 되는 폰에서만</span></label>
+                        <div class="text-muted" style="font-size:0.8125rem;">이 기기(브라우저)에만 저장돼요. 다른 폰·PC 는 따로 켜고 끕니다.</div>
+                    </div>
+                </div>
+
                 <!-- #945 연차 칸 = 잔여연차 + 최근 조정 내역(본인 것만) -->
                 <style>#myinfo-leave-adj{list-style:none;margin:6px 0 0;padding:0}#myinfo-leave-adj li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border,#E4E7EC);font-size:0.875rem}#myinfo-leave-adj .d{color:var(--text-light);font-size:0.8125rem}#myinfo-leave-adj .p{color:#2563eb}#myinfo-leave-adj .m{color:#dc2626}#myinfo-leave-adj .r{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}#myinfo-leave-adj .e{color:var(--text-light);border-top:0}</style>
                 <div class="card" id="myinfo-leave">
@@ -2421,7 +2431,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="today-rules.js?v=2"></script>
-    <script src="app.js?v=481"></script>
+    <script src="app.js?v=482"></script>
     <script src="ao-desk.js?v=141"></script>
     <script src="ao-inbox.js?v=18"></script>
     <script src="ao-phrases.js?v=4"></script>

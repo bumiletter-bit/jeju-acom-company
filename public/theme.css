@@ -7,8 +7,9 @@
    ============================================================ */
 
 :root {
-    /* 폰트 — Pretendard 우선, 실패 시 시스템 폰트로 폴백 */
-    --font-app: 'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    /* 폰트 — #1538-C(대표 12/25) 기기 시스템 서체(애플 = SF·애플 SD 고딕 · 안드로이드 = 로보토·노토 산스 · 윈도 = 맑은 고딕) · 숫자 폭 고정(tabular-nums)은 쓰는 곳 그대로
+       Pretendard 는 거래처 캡처 그림(#invoice-qty-capture)에만 남김 · index.html 의 Pretendard 불러오기는 그 그림 때문에 둠 · 되돌리기 = 이 줄을 'Pretendard', 'Pretendard Variable', … 로 */
+    --font-app: system-ui, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', '맑은 고딕', Roboto, 'Noto Sans KR', sans-serif;
 
     /* 인디고 + 화이트 팔레트 */
     --primary: #4F46E5;

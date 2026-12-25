@@ -30,7 +30,6 @@ h2 { letter-spacing: -0.01em; }
 h1, h2, h3 { text-wrap: balance; }   /* 두 줄이 되면 고르게 */
 
 body {
-    font-family: 'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
     background: var(--bg);
     color: #333;
     line-height: 1.6;

@@ -1122,9 +1122,58 @@ function showToast(msg, type, ms) {
         if (typing || sheet) toast.classList.add('toast-top');
     } catch (_) { /* 못 재면 기본(아래) */ }
     document.body.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('show'));
+    requestAnimationFrame(() => { toast.classList.add('show'); try { akmSfx(msg, type); } catch (_) { /* 소리·진동이 안 돼도 알림은 그대로 */ } });   // #1538-C 글이 뜨는 같은 순간에 소리·진동
     setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, ms || 2000);
 }
+
+// #1538-C 효과음·진동(대표 12/25) — 세 가지만: 저장·완료 / 오류 / 문자 앱 발송
+//  · 알림(showToast) 한 곳에서만 울림 · 사람이 방금(8초 안) 누르거나 친 뒤 뜬 알림만(화면이 스스로 띄우는 안내엔 소리 없음)
+//  · 소리 = Web Audio 로 그 자리에서 합성(파일 없음 · 아주 작게) · 진동 = 되는 기기만(navigator.vibrate)
+//  · 내 정보 > 효과음·진동 스위치(이 기기 localStorage akm_sfx_sound / akm_sfx_vibe · 기본 켬 · '0' = 끔)
+//  · 되돌리기 = showToast 안 akmSfx 한 줄 + 이 덩이 + index.html #myinfo-sfx 카드 삭제
+const AKM_SFX = { ctx: null, last: 0 };
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, e => {
+    if (!e.isTrusted) return;
+    AKM_SFX.last = Date.now();
+    if (!AKM_SFX.ctx && akmSfxOn('sound')) { try { const C = window.AudioContext || window.webkitAudioContext; if (C) AKM_SFX.ctx = new C(); } catch (_) { /* 소리 못 씀 = 조용히 */ } }   /* 자동재생 막힘 = 첫 손짓 때 만든다 */
+    if (AKM_SFX.ctx && AKM_SFX.ctx.state === 'suspended') AKM_SFX.ctx.resume().catch(() => {});
+}, { capture: true, passive: true }));
+function akmSfxOn(k) { try { return localStorage.getItem('akm_sfx_' + k) !== '0'; } catch (_) { return true; } }
+function akmSfxKind(msg, type) {
+    const m = String(msg || '');
+    if (type === 'error' || /실패|못했|못 했|오류|에러|안 됐|안됐|할 수 없|다시 시도|연결이 끊/.test(m)) return 'error';
+    if (/회사폰에서 나가면|문자를 보냈어요/.test(m)) return 'sms';
+    if (type === 'lime' || type === 'success' || /저장했|저장됐|저장 완료|저장되었|완료|반영했|반영됐|등록했|등록됐|바꿨어요|보냈어요|추가했|삭제했|지웠어요/.test(m)) return 'ok';
+    return '';
+}
+function akmSfxTone(c, t, f0, f1, dur, vol, wave) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = wave || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function akmSfx(msg, type, force) {
+    const kind = akmSfxKind(msg, type);
+    if (!kind || (!force && Date.now() - AKM_SFX.last > 8000)) return;
+    if (akmSfxOn('vibe') && navigator.vibrate) { try { navigator.vibrate(kind === 'error' ? [28, 70, 28] : kind === 'sms' ? 18 : 10); } catch (_) { /* 진동 안 되는 기기 */ } }
+    const c = AKM_SFX.ctx;
+    if (!akmSfxOn('sound') || !c || c.state !== 'running') return;
+    const t = c.currentTime + 0.005;
+    if (kind === 'ok') { akmSfxTone(c, t, 880, 880, 0.09, 0.05); akmSfxTone(c, t + 0.07, 1318.5, 1318.5, 0.14, 0.045); }   /* 올라가는 두 음(라 → 미) · 짧고 작게 */
+    else if (kind === 'sms') { akmSfxTone(c, t, 620, 1240, 0.16, 0.05); }   /* 위로 휙 = 보냄 */
+    else { akmSfxTone(c, t, 392, 370, 0.1, 0.03, 'square'); akmSfxTone(c, t + 0.11, 262, 233, 0.22, 0.03, 'square'); }   /* 내려가는 각진 두 음 = 오류(earshot 「오류 경고음」 z +2.9) */
+}
+function akmSfxInit() {
+    [['sound', 'myinfo-sfx-sound'], ['vibe', 'myinfo-sfx-vibe']].forEach(([k, id]) => {
+        const el = document.getElementById(id); if (!el || el.dataset.akmSfx) return;
+        el.dataset.akmSfx = '1'; el.checked = akmSfxOn(k);
+        el.addEventListener('change', () => {
+            try { localStorage.setItem('akm_sfx_' + k, el.checked ? '1' : '0'); } catch (_) { /* 저장 못 함 = 이번만 */ }
+            if (el.checked) setTimeout(() => akmSfx(k === 'sound' ? '효과음을 켰어요' : '진동을 켰어요', 'lime', true), 30);   /* 켜는 순간 한 번 들려줌 */
+        });
+    });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', akmSfxInit); else akmSfxInit();
 
 // #578 안내 방식 통일 — 브라우저 기본 alert/prompt 대신 화면 안에서
 //  · akmAlert(글): 한 줄(60자 이하)이면 토스트, 길거나 여러 줄이면 [확인] 안내 창
