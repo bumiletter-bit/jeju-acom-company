@@ -7229,6 +7229,8 @@ async function saveQtyImage() {
     cap.innerHTML = html;
     document.body.appendChild(cap);
 
+    /* #1538-F1b 캡처 서체 = Pretendard(index 는 첫 화면을 안 막게 늦게 불러옴) → 그 글자 굵기 600·800 을 먼저 받아 둠 · 1.5초 넘거나 실패하면 그냥 찍음(맑은 고딕) */
+    try { await Promise.race([Promise.all(['600 15px Pretendard', '800 16px Pretendard'].map(f => document.fonts.load(f, cap.textContent || '0'))), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
     try {
         const canvas = await html2canvas(cap, { scale: 2, backgroundColor: '#ffffff' });
         const fileName = `중간발주${qtyImageCounter}.png`;

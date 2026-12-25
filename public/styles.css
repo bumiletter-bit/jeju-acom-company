@@ -4562,7 +4562,6 @@ input.ui-switch::before { content: ''; position: absolute; left: -4px; right: -4
 .ps-badge.seen { background: var(--success-bg); color: var(--success-ink); }
 .ps-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid #D0D5DD; border-radius: var(--r-md); background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: var(--fs-md); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
 @media (hover: hover) { .ps-btn:hover { background: #F5F6F8; } }
-.ps-btn:active { transform: scale(.97); }
 .ps-btn:focus-visible, .ps-link:focus-visible, .ps-x:focus-visible, .ps-cell:focus-visible, .ps-drop:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ps-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .ps-btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
@@ -4633,7 +4632,7 @@ body.ps-view-open { overflow: hidden; }
 .cr-prev .ps-row-main b { font-size: var(--fs-md); }
 #cr-view-frame { flex: 1 1 auto; width: 100%; border: 0; }
 @media (max-width: 720px) { .cr-acts { flex: 1 1 100%; } .cr-acts .ps-btn { flex: 1 1 auto; } .cr-old .ps-list { margin-left: 0; } }
-@media (prefers-reduced-motion: reduce) { .ps-btn { transition: none; } .ps-btn:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ps-btn { transition: none; } }
 
 /* #703(대표 10/14 「다 진행해」) 폰 손가락 닿는 영역 44px — 모양·자리·색은 그대로, 보이지 않는 히트 영역만 넓힌다(폰·터치 화면만 · PC 폭은 무변경).
    단추 = 투명 ::before 를 단추 둘레로 펼침(누르면 그 단추가 눌림) · 감싼 label 이 있는 체크 = label 위아래 패딩 + 같은 크기 음수 여백(줄 높이 무변경). */
