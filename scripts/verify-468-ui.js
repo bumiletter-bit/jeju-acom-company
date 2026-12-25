@@ -55,14 +55,14 @@ const ok = (name, pass, note) => { results.push({ name, pass }); console.log((pa
         await pg.evaluate(() => { const tb = document.querySelector('.settlement-tab[data-tab="settlement-status"]'); tb && tb.click(); });
         await pg.waitForFunction(() => document.querySelectorAll('#ss-cal-wrap .ss-cal-cell').length > 20, null, { timeout: 15000 });
         await pg.evaluate(() => { ssCalYear = 2026; ssCalMonth = 8; ssRenderCalendar(); });
-        const cal = await pg.evaluate(() => { const m = {}; document.querySelectorAll('#ss-cal-wrap .ss-cal-cell').forEach(c => { const n = c.querySelector('.ss-cal-num'); const b = c.querySelector('.ss-cal-recon'); if (n && b) m[n.textContent.trim()] = b.textContent.trim(); }); return m; });
+        const cal = await pg.evaluate(() => { const m = {}; document.querySelectorAll('#ss-cal-wrap .ss-cal-cell').forEach(c => { const n = c.querySelector('.ss-cal-num'); const b = c.querySelector('.ss-cal-recon'); if (n && b) { const i = b.querySelector('[data-ic]'); m[n.textContent.trim()] = i ? ({ warn: '⚠️', check: '✅', note: '📝', hourglass: '⏳' }[i.dataset.ic] || i.dataset.ic) : b.textContent.trim(); }   /* #1538-F6 표식이 뜻 아이콘(data-ic)이 됨 → 옛 기대 글자로 바꿔 비교 */ }); return m; });
         ok('달력 표시 = 17 ⚠️ · 18·20 ✅(묶음) · 19(토·행 없음) 표시 없음 · 21 📝(미입력) · 22 ⏳(넣은 값 있고 회차 전) · 23 표시 없음', cal['17'] === '⚠️' && cal['18'] === '✅' && !cal['19'] && cal['20'] === '✅' && cal['21'] === '📝' && cal['22'] === '⏳' && !cal['23'], JSON.stringify(cal));
         await pg.evaluate(() => ssSelectDate('2026-09-17'));
         await pg.waitForFunction(() => !!document.getElementById('ss-recon-card'), null, { timeout: 8000 });
         const c17 = await pg.evaluate(() => document.getElementById('ss-recon-card').innerText.replace(/\s+/g, ' '));
         ok('9/17 카드 = ⚠️ 차이 큼 배지 · 「실제와의 차이」 −2,919,794 큰 숫자 · 취소·이월 −2,822,094 ⚠️(세부: 넣은 값 34,810,387 − 정산 31,988,293) · 네이버 조정 −97,700(세부 아래 줄) · 취소·회수 −66,414 · 집화 대기 3건 · 합계 = 실제와의 차이 · 실입금 31,890,593',
-            /9\/17\(목\) 발송분/.test(c17) && /⚠️ 차이 큼/.test(c17) && /실제와의 차이 넣은 값 34,810,387 → 실입금 31,890,593 −2,919,794/.test(c17) && /적게 들어옴/.test(c17)
-            && /발주 후 취소·집화 이월 −2,822,094 ⚠️ 넣은 값 34,810,387 − 실제 정산 31,988,293\(640건\)/.test(c17) && /취소·이월 차이가 큽니다/.test(c17)
+            /9\/17\(목\) 발송분/.test(c17) && /(⚠️ )?차이 큼/.test(c17) && /실제와의 차이 넣은 값 34,810,387 → 실입금 31,890,593 −2,919,794/.test(c17) && /적게 들어옴/.test(c17)
+            && /발주 후 취소·집화 이월 −2,822,094 (⚠️ )?넣은 값 34,810,387 − 실제 정산 31,988,293\(640건\)/.test(c17) && /취소·이월 차이가 큽니다/.test(c17)
             && /네이버 조정 \(정산예정에 없는 사후 차감\) −97,700 리뷰 적립·등급 쿠폰 등 혜택 −77,700 · 반품안심케어 −20,000 · 공제 환급 0/.test(c17)
             && /집화 대기 \(다음 정산으로 넘어감\) 3건/.test(c17) && /합계 = 실제와의 차이 −2,919,794/.test(c17), c17.slice(0, 220));
         const tblRows = await pg.evaluate(() => document.querySelectorAll('#ss-wrap .ss-tbl:not(.ss-recon-tbl) tr').length);
@@ -81,11 +81,11 @@ const ok = (name, pass, note) => { results.push({ name, pass }); console.log((pa
         await pg.evaluate(() => ssSelectDate('2026-09-20'));
         await pg.waitForTimeout(400);
         const c20 = await pg.evaluate(() => document.getElementById('ss-recon-card').innerText.replace(/\s+/g, ' '));
-        ok('9/20 카드 = 묶음(9/18~9/20) ✅ · 넣은 값 63,914,574(9/20 기록 기준: 정산예정 + 미정산) · 유입 +120,000(3건) · 취소·회수 −66,414(2건) · 실입금 63,242,933', /9\/18~9\/20 발송분 묶음/.test(c20) && /63,914,574/.test(c20) && /넣은 값 = 9\/20 기록\(정산예정 23,317,068 \+ 미정산 40,597,506\)/.test(c20) && /전날 집화 지연분 유입 \+120,000 3건/.test(c20) && /앞서 정산된 주문의 취소·회수 −66,414 2건/.test(c20) && /63,242,933/.test(c20) && /✅ 일치/.test(c20) && /합계 = 실제와의 차이 −671,641/.test(c20), c20.slice(0, 200));
+        ok('9/20 카드 = 묶음(9/18~9/20) ✅ · 넣은 값 63,914,574(9/20 기록 기준: 정산예정 + 미정산) · 유입 +120,000(3건) · 취소·회수 −66,414(2건) · 실입금 63,242,933', /9\/18~9\/20 발송분 묶음/.test(c20) && /63,914,574/.test(c20) && /넣은 값 = 9\/20 기록\(정산예정 23,317,068 \+ 미정산 40,597,506\)/.test(c20) && /전날 집화 지연분 유입 \+120,000 3건/.test(c20) && /앞서 정산된 주문의 취소·회수 −66,414 2건/.test(c20) && /63,242,933/.test(c20) && /(✅ )?일치/.test(c20) && /합계 = 실제와의 차이 −671,641/.test(c20), c20.slice(0, 200));
         await pg.evaluate(() => ssSelectDate('2026-09-21'));
         await pg.waitForTimeout(400);
         const c21 = await pg.evaluate(() => document.getElementById('ss-recon-card').innerText.replace(/\s+/g, ' '));
-        ok('9/21 카드 = 📝 미입력 배지 · 실입금 23,933,714 큰 숫자 · 「정산현황이 비어 있어」 안내 · 차이 내역엔 취소·이월 줄 없음', /📝 미입력/.test(c21) && /네이버 실입금/.test(c21) && /23,933,714/.test(c21) && /비어 있어/.test(c21) && !/발주 후 취소·집화 이월/.test(c21), c21.slice(0, 160));
+        ok('9/21 카드 = 📝 미입력 배지 · 실입금 23,933,714 큰 숫자 · 「정산현황이 비어 있어」 안내 · 차이 내역엔 취소·이월 줄 없음', /(📝 )?미입력/.test(c21) && /네이버 실입금/.test(c21) && /23,933,714/.test(c21) && /비어 있어/.test(c21) && !/발주 후 취소·집화 이월/.test(c21), c21.slice(0, 160));
         await pg.evaluate(() => ssSelectDate('2026-09-23'));
         await pg.waitForTimeout(400);
         const c23 = await pg.evaluate(() => document.getElementById('ss-recon-card').innerText.replace(/\s+/g, ' '));

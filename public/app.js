@@ -3490,7 +3490,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += `<div style="margin-top:8px;font-weight:700;color:${ok ? '#12B76A' : '#F04438'};">${ok ? '전체 연결 정상! 3단계(정산 조회) 준비 완료' : '⚠ 위 항목 확인 필요 — 결과를 클로드에게 알려주세요'}</div>`;
             if (box) box.innerHTML = html;
         } catch (e) {
-            if (box) box.innerHTML = '✕ 테스트 실패: ' + aoEsc(e.message || String(e));
+            if (box) box.innerHTML = '<i data-ic=x></i> 테스트 실패: ' + aoEsc(e.message || String(e));
         } finally { btn.disabled = false; }
     });
 })();
@@ -3510,7 +3510,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += line(r.coupang_keys_set, '쿠팡 키 설정(NCP)', r.coupang_keys_set ? '' : '키 미입력 — 절차서 참고');
             html += line(r.chain && r.chain.ok, '쿠팡 API 왕복', r.chain ? (r.chain.note || r.chain.reason || '') : '');
             if (box) box.innerHTML = html;
-        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
+        } catch (e) { if (box) box.innerHTML = '<i data-ic=x></i> ' + aoEsc(e.message || String(e)); }
         finally { btn.disabled = false; }
     });
 })();
@@ -3526,7 +3526,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             const r = await api('/api/cafe24/auth-url');
             window.open(r.url, '_blank');
             if (box) box.innerHTML = '새 창에서 카페24 로그인 후 <strong>[동의]</strong>를 눌러주세요. "연동 완료" 창이 뜨면 [연결 테스트]로 확인하세요.';
-        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
+        } catch (e) { if (box) box.innerHTML = '<i data-ic=x></i> ' + aoEsc(e.message || String(e)); }
     });
     testBtn.addEventListener('click', async () => {
         const box = document.getElementById('cafe24-test-result');
@@ -3540,7 +3540,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += line(r.token_state === 'ok', '토큰 상태', stateKo + (r.expires_at ? ` (access 만료 ${akmDateTime(r.expires_at)})` : ''));
             html += line(r.chain && r.chain.ok, '주문 API 왕복', r.chain ? (r.chain.note || r.chain.reason || '') : '');
             if (box) box.innerHTML = html;
-        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
+        } catch (e) { if (box) box.innerHTML = '<i data-ic=x></i> ' + aoEsc(e.message || String(e)); }
         finally { testBtn.disabled = false; }
     });
 })();
@@ -3647,7 +3647,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += `<div class="text-muted" style="margin-top:6px;font-size:var(--fs-xs);">네이버 실입금 기준 집계 · 거래처 결제가(세미)와 별개 · 최대 100행 표시${hiddenCnt > 0 ? ` · 숨긴 항목 ${hiddenCnt}개(0원·가맹점 정보 등)` : ''}</div>`;
             if (box) box.innerHTML = html;
         } catch (e) {
-            if (box) box.innerHTML = '✕ 조회 실패: ' + aoEsc(e.message || String(e));
+            if (box) box.innerHTML = '<i data-ic=x></i> 조회 실패: ' + aoEsc(e.message || String(e));
         } finally { btn.disabled = false; }
     });
 })();
@@ -6048,7 +6048,7 @@ async function loadBoxHistoryAll() {
             <span style="color:#9ca3af;">건수: ${events.length}</span>
         </div>`;
 
-        const esc = s => String(s||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const esc = escapeHtml;   /* #1538-F6 & 까지(종전 < > 만) */
         if (events.length === 0) {
             tableEl.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af;">해당 기간/조건의 입출고 기록이 없습니다.</div>';
         } else {
@@ -6061,7 +6061,7 @@ async function loadBoxHistoryAll() {
                     <td style="font-weight:600;white-space:nowrap;">${esc(e.productName)}</td>
                     <td style="color:${meta.color};font-weight:600;white-space:nowrap;">${meta.label}</td>
                     <td style="text-align:right;font-weight:700;color:${qtyColor};white-space:nowrap;">${qtyDisplay}</td>
-                    <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${esc(e.note).replace(/"/g, '&quot;')}">${esc(e.note)}</span></td>
+                    <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${esc(e.note)}">${esc(e.note)}</span></td>
                 </tr>`;
             }).join('');
             tableEl.innerHTML = `<table class="data-table bh-table" style="font-size:var(--fs-sm);width:100%;">
@@ -6211,7 +6211,7 @@ window.showBoxHistoryModal = async function(productName) {
             const meta = typeMeta[e.type] || { label: e.type, color: '#6b7280' };
             const qtyDisplay = e.sign > 0 ? `+${e.qty}` : (e.sign < 0 ? `−${e.qty}` : `${e.qty}`);
             const qtyColor = e.sign > 0 ? '#16a34a' : (e.sign < 0 ? '#dc2626' : '#0066CC');
-            const noteText = (e.note || '').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            const noteText = escapeHtml(e.note || '');   /* #1538-F6 & 까지 */
             const delBtn = (e.type === 'order' || e.type === 'transfer')
                 ? `<button class="btn-danger" style="padding:2px 8px;font-size:var(--fs-xs);" onclick="deleteBoxMovement(${e.refId}, '${productName.replace(/'/g,"\\'")}')">삭제</button>`
                 : (e.isAdjusted === false ? '<span style="color:#f59e0b;font-size:var(--fs-xs);"><i data-ic=hourglass></i> 미차감</span>' : '<span style="color:#16a34a;font-size:var(--fs-xs);"><i data-ic=check></i></span>');
@@ -6219,7 +6219,7 @@ window.showBoxHistoryModal = async function(productName) {
                 <td>${e.date}</td>
                 <td style="color:${meta.color};font-weight:600;">${meta.label}</td>
                 <td style="text-align:right;font-weight:700;color:${qtyColor};">${qtyDisplay}</td>
-                <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${noteText.replace(/"/g, '&quot;')}">${noteText}</span></td>
+                <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${noteText}">${noteText}</span></td>
                 <td style="text-align:center;">${delBtn}</td>
             </tr>`;
         }).join('');
@@ -7112,10 +7112,10 @@ function parseInvoiceRows(data) {
             const partialSum = (nv.ok ? nv.partial_adjusted || 0 : 0) + (cp.ok ? cp.partial_adjusted || 0 : 0) + (cf.ok ? cf.partial_adjusted || 0 : 0);
             const partial = partialSum ? ` · 부분취소 수량 반영 <strong>${partialSum}건</strong>` : '';
             const failNote = [!nv.ok && `네이버: ${aoEsc(nv.message)}`, !cp.ok && `쿠팡: ${aoEsc(cp.message)}`, !cf.ok && `자사몰: ${aoEsc(cf.message)}`].filter(Boolean).join(' / ');
-            if (msg) msg.innerHTML = `✓ <strong style="font-size:var(--fs-lg);">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
+            if (msg) msg.innerHTML = `<i data-ic=check></i> <strong style="font-size:var(--fs-lg);">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
                 + (failNote ? `<br><span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패 채널 제외하고 집계됨 — ${failNote}</span>` : '');
         } catch (e) {
-            if (msg) msg.textContent = '✕ 실패: ' + (e.message || String(e));
+            if (msg) msg.innerHTML = '<i data-ic=x></i> 실패: ' + aoEsc(e.message || String(e));
         } finally { stopTick(); btn.disabled = false; }
     });
 })();
@@ -9715,7 +9715,7 @@ async function ssReconRead(v) {
         await api('/api/today-summary/recon-read', 'POST', { expect_date, status });
         TS.readSeq++; if (TS.d && TS.d.recon) TS.d.recon = { status: 'read' };
         tsRender();
-        showToast('읽음 처리했어요 · 까닭은 달력 ⚠️ 날짜의 「네이버 정산 대조」에 남아 있어요', 'lime', 3500);
+        showToast('읽음 처리했어요 · 까닭은 달력 ⚠ 날짜의 「네이버 정산 대조」에 남아 있어요', 'lime', 3500);
     } catch (e) { showToast('읽음 저장을 못 했어요 — 잠시 뒤 다시 눌러 주세요', 'error', 3500); }
     finally { _ssReading = false; }
 }
@@ -9771,7 +9771,7 @@ function ssReconCardHtml(dateStr) {
         const inc = (r.other_detail || {}).input_includes || ((r.other_detail || {}).input_includes_other ? 'other' : 'none');
         const allExtra = Number(r.other_adj || 0) + Number(r.carried_in || 0) + Number(r.reversal || 0) + adj;
         const inclTxt = inc === 'all' ? ` − 판매자센터 예정분 ${f(allExtra)}(미정산 칸에 옮겨 적은 금액)` : inc === 'other' ? ` − 네이버 추가 지급 ${f(r.other_adj)}` : '';
-        rows.push(row('발주 후 취소·집화 이월', d1, `넣은 값 ${f(input)}${inclTxt} − 실제 정산 ${f(r.in_period)}(${r.in_period_count}건)${inputNote}`, { flag: r.status === 'warn' ? '⚠️' : '' }));
+        rows.push(row('발주 후 취소·집화 이월', d1, `넣은 값 ${f(input)}${inclTxt} − 실제 정산 ${f(r.in_period)}(${r.in_period_count}건)${inputNote}`, { flag: r.status === 'warn' ? '<i data-ic=warn></i>' : '' }));
     }
     rows.push(row('네이버 조정 (정산예정에 없는 사후 차감)', adj, `리뷰 적립·등급 쿠폰 등 혜택 ${f(r.benefit)} · 반품안심케어 ${f(r.return_care)} · 공제 환급 ${f(r.deduction)}`));
     if (Number(r.reversal_count) > 0) rows.push(row('앞서 정산된 주문의 취소·회수', r.reversal, `${r.reversal_count}건 · 이미 들어온 돈을 이번 회차에서 되가져감`));
@@ -9956,7 +9956,7 @@ function ssRenderCalendar() {
         const entryR = hasData ? ssAll.find(e => e.date === dateStr) : null;
         const inpR = entryR ? (Number(entryR.record.settlement_scheduled) || 0) + (Number(entryR.record.unsettled) || 0) : 0;
         // 정산현황 행이 있는 날(또는 미입력 회차)만 표시 — 묶음 기간의 토요일처럼 행 없는 날엔 표시 안 함
-        const reconIc = rr ? ((hasData || rr.status === 'no-input') ? ssReconIcon(rr.status) : '') : (inpR > 0 && dateStr >= (ssRecon.today ? new Date(new Date(ssRecon.today).getTime() - 7 * 86400000).toISOString().slice(0, 10) : '9999') ? '⏳' : '');
+        const reconIc = rr ? ((hasData || rr.status === 'no-input') ? ssReconIcon(rr.status) : '') : (inpR > 0 && dateStr >= (ssRecon.today ? new Date(new Date(ssRecon.today).getTime() - 7 * 86400000).toISOString().slice(0, 10) : '9999') ? '<i data-ic=hourglass></i>' : '');   /* #1538-F6 달력 대조 표식 한 벌 = 뜻 아이콘(✓·⚠·📝·⏳ 모두 data-ic) */
         if (reconIc) amtHtml += `<div class="ss-cal-recon" title="네이버 정산 대조">${reconIc}</div>`;
         if (reconIc && rr && rr === markR) cls += ' ss-cal-why';   /* #1333 메뉴 「!」를 띄운 회차 */
 
@@ -11793,7 +11793,7 @@ function drawBotProducts() {
                 if (!BOTPROD_STATUSES.includes(p.status)) return `<span class="pill" style="background:#FDECEA; color:#C0392B; font-size:var(--fs-xs); cursor:help;" title="상태값 이상(${escapeHtml(String(p.status))}) — 주문 알림톡 처리 불가, 상태를 다시 지정해주세요"><i data-ic=warn></i> 미설정</span>`;
                 if (p.status !== '판매중') return `<span class="pill" style="background:#EEF0F4; color:#767A83; font-size:var(--fs-xs); cursor:help;" title="판매중이 아니라 주문·알림톡 발송 대상이 아닙니다 (판매중 전환 시 자동 판정)">— 발송 대상 아님</span>`;
                 if (!hasGuide) return `<span class="pill" style="background:#EAF1FD; color:#1D5BBF; font-size:var(--fs-xs); cursor:help;" title="주문완료 알림톡(승인 템플릿)은 정상 발송되는 상태입니다. 발송 시점 안내문(LMS·발송안내 알림톡 재료)이 아직 없습니다${p.reserve_ship_start ? ' — 예약 상품은 시즌 전 정상, 발송 시작 전까지 안내문 입력 권장' : ''}"><i data-ic=dot-info></i> 주문톡 OK · 발송안내문 필요</span>`;
-                return `<span class="pill" style="background:#E8F8EF; color:#1E8E4E; font-size:var(--fs-xs);" title="주문·발송 알림톡 전부 준비 완료 (승인 템플릿 자동 발송)"><i data-ic=check></i> 알림톡 템플릿 설정완료</span>`;
+                return `<span class="pill pill-ok" title="주문·발송 알림톡 전부 준비 완료 (승인 템플릿 자동 발송)"><i data-ic=check></i> 알림톡 템플릿 설정완료</span>`;
             })()}</td>
             <td>
                 <textarea id="botprod-guide-${p.id}" rows="2" placeholder="발송 안내문 (LMS 장문 — 먹는법·보관법. {{내일요일}}·{{모레요일}} = 발송 시 요일 자동 치환)" oninput="markBotProdDirty(${p.id})" style="width:230px; min-width:180px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:var(--fs-xs); resize:vertical;">${escapeHtml(p.shipping_guide || '')}</textarea>
@@ -11929,7 +11929,7 @@ async function renderNotifyLogs(opts) {
         const resendLabel = !resend ? '' : ((kind === 'order' && row.k_backfill)
             ? (resend > 1 ? `소급 발송 · 재발송 ${resend - 1}회` : '소급 발송')
             : `재발송 ${resend}회`);
-        const badge = (bg, color, text, extra) => `<span class="pill" style="background:${bg}; color:${color}; font-size:var(--fs-xs);"${tip}>${text}</span>${extra || ''}${resendLabel ? `<span class="text-muted" style="font-size:var(--fs-xs); margin-left:4px;">${resendLabel}</span>` : ''}`;
+        const badge = (bg, color, text, extra) => `<span class="pill${bg === 'ok' ? ' pill-ok' : ''}"${bg === 'ok' ? '' : ` style="background:${bg}; color:${color};"`}${tip}>${text}</span>${extra || ''}${resendLabel ? `<span class="text-muted" style="font-size:var(--fs-xs); margin-left:4px;">${resendLabel}</span>` : ''}`;
         if (!st) {   // 미도래 — 예약 상품이면 안내 문구로 구분
             if (kind === 'ship') {
                 const reserve = /순차 발송|시즌 시작/.test(row.k_message || '');
@@ -11954,7 +11954,7 @@ async function renderNotifyLogs(opts) {
         if (st === 'canceled-excluded') return badge('#F1F2F5', '#767A83', '취소·클레임 제외');
         if (st === 'experience') return badge('#F1F2F5', '#767A83', '체험 상품 (택배 안내·자동 발주확인 제외)');   // #775-A
         if (st === 'skip-no-guide') return badge('#F1F2F5', '#767A83', '건너뜀 (구버전 기록)');
-        if (st === 'sent') return badge('#E8F8EF', '#1E8E4E', mode === 'sms' ? '문자(LMS) 대체' : (String(row.order_key || '').startsWith('cp:') ? '✓ 문자(LMS)' : '✓ 알림톡'));   /* #401: 쿠팡=안심번호라 LMS 직행 — 알림톡 오표기 방지 */
+        if (st === 'sent') return badge('ok', '', mode === 'sms' ? '문자(LMS) 대체' : (String(row.order_key || '').startsWith('cp:') ? '✓ 문자(LMS)' : '✓ 알림톡'));   /* #401: 쿠팡=안심번호라 LMS 직행 — 알림톡 오표기 방지 */
         if (DRY[st]) return badge('#EEF1F6', '#5A616B', /^(c24|cp|join|coupon|coupon-exp):/.test(String(row.order_key || '')) ? '검수중 (미발송 — 문면만 기록)' : DRY[st]);   /* #467 룰렛 */
         // 실패류 — 발송안내는 수동 재발송 제공(주문안내 재발송은 보류 버튼 경로로만)
         return badge('#FDECEA', '#C0392B', '✕ 실패',
@@ -11971,8 +11971,8 @@ async function renderNotifyLogs(opts) {
     const chCell = (row) => {
         const k = String(row.order_key || '');
         const m = k.startsWith('c24:') ? ['자사몰', '#EEF2FF', '#4F46E5'] : k.startsWith('cp:') ? ['쿠팡', '#FDF3E2', '#B26A00'] : k.startsWith('join:') ? ['가입', '#FDF2F8', '#BE185D']
-            : /^coupon(-exp)?:/.test(k) ? ['룰렛', '#FFF7E6', '#B45309'] : row.store === 'biz' ? ['네이버 직영몰', '#E8F8EF', '#1E8E4E'] : ['네이버', '#E8F8EF', '#1E8E4E'];   /* #467 · #1198 직영몰 = 서버가 등록부로 붙인 store 'biz'(글로만 구분 · 필터는 「네이버」에 같이) */
-        return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:var(--fs-xs); white-space:nowrap;">${m[0]}</span>`;
+            : /^coupon(-exp)?:/.test(k) ? ['룰렛', '#FFF7E6', '#B45309'] : row.store === 'biz' ? ['네이버 직영몰', 'ok'] : ['네이버', 'ok'];   /* #467 · #1198 직영몰 = 서버가 등록부로 붙인 store 'biz'(글로만 구분 · 필터는 「네이버」에 같이) */
+        return m[1] === 'ok' ? `<span class="pill pill-ok">${m[0]}</span>` : `<span class="pill" style="background:${m[1]}; color:${m[2]};">${m[0]}</span>`;   /* #1538-F6 초록 알약 = .pill-ok 한 곳(종전 인라인 #1E8E4E 는 바탕 위 3.8:1) · 크기·줄바꿈은 .pill 이 정함 */
     };
     /* 지시 #405(대표): [발주확인] 컬럼 폐지 — 주문안내 발송 성공 = 발주확인 완료가 원칙이라 정상 건 표기는 불요.
        단, 예외(발주확인 실패·수기 필요)만은 놓치면 실물 사고라 주문안내 칸에 경고 뱃지로 유지(실패·보류 필터도 이 상태를 계속 잡는다). */
@@ -13527,7 +13527,7 @@ async function renderNaverTimers() {
             ? `실행시각 <input type="text" id="naver-timer-time-${t.key}" value="${escapeHtml(t.run_at_time || '09:30')}" style="width:64px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`
             : `주기(분) <input type="number" min="3" max="1440" id="naver-timer-min-${t.key}" value="${Number(t.interval_min) || 60}" style="width:70px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`;
         const last = t.last_run_at ? akmDateTime(t.last_run_at) : '-';
-        const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '✓ 성공' : `✕ 실패`);
+        const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '<i data-ic=check></i> 성공' : '<i data-ic=x></i> 실패');   /* #1538-F6 F5 에서 ✅·❌ 를 글자로 바꾸며 초록·빨강이 빠진 것 → 뜻 아이콘(상태 색) */
         const err = (t.last_status === 'fail' && t.last_error) ? `<div class="text-muted" style="font-size:var(--fs-xs); max-width:260px;">${escapeHtml(String(t.last_error).slice(0, 120))}</div>` : '';
         return `<tr>
             <td>${escapeHtml(label)}</td>
@@ -13619,10 +13619,10 @@ window.refreshProductDetails = async function() {
     try {
         const r = await api('/api/agent-office/naver/refresh-details', 'POST', {});
         const hhmm = new Date(r.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-        st.textContent = `✓ 상세 갱신 완료 — ${r.count}종 · ${hhmm}`;
+        st.innerHTML = `<i data-ic=check></i> 상세 갱신 완료 — ${r.count}종 · ${hhmm}`;
         showToast(`✓ 상세 갱신 완료 — ${r.count}종`, 'lime');
     } catch (e) {
-        st.textContent = `✕ 갱신 실패 — ${e.message}`;   // #113 규약: 실패를 성공으로 표기 금지
+        st.innerHTML = `<i data-ic=x></i> 갱신 실패 — ${escapeHtml(String(e.message))}`;   // #113 규약: 실패를 성공으로 표기 금지
         showToast('✕ 상세 갱신 실패: ' + e.message, 'error');
     } finally { btn.disabled = false; btn.textContent = orig; }
 };

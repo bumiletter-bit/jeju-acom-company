@@ -1288,7 +1288,7 @@ body {
     margin-bottom: 20px;
 }
 
-.card-header-row h2 { margin-bottom: 0; }
+.card-header-row h2 { margin-bottom: 0; flex: 1 1 10rem; min-width: 0; }   /* #1538-F6 줄바꿈을 켠 뒤 긴 제목이 안 줄어 단추가 다음 줄로 떨어지던 것(PC 룰렛 지급) → 제목이 먼저 줄고, 18rem 아래로 좁아질 때만 단추가 다음 줄로 */
 
 .calendar-title-group {
     display: flex;
@@ -4702,12 +4702,12 @@ body.ps-view-open { overflow: hidden; }
   td details .btn-sm::before { inset: 0; }
   #naver-timer-list details > summary::before { inset: -3px 0; }
   #page-data details .btn-sm::before, #page-data details .btn-primary::before { inset: -2px 0; }
-  #settlement-list .btn-danger::before { inset: -1px 0; }
-  #settlement-list .btn-view-items::before { inset: -1px -2px; }
+  #settlement-list .btn-danger::before { inset: -10px 0; }   /* #1538-F6 줄 사이 25px → 위아래 10px씩(44 · 5px 남김) */
+  #settlement-list .btn-view-items::before { inset: -10px -2px; }
   #inquiry-history-card .btn-outline::before { inset: 0; }
   #naver-timer-list .btn-sm::before, #naver-timer-list .btn-primary::before { inset: 0; }
   section[id^="rv-"] .settlement-tab::before, .rv-act::before { inset: -3px 0; }
-  #user-list .btn-view-items::before, #user-list .btn-danger::before, #user-list .btn-primary::before { inset: -1px -2px; }
+  #user-list .btn-view-items::before, #user-list .btn-danger::before, #user-list .btn-primary::before { inset: -10px -2px; }   /* #1538-F6 줄 사이 25px → 44 */
   #rank-table-body .btn-danger::before { inset: -12.5px -3px; }
   #pricing-list .btn-outline::before { inset: -4px 0; }
   #naver-timer-list details .btn-sm::before, #naver-timer-list details .btn-primary::before { inset: 0; }

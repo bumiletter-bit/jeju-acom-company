@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>송장변환 — 제주아꼼이네</title>
-<link rel="stylesheet" href="styles.css?v=163">
+<link rel="stylesheet" href="styles.css?v=164">
 <link rel="stylesheet" href="theme.css?v=29">
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -26,7 +26,7 @@
   .table-scroll-wrapper.ivt { max-height: 440px; overflow:auto; border:1px solid #ECEDF1; border-radius:var(--r-lg); }
   .data-table td.memo { white-space:pre-wrap; }
   /* 검토·미리보기 표 열 너비 고정(#452-v) — 필터·체크로 내용이 바뀌어도 칸이 안 틀어지게 */
-  #review, #qreview, #preview { table-layout:fixed; width:100%; }
+  #review, #qreview, #preview { table-layout:fixed; width:100%; min-width:880px; }   /* #1538-F6 폰은 칸 폭(px 합 412)이 화면보다 커 % 칸(옵션·메모)이 0 으로 줄며 한 글자씩 세로로 깨짐 → 표는 880 아래로 안 줄고 상자 안에서 옆으로 밂 */
   #review td, #qreview td, #preview td { word-break:break-word; overflow-wrap:anywhere; vertical-align:middle; }
   #review th, #qreview th, #preview th { white-space:nowrap; }
   #review th:nth-child(1), #qreview th:nth-child(1) { width:52px; } #review th:nth-child(2), #qreview th:nth-child(2) { width:92px; } #review th:nth-child(3), #qreview th:nth-child(3) { width:92px; }
