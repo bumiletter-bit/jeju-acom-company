@@ -2219,7 +2219,7 @@ async function renderSettlementCalendar() {
 //   되돌리기 = 이 함수를 `n => n.toLocaleString() + '원'` 으로
 function settleCalAmt(n) {
     const v = Number(n) || 0;
-    const man = Math.abs(v) >= 10000 ? (v < 0 ? '-' : '') + Math.round(Math.abs(v) / 10000).toLocaleString() + '만' : v.toLocaleString();
+    const man = Math.abs(v) >= 10000 ? (v < 0 ? '-' : '') + Math.round(Math.abs(v) / 10000).toLocaleString() + '만' : v.toLocaleString() + '원';   /* B-fix 1만 미만은 「5,000원」 그대로 */
     return `<span class="pa-won">${v.toLocaleString()}원</span><span class="pa-man">${man}</span>`;
 }
 

@@ -24,6 +24,10 @@
 
 /* Reset & Base */
 * { margin: 0; padding: 0; box-sizing: border-box; }
+html { -webkit-tap-highlight-color: transparent; }   /* #1538 폰 누름 번쩍임(연파랑 네모) 끔 — 상속이라 단추·표 칸·일정 칸 모두 · 눌림 표시는 각자 :active */
+h1 { letter-spacing: -0.02em; }   /* #1538 큰 글은 살짝 좁게(한글이라 −0.02em 까지) */
+h2 { letter-spacing: -0.01em; }
+h1, h2, h3 { text-wrap: balance; }   /* 두 줄이 되면 고르게 */
 
 body {
     font-family: 'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
@@ -106,8 +110,8 @@ body {
    Sidebar (Dark Theme)
    ======================================== */
 .sidebar {
-    width: 200px;
-    min-width: 200px;
+    width: 12.5rem;   /* #1538-B 200px → 12.5rem(글자를 키워도 「에이전트 오피스」가 두 줄로 안 꺾임) */
+    min-width: 12.5rem;
     background: var(--sidebar-bg);
     display: flex;
     flex-direction: column;
@@ -520,7 +524,7 @@ body {
     position: fixed;
     inset: 0;
     z-index: 99;
-    background: rgba(0,0,0,0.5);
+    background: rgba(16, 24, 40, .45);   /* #1538 판 바탕과 같은 남색 어둠 */
 }
 .mobile-overlay.show { display: block; }
 .sidebar-close-btn {
@@ -547,7 +551,7 @@ body {
    ======================================== */
 .main-content {
     flex: 1;
-    margin-left: 200px;
+    margin-left: 12.5rem;
     padding: 30px 40px;
     min-height: 100vh;
     min-width: 0;   /* #578 안쪽 표가 넓어도 화면 틀은 늘어나지 않게(표는 제 칸 안에서 옆으로 밀림) */
@@ -720,7 +724,7 @@ body {
 }
 
 .stats-grid.stats-grid-5 {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));   /* #1540 기본 글자 PC = 5칸 그대로 · 글자를 키우거나 창이 좁아 칸이 9.5rem 보다 좁으면 4·3칸 */
 }
 
 .stat-card {
@@ -742,6 +746,11 @@ body {
     font-weight: 700;
     color: var(--text-dark);
 }
+/* #1540 정산관리 숫자 카드 5칸 — 「기타거래처」가 한 글자씩 꺾이지 않게 · 금액(숫자+붙은 칸+「원」 = app.js)이 카드보다 넓으면 글자만 카드 폭에 맞춰 작아짐
+   13.5cqi ≈ 「8,007,440 원」이 꼭 들어가는 크기 · PC 1280(카드 177px) = 약 18px · 1440 이상(카드 209px~) = 22px */
+#page-settlement .stats-grid-5 .stat-card { container-type: inline-size; }
+#page-settlement .stats-grid-5 .stat-label { word-break: keep-all; }
+#page-settlement .stats-grid-5 .stat-value { font-size: min(1.375rem, 13.5cqi); }
 
 /* ========================================
    Calendar
@@ -902,6 +911,8 @@ body {
     font-size: 0.875rem;
     font-weight: 600;
 }
+/* #1538-B 금액 두 꼴(app.js settleCalAmt) = PC 원 단위(.pa-won) · 폰 폭(≤768) 만원 단위(.pa-man) — 선결제 줄처럼 .pay-amount 로 안 싼 곳도 한 꼴만 */
+.pa-man { display: none; }
 
 .day-payment-item.daesung { color: #1565C0; }
 .day-payment-item.hyodon { color: #2E7D32; }
@@ -1191,26 +1202,38 @@ body {
     height: 100%;
 }
 
-/* 토스트 메시지 */
+/* 토스트 메시지 — #1538 PC = 오른쪽 위(알림 종 44px 아래) · 폰(≤768) = 아래(입력 중·아래 판이 떠 있으면 위 = app.js showToast 가 toast-top) */
 .toast-message {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%) scale(0.8);
-    background: rgba(0,0,0,0.8);
+    top: 70px;
+    right: 24px;
+    transform: translateY(-8px);
+    max-width: min(420px, calc(100vw - 48px));
+    width: max-content;
+    background: rgba(16, 24, 40, .92);
     color: #fff;
-    padding: 16px 32px;
+    padding: 12px 18px;
     border-radius: 12px;
-    font-size: 1.125rem;
-    font-weight: 700;
-    z-index: 9999;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.45;
+    text-align: left;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    box-shadow: 0 12px 32px -8px rgba(16, 24, 40, .35);
+    z-index: 10100;   /* 누름을 막지 않는(pointer-events:none) 잠깐 글이라 어떤 판(안내 판 10050·사진 보기 9999)보다도 위 */
     opacity: 0;
-    transition: background-color 300ms cubic-bezier(0.23, 1, 0.32, 1), color 300ms cubic-bezier(0.23, 1, 0.32, 1), border-color 300ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1), transform 300ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
     pointer-events: none;
 }
 .toast-message.show {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(0);
+}
+@media (max-width: 768px) {
+    .toast-message { top: auto; left: 16px; right: 16px; margin: 0 auto; width: fit-content; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateY(8px); text-align: center; }
+    .toast-message.toast-top { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateY(-8px); }
+    .toast-message.show { transform: translateY(0); }
 }
 /* 저장·완료 성공 토스트 — 라임 (대표 7/27) */
 .toast-message.toast-lime {
@@ -1237,7 +1260,7 @@ body {
     z-index: 9999;
     opacity: 0;
     transform: translateX(100%);
-    transition: background-color 300ms cubic-bezier(0.23, 1, 0.32, 1), color 300ms cubic-bezier(0.23, 1, 0.32, 1), border-color 300ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1), transform 300ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
+    transition: opacity 250ms cubic-bezier(0.32, 0.72, 0, 1), transform 250ms cubic-bezier(0.32, 0.72, 0, 1);   /* #1538 0.3초 → 0.25초 빠른 감속 */
     cursor: pointer;
     max-width: 360px;
 }
@@ -1659,6 +1682,21 @@ input[type="date"].form-input::-webkit-datetime-edit {
     vertical-align: middle;
 }
 
+/* #1538-A 누르는 순간 눌림(scale 칸 = transform 과 따로 곱해져 기존 위치 transform 을 안 건드림) · 표 안 작은 단추·달력 칸은 덜 눌림(글자가 흔들리지 않게) */
+:is(.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+.btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+.settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+.mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
+:is(.btn-sm, .btn-view, .btn-view-items, .btn-danger, .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close):active:not(:disabled) { scale: .98; }
+/* 움직임 줄이기 설정 = 눌림 없음(옆 메뉴·토스트·알림은 모바일 블록 뒤 「움직임 줄이기」 · 판 등장은 Modal 자리) */
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+    .btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+    .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+    .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok, .btn-sm, .btn-view, .btn-view-items, .btn-danger,
+    .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item):active:not(:disabled) { scale: none; }
+}
+
 /* ========================================
    Data Table — 공통 디자인 (인디고/화이트 테마)
    둥근 테두리 + 은은한 그림자 + 그라데이션 헤더 + 행 호버
@@ -1683,7 +1721,11 @@ input[type="date"].form-input::-webkit-datetime-edit {
 /* 스크롤 래퍼 안에서는 래퍼가 박스 역할 → 표 자체 테두리 제거(이중 방지) */
 .table-scroll-wrapper .data-table { border: none; border-radius: 0; box-shadow: none; }
 
+/* #1540 한글은 낱말 단위로만 줄바꿈(「기/타/거/래/처」「관/리/자」) · 머리는 한 줄 · 넘치면 감싼 칸(table-scroll-wrapper)이 옆으로 밀림 */
+.data-table th, .data-table td { word-break: keep-all; }
+#weekly-settlement-card .data-table td:not(:first-child) { white-space: nowrap; }   /* 주간 정산 현황 금액 = 「원」이 혼자 다음 줄로 안 가게(넘치면 표가 옆으로) */
 .data-table thead th {
+    white-space: nowrap;
     padding: 12px 16px;
     font-size: 0.78125rem;
     font-weight: 700;
@@ -2764,15 +2806,24 @@ textarea.form-input {
 .modal-overlay {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.5);
+    background: rgba(16, 24, 40, .45);   /* #1538 검정 → 남색 어둠 */
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1000;
 }
+/* #1538 판 = 열 때만 0.2초 살짝 커지며 등장(닫힘은 즉시) · 지웠다 다시 그린 판(정산 날짜 판 등 · app.js 끝 관찰기가 akm-noenter)은 움직임 없이 */
+@keyframes akm1538-ov-in { from { opacity: 0; } }
+@keyframes akm1538-md-in { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: no-preference) {
+    .modal-overlay { animation: akm1538-ov-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .modal-overlay > .modal, .modal-overlay > .modal-card { animation: akm1538-md-in 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .modal-overlay.akm-noenter, .modal-overlay.akm-noenter > .modal, .modal-overlay.akm-noenter > .modal-card, .modal-overlay > .modal.akm-noenter, .modal-overlay > .modal-card.akm-noenter { animation: none; }
+}
 
 .modal {
     background: #fff;
+    box-shadow: 0 24px 48px -12px rgba(16, 24, 40, .28), 0 2px 6px rgba(16, 24, 40, .08);   /* #1538 떠 있는 그림자 */
     border-radius: 12px;
     padding: 24px;
     max-width: 500px;
@@ -2970,21 +3021,11 @@ textarea.form-input {
     background: #16a34a;
 }
 
-/* 업무일지 모달 */
-.modal-overlay {
-    position: fixed;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-}
-
+/* 업무일지 모달(바탕 .modal-overlay 는 위 Modal 자리 한 벌) */
 .modal-card {
     background: #fff;
     border-radius: 12px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    box-shadow: 0 24px 48px -12px rgba(16, 24, 40, .28), 0 2px 6px rgba(16, 24, 40, .08);   /* #1538 .modal 과 같은 떠 있는 그림자 */
     overflow: hidden;
 }
 
@@ -3080,13 +3121,23 @@ textarea.form-input {
     #settlement-main .month-nav .btn-nav { width: 40px; height: 40px; }
 }
 /* #673 정산관리 — 폴드 펼침(769~1100): 요약 카드 5칸이 오른쪽으로 넘치고(.stats-grid-5 가 위 규칙보다 세서 5칸 그대로였다) 달력 칸의 금액이 옆 칸과 겹치던 것. 768 이하(폰)는 종전 규칙 그대로 */
-@media (min-width: 769px) and (max-width: 1100px) {
+/* #1538-B·#1540 PC(1101~)도 같은 꼴 = 글자를 키우면 8자리 금액이 넘칠 때만 이름 아래 줄로(기본 크기는 한 줄 · 무변화) · 숫자 카드는 481 이상 칸이 줄어들 수 있게 */
+@media (min-width: 481px) { #page-settlement .stat-card { min-width: 0; } }
+@media (min-width: 481px) and (max-width: 1100px) {
     #page-settlement .stats-grid.stats-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    #page-settlement .stat-card { min-width: 0; padding: 14px 16px; }
-    #page-settlement .stat-value { font-size: 1.1875rem; overflow-wrap: anywhere; }
-    #page-settlement .day-payment-item, #page-settlement .day-total { flex-wrap: wrap; justify-content: flex-start; column-gap: 4px; min-width: 0; }
-    #page-settlement .day-payment-item .pay-label, #page-settlement .day-payment-item .pay-amount, #page-settlement .day-total .pay-label, #page-settlement .day-total .pay-amount { font-size: 0.75rem; }
+    #page-settlement .stat-card { padding: 14px 16px; }
+    #page-settlement .stats-grid-5 .stat-value { font-size: min(1.1875rem, 13.5cqi); }
+}
+@media (min-width: 769px) {
+    #page-settlement .day-payment-item, #page-settlement .day-total { flex-wrap: wrap; min-width: 0; }
     #page-settlement .day-payment-item .pay-amount, #page-settlement .day-total .pay-amount { margin-left: auto; min-width: 0; overflow-wrap: anywhere; }
+}
+@media (min-width: 769px) and (max-width: 1100px) {
+    #page-settlement .stat-value { overflow-wrap: anywhere; }
+    #page-settlement .day-payment-item, #page-settlement .day-total { justify-content: flex-start; column-gap: 4px; }
+    #page-settlement .day-payment-item .pay-label, #page-settlement .day-payment-item .pay-amount, #page-settlement .day-total .pay-label, #page-settlement .day-total .pay-amount { font-size: 0.75rem; }
+    #settlement-main .card-header-row { flex-wrap: wrap; row-gap: 8px; }   /* 큰 글자면 달력 머리(제목·월 합계·◀▶)가 카드 밖으로 → 줄바꿈 허용 */
+    #settlement-main .calendar-title-group { min-width: 0; flex-wrap: wrap; }
 }
 
 /* ========================================
@@ -3102,7 +3153,7 @@ textarea.form-input {
         width: 260px;
         min-width: 260px;
         transform: translateX(-100%);
-        transition: transform 0.3s ease;
+        transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);   /* #1538 0.3초 ease → 0.25초 빠른 감속 */
     }
     .sidebar.mobile-open { transform: translateX(0); }
 
@@ -3165,6 +3216,15 @@ textarea.form-input {
 
     /* -- 정산관리 -- (표가 테두리 박스가 되면서 full-bleed 해제) */
     .table-scroll-wrapper { margin: 0; padding: 0; }
+    /* #1538-B 달력(공기계 실폰에서 「8,0」처럼 잘림) = 만원 단위 + 이름 대신 색 점(그 줄 글자색) · 합계는 점 없이 굵게 · 결제 끝난 줄 취소선·흐림은 줄(.paid) 그대로
+       칸 폭이 화면 폭에 묶여 있어 금액만 12px 위로는 안 커짐(글자 크기 설정) */
+    .pa-won { display: none; }
+    .pa-man { display: inline; }
+    #page-settlement .calendar-table td .day-payment-item, #page-settlement .calendar-table td .day-total { justify-content: flex-start; gap: 3px; min-width: 0; }
+    #page-settlement .calendar-table td .day-payment-item .pay-label { font-size: 0; width: 6px; height: 6px; margin: 0; border-radius: 50%; background: currentColor; flex: none; }
+    #page-settlement .calendar-table td .day-total .pay-label { display: none; }
+    #page-settlement .calendar-table td .pay-amount { font-size: min(0.75rem, 12px); white-space: nowrap; min-width: 0; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    #page-settlement .calendar-table td .day-total .pay-amount { font-weight: 800; }
 
     /* -- 기안서류 -- */
     .form-row { flex-direction: column; gap: 8px; }
@@ -3209,6 +3269,17 @@ textarea.form-input {
     .schedule-checkmark { width: 9px; height: 9px; border-width: 1px; }
     .schedule-check input:checked + .schedule-checkmark::after { font-size: 0.4375rem; }
     .main-content { padding: 56px 10px 10px; }
+}
+/* #1538-B 폴드 접힘(≤430 · 칸 47px) = 「2,014만」이 칸 안 40px 보다 넓음 → 칸 좌우 여백 1px · 점과 글 사이 2px · 금액 11px(「1,070만」 = 천만 원 넘는 날이 12px 로는 2px 넘침 · 정산현황 달력 ≤430 과 같은 꼴) */
+@media (max-width: 430px) {
+    #page-settlement .calendar-table td { padding-left: 1px; padding-right: 1px; }
+    #page-settlement .calendar-table td .day-payment-item { gap: 2px; }
+    #page-settlement .calendar-table td .pay-amount { font-size: min(0.6875rem, 11px); letter-spacing: -0.06em; }
+}
+/* #1538 움직임 줄이기 설정 = 옆 메뉴·토스트·알림이 미끄러지지 않고 흐려지기만(모바일 옆 메뉴 transition 보다 뒤에 둬야 함) */
+@media (prefers-reduced-motion: reduce) {
+    .sidebar, .noti-toast, .toast-message { transition-property: opacity; transition-duration: 120ms; }
+    .toast-message, .toast-message.show, .toast-message.toast-top, .noti-toast { transform: none; }
 }
 
 /* === 지출결의서 === */
@@ -3531,7 +3602,7 @@ textarea.form-input {
 .ss-cal-nav:hover { background: #1B3A6B; color: #fff; }
 .ss-cal-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));   /* #1538 긴 금액이 토요일 칸을 짓누르지 않게 */
     gap: 4px;
 }
 .ss-cal-dayname {
@@ -3583,7 +3654,7 @@ textarea.form-input {
 .ss-cal-cell.ss-cal-sel.ss-cal-sun .ss-cal-num,
 .ss-cal-cell.ss-cal-sel.ss-cal-sat .ss-cal-num { color: #fff; }
 .ss-cal-amt {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;   /* #1538 가이드 「12px 미만 금지」 */
     font-weight: 700;
     line-height: 1.2;
     word-break: keep-all;
@@ -3591,7 +3662,7 @@ textarea.form-input {
 .ss-cal-amt-pos { color: #1a7340; }
 .ss-cal-amt-neg { color: #E53935; }
 .ss-cal-diff {
-    font-size: 0.65625rem;
+    font-size: 0.75rem;
     font-weight: 800;
     line-height: 1.2;
     margin-top: 2px;
@@ -3601,13 +3672,14 @@ textarea.form-input {
 .ss-cal-diff-down { color: #1565C0; }    /* 하락: 파랑 */
 .ss-cal-diff-zero { color: #888; }
 /* #468: 네이버 정산 대조 표시(달력 셀·상세 카드) */
-.ss-cal-recon { font-size: 0.6875rem; line-height: 1; margin-top: 2px; }
+.ss-cal-recon { font-size: 0.75rem; line-height: 1; margin-top: 2px; }
 .ss-recon-head-r { font-weight: 400; font-size: 0.75rem; opacity: .92; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ss-recon-badge { font-size: 0.6875rem; font-weight: 700; }
 .ss-recon-badge.ok { background: #e8f5e9; color: #1a7340; }
 .ss-recon-badge.warn { background: #fdecea; color: #C0392B; }
 .ss-recon-badge.wait { background: #fff7d6; color: #8a6d00; }
 .ss-recon-body { padding: 14px 16px 12px; }
+@media (max-width: 768px) { .ss-recon-body { overflow-x: auto; } }   /* #1538 큰 글자(125·150%) 폰에서 이름 칸(한 줄 고정) 때문에 표가 화면 밖으로 → 카드 안에서만 옆으로 */
 .ss-recon-hero { margin-bottom: 14px; }
 .ss-recon-hero:hover { transform: none; }
 .ss-recon-sub-title { font-size: 0.6875rem; font-weight: 700; color: #6c757d; letter-spacing: .02em; margin: 0 0 6px 2px; }
@@ -3863,13 +3935,20 @@ textarea.form-input {
     .ss-cal-wrap { padding: 10px 8px; }
     .ss-cal-grid { gap: 3px; }
     .ss-cal-cell { min-height: 60px; padding: 4px 2px 3px; border-radius: 8px; }
-    .ss-cal-num { font-size: 0.6875rem; }
-    .ss-cal-amt { font-size: 0.59375rem; font-weight: 700; }
-    .ss-cal-diff { font-size: 0.5625rem; font-weight: 800; margin-top: 1px; }
+    .ss-cal-amt { font-weight: 700; }
+    .ss-cal-diff { font-weight: 800; margin-top: 1px; }
     .ss-cal-title { font-size: 0.9375rem; }
-    .ss-cal-nav { width: 32px; height: 32px; font-size: 0.6875rem; }
-    .ss-cal-dayname { font-size: 0.625rem; }
+    .ss-cal-nav { width: 32px; height: 32px; }
     .ss-cal-cell.ss-cal-has::after { width: 4px; height: 4px; bottom: 2px; }
+}
+/* #1538 폰 폭 정산현황 달력 = 12px(자간만 살짝 좁혀 칸 안에) · 폴드 접힘(≤430 · 칸 약 48px)은 금액 두 줄만 11px */
+@media (max-width: 768px) {
+    .ss-cal-num, .ss-cal-dayname, .ss-cal-nav { font-size: 0.75rem; }
+    .ss-cal-amt, .ss-cal-diff { font-size: 0.75rem; letter-spacing: -0.03em; }
+}
+@media (max-width: 430px) {
+    .ss-cal-cell { padding-left: 1px; padding-right: 1px; }
+    .ss-cal-amt, .ss-cal-diff { font-size: 0.6875rem; letter-spacing: -0.06em; }
 }
 
 /* ============================================================
@@ -4714,8 +4793,6 @@ input.ui-switch:focus-visible { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
 .akm-ask .akm-ask-input { width: 100%; min-height: 44px; margin-bottom: 16px; }
 .akm-notice-foot { display: flex; justify-content: flex-end; gap: 8px; }
 .akm-notice-foot button { min-width: 84px; min-height: 44px; }
-/* 토스트가 폰 화면보다 길어지지 않게(긴 실패 글) */
-.toast-message { max-width: calc(100vw - 32px); width: max-content; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* #578 로그인 화면 — 입력칸·버튼 누르는 높이 44px · 만료되면 떠 있던 창을 걷는다 */
 #login-page .form-input, .btn-login { min-height: 44px; }
@@ -4865,7 +4942,63 @@ body.ps-view-open { overflow: hidden; }
     #page-data .btn-toggle::before { inset: -6px 0; }        /* 데이터관리 당일·일주일·한달 34 → 44(테두리 1px 안쪽 기준이라 -6 · 옆 단추와 붙어 있어 옆으로는 안 넓힘) */
     #worklog-calendar-body td { position: relative; }
     .worklog-write-btn::before, .worklog-view-btn::before { inset: 0; }   /* 업무일지 「작성」 41×16 → 그 날짜 칸 전체(48×43 · 칸 안 단추는 하나뿐 · 칸 밖으로는 안 넓힘) */
+}/* #1538-B PC(961px 이상·마우스) 누름 영역 44px — 보이는 크기는 그대로 · 투명 ::before 로만 넓힘 · 값 = 44 에 맞추되 이웃 단추와 겹치지 않는 만큼(1280·1000·1600 실측 겹침 0)
+   ::before 는 테두리 안쪽 기준이라 테두리 1px 만큼 더 줌 · 단추에 거는 position:relative 는 :where()(특이도 0) = 원래 absolute·fixed 인 단추(에이전트 오피스 이력 [복사] · 이벤트 미리보기 단추)는 그 자리 그대로 */
+@media (min-width: 961px) and (pointer: fine) {
+  :where(.btn-sm, .btn-danger, .btn-view-items, .btn-view, .btn-mod-request, .settlement-tab, #page-inquiry details > summary, #page-data details > summary, .btn-primary, .btn-outline, .btn-logout, .num[onclick], .btn-toggle, .btn-nav, .oo-btn, .rv-chip, .sch-flt-btn, .btn-refresh, .desk-tab, .ss-cal-nav, .rv-act, .desk-btn, .announcement-btn-wrap, .expense-item-remove, .btn-add-row, button[onclick="openCjCarryoverModal()"], .btn-reset, .ss-btn, .ev-btn, .worklog-write-btn)::before { content: ''; position: absolute; }
+  :where(.btn-sm, .btn-danger, .btn-view-items, .btn-view, .btn-mod-request, .settlement-tab, #page-inquiry details > summary, #page-data details > summary, .btn-primary, .btn-outline, .btn-logout, .num[onclick], .btn-toggle, .btn-nav, .oo-btn, .rv-chip, .sch-flt-btn, .btn-refresh, .desk-tab, .ss-cal-nav, .rv-act, .desk-btn, .expense-item-remove, .btn-add-row, button[onclick="openCjCarryoverModal()"], .btn-reset, .ss-btn, .ev-btn, .worklog-write-btn) { position: relative; }
+  .btn-sm::before { inset: -7px 0; }
+  .btn-danger::before { inset: -13px -2px; }
+  .btn-view-items::before, .btn-view::before, .btn-mod-request::before { inset: -11px -2px; }
+  .settlement-tab::before { inset: -10px 0; }
+  #page-inquiry details > summary::before, #page-data details > summary::before { inset: -13px 0; }
+  .btn-primary::before, .btn-outline::before { inset: -5px 0; }
+  .btn-logout::before { inset: -4px 0; }
+  .num[onclick]::before { inset: -10px -12px; }
+  .btn-toggle::before { inset: -6px 0; }
+  .btn-nav::before { inset: -8px -2px; }
+  .oo-btn::before { inset: -6px 0; }
+  .rv-chip::before { inset: -4px; }
+  .sch-flt-btn::before { inset: -10px -8px; }
+  .btn-refresh::before { inset: -8px; }
+  .desk-tab::before { inset: -2px 0; }
+  .ss-cal-nav::before { inset: -5px; }
+  .desk-btn::before { inset: -3px 0; }
+  .expense-item-remove::before { inset: -7px; }
+  .btn-add-row::before { inset: -7px 0; }
+  button[onclick="openCjCarryoverModal()"]::before { inset: -14px -12px; }
+  .btn-reset::before { inset: -9px 0; }
+  .ss-btn::before { inset: -6px 0; }
+  .ev-btn::before { inset: -3px 0; }
+  .worklog-write-btn::before { inset: -7px 0; }
+  label.schedule-check::before { content: ''; position: absolute; inset: -15px -9px; }
+  #prepayment-list .btn-danger::before { inset: -1px -2px; }
+  #pricing-list .btn-danger::before { inset: -4px -2px; }
+  #page-inquiry td details > summary::before { inset: 0; }
+  td details .btn-sm::before { inset: 0; }
+  #naver-timer-list details > summary::before { inset: -3px 0; }
+  #page-data details .btn-sm::before, #page-data details .btn-primary::before { inset: -2px 0; }
+  #settlement-list .btn-danger::before { inset: -1px 0; }
+  #settlement-list .btn-view-items::before { inset: -1px -2px; }
+  #inquiry-history-card .btn-outline::before { inset: 0; }
+  #naver-timer-list .btn-sm::before, #naver-timer-list .btn-primary::before { inset: 0; }
+  section[id^="rv-"] .settlement-tab::before, .rv-act::before { inset: -3px 0; }
+  #user-list .btn-view-items::before, #user-list .btn-danger::before, #user-list .btn-primary::before { inset: -1px -2px; }
+  #rank-table-body .btn-danger::before { inset: -12.5px -3px; }
+  #pricing-list .btn-outline::before { inset: -4px 0; }
+  #naver-timer-list details .btn-sm::before, #naver-timer-list details .btn-primary::before { inset: 0; }
+  #mall-game-config .btn-primary::before { inset: -1px 0 -5px; }
 }
+/* #1540 폰·폴드(손가락) 세 곳 — 폴드 749 실측 · 이웃 단추와 겹치지 않는 만큼만
+   판매현황 상태 단추 51×36 → 40(네 단추가 세로로 4px 틈을 두고 쌓임) · 박스재고 숫자(눌러서 고침) 26 높이 → 44 · 순위관리 기간 단추 34 → 44 */
+@media (hover: none) and (pointer: coarse) {
+    .bp-st .btn-sm, .num.box-editable, #page-rankings .btn-toggle { position: relative; }
+    .bp-st .btn-sm::before, .num.box-editable::before, #page-rankings .btn-toggle::before { content: ''; position: absolute; }
+    .bp-st .btn-sm::before { inset: -2px 0; }
+    .num.box-editable::before { inset: -10px -4px; }
+    #page-rankings .btn-toggle::before { inset: -6px -1px; }
+}
+
 
 /* ============================================================
    #814 정산관리 › 계산서 발행현황(.si-*) — 이 탭 안에서만 · 색은 토큰·기존 알약(pill) 재사용
@@ -5215,6 +5348,12 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 #page-inquiry > .settlement-tab-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 #page-inquiry > .settlement-tab-bar::-webkit-scrollbar { display: none; }
 #page-inquiry > .settlement-tab-bar > .settlement-tab { flex: none; white-space: nowrap; }
+/* #1540 탭 줄 — 폭이 좁아 옆으로 밀리는 동안 오른쪽 끝을 흐리게(「더 있음」) · 끝까지 밀면 흐림 0 · 넘치지 않는 넓은 화면은 흐림 0 */
+@property --akm-tabfade { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes akm-tabfade { from { --akm-tabfade: 28px; } to { --akm-tabfade: 0px; } }
+@supports (animation-timeline: scroll()) {
+    #page-inquiry > .settlement-tab-bar { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); animation: akm-tabfade linear both; animation-timeline: scroll(self inline); }
+}
 /* #1111-B 알림 종: 「🟥 확인 필요」(level alert) = 빨강 띠 · 안 읽은 것만 맨 위 고정(app.js renderNotificationList) */
 .noti-hist-item.unread.nh-alert { background: var(--danger-bg); box-shadow: inset 4px 0 0 var(--danger, #F04438); }
 .noti-hist-item.unread.nh-alert:hover { background: #FEE4E2; }
@@ -5299,3 +5438,8 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 .settle-paid-diff-row .settle-paid-diff { margin-left: 0; }
 /* #1185-2 응대 현황 「아직 안 답함」 밑 「14일 안 n건」(손님 연락 창과 같은 기준) */
 .rv-num .rv-open14 { display: block; font-style: normal; font-size: 0.71875rem; font-weight: 700; color: var(--primary); margin-top: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* #1538-A 눌림 움직임 칸 — 단추마다 transition 을 정하는 규칙이 이 파일 곳곳(뒤쪽 버튼 위계·표 안 단추 등)에 있어, 눌림(scale)이 빠지지 않게 맨 끝에서 한 번에 같은 칸 목록으로 맞춤(눌림 규칙 = Buttons 자리) */
+.btn-primary, .btn-outline, .btn-secondary, .btn-save, .btn-add, .btn-submit, .btn-login, .btn-logout, .btn-install-app, .btn-nav, .btn-refresh,
+.btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
+.settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
+.mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok { transition-property: background-color, color, border-color, box-shadow, opacity, transform, scale; }

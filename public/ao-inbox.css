@@ -107,7 +107,7 @@ html[data-ao-theme="dark"] .inb-lock[data-k="done"] i { background: #3DD68C; }
 .sms-item.nopick > .sms-row { cursor: default; }
 .sms-list.picking .sms-item.picked > .sms-row, .inb-host .sms-list.picking .sms-item.picked > .sms-row { background: var(--d-accent-soft); }
 /* [되돌리기]가 달린 토스트(AkmUndoToast) — 기본 토스트(.toast-message · 검은 바탕 흰 글)에 단추 하나 · 화면 아래쪽 · 누를 수 있게 */
-.toast-message.akm-undo { top: auto; bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px)); transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; font-size: 0.90625rem; font-weight: 600; line-height: 1.45; text-align: left; pointer-events: auto; max-width: min(560px, calc(100vw - 24px)); }
+.toast-message.akm-undo { left: 50%; right: auto; width: max-content; margin: 0; top: auto; bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px)); transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; font-size: 0.90625rem; font-weight: 600; line-height: 1.45; text-align: left; pointer-events: auto; max-width: min(560px, calc(100vw - 24px)); }
 .toast-message.akm-undo.show { transform: translate(-50%, 0); }
 .akm-undo-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 14px; border: 1.5px solid currentColor; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .akm-undo-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
