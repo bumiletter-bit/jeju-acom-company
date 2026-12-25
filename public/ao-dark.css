@@ -805,7 +805,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .sch-ymon h5 { color: #A0B3D9; }
 :where(html[data-ao-theme="dark"]) .sch-ymon.cur h5 { color: #AAA6F2; }
 :where(html[data-ao-theme="dark"]) .sch-ymon h5 span { color: var(--d-dim); }
-:where(html[data-ao-theme="dark"]) .sch-yd { color: #B6BCC8; }
+:where(html[data-ao-theme="dark"]) .sch-yd { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .sch-yd.td { color: #FFFFFF; background: #4338CA; }
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-event { background: #9333EA; }
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-product { background: #0A7F58; }

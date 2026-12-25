@@ -556,7 +556,7 @@
     const fileChip = (name, size, xAttr) => `<div class="desk-filechip"><span class="desk-filechip-ic">${ICON_FILE}</span><span class="desk-filechip-name">${esc(name)}</span><span class="desk-filechip-size">${esc(sizeText(size))}</span><button type="button" ${xAttr} aria-label="첨부 파일 빼기">×</button></div>`;
     const imgCount = o => 1 + (Number(o.more_images) || 0);   // #1104 글 + 사진 여러 장 한 지시 = 장수
     const imgLabel = o => imgCount(o) > 1 ? `이미지 ${imgCount(o)}장 첨부` : '이미지 첨부';
-    const attMeta = o => o.file_name ? ' · 📎 ' + esc(o.file_name) : o.has_image ? ' · ' + imgLabel(o) : '';
+    const attMeta = o => o.file_name ? ' · <i data-ic=clip></i> ' + esc(o.file_name) : o.has_image ? ' · ' + imgLabel(o) : '';
     function addFiles(files) {
         const good = files.filter(attachOk), doc = good.find(isDoc);
         if (doc) {   // 파일은 1개만 — 여러 개를 골랐거나 이미지가 붙어 있었으면 첫 파일만 남긴다
@@ -1193,9 +1193,9 @@
     function qtyOmLine() {
         const el = document.getElementById('qty-om'); if (!el) return; const s = QTY.stat || {}, om = QTY.om, mdd = d => (d ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : '');
         const memo = om ? `발주 메모함(${esc(mdd(om.date))} 발송 기준) 메모 ${nfmt(s.lines || 0)}줄 · 빠진 주문 ${nfmt(s.out || 0)}건 · 더한 현금 ${nfmt(s.cashQty || 0)}박스${s.cashSkip ? ` · 입력삭제 주소 줄 ${nfmt(s.cashSkip)}줄은 주문으로 셈` : ''}${s.indiv ? ` · 오늘 입력삭제 주문 ${nfmt(s.indiv)}건은 주소 줄 박스로 셈` : ''}` :'발주 메모함을 불러오지 못해 메모함 없이 집계했어요';
-        const file = QTY.cash ? (QTY.cash.ok ? ` · 현금파일 ${nfmt(QTY.cash.rows.length)}행` : (QTY.cash.rows || []).length ? ` · 현금파일 ${nfmt(QTY.cash.rows.length)}행(⚠️ ${esc(QTY.cash.error || '빈 칸 있음')})` : ' · 현금파일 ⚠️ 읽지 못함(13칸 양식 머리글 확인)') : '';
+        const file = QTY.cash ? (QTY.cash.ok ? ` · 현금파일 ${nfmt(QTY.cash.rows.length)}행` : (QTY.cash.rows || []).length ? ` · 현금파일 ${nfmt(QTY.cash.rows.length)}행(<i data-ic=warn></i> ${esc(QTY.cash.error || '빈 칸 있음')})` : ' · 현금파일 ⚠️ 읽지 못함(13칸 양식 머리글 확인)') : '';
         el.innerHTML = `<span>${memo}${file}</span>${window.AkmOrderMemo ? '<button type="button" class="desk-btn sm" id="qty-om-open">메모함 열기</button>' : ''}`;
-        const nt = document.getElementById('qty-cash-note'); if (nt) nt.textContent = QTY.cash ? (QTY.cash.ok ? `${QTY.cashName} · ${QTY.cash.rows.length}행(현금 ${QTY.cash.rows.filter(r => r.bang).length}행 · 그 밖 ${QTY.cash.rows.filter(r => !r.bang).length}행)` : `${QTY.cashName} · ⚠️ ${QTY.cash.error}`) : '현금, 입력삭제 건의 주소 줄이 적힌 엑셀(최종발주와 같은 13칸 양식) · 없으면 그냥 두세요';
+        const nt = document.getElementById('qty-cash-note'); if (nt) nt.textContent = QTY.cash ? (QTY.cash.ok ? `${QTY.cashName} · ${QTY.cash.rows.length}행(현금 ${QTY.cash.rows.filter(r => r.bang).length}행 · 그 밖 ${QTY.cash.rows.filter(r => !r.bang).length}행)` : `${QTY.cashName} · 확인 필요: ${QTY.cash.error}`) : '현금, 입력삭제 건의 주소 줄이 적힌 엑셀(최종발주와 같은 13칸 양식) · 없으면 그냥 두세요';
         const cl = document.getElementById('qty-cash-clear'); if (cl) cl.hidden = !QTY.cash;
     }
     async function qtyCashRead(file) {

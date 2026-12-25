@@ -1664,7 +1664,8 @@ input[type="date"].form-input::-webkit-datetime-edit {
 .btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
 .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
 .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok,
-.oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
+.oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn,
+.desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
 :is(.btn-sm, .btn-view, .btn-view-items, .btn-danger, .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close,
 .ta-chip, .ev-chip, .xp-memobtn, .nh-more):active:not(:disabled) { scale: .98; }
 /* 움직임 줄이기 설정 = 눌림 없음(옆 메뉴·토스트·알림은 모바일 블록 뒤 「움직임 줄이기」 · 판 등장은 Modal 자리) */
@@ -1674,7 +1675,8 @@ input[type="date"].form-input::-webkit-datetime-edit {
     .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
     .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok, .btn-sm, .btn-view, .btn-view-items, .btn-danger,
     .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item,
-    .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn, .ta-chip, .ev-chip, .xp-memobtn, .nh-more):active:not(:disabled) { scale: none; }
+    .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn, .ta-chip, .ev-chip, .xp-memobtn, .nh-more,
+    .desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme):active:not(:disabled) { scale: none; }
 }
 
 /* ========================================
@@ -4168,7 +4170,7 @@ textarea.form-input {
 .sch-yd {
     height: 19px; position: relative;
     display: flex; align-items: center; justify-content: center;
-    font-size: var(--fs-xs); color: #B6BCC8;
+    font-size: var(--fs-xs); color: var(--text-light);   /* #1538-F2 종전 #B6BCC8 = 흰 바탕 1.9:1 */
 }
 .sch-yd.td { color: #fff; background: #4F46E5; border-radius: var(--r-sm); font-weight: 800; }
 .sch-yd i { position: absolute; bottom: -1px; width: 4px; height: 4px; border-radius: 50%; }
