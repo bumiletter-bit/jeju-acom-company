@@ -663,9 +663,9 @@ async function renderScheduleMonth() {
                         if (s.type === 'normal') {
                             const checked = s.isCompleted ? 'checked' : '';
                             const completedClass = s.isCompleted ? ' schedule-completed' : '';
-                            scheduleHtml += `<div class="day-schedule-item${typeClass}${completedClass}" style="border-left:3px solid ${bcol};" title="${s.userName}: ${s.title}"><label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label><span class="schedule-text">${catIco}${s.title}</span></div>`;
+                            scheduleHtml += `<div class="day-schedule-item${typeClass}${completedClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}"><label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label><span class="schedule-text">${catIco}${s.title}</span></div>`;
                         } else {
-                            scheduleHtml += `<div class="day-schedule-item${typeClass}" style="border-left:3px solid ${bcol};" title="${s.userName}: ${s.title}">${catIco || typeIcon}${s.title}</div>`;
+                            scheduleHtml += `<div class="day-schedule-item${typeClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}">${catIco || typeIcon}${s.title}</div>`;
                         }
                     });
                     if (normalSchedules.length > MAX_VISIBLE) {
@@ -908,7 +908,7 @@ async function renderScheduleWeek() {
             if (s.type === 'normal') {
                 const checked = s.isCompleted ? 'checked' : '';
                 const doneCls = s.isCompleted ? ' schedule-completed' : '';
-                return `<span class="sch-wchip type-normal${doneCls}" style="border-left-color:${bcol};" title="${s.userName}: ${s.title}">` +
+                return `<span class="sch-wchip type-normal${doneCls}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}">` +
                     `<label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label>` +
                     `<span class="schedule-text">${ico}${s.title}</span></span>`;
             }
