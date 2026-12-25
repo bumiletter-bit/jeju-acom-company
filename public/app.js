@@ -2400,7 +2400,7 @@ window.showSettlementItemsModal = function(settlementId) {
             <td>${escapeHtml(it.name)}</td>
             <td style="text-align:center;">
                 <input type="number" class="si-qty-input" data-idx="${idx}" value="${it.qty}" min="0"
-                    style="width:80px;text-align:center;padding:5px 6px;border:1px solid #d1d5db;border-radius:4px;">
+                    style="width:80px;text-align:center;padding:5px 6px;border:1px solid #d1d5db;border-radius:var(--r-sm);">
             </td>
             <td style="text-align:right;">${it.price.toLocaleString()}원</td>
             <td class="si-subtotal" data-idx="${idx}" style="text-align:right;font-weight:600;">${(it.qty * it.price).toLocaleString()}원</td>
@@ -3022,7 +3022,7 @@ window.viewSettlementItems = function(id) {
                 return `<tr>
                     <td>${i.name}</td>
                     <td style="text-align:right">${price.toLocaleString()} 원</td>
-                    <td style="text-align:center"><input type="number" class="settlement-qty-input" data-idx="${idx}" value="${qty}" min="0" style="width:70px;text-align:center;padding:4px 6px;border:1px solid #4F46E5;border-radius:4px;font-size:0.875rem;"></td>
+                    <td style="text-align:center"><input type="number" class="settlement-qty-input" data-idx="${idx}" value="${qty}" min="0" style="width:70px;text-align:center;padding:4px 6px;border:1px solid #4F46E5;border-radius:var(--r-sm);font-size:0.875rem;"></td>
                     <td style="text-align:right" class="settlement-subtotal" data-idx="${idx}">${subtotal.toLocaleString()} 원</td>
                 </tr>`;
             }
@@ -3339,7 +3339,7 @@ function pricingBoxBadge(boxType) {
     const isGift = boxType.indexOf('선물') === 0;
     const bg = isGyul ? '#FFF3E0' : (isGift ? '#EDE7F6' : '#E8F5E9');
     const color = isGyul ? '#E65100' : (isGift ? '#4527A0' : '#2E7D32');
-    return `<span style="background:${bg};color:${color};padding:2px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;white-space:nowrap;">📦 ${label}</span>`;
+    return `<span style="background:${bg};color:${color};padding:2px 8px;border-radius:var(--r-md);font-size:0.75rem;font-weight:600;white-space:nowrap;">📦 ${label}</span>`;
 }
 
 async function renderPricingList() {
@@ -3395,7 +3395,7 @@ window.editPricing = function(id) {
     overlay.innerHTML = `<div class="modal" style="max-width:720px;width:96vw;">
         <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
         <h3 style="margin:0 0 4px;">✏️ 품목별 금액 수정</h3>
-        <div style="color:#666;font-size:0.8125rem;margin-bottom:12px;">${aoEsc(entry.startDate)} ~ ${aoEsc(entry.endDate)} · <strong>${aoEsc(entry.partner)}</strong></div>
+        <div style="color:var(--text-mid);font-size:0.8125rem;margin-bottom:12px;">${aoEsc(entry.startDate)} ~ ${aoEsc(entry.endDate)} · <strong>${aoEsc(entry.partner)}</strong></div>
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
         <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;">
             <thead><tr style="background:#f7f7f7;"><th style="padding:6px;text-align:left;">품목명</th><th style="padding:6px;">단가(원)</th><th style="padding:6px;">박스</th><th style="padding:6px;"></th></tr></thead>
@@ -3638,7 +3638,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
                 return `<td style="text-align:right; white-space:nowrap;${n < 0 ? ' color:#dc2626;' : ''}${strong ? ' font-weight:700;' : ''}">${won(n)}</td>`;
             };
             let html = `<div style="margin-bottom:6px;font-weight:600;">📅 ${aoEsc(from)} ~ ${aoEsc(to)} · ${r.count}건</div>`;
-            html += '<div style="overflow-x:auto; border:1px solid var(--border,#e5e7eb); border-radius:12px;">'
+            html += '<div style="overflow-x:auto; border:1px solid var(--border,#e5e7eb); border-radius:var(--r-lg);">'
                 + '<table class="data-table" style="font-size:0.75rem; min-width:600px; border-collapse:collapse; width:100%;"><thead><tr>'
                 + visCols.map(c => `<th style="background:var(--bg-soft,#eef2ff); white-space:nowrap; position:sticky; top:0;${isAmt(c) ? ' text-align:right;' : ''}">${aoEsc(headKo(c))}</th>`).join('')
                 + '</tr></thead><tbody>';
@@ -6049,7 +6049,7 @@ async function loadBoxHistoryAll() {
             else if (e.type === 'transfer_hyodon') sHyodon += e.qty;
             else if (e.type === 'consume') sConsume += e.qty;
         });
-        summaryEl.innerHTML = `<div style="background:#F0F7FF;padding:10px 14px;border-radius:6px;display:flex;gap:18px;flex-wrap:wrap;font-size:0.8125rem;">
+        summaryEl.innerHTML = `<div style="background:#F0F7FF;padding:10px 14px;border-radius:var(--r-sm);display:flex;gap:18px;flex-wrap:wrap;font-size:0.8125rem;">
             <span><strong style="color:#16a34a;">📥 업체 입고:</strong> +${sOrder}</span>
             <span><strong style="color:#0066CC;">🚚 시온 이동:</strong> ${sTransfer}</span>
             <span><strong style="color:#F5A623;">🚚 효돈 이동:</strong> ${sHyodon}</span>
@@ -6246,7 +6246,7 @@ window.showBoxHistoryModal = async function(productName) {
             <div class="modal" style="max-width:820px;">
                 <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
                 <h3 style="margin-bottom:12px;">📊 ${productName} — 박스 이력</h3>
-                <div style="background:#F0F7FF;padding:12px;border-radius:6px;margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:0.8125rem;">
+                <div style="background:#F0F7FF;padding:12px;border-radius:var(--r-sm);margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;font-size:0.8125rem;">
                     <span><strong style="color:#16a34a;">📥 업체 입고:</strong> +${s.ordered}</span>
                     <span><strong style="color:#0066CC;">🚚 시온 이동:</strong> ${s.transferred}</span>
                     <span><strong style="color:#dc2626;">📤 정산 차감:</strong> −${s.consumed}</span>
@@ -6351,13 +6351,13 @@ document.getElementById('box-movement-btn')?.addEventListener('click', () => {
                 <div>
                     <label style="font-size:0.8125rem;font-weight:600;display:block;margin-bottom:4px;">구분</label>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #16a34a;border-radius:6px;cursor:pointer;text-align:center;background:#f0fdf4;">
+                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #16a34a;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#f0fdf4;">
                             <input type="radio" name="mov-type" value="order" checked style="margin-right:6px;">📥 업체 입고
                         </label>
-                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #0066CC;border-radius:6px;cursor:pointer;text-align:center;background:#F0F7FF;">
+                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #0066CC;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#F0F7FF;">
                             <input type="radio" name="mov-type" value="transfer" style="margin-right:6px;">🚚 시온 이동
                         </label>
-                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #4F46E5;border-radius:6px;cursor:pointer;text-align:center;background:#EEF0FF;">
+                        <label style="flex:1;min-width:120px;padding:10px;border:2px solid #4F46E5;border-radius:var(--r-sm);cursor:pointer;text-align:center;background:#EEF0FF;">
                             <input type="radio" name="mov-type" value="transfer_hyodon" style="margin-right:6px;">🚚 효돈 이동
                         </label>
                     </div>
@@ -6612,9 +6612,9 @@ async function aoRenderInvoiceCatalog() {
         box.innerHTML = '<div style="color:#9ca3af;font-size:0.8125rem;">오늘 기준 품목별 금액이 없습니다 — 품목별 금액 메뉴에서 이번 기간을 등록하세요.</div>';
         return;
     }
-    box.innerHTML = `<div style="color:#666;font-size:0.8125rem;margin-bottom:8px;">총 <strong>${aoInvoicePricingNames.length}</strong>개 품목</div>`
+    box.innerHTML = `<div style="color:var(--text-mid);font-size:0.8125rem;margin-bottom:8px;">총 <strong>${aoInvoicePricingNames.length}</strong>개 품목</div>`
         + '<div style="display:flex;flex-direction:column;gap:4px;">'
-        + aoInvoicePricingNames.map(n => `<div style="padding:6px 10px;background:#f7f9fc;border-radius:6px;font-size:0.8125rem;">${aoEsc(n)}</div>`).join('')
+        + aoInvoicePricingNames.map(n => `<div style="padding:6px 10px;background:#f7f9fc;border-radius:var(--r-sm);font-size:0.8125rem;">${aoEsc(n)}</div>`).join('')
         + '</div>';
 }
 // #497: 옵션 문자열 ↔ pricing 품목명 「통째 포함」 대조용 정규화 키 — 공백·구분 기호·칸 이름만 제거(글자 자체는 안 바꿈)
@@ -6997,8 +6997,8 @@ function aoProgressBarTicker(el, estSec, label, extraFn) {
         const s = Math.round((Date.now() - t0) / 1000);
         const pct = Math.min(95, Math.round((s / Math.max(estSec, 3)) * 100));
         el.innerHTML = `<div style="font-size:0.8125rem;color:#e67700;font-weight:600;">⏳ ${label} <strong>${pct}%</strong> <span style="color:var(--text-mid);font-weight:400;">(${s}초 경과)</span></div>
-            <div style="height:10px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px;">
-              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#F5C800,#e67700);transition:width .5s ease;"></div>
+            <div style="height:10px;background:#eee;border-radius:var(--r-sm);overflow:hidden;margin-top:4px;">
+              <div style="height:100%;width:${pct}%;background:var(--primary);transition:width .5s ease;"></div>
             </div>`
             + (extraFn ? `<div style="font-size:0.75rem;color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '')
             + `<div style="font-size:0.6875rem;color:var(--text-mid);margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
@@ -8590,7 +8590,7 @@ function showBulkExpensePreview(txs) {
         <div class="modal" style="max-width:1080px;max-height:90vh;display:flex;flex-direction:column;">
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
             <h3 style="margin:0 0 12px 0;">지출결의서 일괄 업로드 미리보기</h3>
-            <div style="background:#F0F7FF;padding:14px;border-radius:8px;margin-bottom:12px;">
+            <div style="background:#F0F7FF;padding:14px;border-radius:var(--r-md);margin-bottom:12px;">
                 <div style="font-size:0.9375rem;margin-bottom:8px;">
                     <strong>총 ${txs.length}건</strong> · 합계 <strong style="color:#0066CC;">${total.toLocaleString()}원</strong>
                     ${noticeHtml}
@@ -8602,7 +8602,7 @@ function showBulkExpensePreview(txs) {
                     ).join('')}
                 </div>
             </div>
-            <div style="flex:1;overflow-y:auto;border:1px solid #e5e7eb;border-radius:6px;">
+            <div style="flex:1;overflow-y:auto;border:1px solid #e5e7eb;border-radius:var(--r-sm);">
                 <table class="data-table" style="font-size:0.75rem;margin:0;">
                     <thead style="position:sticky;top:0;background:#f9fafb;z-index:1;">
                         <tr>
@@ -8617,7 +8617,7 @@ function showBulkExpensePreview(txs) {
                         ${txs.map((t, idx) => `<tr>
                             <td>${t.useDate}</td>
                             <td>
-                                <select class="bulk-cat-select" data-idx="${idx}" style="padding:3px 6px;font-size:0.6875rem;border:1px solid #d1d5db;border-radius:4px;">
+                                <select class="bulk-cat-select" data-idx="${idx}" style="padding:3px 6px;font-size:0.6875rem;border:1px solid #d1d5db;border-radius:var(--r-sm);">
                                     ${EXPENSE_CATEGORIES.map(c => `<option value="${c.name}" ${c.name === t.category ? 'selected' : ''}>${c.name}</option>`).join('')}
                                 </select>
                             </td>
@@ -8626,7 +8626,7 @@ function showBulkExpensePreview(txs) {
                                 <input type="text" class="bulk-memo-input" data-idx="${idx}"
                                     value="${escapeHtml(t.purpose || '')}"
                                     placeholder="예: 5월 효돈 정산 / 사무용품 구입 등"
-                                    style="width:100%;padding:3px 6px;font-size:0.75rem;border:1px solid #d1d5db;border-radius:4px;">
+                                    style="width:100%;padding:3px 6px;font-size:0.75rem;border:1px solid #d1d5db;border-radius:var(--r-sm);">
                             </td>
                             <td style="text-align:right;font-weight:600;">${t.amount.toLocaleString()}</td>
                         </tr>`).join('')}
@@ -9046,7 +9046,7 @@ window.viewExpenseDetail = async function(id) {
         }).join('');
 
         // 반려 사유
-        const rejectHtml = d.status === 'rejected' ? `<div style="margin-top:12px;padding:12px;background:#fee2e2;border-radius:8px;"><strong>반려 사유:</strong> ${d.reject_reason || '(사유 없음)'}<br><small>반려자: ${d.rejected_by_name || ''}</small></div>` : '';
+        const rejectHtml = d.status === 'rejected' ? `<div style="margin-top:12px;padding:12px;background:#fee2e2;border-radius:var(--r-md);"><strong>반려 사유:</strong> ${d.reject_reason || '(사유 없음)'}<br><small>반려자: ${d.rejected_by_name || ''}</small></div>` : '';
 
         // PDF 다운로드 버튼 (승인완료 + 관리자만)
         const pdfBtn = d.status === 'approved' && currentUser.role === 'admin'
@@ -10370,6 +10370,7 @@ async function ssCaptureScreen() {
             windowWidth: document.documentElement.scrollWidth,
             onclone: (doc) => {
                 const wrap = doc.getElementById('ss-wrap');
+                wrap.style.setProperty('--card-bg', '#fff');   /* E1 캡처 그림의 카드는 흰색 그대로(화면 카드 바탕 토큰만 옅은 톤) */
                 const header = doc.createElement('div');
                 header.style.cssText = 'background:#1B3A6B;color:#fff;padding:14px 24px;font-family:sans-serif;font-size:0.9375rem;font-weight:700;';
                 header.textContent = '🍊 제주아꼼이네 정산 내역  |  ' + (ssCur || '');
@@ -10978,24 +10979,24 @@ function aoSettleBodyHtml(r, partner) {
         <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;font-weight:600;">${subCell}</td>
     </tr>`; }).join('');
     const warn = (c.unmatched || []).length
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#fff3f3;border:1px solid #f5b5b5;border-radius:8px;color:#c00;font-size:0.8125rem;">⚠️ 이 거래처 가격표에 없는 품목 ${c.unmatched.length}건 (0원 처리) — 거래처가 맞는지 확인하거나 정산관리 화면에서 수정하세요.</div>`
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#fff3f3;border:1px solid #f5b5b5;border-radius:var(--r-md);color:#c00;font-size:0.8125rem;">⚠️ 이 거래처 가격표에 없는 품목 ${c.unmatched.length}건 (0원 처리) — 거래처가 맞는지 확인하거나 정산관리 화면에서 수정하세요.</div>`
         : '';
     // #1383 정산 이미지 창 2개: 저장 = 올린 종류(일반 / 택배예외 줄)만 바꿔 넣음 → 이미 있는 정산 안내 글을 그 뜻대로(예외 줄이 얽히지 않은 날은 종전 글 그대로)
     const exOnly = !!(c.except && c.except.only), hasExRow = (c.rows || []).some(x => /\s\[[^\[\]]{1,10}\]$/.test(String(x.matched || ''))), exLab = c.except ? aoEsc(c.except.label) : '';
     const dupHow = !c.existing ? '' : exOnly ? `저장하면 <strong>${exLab} 줄만 바꿔 넣고 일반 줄${c.existing.normal_rows ? '(' + c.existing.normal_rows + '개)' : ''}은 그대로 둡니다</strong>.` : (c.existing.ex_rows > 0 && !hasExRow) ? `저장하면 <strong>일반 줄만 바꿔 넣고 택배예외 줄 ${c.existing.ex_rows}개는 그대로 둡니다</strong>.` : '<strong>저장하면 덮어씁니다</strong>.';
     const dupWarn = c.existing
-        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:8px;color:#a67c00;font-size:0.8125rem;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). ${dupHow}</div>`
+        ? `<div style="margin:8px 0;padding:8px 10px;background:#fffbe6;border:1px solid #f0d060;border-radius:var(--r-md);color:#a67c00;font-size:0.8125rem;">🔁 <strong>${aoEsc(partner)} ${aoEsc(r.date||'')}</strong> 정산이 이미 있습니다 (${c.existing.amount.toLocaleString()}원). ${dupHow}</div>`
         : '';
-    const paidNote = c.existing && c.existing.paid ? `<div id="ao-settle-expaid" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:8px;color:#93370d;font-size:0.8125rem;">⚠️ 이 날 ${aoEsc(partner)} 정산은 <strong>이미 입금 표시</strong>가 있어요. 저장하면 줄이 바뀌어 금액이 달라져요(입금 표시는 그대로 둡니다 · 정산 달력에서 입금 금액을 확인해 주세요).</div>` : '';   // #1383 돈 상태는 조용히 안 바꿈 = 알리기만
+    const paidNote = c.existing && c.existing.paid ? `<div id="ao-settle-expaid" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:0.8125rem;">⚠️ 이 날 ${aoEsc(partner)} 정산은 <strong>이미 입금 표시</strong>가 있어요. 저장하면 줄이 바뀌어 금액이 달라져요(입금 표시는 그대로 둡니다 · 정산 달력에서 입금 금액을 확인해 주세요).</div>` : '';   // #1383 돈 상태는 조용히 안 바꿈 = 알리기만
     const exShort = n => aoEsc(String(n).split(' - ').pop()), exImg = c.except && (c.except.mode === 'image' || c.except.mode === 'tail');
     const exDiff = exImg && (c.except.applied || []).some(a => a.got !== a.moved);
     const exNote = c.except && (exImg || (Array.isArray(c.except.applied) && c.except.applied.length))
-        ? `<div id="ao-settle-exnote" style="margin:8px 0;padding:8px 10px;background:${exDiff ? '#fff4e5' : '#eef4ff'};border:1px solid ${exDiff ? '#f5c16c' : '#c7d7fe'};border-radius:8px;color:${exDiff ? '#93370d' : '#1e3a8a'};font-size:0.8125rem;">${exImg
+        ? `<div id="ao-settle-exnote" style="margin:8px 0;padding:8px 10px;background:${exDiff ? '#fff4e5' : '#eef4ff'};border:1px solid ${exDiff ? '#f5c16c' : '#c7d7fe'};border-radius:var(--r-md);color:${exDiff ? '#93370d' : '#1e3a8a'};font-size:0.8125rem;">${exImg
             ? `<strong>택배예외(${exLab}) 그림</strong>${c.except.only ? '' : ' 줄이 섞여 있어요'} — ${(c.except.applied || []).length ? c.except.applied.map(a => `${exShort(a.name)} 그림 ${a.moved}박스 · 최종발주 실적 ${a.got}박스${a.got !== a.moved ? ' ⚠ 다름' : ''}`).join(' / ') : '맞는 품목을 못 찾았어요 · 아래에서 매칭해 주세요'}. 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.${exDiff ? ' 실적과 그림 수가 달라요 — 저장 전에 확인해 주세요(저장은 그림 수대로 됩니다).' : ''}`
             : `택배예외(${exLab}) 반영: ${c.except.applied.map(a => `${exShort(a.name)} ${a.moved}박스`).join(' · ')} — 최종발주에 넣은 택배예외수량으로 나간 박스예요. 아래 「[${exLab}]」 줄은 택배비 포함 단가이고 택배비(박스 × 3,100)에는 안 들어가요.`}</div>`
         : '';   // #1383
     const exMiss = c.except_missing && Array.isArray(c.except_missing.got) && c.except_missing.got.length
-        ? `<div id="ao-settle-exmiss" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:8px;color:#93370d;font-size:0.8125rem;">⚠️ <strong>${aoEsc(c.except_missing.label)} 그림이 아직 안 올라왔어요</strong> — 이 날 최종발주 실적: ${c.except_missing.got.map(g => `${exShort(g.name)} ${g.got}박스`).join(' · ')}. [+] › 「정산 이미지(${aoEsc(partner).replace('농협', '')} ${aoEsc(c.except_missing.label)})」로 그 수량 그림을 따로 올려 주세요(이 확인표는 그대로 저장해도 됩니다 · 서로 덮지 않아요).</div>`
+        ? `<div id="ao-settle-exmiss" style="margin:8px 0;padding:8px 10px;background:#fff4e5;border:1px solid #f5c16c;border-radius:var(--r-md);color:#93370d;font-size:0.8125rem;">⚠️ <strong>${aoEsc(c.except_missing.label)} 그림이 아직 안 올라왔어요</strong> — 이 날 최종발주 실적: ${c.except_missing.got.map(g => `${exShort(g.name)} ${g.got}박스`).join(' · ')}. [+] › 「정산 이미지(${aoEsc(partner).replace('농협', '')} ${aoEsc(c.except_missing.label)})」로 그 수량 그림을 따로 올려 주세요(이 확인표는 그대로 저장해도 됩니다 · 서로 덮지 않아요).</div>`
         : '';
     return `${dupWarn}${paidNote}${warn}${exNote}${exMiss}
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
@@ -11017,10 +11018,10 @@ function aoShowSettlementConfirm(r) {
     const hasCand = !!r.candidates;
     // 거래처 드롭다운 (자동 인식된 값 기본 선택, 대표가 수정 가능)
     const partnerSelect = hasCand
-        ? `<select id="ao-settle-partner-sel" onchange="aoSettleChangePartner(this.value)" style="font-size:0.9375rem;font-weight:600;padding:6px 10px;border-radius:8px;border:1.5px solid #4F46E5;background:#EEF0FF;">
+        ? `<select id="ao-settle-partner-sel" onchange="aoSettleChangePartner(this.value)" style="font-size:0.9375rem;font-weight:600;padding:6px 10px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;">
             ${AO_SETTLE_PARTNERS.map(p => `<option value="${aoEsc(p)}"${p===partner?' selected':''}>${aoEsc(p)}${r.candidates[p] && r.candidates[p].matched ? ` (품목 ${r.candidates[p].matched}개 일치)` : ' (일치 없음)'}</option>`).join('')}
         </select>${r.auto_detected ? ' <span style="font-size:0.75rem;color:#4F46E5;">🔍 품목으로 자동 인식 — 다르면 바꿔주세요</span>' : ''}`
-        : `<strong style="color:#333;font-size:1rem;">${aoEsc(partner)}</strong>`;
+        : `<strong style="color:var(--text-dark);font-size:1rem;">${aoEsc(partner)}</strong>`;
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay ao-settle-overlay';
     overlay.innerHTML = `<div class="modal" style="max-width:560px;width:94vw;">
@@ -11028,8 +11029,8 @@ function aoShowSettlementConfirm(r) {
         <h3 style="margin:0 0 8px;">📋 정산관리 입력 확인</h3>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">거래처: ${partnerSelect}</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            날짜: <input class="akm-date" type="text" id="ao-settle-date" value="${aoEsc(r.date||'')}" onchange="aoSettleChangeDate(this.value)" style="font-size:0.875rem;padding:5px 8px;border-radius:8px;border:1.5px solid #4F46E5;background:#EEF0FF;" readonly autocomplete="off" placeholder="날짜 선택">
-            <span style="color:var(--text-mid);font-size:0.75rem;">틀리면 바꿔주세요</span> · <span style="color:#666;font-size:0.8125rem;">총 ${r.box_total}박스</span>
+            날짜: <input class="akm-date" type="text" id="ao-settle-date" value="${aoEsc(r.date||'')}" onchange="aoSettleChangeDate(this.value)" style="font-size:0.875rem;padding:5px 8px;border-radius:var(--r-md);border:1.5px solid #4F46E5;background:#EEF0FF;" readonly autocomplete="off" placeholder="날짜 선택">
+            <span style="color:var(--text-mid);font-size:0.75rem;">틀리면 바꿔주세요</span> · <span style="color:var(--text-mid);font-size:0.8125rem;">총 ${r.box_total}박스</span>
         </div>
         <div id="ao-settle-body">${aoSettleBodyHtml(r, partner)}</div>
         <div style="display:flex;gap:8px;margin-top:16px;">
@@ -11597,7 +11598,7 @@ async function renderUserInqTab() {
             : r.ai_status === 'draft' ? '<span class="pill pill-wait">🤖 AI 초안 (대기)</span>'
             : '<span class="pill pill-off">✍️ 직원 답변 필요</span>';
         return `
-        <div style="border:1px solid var(--border,#e2e2e6); border-radius:10px; padding:12px; margin-bottom:10px;">
+        <div style="border:1px solid var(--border,#e2e2e6); border-radius:var(--r-md); padding:12px; margin-bottom:10px;">
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:0.8125rem;">
                 ${badge}
                 <span class="pill pill-wait" style="font-size:0.6875rem;">${aoEsc(raw.category || '기타')}</span>
@@ -11605,7 +11606,7 @@ async function renderUserInqTab() {
                 <span class="text-muted">${fmtDt(raw.registered_at)}</span>
                 ${(() => { const l = scenLinksFromNames(r.scenario_name, scenMap); return l ? `<span class="text-muted">재료: ${l}</span>` : ''; })()}
             </div>
-            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:8px; padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc([raw.title, raw.content].filter(Boolean).join('\n'))}</div>
+            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc([raw.title, raw.content].filter(Boolean).join('\n'))}</div>
             ${r.post_error ? `<div style="color:#c0392b; font-size:0.75rem; margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
             <div class="text-muted" style="font-size:0.75rem; margin-bottom:4px;">1:1 문의 답변입니다 — 고객 이름·연락처·주문번호를 넣지 마세요 (걸리면 차단됩니다)</div>
             <textarea id="inq-answer-${r.inquiry_id}" rows="5" class="form-input" style="font-size:0.8125rem;" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
@@ -11693,14 +11694,14 @@ async function renderQnaTab() {
             : r.ai_status === 'draft' ? '<span class="pill pill-wait">🤖 AI 초안 (게시 대기)</span>'
             : '<span class="pill pill-off">✍️ 직원 답변 필요</span>';
         return `
-        <div style="border:1px solid var(--border,#e2e2e6); border-radius:10px; padding:12px; margin-bottom:10px;">
+        <div style="border:1px solid var(--border,#e2e2e6); border-radius:var(--r-md); padding:12px; margin-bottom:10px;">
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:0.8125rem;">
                 ${badge}
                 <b>${aoEsc(raw.product_name || '(상품명 없음)')}</b>
                 <span class="text-muted">${aoEsc(raw.masked_writer_id || '')} · ${fmtDt(raw.create_date)}</span>
                 ${(() => { const l = scenLinksFromNames(r.scenario_name, scenMap); return l ? `<span class="text-muted">재료: ${l}</span>` : ''; })()}
             </div>
-            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:8px; padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc(raw.question || '')}</div>
+            <div style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border-radius:var(--r-md); padding:10px; margin:8px 0; font-size:0.8125rem;">${aoEsc(raw.question || '')}</div>
             ${r.post_error ? `<div style="color:#c0392b; font-size:0.75rem; margin-bottom:6px;">실패 사유: ${aoEsc(r.post_error)}</div>` : ''}
             <div class="text-muted" style="font-size:0.75rem; margin-bottom:4px;">⚠️ 공개 게시판입니다 — 고객 이름·연락처·주문번호·주소를 넣지 마세요 (걸리면 게시가 차단됩니다)</div>
             <textarea id="qna-answer-${r.question_id}" rows="5" class="form-input" style="font-size:0.8125rem;" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
@@ -11839,7 +11840,7 @@ function drawBotProducts() {
             <td>${escapeHtml(p.name)}${p.status === '준비중' ? ' <span class="pill pill-wait" style="font-size:0.6875rem;">가격 미세팅 · 봇 미노출</span>' : ''}${p.naver_product_no ? `<div style="font-size:0.6875rem; color:var(--text-muted,#888); margin-top:2px;">🛰️ 네이버 ${p.naver_product_no}</div>` : ''}</td>
             <td class="bp-st" style="white-space:nowrap;">${BOTPROD_STATUSES.map(s =>
                 `<button class="btn-sm ${p.status === s ? 'btn-primary' : 'btn-outline'}" data-bp-status="${s}" onclick="pickBotProdStatus(${p.id}, '${s}')">${s}</button>`).join(' ')}</td>
-            <td class="bp-price"><input type="text" id="botprod-price-${p.id}" value="${escapeHtml(p.price || '')}" placeholder="가격" oninput="markBotProdDirty(${p.id})" style="width:110px; padding:6px; border:1px solid var(--border,#ccc); border-radius:8px;"></td>
+            <td class="bp-price"><input type="text" id="botprod-price-${p.id}" value="${escapeHtml(p.price || '')}" placeholder="가격" oninput="markBotProdDirty(${p.id})" style="width:110px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></td>
             <td style="white-space:nowrap;">${(() => {   /* 지시 #156→#160: 단계형 뱃지 — ✅ 전부 준비 / 🔵 주문톡 OK·발송안내문 필요(정상 중간 상태) / ⚠️ 실제 결함만 / 회색 발송 대상 아님 */
                 const hasGuide = !!String(p.shipping_guide || '').trim();
                 if (!BOTPROD_STATUSES.includes(p.status)) return `<span class="pill" style="background:#FDECEA; color:#C0392B; font-size:0.6875rem; cursor:help;" title="상태값 이상(${escapeHtml(String(p.status))}) — 주문 알림톡 처리 불가, 상태를 다시 지정해주세요">⚠️ 미설정</span>`;
@@ -11848,7 +11849,7 @@ function drawBotProducts() {
                 return `<span class="pill" style="background:#E8F8EF; color:#1E8E4E; font-size:0.6875rem;" title="주문·발송 알림톡 전부 준비 완료 (승인 템플릿 자동 발송)">✅ 알림톡 템플릿 설정완료</span>`;
             })()}</td>
             <td>
-                <textarea id="botprod-guide-${p.id}" rows="2" placeholder="발송 안내문 (LMS 장문 — 먹는법·보관법. {{내일요일}}·{{모레요일}} = 발송 시 요일 자동 치환)" oninput="markBotProdDirty(${p.id})" style="width:230px; min-width:180px; padding:6px; border:1px solid var(--border,#ccc); border-radius:8px; font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(p.shipping_guide || '')}</textarea>
+                <textarea id="botprod-guide-${p.id}" rows="2" placeholder="발송 안내문 (LMS 장문 — 먹는법·보관법. {{내일요일}}·{{모레요일}} = 발송 시 요일 자동 치환)" oninput="markBotProdDirty(${p.id})" style="width:230px; min-width:180px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(p.shipping_guide || '')}</textarea>
                 <button class="btn-sm btn-outline" onclick="toggleBotProdMore('botprod-guide-${p.id}', this)" style="vertical-align:top; font-size:0.6875rem;">펼치기</button>
             </td>
             <td style="white-space:nowrap;">
@@ -11857,7 +11858,7 @@ function drawBotProducts() {
                 </label>
                 <input type="text" id="botprod-rss-${p.id}" class="akm-date" value="${escapeHtml(p.reserve_ship_start ? String(p.reserve_ship_start).slice(0, 10) : '')}" placeholder="날짜 선택" readonly autocomplete="off"
                     oninput="markBotProdDirty(${p.id})" onchange="markBotProdDirty(${p.id})"
-                    style="width:105px; padding:6px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.75rem; cursor:pointer; ${p.reserve_ship_start ? '' : 'display:none;'}">
+                    style="width:105px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.75rem; cursor:pointer; ${p.reserve_ship_start ? '' : 'display:none;'}">
             </td>
             <td style="white-space:nowrap;">
                 <button class="btn-sm btn-outline" id="botprod-save-${p.id}" onclick="saveBotProdRow(${p.id})" disabled style="opacity:.45;">저장</button>
@@ -12064,7 +12065,7 @@ async function renderNotifyLogs(opts) {
         // #245-2: 액션 바는 스크롤 래퍼(overflow-x:auto — sticky 무효화) 바깥에 렌더해야 화면 스크롤에 고정된다.
         document.getElementById('nlogBulkBar')?.remove();
         if (rows) el.insertAdjacentHTML('beforebegin',
-          `<div id="nlogBulkBar" style="display:none; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; background:#fff; border:1px solid var(--border,#ECEDF1); border-radius:10px; flex-wrap:wrap; position:sticky; top:8px; z-index:30; box-shadow:0 2px 10px rgba(16,24,40,.10);">
+          `<div id="nlogBulkBar" style="display:none; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; background:var(--card-bg); border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); flex-wrap:wrap; position:sticky; top:8px; z-index:30; box-shadow:var(--shadow-md);">
              <b style="font-size:0.8125rem;">선택 <span id="nlogSelCnt">0</span>건</b>
              <button class="btn-sm btn-primary" onclick="nlogBulkSend('today', this)">보류 → 오늘 발송으로 안내</button>
              <button class="btn-sm btn-outline" onclick="nlogBulkSend('tomorrow', this)">보류 → 내일 발송으로 안내</button>
@@ -12175,7 +12176,7 @@ function skLabelParse(label) {   // "초기 (포슬 최적)" → { phase:'초기
 }
 function skPhaseSelect(id, cur) {
     const opts = SK_PHASES.map(p => `<option value="${p}"${p === cur ? ' selected' : ''}>${p}</option>`).join('');
-    return `<select id="${id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:7px;">${opts}</select>`;
+    return `<select id="${id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm);">${opts}</select>`;
 }
 async function renderSeasonKnowledge() {
     const el = document.getElementById('season-knowledge-list');
@@ -12212,8 +12213,8 @@ function drawSeasonKnowledge() {
     const skSellEdit = r => `
                 <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; align-items:center;" title="#836 판매 연동: 판매현황 「판매중」 상품 이름에 들어가는 낱말 · 여러 개는 | 로 · 예: 타이벡 / 노지황금향 · 비우면 연동 없음">
                     <span style="font-size:0.71875rem; font-weight:700; color:var(--text-mid,#667085);">판매 연동</span>
-                    <input type="text" id="sk-sell-${r.id}" value="${escapeHtml(r.sell_match || '')}" placeholder="판매중 상품 이름 낱말(예: 타이벡 · 여러 개는 |)" autocomplete="off" style="width:190px; padding:5px; border:1px solid var(--border,#ccc); border-radius:7px; font-size:0.75rem;${skTouch}">
-                    <select id="sk-rule-${r.id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:7px; font-size:0.75rem;${skTouch}">
+                    <input type="text" id="sk-sell-${r.id}" value="${escapeHtml(r.sell_match || '')}" placeholder="판매중 상품 이름 낱말(예: 타이벡 · 여러 개는 |)" autocomplete="off" style="width:190px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:0.75rem;${skTouch}">
+                    <select id="sk-rule-${r.id}" style="padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); font-size:0.75rem;${skTouch}">
                         <option value=""${!r.sell_rule ? ' selected' : ''}>연동 없음</option>
                         <option value="hide_when_selling"${r.sell_rule === 'hide_when_selling' ? ' selected' : ''}>판매중이면 이 행 숨김</option>
                         <option value="only_when_selling"${r.sell_rule === 'only_when_selling' ? ' selected' : ''}>판매중일 때만 이 행 사용</option>
@@ -12229,10 +12230,10 @@ function drawSeasonKnowledge() {
             <td style="white-space:nowrap;">${itemCell}</td>
             <td style="white-space:nowrap;">${skPhaseSelect('sk-phase-' + r.id, p.phase || '초기')}</td>
             <td style="white-space:nowrap;">
-                <input type="text" class="akm-md" id="sk-start-${r.id}" value="${skMdShow(r.start_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:7px;"> ~
-                <input type="text" class="akm-md" id="sk-end-${r.id}" value="${skMdShow(r.end_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:7px;">
+                <input type="text" class="akm-md" id="sk-start-${r.id}" value="${skMdShow(r.start_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm);"> ~
+                <input type="text" class="akm-md" id="sk-end-${r.id}" value="${skMdShow(r.end_md)}" autocomplete="off" style="width:66px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm);">
             </td>
-            <td><textarea id="sk-know-${r.id}" rows="3" style="width:300px; min-width:220px; padding:6px; border:1px solid var(--border,#ccc); border-radius:8px; font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(r.knowledge)}</textarea>${skSellEdit(r)}</td>
+            <td><textarea id="sk-know-${r.id}" rows="3" style="width:300px; min-width:220px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font:inherit; font-size:0.75rem; resize:vertical;">${escapeHtml(r.knowledge)}</textarea>${skSellEdit(r)}</td>
             <td style="white-space:nowrap;">
                 <button class="btn-sm btn-primary" onclick="saveSeasonKnow(${r.id})">저장</button>
                 <button class="btn-sm btn-outline" onclick="cancelSeasonKnow()">취소</button>
@@ -12638,7 +12639,7 @@ async function renderSeasonWaitlist() {
                 <td style="white-space:nowrap;">${akmDate(r.created_at)}</td>
                 <td>${isAdmin ? `<button class="btn-sm btn-outline" style="color:#c0392b;" onclick="deleteSeasonWait(${r.id})">삭제</button>` : ''}</td>
             </tr>`).join('');
-        return `<div class="season-wait-group" style="margin-bottom:14px; border:1px solid var(--card-border,#E4E7EC); border-radius:12px; overflow:hidden;">
+        return `<div class="season-wait-group" style="margin-bottom:14px; border:1px solid var(--card-border,#E4E7EC); border-radius:var(--r-lg); overflow:hidden;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 12px; background:var(--bg,#F5F6F8);">
                 <strong style="flex:1 1 160px; min-width:0; word-break:keep-all;">${escapeHtml(title)}${sub ? `<span style="display:block; font-size:0.71875rem; font-weight:600; color:var(--text-mid,#667085); margin-top:2px; word-break:keep-all;">${escapeHtml(sub)}</span>` : ''}</strong>
                 <span class="pill pill-wait">미발송 ${pending}</span><span class="pill pill-ok">발송 ${sent}</span>${skipped ? `<span class="pill pill-off">안 보냄 ${skipped}</span>` : ''}
@@ -12671,7 +12672,7 @@ window.seasonWaitPreview = async function(item) {
             <p style="font-size:0.75rem; color:var(--text-mid,#667085); margin:6px 0 0; line-height:1.5;">문자(LMS)라 자유롭게 · 이모지는 자동 삭제 · {item} = 품목 이름 · 비우고 저장하면 기본 문구로 돌아가요</p>
             <p class="sw-tpl-more" style="font-size:0.75rem; color:var(--text-mid,#667085); margin:6px 0 0; white-space:pre-wrap;" hidden></p>
         </div>
-        <pre class="sw-pv-ro" ${canEdit ? 'hidden' : ''} style="white-space:pre-wrap; font:inherit; margin:10px 0 0; padding:10px 12px; background:var(--bg,#F5F6F8); border-radius:10px;"></pre>
+        <pre class="sw-pv-ro" ${canEdit ? 'hidden' : ''} style="white-space:pre-wrap; font:inherit; margin:10px 0 0; padding:10px 12px; background:var(--bg,#F5F6F8); border-radius:var(--r-md);"></pre>
         <div class="akm-notice-foot" style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px;">
             <button type="button" class="btn-outline sw-tpl-save" style="min-height:44px;" ${canEdit ? '' : 'hidden'}>문구 저장</button>
             <button type="button" class="btn-primary sw-pv-send" style="min-height:44px;">오픈 알림 보내기</button>
@@ -12797,19 +12798,19 @@ async function renderShippingHolidays() {
         st.textContent = `
         /* 지시 #179-5: 카드 폭 활용 · 셀/글자 확대(클릭 편의). 색은 디자인 가이드 토큰(인디고·토요일 파랑·danger·앰버)만 사용
            #336(대표): 780px 중앙 고정이라 카드 안에서 작아 보였다 → 카드 틀 전체를 쓰도록 폭 제한 해제 */
-        .shcal-wrap{ border:1px solid var(--border,#ECEDF1); border-radius:14px; padding:16px 18px 18px; background:var(--card-bg,#fff);
-                     width:100%; box-shadow:0 1px 3px rgba(16,24,40,.06); }
+        .shcal-wrap{ border:1px solid var(--border,#ECEDF1); border-radius:var(--r-lg); padding:16px 18px 18px; background:var(--card-bg,#fff);
+                     width:100%; box-shadow:var(--shadow-sm); }
         .shcal-head{ display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
         .shcal-head b{ font-size:1.0625rem; }
         /* 지시 #180-A2: 조작 안내를 한눈에 — danger 토큰 기반 포인트(임의 색 신설 없음) */
         .shcal-hint{ font-size:0.84375rem; font-weight:700; color:var(--danger,#F04438);
-                     background:#FDECEA; border:1px solid #F6C9C4; border-radius:999px; padding:4px 11px; }
+                     background:#FDECEA; border:1px solid #F6C9C4; border-radius:var(--r-pill); padding:4px 11px; }
         /* minmax(0,1fr) + min-width:0 — 없으면 칸 안 긴 사유 텍스트가 grid 칸을 밀어 페이지 가로 넘침이 난다(디자인 가이드 §6) */
         .shcal-grid{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
         .shcal-dow{ margin-bottom:5px; }
         .shcal-dowc{ text-align:center; font-size:0.8125rem; font-weight:700; color:var(--text-mid,#667085); padding:4px 0; }
         .shcal-dowc.sun{ color:var(--danger,#F04438); } .shcal-dowc.sat{ color:#3B82F6; }
-        .shcal-cell{ position:relative; min-width:0; min-height:86px; border:1px solid var(--border,#ECEDF1); border-radius:10px; padding:7px 8px; cursor:pointer; background:#fff; transition:background .12s, border-color .12s; }
+        .shcal-cell{ position:relative; min-width:0; min-height:86px; border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); padding:7px 8px; cursor:pointer; background:var(--card-bg); transition:background .12s, border-color .12s; }
         .shcal-cell:hover{ border-color:var(--primary,#4F46E5); background:var(--primary-light,#EEF0FF); }
         .shcal-cell .d{ font-size:0.9375rem; font-weight:700; color:var(--text-dark,#101828); }
         /* 사유는 두 줄까지만 — 넘치면 …로 줄여 칸 폭을 침범하지 않게(전문은 칸 title에) */
@@ -12817,7 +12818,7 @@ async function renderShippingHolidays() {
                         font-size:0.6875rem; line-height:1.3; color:var(--text-mid,#667085); margin-top:3px; word-break:break-all; }
         /* #336: 상태 배지 — 발송휴무(danger) / 도착불가(앰버). 한 칸에 둘 다 붙을 수 있다 */
         .shcal-cell .tg{ display:flex; flex-wrap:wrap; gap:3px; margin-top:3px; }
-        .shcal-cell .tg i{ font-style:normal; font-size:0.65625rem; font-weight:700; line-height:1; padding:3px 6px; border-radius:999px; white-space:nowrap; }
+        .shcal-cell .tg i{ font-style:normal; font-size:0.65625rem; font-weight:700; line-height:1; padding:3px 6px; border-radius:var(--r-pill); white-space:nowrap; }
         .shcal-cell .tg .t-off{ background:#FDECEA; color:#C0392B; border:1px solid #F6C9C4; }
         .shcal-cell .tg .t-arr{ background:#FEF3E2; color:#B4690E; border:1px solid #F7D9A8; }
         .shcal-empty{ border:none; background:transparent; cursor:default; }
@@ -12828,7 +12829,7 @@ async function renderShippingHolidays() {
         .shcal-today{ box-shadow:inset 0 0 0 2px var(--primary,#4F46E5); }
         .shcal-pick{ box-shadow:inset 0 0 0 2px #3B82F6; }
         .shcal-legend{ margin-top:12px; font-size:0.75rem; color:var(--text-mid,#667085); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-        .shcal-legend .lg{ width:12px; height:12px; border-radius:3px; display:inline-block; }
+        .shcal-legend .lg{ width:12px; height:12px; border-radius:var(--r-sm); display:inline-block; }
         .shcal-legend .lgx{ color:var(--text-light,#98A0AE); margin-right:10px; }
         .shcal-legend .lg.off{ background:#FDECEA; border:1px solid #F6C9C4; }
         .shcal-legend .lg.arr{ background:#FEF3E2; border:1px solid #F7D9A8; }
@@ -12837,8 +12838,8 @@ async function renderShippingHolidays() {
         /* ── 지시 #383: 휴무 편집 창 (기존 .modal-overlay/.modal 위에 스코프 스타일만 얹음)
               색·모양은 디자인 가이드 토큰만 사용 — 새 색 발명 없음. 커스텀 달력(.akm-cal z-index:5000)이
               모달(z-index:1000) 위에 뜨므로 기간 선택이 가려지지 않는다(기존 일정 모달과 동일 구조). */
-        .shcal-modal .shcal-md{ max-width:440px; padding:22px 24px 18px; border-radius:14px;
-                                box-shadow:0 4px 16px -6px rgba(16,24,40,.12); }
+        .shcal-modal .shcal-md{ max-width:440px; padding:22px 24px 18px; border-radius:var(--r-lg);
+                                box-shadow:var(--shadow-md); }
         .shcal-modal .shcal-md h3{ font-size:1.0625rem; font-weight:700; margin-bottom:16px; color:var(--text-dark,#101828); }
         .shcal-modal .shm-sec{ margin-bottom:16px; }
         .shcal-modal .shm-lb{ display:block; font-size:0.8125rem; font-weight:700; color:var(--text-dark,#101828); margin-bottom:7px; }
@@ -12850,7 +12851,7 @@ async function renderShippingHolidays() {
         .shcal-modal .shm-days.bad{ color:var(--danger,#F04438); font-weight:700; }
         /* 체크 항목 = 터치 영역 44px 이상 (가이드 §6) */
         .shcal-modal .shm-ck{ display:flex; align-items:flex-start; gap:10px; min-height:44px; padding:9px 11px; cursor:pointer;
-                              border:1px solid var(--border,#ECEDF1); border-radius:10px; margin-bottom:7px; transition:border-color .12s, background .12s; }
+                              border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); margin-bottom:7px; transition:border-color .12s, background .12s; }
         .shcal-modal .shm-ck:hover{ border-color:var(--primary,#4F46E5); background:var(--primary-light,#EEF0FF); }
         .shcal-modal .shm-ck input{ width:18px; height:18px; margin-top:2px; accent-color:var(--primary,#4F46E5); cursor:pointer; flex:none; }
         .shcal-modal .shm-ck span{ display:flex; flex-direction:column; gap:2px; min-width:0; }
@@ -12859,7 +12860,7 @@ async function renderShippingHolidays() {
         .shcal-modal .shm-tip{ margin:6px 0 0; font-size:0.71875rem; color:var(--text-light,#98A0AE); }
         .shcal-modal .shm-ex{ margin:7px 0 0; font-size:0.71875rem; line-height:1.5; color:var(--text-mid,#667085); word-break:keep-all; }
         .shcal-modal .shm-foot{ display:flex; align-items:center; gap:8px; padding-top:14px; border-top:1px solid var(--border,#ECEDF1); }
-        .shcal-modal .shm-foot button{ min-height:38px; padding:0 16px; border-radius:10px; font-size:0.84375rem; font-weight:700; }
+        .shcal-modal .shm-foot button{ min-height:38px; padding:0 16px; border-radius:var(--r-md); font-size:0.84375rem; font-weight:700; }
         .shcal-modal .shm-del{ color:var(--danger,#F04438); border-color:#F6C9C4; }
         .shcal-modal .shm-del:hover{ background:#FDECEA; }
         @media (max-width:768px){   /* 모바일: 칸 우선 — 여백만 줄이고 터치 영역은 유지 */
@@ -13455,7 +13456,7 @@ async function renderMallGameConfig() {
     card.style.display = '';
     const c = d.config;
     // 지시 #184: percent가 정본(합계 100% 필수). 물 개수·쿠폰율도 같은 표에서 관리 — 코드 수정 없이 대표·직원이 조정.
-    const inp = 'padding:5px; border:1px solid var(--border,#ccc); border-radius:8px;';
+    const inp = 'padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);';
     const probRows = (c.probabilities || []).map((p, i) => `
         <tr>
             <td><input type="text" id="mg-label-${i}" value="${escapeHtml(p.label || '')}" style="width:170px; ${inp}"></td>
@@ -13576,8 +13577,8 @@ async function renderNaverTimers() {
         if (meta && meta.live) label += ' — 🚀 실발송 가동 중';
         else if (meta && meta.ch) label += (cm[meta.ch] === 'live' ? ' — 🚀 실발송 가동 중' : ' — 🧪 검수중 (문면만 기록)');
         const cycle = t.key === 'settlement'
-            ? `실행시각 <input type="text" id="naver-timer-time-${t.key}" value="${escapeHtml(t.run_at_time || '09:30')}" style="width:64px; padding:5px; border:1px solid var(--border,#ccc); border-radius:8px;">`
-            : `주기(분) <input type="number" min="3" max="1440" id="naver-timer-min-${t.key}" value="${Number(t.interval_min) || 60}" style="width:70px; padding:5px; border:1px solid var(--border,#ccc); border-radius:8px;">`;
+            ? `실행시각 <input type="text" id="naver-timer-time-${t.key}" value="${escapeHtml(t.run_at_time || '09:30')}" style="width:64px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`
+            : `주기(분) <input type="number" min="3" max="1440" id="naver-timer-min-${t.key}" value="${Number(t.interval_min) || 60}" style="width:70px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`;
         const last = t.last_run_at ? akmDateTime(t.last_run_at) : '-';
         const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '✅ 성공' : `❌ 실패`);
         const err = (t.last_status === 'fail' && t.last_error) ? `<div class="text-muted" style="font-size:0.6875rem; max-width:260px;">${escapeHtml(String(t.last_error).slice(0, 120))}</div>` : '';
@@ -13628,12 +13629,12 @@ async function renderNaverTimers() {
             ${alertData.quiet ? `
             <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border,#eee); font-size:0.75rem; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                 <b>🌙 야간 조용</b>
-                <input type="text" id="alert-q-start" value="${aoEsc(alertData.quiet.night_start)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:6px; text-align:center;"> ~
-                <input type="text" id="alert-q-end" value="${aoEsc(alertData.quiet.night_end)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:6px; text-align:center;">
+                <input type="text" id="alert-q-start" value="${aoEsc(alertData.quiet.night_start)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;"> ~
+                <input type="text" id="alert-q-end" value="${aoEsc(alertData.quiet.night_end)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
                 <b>🌅 브리핑</b>
-                <input type="text" id="alert-q-brief" value="${aoEsc(alertData.quiet.briefing_time)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:6px; text-align:center;">
+                <input type="text" id="alert-q-brief" value="${aoEsc(alertData.quiet.briefing_time)}" style="width:52px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
                 <b>⏰ 리마인더 간격(분)</b>
-                <input type="number" id="alert-q-remind" value="${Number(alertData.quiet.reminder_min) || 120}" min="15" max="720" style="width:60px; padding:4px; border:1px solid var(--border,#ccc); border-radius:6px; text-align:center;">
+                <input type="number" id="alert-q-remind" value="${Number(alertData.quiet.reminder_min) || 120}" min="15" max="720" style="width:60px; padding:4px; border:1px solid var(--border,#ccc); border-radius:var(--r-sm); text-align:center;">
                 <button class="btn-sm btn-outline" onclick="saveAlertQuiet()">저장</button>
                 <span class="text-muted" style="font-size:0.6875rem;">야간엔 ON인 알림 전체 조용 → 아침 브리핑으로 종합 (수집·자동답변은 계속 · 오류 알림은 항상 발송)</span>
             </div>` : ''}

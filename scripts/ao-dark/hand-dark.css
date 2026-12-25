@@ -34,7 +34,7 @@ html[data-ao-theme="dark"] {
     --success: #3DD68C;
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-md: 0 4px 16px -6px rgba(0, 0, 0, 0.55);
-    --shadow-primary: 0 6px 16px -6px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 16px 40px -12px rgba(0, 0, 0, 0.6);
     --k-danger-fill: #C8281C;           /* 빨강 바탕 + 흰 글자 5.6:1 */
     --k-success-fill: #14804D;          /* 초록 바탕 + 흰 글자 5:1 */
 }

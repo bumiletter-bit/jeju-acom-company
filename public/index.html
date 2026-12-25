@@ -13,20 +13,20 @@
     <!-- Pretendard 웹폰트 (실패해도 시스템 폰트로 폴백 — 하드 의존 없음) -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/static/pretendard.min.css">
-    <link rel="stylesheet" href="styles.css?v=153">
-    <link rel="stylesheet" href="theme.css?v=23">
-    <link rel="stylesheet" href="ao-desk.css?v=106">
-    <link rel="stylesheet" href="ao-inbox.css?v=9">
-    <link rel="stylesheet" href="ao-ordermemo.css?v=68">
-    <link rel="stylesheet" href="ao-exp.css?v=18">
-    <link rel="stylesheet" href="final-order.css?v=46">
-    <link rel="stylesheet" href="order-organizer.css?v=4">
-    <link rel="stylesheet" href="noti-history.css?v=4">
-    <link rel="stylesheet" href="event-admin.css?v=9">
-    <link rel="stylesheet" href="grievance.css?v=2">
-    <link rel="stylesheet" href="card-unbilled.css?v=2"><!-- #1401-S3 결의서 없는 카드 사용 판 -->
-    <link rel="stylesheet" href="tax-all.css?v=4"><!-- #1402 계산서 매입현황·매출현황 -->
-    <link rel="stylesheet" href="ao-dark.css?v=19">
+    <link rel="stylesheet" href="styles.css?v=154">
+    <link rel="stylesheet" href="theme.css?v=24">
+    <link rel="stylesheet" href="ao-desk.css?v=107">
+    <link rel="stylesheet" href="ao-inbox.css?v=10">
+    <link rel="stylesheet" href="ao-ordermemo.css?v=69">
+    <link rel="stylesheet" href="ao-exp.css?v=19">
+    <link rel="stylesheet" href="final-order.css?v=47">
+    <link rel="stylesheet" href="order-organizer.css?v=5">
+    <link rel="stylesheet" href="noti-history.css?v=5">
+    <link rel="stylesheet" href="event-admin.css?v=10">
+    <link rel="stylesheet" href="grievance.css?v=3">
+    <link rel="stylesheet" href="card-unbilled.css?v=3"><!-- #1401-S3 결의서 없는 카드 사용 판 -->
+    <link rel="stylesheet" href="tax-all.css?v=5"><!-- #1402 계산서 매입현황·매출현황 -->
+    <link rel="stylesheet" href="ao-dark.css?v=20">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -305,8 +305,8 @@
                 <style>
                     #rank-kw-card .rank-kw-sub { font-size: 0.75rem; color: #667085; }
                     .rank-kw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-                    .rank-kw-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px 0 12px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 0.8125rem; font-weight: 700; }
-                    .rank-kw-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: none; color: #4F46E5; font-size: 1rem; line-height: 1; cursor: pointer; }
+                    .rank-kw-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px 0 12px; border-radius: var(--r-pill); background: #EEF2FF; color: #3730A3; font-size: 0.8125rem; font-weight: 700; }
+                    .rank-kw-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-pill); background: none; color: #4F46E5; font-size: 1rem; line-height: 1; cursor: pointer; }
                     .rank-kw-chip button:hover { background: rgba(79, 70, 229, .12); }
                     .rank-kw-chip button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 1px; }
                     .rank-kw-empty { font-size: 0.8125rem; color: #667085; }
@@ -319,7 +319,7 @@
                     html[data-ao-theme="dark"] #rank-kw-card .rank-kw-sub, html[data-ao-theme="dark"] .rank-kw-empty, html[data-ao-theme="dark"] .rank-kw-msg { color: var(--text-mid); }
                     html[data-ao-theme="dark"] .rank-kw-msg.err { color: var(--d-err); }
                     html[data-ao-theme="dark"] .rank-auto-note { color: var(--text-dark); }
-                    .rank-auto-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 0.6875rem; font-weight: 700; vertical-align: 1px; }
+                    .rank-auto-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: #ECFDF3; color: #067647; font-size: 0.6875rem; font-weight: 700; vertical-align: 1px; }
                     @media (max-width: 960px), (pointer: coarse) {
                         .rank-kw-chip { min-height: 44px; }
                         .rank-kw-chip button { width: 44px; height: 44px; }
@@ -477,7 +477,7 @@
                         <div class="form-group" id="worklog-meeting-group">
                             <label style="display:flex; align-items:center; gap:6px;">
                                 <span>📋 회의록 작성</span>
-                                <span style="font-size:0.6875rem; color:#888; font-weight:normal;">(관리자만 열람 가능)</span>
+                                <span style="font-size:0.6875rem; color:var(--text-mid); font-weight:normal;">(관리자만 열람 가능)</span>
                             </label>
                             <textarea id="worklog-meeting" class="form-input" rows="5" placeholder="회의 내용을 작성해주세요...&#10;&#10;예) 참석자, 안건, 결정사항, 후속조치 등" style="min-height:120px; border-left:3px solid #F5A623;"></textarea>
                         </div>
@@ -602,7 +602,7 @@
 
                     <!-- 재직증명서 안내 -->
                     <div class="form-group" id="doc-employment-notice" style="display:none;">
-                        <div style="padding:12px 14px;background:#fef3c7;border-left:4px solid #f59e0b;border-radius:6px;font-size:0.8125rem;color:#92400e;line-height:1.5;">
+                        <div style="padding:12px 14px;background:#fef3c7;border-left:4px solid #f59e0b;border-radius:var(--r-sm);font-size:0.8125rem;color:#92400e;line-height:1.5;">
                             ⚠️ 법인 인감도장 직인은 따로 법인직인대장에 기록 후 사용
                         </div>
                     </div>
@@ -695,7 +695,7 @@
                         <h3 style="margin-bottom:16px;">서류 수정 요청</h3>
                         <input type="hidden" id="mod-doc-id">
 
-                        <div id="mod-original-info" style="background:var(--bg-secondary); padding:12px; border-radius:8px; margin-bottom:16px; font-size:0.8125rem;"></div>
+                        <div id="mod-original-info" style="background:var(--bg-secondary); padding:12px; border-radius:var(--r-md); margin-bottom:16px; font-size:0.8125rem;"></div>
 
                         <div class="form-group">
                             <label>수정 유형</label>
@@ -976,7 +976,7 @@
                 <!-- 작성 탭 -->
                 <div id="expense-section-write" class="card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                        <h2 style="margin:0;">지출결의서 작성 <span id="expense-edit-bar" style="display:none;font-size:0.8125rem;font-weight:600;color:#B45309;background:#FEF3C7;border-radius:8px;padding:4px 10px;margin-left:8px;vertical-align:middle;"><b>#0 수정 중</b> · 승인 전 결의서를 고치는 중입니다 <button type="button" class="btn-outline" onclick="cancelExpenseEdit()" style="padding:2px 8px;font-size:0.75rem;margin-left:6px;">취소</button></span></h2>
+                        <h2 style="margin:0;">지출결의서 작성 <span id="expense-edit-bar" style="display:none;font-size:0.8125rem;font-weight:600;color:#B45309;background:#FEF3C7;border-radius:var(--r-md);padding:4px 10px;margin-left:8px;vertical-align:middle;"><b>#0 수정 중</b> · 승인 전 결의서를 고치는 중입니다 <button type="button" class="btn-outline" onclick="cancelExpenseEdit()" style="padding:2px 8px;font-size:0.75rem;margin-left:6px;">취소</button></span></h2>
                         <div>
                             <input type="file" id="expense-bulk-file" accept=".xlsx,.xls" hidden>
                             <button class="btn-outline" id="expense-bulk-btn" type="button">📤 엑셀 일괄 업로드</button>
@@ -1262,7 +1262,7 @@
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <input type="number" id="cj-parcel-qty" class="form-input" placeholder="주문건 수량을 입력하세요" min="0" style="flex:1; min-width:150px;">
                             <button type="button" class="btn-auto-calc" id="cj-auto-calc-btn">자동 계산</button>
-                            <span style="white-space:nowrap; font-size:0.875rem; color:#666;">x 3,100원 =</span>
+                            <span style="white-space:nowrap; font-size:0.875rem; color:var(--text-mid);">x 3,100원 =</span>
                             <span id="cj-calc-amount" style="white-space:nowrap; font-weight:bold; font-size:1rem; color:var(--primary);">0 원</span>
                         </div>
                         <div id="cj-auto-detail" class="cj-auto-detail" style="display:none;"></div>
@@ -2008,10 +2008,10 @@
                     <h2 id="inquiry-edit-title">시나리오 수정</h2>
                     <input type="hidden" id="inquiry-edit-id">
                     <div style="display:grid; gap:10px; max-width:720px;">
-                        <label style="font-size:0.8125rem;">시나리오명<br><input type="text" id="inquiry-edit-name" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
-                        <label style="font-size:0.8125rem;">키워드 (쉼표로 구분)<br><input type="text" id="inquiry-edit-keywords" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
+                        <label style="font-size:0.8125rem;">시나리오명<br><input type="text" id="inquiry-edit-name" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></label>
+                        <label style="font-size:0.8125rem;">키워드 (쉼표로 구분)<br><input type="text" id="inquiry-edit-keywords" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></label>
                         <label style="font-size:0.8125rem;">답변문구 <span class="text-muted">({{가격표}}·{{판매현황}}·"(예시)" 줄은 발송 시 실데이터로 자동 치환 · 사진 요청 문장은 <b>줄 맨 앞에 📸 유지</b> — 사진을 이미 보낸 고객에겐 그 줄이 자동 생략됩니다)</span><br>
-                            <textarea id="inquiry-edit-response" rows="10" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></textarea></label>
+                            <textarea id="inquiry-edit-response" rows="10" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></textarea></label>
                         <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.8125rem;">
                             <label>동작 <select id="inquiry-edit-action"><option>자동응답</option><option>담당자연결</option></select></label>
                             <label>채널 <select id="inquiry-edit-channel"><option>톡톡</option><option>상품문의</option><option>공통</option></select></label>
@@ -2019,7 +2019,7 @@
                         </div>
                         <div>
                             <h3 style="font-size:0.875rem; margin:8px 0 4px;">💬 고객에게 이렇게 보입니다</h3>
-                            <div id="inquiry-preview" style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border:1px solid var(--border,#e2e2e6); border-radius:10px; padding:12px; font-size:0.8125rem;"></div>
+                            <div id="inquiry-preview" style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border:1px solid var(--border,#e2e2e6); border-radius:var(--r-md); padding:12px; font-size:0.8125rem;"></div>
                         </div>
                         <div style="display:flex; gap:8px;">
                             <button class="btn-primary" id="btn-inquiry-save">저장</button>
@@ -2046,8 +2046,8 @@
                         </div>
                         <p class="text-muted" style="font-size:0.8125rem; margin:4px 0 10px;">저장하면 톡톡봇 답변의 가격표·판매현황에 1분 내 자동 반영됩니다.<br>품목은 <b>품목별 금액에 저장하면 자동 등록</b>됩니다(<b>준비중 = 봇 미노출</b>) — 판매가 입력 후 [판매중]을 누르면 손님에게 보입니다.<br>[+ 품목 추가]는 <b>단가표에 없는 예외 상품</b>(사전예약특가 등)용 — 예외·수동 추가 품목만 삭제할 수 있고, 품목별 금액과 매칭되는 품목은 삭제 불가(상태로만 관리)입니다.</p>
                         <div id="botprod-add-form" style="display:none; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-                            <input type="text" id="botprod-add-name" placeholder="품목명 (예: ★사전예약특가★ 청귤(풋귤) 5kg)" style="flex:1; min-width:180px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <input type="text" id="botprod-add-price" placeholder="판매가 (예: 18,800원)" style="width:140px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                            <input type="text" id="botprod-add-name" placeholder="품목명 (예: ★사전예약특가★ 청귤(풋귤) 5kg)" style="flex:1; min-width:180px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <input type="text" id="botprod-add-price" placeholder="판매가 (예: 18,800원)" style="width:140px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                             <button class="btn-primary" id="btn-botprod-add">추가</button>
                         </div>
                         <!-- #1110 ③ 찾기 + 상태 알약(화면 안 필터 · 서버 0) — 기본 = 전체(판매중이 맨 위) · 찾기 글이 있으면 상태와 무관하게 전체에서 찾음 -->
@@ -2082,7 +2082,7 @@
                             <h2>📬 알림 발송 이력 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">한 줄 = 한 주문 · 알림톡 우선 발송 → 실패 시 문자(LMS) 자동 대체</span></h2><!-- 지시 #407: 「지금은 dry-run」 낡은 문구 제거 — 8/24 live 전환(#215 계열 낡은 라벨 방지) -->
                             <div style="display:flex; gap:8px; align-items:center;">
                                 <!-- 지시 #405: 채널(플랫폼) 필터 — 상태 필터와 조합 가능(예: 자사몰 + 발송안내 미도래) -->
-                                <select id="notify-log-ch" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
+                                <select id="notify-log-ch" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.8125rem;">
                                     <option value="all">전체 채널</option>
                                     <option value="naver">🛒 네이버</option>
                                     <option value="c24">🏠 자사몰</option>
@@ -2090,7 +2090,7 @@
                                     <option value="join">👋 가입</option>
                                     <option value="coupon">🎡 룰렛</option>
                                 </select>
-                                <select id="notify-log-filter" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
+                                <select id="notify-log-filter" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.8125rem;">
                                     <option value="all">전체</option>
                                     <option value="pending">발송안내 미도래</option>
                                     <option value="issue">실패·보류만</option>
@@ -2100,13 +2100,13 @@
                         </div>
                         <!-- 지시 #178-3 · #179-3·4: 날짜 조회 + 빠른 기간 버튼 + 연락처 검색 -->
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:2px 0 8px;">
-                            <input type="text" id="notify-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
+                            <input type="text" id="notify-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.8125rem;">
                             <span style="color:var(--text-mid,#667085);">~</span>
-                            <input type="text" id="notify-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
+                            <input type="text" id="notify-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.8125rem;">
                             <button class="btn-outline btn-sm" id="btn-notify-log-today">오늘</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-week">최근 7일</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-month">최근 30일</button>
-                            <input type="text" id="notify-log-q" placeholder="이름 · 연락처 · 품목명으로 검색" style="flex:1; min-width:180px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
+                            <input type="text" id="notify-log-q" placeholder="이름 · 연락처 · 품목명으로 검색" style="flex:1; min-width:180px; padding:7px; border:1px solid var(--border,#ccc); border-radius:var(--r-md); font-size:0.8125rem;">
                             <button class="btn-primary btn-sm" id="btn-notify-log-search">조회</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-reset">초기화</button>
                         </div>
@@ -2126,13 +2126,13 @@
                             <h2>📅 시기별 상품 지식 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">농산물은 날짜 따라 맛·상태가 변해요 — 오늘 날짜 구간의 내용이 톡톡·상품문의·고객문의 AI 답변에 자동 반영됩니다 (매년 반복, 연도 없이 월-일)</span></h2>
                         </div>
                         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                            <input type="text" id="sk-item" placeholder="품목 (예: 미니밤호박 — 하우스/노지 구분 품목은 별도 품목으로)" style="width:200px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <select id="sk-phase" style="width:100px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                            <input type="text" id="sk-item" placeholder="품목 (예: 미니밤호박 — 하우스/노지 구분 품목은 별도 품목으로)" style="width:200px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <select id="sk-phase" style="width:100px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                                 <option>초기</option><option>중기</option><option>후기</option><option>마감기</option><option>시즌 전체</option><option>공통</option>
                             </select>
-                            <input type="text" id="sk-start" class="akm-md" placeholder="시작 월/일" autocomplete="off" style="width:90px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <input type="text" id="sk-end" class="akm-md" placeholder="종료 월/일" autocomplete="off" style="width:90px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <input type="text" id="sk-knowledge" placeholder="이 시기의 맛·상태·안내 포인트" style="flex:1; min-width:200px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                            <input type="text" id="sk-start" class="akm-md" placeholder="시작 월/일" autocomplete="off" style="width:90px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <input type="text" id="sk-end" class="akm-md" placeholder="종료 월/일" autocomplete="off" style="width:90px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <input type="text" id="sk-knowledge" placeholder="이 시기의 맛·상태·안내 포인트" style="flex:1; min-width:200px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                             <button class="btn-primary" id="btn-sk-add">구간 추가</button>
                         </div>
                         <div id="season-knowledge-list" class="table-scroll-wrapper"></div>
@@ -2143,9 +2143,9 @@
                             <h2>⏰ 시즌 오픈 대기 신청 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">품절·시즌 대기 손님 명단 — 품목마다 [오픈 알림 보내기](관리자 · 문자 1회 · 미리보기로 문구 확인)</span></h2>
                         </div>
                         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                            <input type="text" id="season-wait-item" placeholder="품목 (예: 청귤 5kg)" style="flex:1; min-width:160px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <input type="text" id="season-wait-contact" placeholder="연락처 (숫자만)" style="width:150px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
-                            <input type="text" id="season-wait-memo" placeholder="메모 (선택)" style="width:160px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                            <input type="text" id="season-wait-item" placeholder="품목 (예: 청귤 5kg)" style="flex:1; min-width:160px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <input type="text" id="season-wait-contact" placeholder="연락처 (숫자만)" style="width:150px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
+                            <input type="text" id="season-wait-memo" placeholder="메모 (선택)" style="width:160px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                             <button class="btn-primary" id="btn-season-wait-add">등록</button>
                         </div>
                         <div id="season-wait-list" class="table-scroll-wrapper"></div>
@@ -2194,9 +2194,9 @@
                     </div>
                     <!-- 지시 #178-2: 항상 나열 → 조회식(기본 비표시) -->
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
-                        <input type="text" id="inq-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:130px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                        <input type="text" id="inq-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:130px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                         <span style="color:var(--text-mid,#667085);">~</span>
-                        <input type="text" id="inq-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:130px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
+                        <input type="text" id="inq-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:130px; padding:8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">
                         <button class="btn-primary btn-sm" id="btn-inq-log-search">조회</button>
                         <button class="btn-outline btn-sm" id="btn-inq-log-today">오늘</button>
                         <button class="btn-outline btn-sm" id="btn-inq-log-week">최근 7일</button>
@@ -2259,8 +2259,8 @@
                                 <button class="btn-toggle" data-range="week">일주일</button>
                                 <button class="btn-toggle" data-range="month">한달</button>
                             </div>
-                            <label style="font-size:0.8125rem;">시작 <input class="akm-date" type="text" id="naver-settle-from" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
-                            <label style="font-size:0.8125rem;">종료 <input class="akm-date" type="text" id="naver-settle-to" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
+                            <label style="font-size:0.8125rem;">시작 <input class="akm-date" type="text" id="naver-settle-from" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);" readonly autocomplete="off" placeholder="날짜 선택"></label>
+                            <label style="font-size:0.8125rem;">종료 <input class="akm-date" type="text" id="naver-settle-to" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);" readonly autocomplete="off" placeholder="날짜 선택"></label>
                             <button class="btn-primary" id="btn-naver-settle" style="padding:7px 15px;">정산 조회</button>
                             <span style="font-size:0.75rem;color:#98A0AE;">⚠️ 조회 기간은 최대 1개월 이내</span>
                         </div>
@@ -2321,7 +2321,7 @@
             </div>
 
             <!-- #1454 대표 전용 화면 자리(내용은 서버에서 · owner-board.js) -->
-            <div id="page-owner-board" class="page"><style>#page-owner-board .ob-box{margin:0}#page-owner-board .ob-frame{display:block;width:100%;border:0;border-radius:12px;background:transparent}#page-owner-board .ob-msg{padding:28px 16px;text-align:center;color:var(--text-mid)}#page-owner-board .ob-msg p{margin:0 0 12px}</style></div>
+            <div id="page-owner-board" class="page"><style>#page-owner-board .ob-box{margin:0}#page-owner-board .ob-frame{display:block;width:100%;border:0;border-radius:var(--r-lg);background:transparent}#page-owner-board .ob-msg{padding:28px 16px;text-align:center;color:var(--text-mid)}#page-owner-board .ob-msg p{margin:0 0 12px}</style></div>
 
             <!-- 내 정보 페이지 -->
             <div id="page-myinfo" class="page">
@@ -2333,13 +2333,13 @@
                 <div class="card">
                     <h2>개인 정보</h2>
                     <div style="display:grid; grid-template-columns:100px 1fr; gap:12px 16px; align-items:center; max-width:400px;">
-                        <span style="font-weight:600; color:#666;">아이디</span>
+                        <span style="font-weight:600; color:var(--text-mid);">아이디</span>
                         <span id="myinfo-username" style="font-size:0.9375rem;">-</span>
-                        <span style="font-weight:600; color:#666;">이름</span>
+                        <span style="font-weight:600; color:var(--text-mid);">이름</span>
                         <span id="myinfo-name" style="font-size:0.9375rem;">-</span>
-                        <span style="font-weight:600; color:#666;">직급</span>
+                        <span style="font-weight:600; color:var(--text-mid);">직급</span>
                         <span id="myinfo-position" style="font-size:0.9375rem;">-</span>
-                        <span style="font-weight:600; color:#666;">캘린더 색상</span>
+                        <span style="font-weight:600; color:var(--text-mid);">캘린더 색상</span>
                         <span id="myinfo-color" style="display:inline-block; width:24px; height:24px; border-radius:50%; border:1px solid #ccc;"></span>
                     </div>
                 </div>
@@ -2369,8 +2369,8 @@
                     <h2>결재 도장/사인</h2>
                     <div style="max-width:400px;">
                         <div id="signature-preview-area" style="margin-bottom:12px;">
-                            <div id="signature-preview-empty" style="padding:20px;text-align:center;color:#9ca3af;background:#f9fafb;border:2px dashed #e2e8f0;border-radius:8px;">등록된 도장이 없습니다</div>
-                            <img id="signature-preview-img" src="" alt="결재 도장" style="display:none;max-width:120px;max-height:120px;border:1px solid #e2e8f0;border-radius:8px;padding:8px;background:#fff;">
+                            <div id="signature-preview-empty" style="padding:20px;text-align:center;color:#9ca3af;background:#f9fafb;border:2px dashed #e2e8f0;border-radius:var(--r-md);">등록된 도장이 없습니다</div>
+                            <img id="signature-preview-img" src="" alt="결재 도장" style="display:none;max-width:120px;max-height:120px;border:1px solid #e2e8f0;border-radius:var(--r-md);padding:8px;background:#fff;">
                         </div>
                         <div style="display:flex;gap:8px;margin-bottom:8px;">
                             <label class="btn-primary" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
@@ -2431,7 +2431,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="today-rules.js?v=2"></script>
-    <script src="app.js?v=484"></script>
+    <script src="app.js?v=485"></script>
     <script src="ao-desk.js?v=141"></script>
     <script src="ao-inbox.js?v=18"></script>
     <script src="ao-phrases.js?v=4"></script>

@@ -2,14 +2,14 @@
  * 색은 theme.css 이름만 · 기본 이름(--text-*·--border·--card-bg·--primary*·--bg)은 야간에 ao-dark.css 가 다시 정의 → 그대로 따라감
  * 의미색(-bg·-ink)은 야간 정의가 없어서 맨 아래 야간 블록에서 --d-* 토큰으로 값을 줌(생성기 gen-dark 입력 아님 = 다시 만들 필요 없음)
  * 다른 화면 무접촉 = 모든 규칙이 .cu-modal 아래 */
-.cu-modal { max-width: 960px; width: calc(100vw - 32px); max-height: 90vh; display: flex; flex-direction: column; border-radius: 16px; }
+.cu-modal { max-width: 960px; width: calc(100vw - 32px); max-height: 90vh; display: flex; flex-direction: column; border-radius: var(--r-lg); }
 .cu-modal { position: relative; }
 .cu-modal > .modal-close { position: absolute; top: 12px; right: 12px; margin: 0; }   /* 판이 flex 라 종전 float 가 안 먹음 → 오른쪽 위 고정 */
 .cu-modal .cu-title { margin: 0 0 4px; padding-right: 40px; font-size: 1.125rem; font-weight: 700; color: var(--text-dark); }
 .cu-modal .cu-sub { margin: 0 0 14px; font-size: 0.8125rem; line-height: 1.6; color: var(--text-mid); word-break: keep-all; }
 
 /* 맨 위 요약 = 큰 숫자(가장 중요한 숫자 하나 = 고른 합계) */
-.cu-modal .cu-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.cu-modal .cu-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
 .cu-modal .cu-sum-item { display: flex; align-items: baseline; gap: 6px; font-size: 0.8125rem; color: var(--text-mid); }
 .cu-modal .cu-sum-num { font-size: 1.375rem; font-weight: 800; color: var(--text-dark); font-variant-numeric: tabular-nums; }
 .cu-modal .cu-sum-main .cu-sum-num { font-size: 1.75rem; color: var(--primary-ink); }
@@ -17,7 +17,7 @@
 
 /* 걸러 보기 = 알약 단추(고른 것 = 옅은 인디고 바탕 + 굵은 글 · 채움 아님) */
 .cu-modal .cu-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.cu-modal .cu-f { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text-dark);
+.cu-modal .cu-f { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--card-bg); color: var(--text-dark);
     font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
 .cu-modal .cu-f::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
 .cu-modal .cu-f:hover { border-color: var(--primary-line); }
@@ -44,7 +44,7 @@
 .cu-modal tr.cu-off td { color: var(--text-mid); }
 
 /* 알약(가이드 = 999 · 12px · 굵은 글 · 옅은 바탕) */
-.cu-modal .cu-pill, .cu-modal .cu-tag { display: inline-block; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 0.75rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.cu-modal .cu-pill, .cu-modal .cu-tag { display: inline-block; padding: 2px 9px; border: 1px solid transparent; border-radius: var(--r-pill); font-size: 0.75rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .cu-modal .cu-pill.k-credit { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); }
 .cu-modal .cu-pill.k-check { background: var(--success-bg); border-color: var(--success-line); color: var(--success-ink); }
 .cu-modal .cu-pill.k-none { background: var(--bg); border-color: var(--border); color: var(--text-dark); }

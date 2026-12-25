@@ -25,7 +25,7 @@
 .grv-over { font-weight: 700; }
 .grv-detail { list-style: none; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 12px 14px; }
 .grv-detail .grv-lab { margin: 0; }
-.grv-content { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.90625rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.grv-content { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); font-size: 0.90625rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .grv-st .ps-in { max-width: 200px; }
 .grv-hist { margin: 0; padding-left: 18px; font-size: 0.8125rem; line-height: 1.7; opacity: .85; }
 @media (max-width: 720px) {
