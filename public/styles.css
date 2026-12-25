@@ -1257,6 +1257,7 @@ body {
 .btn-sm {
     padding: 3px 10px;
     font-size: var(--fs-xs);
+    white-space: nowrap;   /* #1538-F5b 작은 단추 글은 한 줄(390 「전체 ON」이 세 줄로 깨지던 것) */
 }
 
 /* ========================================
@@ -1280,6 +1281,8 @@ body {
 
 .card-header-row {
     display: flex;
+    flex-wrap: wrap;   /* #1538-F5b 좁으면 단추 묶음이 다음 줄로(종전 = 화면마다 미디어 줄로 따로) */
+    gap: 8px 12px;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 20px;
@@ -3126,7 +3129,7 @@ textarea.form-input {
     #page-settlement .stat-value { overflow-wrap: anywhere; }
     #page-settlement .day-payment-item, #page-settlement .day-total { justify-content: flex-start; column-gap: 4px; }
     #page-settlement .day-payment-item .pay-label, #page-settlement .day-payment-item .pay-amount, #page-settlement .day-total .pay-label, #page-settlement .day-total .pay-amount { font-size: var(--fs-xs); }
-    #settlement-main .card-header-row { flex-wrap: wrap; row-gap: 8px; }   /* 큰 글자면 달력 머리(제목·월 합계·◀▶)가 카드 밖으로 → 줄바꿈 허용 */
+    #settlement-main .card-header-row { row-gap: 8px; }   /* 큰 글자면 달력 머리(제목·월 합계·◀▶)가 카드 밖으로 → 줄바꿈 허용 */
     #settlement-main .calendar-title-group { min-width: 0; flex-wrap: wrap; }
 }
 
@@ -3641,6 +3644,7 @@ textarea.form-input {
     box-shadow: none;
 }
 .ss-cal-cell.ss-cal-sel .ss-cal-num { color: #fff; font-weight: 800; }
+.ss-cal-cell.ss-cal-sel [data-ic] { color: #fff; }   /* #1538-F5b 보라 선택 칸 위 초록 대조 체크가 묻히던 것 */
 .ss-cal-cell.ss-cal-sel .ss-cal-amt { font-weight: 800; color: #fff !important; }
 .ss-cal-num {
     font-size: var(--fs-sm);
@@ -4425,7 +4429,7 @@ input.ui-switch:focus-visible { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
     .welcome-section h1 { flex-basis: 100%; }
 
     /* 일정 헤더 — 1줄: 제목+새로고침 / 2줄: 토글·오늘·이동 */
-    #page-schedule .card-header-row { flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    #page-schedule .card-header-row { gap: 10px; margin-bottom: 12px; }
     #page-schedule .calendar-title-group { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     #schedule-calendar-title { font-size: var(--fs-lg); white-space: nowrap; }
     .sch-head-controls { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 6px; }
@@ -5089,6 +5093,8 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
    ============================================================ */
 /* ①2 박스재고 › 전체 입출고 표: 날짜·박스·구분·수량은 한 줄(app.js nowrap) · 비고 칸이 너무 좁아지지 않게(폰은 표가 옆으로 밀림) */
 .bh-table .bh-note { min-width: 280px; }
+/* #1538-F5b 폰(≤768)은 비고를 두 줄까지만 보이고 「…」(전체 글은 title · 엑셀은 그대로) · 박스 전체 표·품목별 이력 창 둘 다 */
+@media (max-width: 768px) { .bh-note-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
 /* ①6 정산현황 맨 아래: 카드비용은 위 「합 계」에 이미 빠진 값 → 회색 참고 줄(숫자·계산 무변경) */
 .ss-tbl .ss-ref-row th { font-weight: 500; }
 .ss-tbl .ss-ref-row .ss-ref-note { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--card-bg, #fff); border: 1px solid var(--border, #ECEDF1); color: var(--text-mid, #667085); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
@@ -5172,7 +5178,7 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 /* ===== E3(#1538 · 대표 12/25) 화면 틀 선 아이콘 = <i data-ic=이름></i> · 이모지 자리 · 글 색(currentColor)을 따라가 야간도 저절로 · 크기는 글자 크기를 따라감(1.15em) · 뜻을 가르는 것(주의·완료·켬)만 색 · 모양 lucide(ISC) ===== */
 [data-ic] { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; background-color: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
 [data-ic=warn] { color: var(--warn-ink); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
-[data-ic=check] { color: var(--success); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E"); }
+[data-ic=check] { color: var(--success-ink); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E"); }
 [data-ic=download] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3'/%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E"); }
 [data-ic=upload] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12'/%3E%3Cpath d='m17 8-5-5-5 5'/%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/%3E%3C/svg%3E"); }
 [data-ic=clipboard] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='M12 11h4'/%3E%3Cpath d='M12 16h4'/%3E%3Cpath d='M8 11h.01'/%3E%3Cpath d='M8 16h.01'/%3E%3C/svg%3E"); }
@@ -5215,7 +5221,7 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 [data-ic=party] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.8 11.3 2 22l10.7-3.79'/%3E%3Cpath d='M4 3h.01'/%3E%3Cpath d='M22 8h.01'/%3E%3Cpath d='M15 2h.01'/%3E%3Cpath d='M22 20h.01'/%3E%3Cpath d='m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10'/%3E%3Cpath d='M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z'/%3E%3C/svg%3E"); }
 [data-ic=chev-l] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E"); }
 [data-ic=chev-r] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
-[data-ic=dot-on] { color: var(--success); width: 0.9em; height: 0.9em; vertical-align: -0.08em; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23000'/%3E%3C/svg%3E"); }
+[data-ic=dot-on] { color: var(--success-ink); width: 0.9em; height: 0.9em; vertical-align: -0.08em; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23000'/%3E%3C/svg%3E"); }
 [data-ic=dot-off] { color: var(--text-mid); width: 0.9em; height: 0.9em; vertical-align: -0.08em; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23000'/%3E%3C/svg%3E"); }
 [data-ic=dot-bad] { color: var(--danger); width: 0.9em; height: 0.9em; vertical-align: -0.08em; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23000'/%3E%3C/svg%3E"); }
 [data-ic=dot-info] { color: var(--primary); width: 0.9em; height: 0.9em; vertical-align: -0.08em; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23000'/%3E%3C/svg%3E"); }
@@ -5241,5 +5247,7 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 [data-ic=camera] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z'/%3E%3Ccircle cx='12' cy='13' r='3'/%3E%3C/svg%3E"); }
 [data-ic=plus] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M12 5v14'/%3E%3C/svg%3E"); }
 [data-ic=x] { color: var(--danger); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E"); }
+/* #1538-F5b 색 면(채운 단추·선택된 달력 칸) 위의 뜻 아이콘은 상태 색 대신 글 색을 따름(빨강 초기화 단추 위 주황 경고가 묻히던 것 · 공기계 968 · 선택된 달력 칸은 .ss-cal-sel 자리에서) */
+:is(.ivt-reset-btn, .btn-danger, .btn-primary, .btn-save, .btn-submit, .btn-approve, .btn-login) [data-ic] { color: inherit; }
 [data-ic=scissors] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E"); }
 [data-ic=sunrise] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v8'/%3E%3Cpath d='m4.93 10.93 1.41 1.41'/%3E%3Cpath d='M2 18h2'/%3E%3Cpath d='M20 18h2'/%3E%3Cpath d='m19.07 10.93-1.41 1.41'/%3E%3Cpath d='M22 22H2'/%3E%3Cpath d='m8 6 4-4 4 4'/%3E%3Cpath d='M16 18a4 4 0 0 0-8 0'/%3E%3C/svg%3E"); }

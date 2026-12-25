@@ -1371,7 +1371,7 @@ async function renderNotificationList() {
             const clickAction = isAnnouncement
                 ? `showAnnouncementDetail(${n.id})`
                 : `clickNotification(${n.id}, '${nhEsc(String(n.link || 'documents').replace(/['\\]/g, ''))}')`;
-            const title = String(n.title || '').trim(), msg = String(n.message || '').trim();
+            const title = nhTitle(n.title), msg = String(n.message || '').trim();
             const showMsg = msg && msg !== title && !(isAnnouncement && title.indexOf(msg.slice(0, 30)) >= 0 && msg.length <= 30);
             const d = new Date(n.createdAt);
             const hm = isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -1771,6 +1771,7 @@ function nhClampMore(root) {
         m.insertAdjacentElement('afterend', b);
     });
 }
+function nhTitle(t) { return String(t || '').trim().replace(/^✅\uFE0F?\s*/u, '✓ '); }   /* #1538-F5b 알림함 표시만 ✅ → ✓ (제목은 창구·VM·서버 세 곳이 만들고 웹 푸시로도 같은 글이 나가 DB 는 그대로 · 🟥 머리는 nhAlert 가 읽어 그대로) */
 function nhIcon(t) { return NH_ICON[t] || (/^(document_|modification_)/.test(String(t)) ? '<i data-ic=file></i>' : '<i data-ic=bell></i>'); }
 function nhDayKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function nhDayLabel(d) {
@@ -1872,7 +1873,7 @@ function nhRender() {
         const d = new Date(n.createdAt);
         const key = isNaN(d) ? '' : nhDayKey(d);
         if (key !== lastDay) { lastDay = key; html += `<div class="noti-hist-day">${isNaN(d) ? '날짜 없음' : nhDayLabel(d)}</div>`; }
-        const title = String(n.title || '').trim(), msg = String(n.message || '').trim();
+        const title = nhTitle(n.title), msg = String(n.message || '').trim();
         const showMsg = msg && msg !== title && !(n.type === 'announcement' && title.indexOf(msg.slice(0, 30)) >= 0 && msg.length <= 30);
         const time = isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         html += `<div class="noti-hist-item${n.isRead ? '' : ' unread'}" data-id="${n.id}" role="button" tabindex="0" aria-label="${nhEsc(title || msg)}">
@@ -6060,7 +6061,7 @@ async function loadBoxHistoryAll() {
                     <td style="font-weight:600;white-space:nowrap;">${esc(e.productName)}</td>
                     <td style="color:${meta.color};font-weight:600;white-space:nowrap;">${meta.label}</td>
                     <td style="text-align:right;font-weight:700;color:${qtyColor};white-space:nowrap;">${qtyDisplay}</td>
-                    <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;">${esc(e.note)}</td>
+                    <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${esc(e.note).replace(/"/g, '&quot;')}">${esc(e.note)}</span></td>
                 </tr>`;
             }).join('');
             tableEl.innerHTML = `<table class="data-table bh-table" style="font-size:var(--fs-sm);width:100%;">
@@ -6218,7 +6219,7 @@ window.showBoxHistoryModal = async function(productName) {
                 <td>${e.date}</td>
                 <td style="color:${meta.color};font-weight:600;">${meta.label}</td>
                 <td style="text-align:right;font-weight:700;color:${qtyColor};">${qtyDisplay}</td>
-                <td style="font-size:var(--fs-xs);color:#6b7280;">${noteText}</td>
+                <td class="bh-note" style="font-size:var(--fs-xs);color:#6b7280;"><span class="bh-note-t" title="${noteText.replace(/"/g, '&quot;')}">${noteText}</span></td>
                 <td style="text-align:center;">${delBtn}</td>
             </tr>`;
         }).join('');
