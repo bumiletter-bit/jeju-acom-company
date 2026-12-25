@@ -14938,6 +14938,30 @@ function tgMask(text, max, keepNums) {   // #1091 keepNums = 숫자 가림 안 �
     return (keepNums ? t : t.replace(/(?<![A-Za-z@._\-0-9])(?:\d{1,3}(?:,\d{3}){2,}|\d{5,})(?![A-Za-z@._\-0-9])/g, '●●●'))
         .slice(0, max || 400);   // #1069 HTML 문의·톡톡 알림만 4,096(그 밖 종전 400)
 }
+// #1546 텔레그램 실패 기록(telegram_fail)에 남길 것 — 끊긴 이유(코드 꼴만)·알림 갈래(정해 둔 낱말만)·걸린 시간 · 손님 글·번호·토큰은 넣지 않음
+//   tgErrText = 오류 글에 봇 토큰 꼴이 섞여 있으면 가림 · tgFailCause = e.cause 의 code·syscall·hostname·address(없으면 오류 이름)만 · AggregateError 는 안쪽 것까지
+//   tgFailKind = 알림 글 첫 줄에서 색 네모 + 아래 낱말 목록에 있는 것만(최대 3개) · 하나도 없으면 'etc'
+const TG_FAIL_BOXES = ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪', '🚨', '⚠️', '📨', '🎡', '🔔', '❓'];
+const TG_FAIL_WORDS = ['메모 필요', '확인 필요', '송장 안내함', '답변완료', '상품문의', '고객문의', '톡톡', '카카오', '문자', '체험', '교환', '반품', '알림톡', '실패', '룰렛', '테스트'];
+function tgErrText(e, max) { return String((e && e.message) || e).replace(/bot[0-9]+:[A-Za-z0-9_-]+/g, 'bot***').slice(0, max); }
+function tgFailCause(e) {
+    try {
+        const ok = v => (typeof v === 'string' || typeof v === 'number') && /^[A-Za-z0-9_.:-]{1,60}$/.test(String(v)) ? String(v) : '';
+        const one = x => (x && typeof x === 'object') ? [ok(x.code) || ok(x.name) || ok(x.errno), ok(x.syscall), ok(x.hostname), ok(x.address)].filter(Boolean).join(' ') : '';
+        const c = e && e.cause;
+        if (!c) return (e && ok(e.name) && e.name !== 'Error') ? ok(e.name) : null;
+        const parts = [one(c)].concat(Array.isArray(c.errors) ? c.errors.slice(0, 4).map(one) : []).filter(Boolean);
+        return parts.filter((p, i) => parts.indexOf(p) === i).join(' / ').slice(0, 120) || null;
+    } catch (_) { return null; }
+}
+function tgFailKind(text) {
+    try {
+        const line = String(text || '').replace(/<[^>]*>/g, '').trimStart().split('\n')[0].slice(0, 80);
+        const box = TG_FAIL_BOXES.find(b => line.startsWith(b)) || '';
+        const words = TG_FAIL_WORDS.filter(w => line.includes(w)).slice(0, 3);
+        return ((box ? box + ' ' : '') + (words.length ? words.join(' ') : 'etc')).slice(0, 40);
+    } catch (_) { return 'etc'; }
+}
 async function notifyTelegram(text, opts) {
     const html = !!(opts && opts.html);   // #1069 문의·톡톡 알림만 HTML(<b>) · 400 이면 평문으로 1번 다시
     const keepNums = !!(html && opts && opts.keepNums);   // #1091 반품·교환 · #1300 손님 응대(HTML 일 때만)
@@ -14958,17 +14982,22 @@ async function notifyTelegram(text, opts) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return 'sent';
     };
+    const t0 = Date.now();   // #1546 실패 기록용(걸린 시간) — 성공 길은 쓰지 않음
     try {
         return await sendOnce();   // 지시 #113: 결과 반환('sent'/'off'/'no-token'/'no-chat') — 호출부가 발송 여부를 검증 가능(기존 호출부는 반환 무시라 무영향)
     } catch (e1) {
+        const ms1 = Date.now() - t0;
+        let t1 = 0;
         try {
             await new Promise(r => setTimeout(r, 5000));
+            t1 = Date.now();
             return await sendOnce();
         } catch (e) {
             // 알림은 부가 기능 — 재시도까지 실패하면 무시하고 audit에만 기록 (토큰 미포함 메시지)
+            // #1546 끊긴 이유(cause·first_cause)·알림 갈래(kind)·걸린 시간(ms = [첫 시도, 재시도])을 더함 — 종전 세 칸(error·retried·first_error)은 그대로(토큰 꼴만 가림)
             writeAudit({
                 action: 'telegram_fail', targetType: 'notification', targetId: null,
-                changes: { after: { error: String(e.message || e).slice(0, 120), retried: true, first_error: String(e1.message || e1).slice(0, 80) } },
+                changes: { after: { error: tgErrText(e, 120), retried: true, first_error: tgErrText(e1, 80), cause: tgFailCause(e), first_cause: tgFailCause(e1), kind: tgFailKind(text), ms: [ms1, t1 ? Date.now() - t1 : null] } },
                 source: 'agent_office', actor: null,
             }).catch(() => {});
             return 'failed';

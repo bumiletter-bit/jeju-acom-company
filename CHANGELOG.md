@@ -1,3 +1,9 @@
+## v5.9.970 (2026-12-25) — #1546 텔레그램 전송 실패 기록에 끊긴 이유·알림 갈래 남기기
+- **까닭**: 최근 7일 텔레그램 전송 실패 21건(전부 `fetch failed` 두 번 · 서버 기동과 겹친 것 0건 = 배포 탓 아님 · 16~02시에 몰림)인데 실패 기록에 끊긴 이유와 무슨 알림이었는지가 안 남아 원인을 못 가림.
+- **바꾼 것(server.js notifyTelegram 실패 길만)**: audit `telegram_fail` 의 after 에 `cause`·`first_cause`(e.cause 의 code·syscall·hostname·address 꼴만 · 120자) · `kind`(알림 글 첫 줄의 색 네모 + 정해 둔 낱말 16개 중 있는 것만 · 없으면 etc) · `ms`([첫 시도, 재시도]) 더함. error·first_error 는 봇 토큰 꼴을 `bot***` 로 가림. 손님 글·이름·번호는 넣지 않음.
+- **그대로**: 알림 동작·반환값·재시도 1회·5초 기다림·호출부. 성공 길에 더한 것은 시각 한 줄뿐. 재전송 기능은 만들지 않음(대표 = 며칠 기록을 본 뒤 정함).
+- 검증 `scripts/verify-1546-tgfail.js` 205/205(커밋 뒤에는 `BASE1546=8f007e9`) · 로컬 읽기 전용 기동 · 교차 점검(워커2) 막을 것 0. 못 본 것 = 실제 실패 때 cause 값(다음 실패 때 audit 에서).
+
 ## v5.9.969 (2026-12-25) — #1538-F5b 공기계 968 실폰에서 나온 흠 4
 - **색 면 위 뜻 아이콘**: 채운 단추(.ivt-reset-btn·.btn-danger·.btn-primary·.btn-save·.btn-submit·.btn-approve·.btn-login)와 선택된 달력 칸(.ss-cal-sel) 안의 `[data-ic]` 는 상태 색 대신 글 색(송장변환 빨간 「초기화」 위 갈색 경고가 안 보이던 것). 초록 체크·켜짐 점은 --success → --success-ink(#067647 · 흰 바탕 대비 2.3~2.6:1 이던 17곳 → 0곳 · 야간 #5AF7B5).
 - **알림함 제목 머리 ✅ → ✓**: 표시 자리(app.js nhTitle)에서만. 제목은 창구 respond.js·vm-watch.js·server.js 세 곳이 만들고 웹 푸시로도 같은 글이 나가 DB·푸시 글은 그대로(🟥 를 읽는 nhAlert 무영향).
