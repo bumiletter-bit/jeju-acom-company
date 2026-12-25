@@ -1665,7 +1665,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
 .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok,
 .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn,
 .desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme,
-.fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
+.fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn, .ivt-reset-btn, .ivt-linebar button:not(.zero)):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
 :is(.btn-sm, .btn-view, .btn-view-items, .btn-danger, .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close,
 .ta-chip, .ev-chip, .xp-memobtn, .nh-more):active:not(:disabled) { scale: .98; }
 /* 움직임 줄이기 설정 = 눌림 없음(옆 메뉴·토스트·알림은 모바일 블록 뒤 「움직임 줄이기」 · 판 등장은 Modal 자리) */
@@ -1677,7 +1677,7 @@ input[type="date"].form-input::-webkit-datetime-edit {
     .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item,
     .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn, .ta-chip, .ev-chip, .xp-memobtn, .nh-more,
     .desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme,
-    .fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn):active:not(:disabled) { scale: none; }
+    .fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn, .ivt-reset-btn, .ivt-linebar button:not(.zero)):active:not(:disabled) { scale: none; }
 }
 
 /* ========================================

@@ -98,7 +98,7 @@ const writeXlsx = (file, aoa) => { const wb = XLSX.utils.book_new(); XLSX.utils.
 async function v2Judge(ctx, v2Text, shipDate) {
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
     await pg.goto(BASE + '/invoice-v2.html', { waitUntil: 'load' }); await pg.waitForFunction(() => window.__ivt && window.__ivt.S.calendar, null, { timeout: 30000 });
-    for (const ch of ['naver', 'cafe24', 'coupang']) { await pg.click('#btn-' + ch); await pg.waitForFunction(c => { const b = document.getElementById('btn-' + c); return !b.disabled && /^(✅|⚠️)/.test(document.getElementById('msg-' + c).textContent.trim()); }, ch, { timeout: 30000 }); }
+    for (const ch of ['naver', 'cafe24', 'coupang']) { await pg.click('#btn-' + ch); await pg.waitForFunction(c => { const b = document.getElementById('btn-' + c); return !b.disabled && /^(✅|✓|⚠)/.test(document.getElementById('msg-' + c).textContent.trim()); }, ch, { timeout: 30000 }); }
     const out = await pg.evaluate(async ([v2Text, shipDate]) => {
         const i = window.__ivt; if (shipDate) i.S.shipDate = shipDate;
         document.getElementById('ln-all').value = v2Text || ''; await i.saveLines(i.S);

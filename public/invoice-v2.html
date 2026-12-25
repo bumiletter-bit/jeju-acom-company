@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>송장변환 — 제주아꼼이네</title>
-<link rel="stylesheet" href="styles.css?v=160">
+<link rel="stylesheet" href="styles.css?v=161">
 <link rel="stylesheet" href="theme.css?v=29">
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -18,12 +18,12 @@
   body.no-orders #review-card, body.no-orders #preview-card { display: none; }   /* #457: 주문을 불러오기 전엔 빈 검토·미리보기 카드를 숨겨 화면을 짧게 */
   body.embed .main-content.ivt { padding: 0 2px 8px; max-width: none; }
   body.embed #page-invoice-test > h1 { display: none; }
-  .ivt-badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:#FEF3C7; color:#B45309; vertical-align:middle; margin-left:8px; }
-  .ivt-note { font-size:12.5px; color:var(--text-mid,#666); line-height:1.6; margin-top:6px; }
-  .ivt-stats { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; margin:0 0 12px; color:var(--text-mid,#666); }
+  .ivt-badge { display:inline-block; font-size:var(--fs-xs); font-weight:700; padding:2px 8px; border-radius:var(--r-pill); background:#FEF3C7; color:#B45309; vertical-align:middle; margin-left:8px; }
+  .ivt-note { font-size:var(--fs-sm); color:var(--text-mid,#666); line-height:1.6; margin-top:6px; }
+  .ivt-stats { display:flex; gap:16px; flex-wrap:wrap; font-size:var(--fs-sm); margin:0 0 12px; color:var(--text-mid,#666); }
   .ivt-stats span { display:inline-flex; align-items:baseline; gap:4px; min-width:118px; white-space:nowrap; }   /* 건수 바뀌어도 자리 고정(#452-w) */
-  .ivt-stats b { color: var(--primary); font-size:14px; font-variant-numeric:tabular-nums; min-width:2.2ch; text-align:right; }
-  .table-scroll-wrapper.ivt { max-height: 440px; overflow:auto; border:1px solid #ECEDF1; border-radius:12px; }
+  .ivt-stats b { color: var(--primary); font-size:var(--fs-md); font-variant-numeric:tabular-nums; min-width:2.2ch; text-align:right; }
+  .table-scroll-wrapper.ivt { max-height: 440px; overflow:auto; border:1px solid #ECEDF1; border-radius:var(--r-lg); }
   .data-table td.memo { white-space:pre-wrap; }
   /* 검토·미리보기 표 열 너비 고정(#452-v) — 필터·체크로 내용이 바뀌어도 칸이 안 틀어지게 */
   #review, #qreview, #preview { table-layout:fixed; width:100%; }
@@ -34,17 +34,17 @@
   #review th:nth-child(7), #qreview th:nth-child(7) { width:19%; } #review th:nth-child(8), #qreview th:nth-child(8) { width:128px; }
   #preview th:nth-child(1) { width:52px; } #preview th:nth-child(2) { width:44px; } #preview th:nth-child(3) { width:92px; } #preview th:nth-child(4) { width:92px; } #preview th:nth-child(5) { width:24%; }
   #preview th:nth-child(6) { width:48px; } #preview th:nth-child(7) { width:20%; } #preview th:nth-child(8) { width:26%; } #preview th:nth-child(9) { width:128px; }
-  .ivt-reset-btn { background:#DC2626; color:#fff; border:2px solid #B91C1C; border-radius:12px; font-size:16px; font-weight:800; padding:14px 40px; cursor:pointer; box-shadow:0 6px 16px -6px rgba(220,38,38,.6); }
-  .ivt-reset-btn:hover { background:#B91C1C; } .ivt-reset-btn:active { transform:scale(.98); }
+  .ivt-reset-btn { background:#DC2626; color:#fff; border:1px solid #B91C1C; border-radius:var(--r-md); font-size:var(--fs-lg); font-weight:800; padding:14px 40px; cursor:pointer; box-shadow:var(--shadow-md); }
+  @media (hover: hover) and (pointer: fine) { .ivt-reset-btn:hover { background:#B91C1C; } }
   .data-table th.memo-h { background:var(--primary-light,#EEF2FF); color:var(--primary,#4F46E5); }
-  .data-table td.memo .memo-box { background:#fff; border:1.5px solid #D0D5DD; border-left:5px solid var(--primary,#4F46E5); border-radius:8px; padding:7px 11px; font-size:13.5px; font-weight:600; color:#101828; line-height:1.5; box-shadow:0 1px 2px rgba(16,24,40,.06); }
+  .data-table td.memo .memo-box { background:#fff; border:1px solid var(--primary-line); border-radius:var(--r-md); padding:7px 11px; font-size:var(--fs-md); font-weight:600; color:#101828; line-height:1.5; box-shadow:var(--shadow-sm); }
   .data-table td.memo .memo-box.empty { color:#98A0AE; font-weight:400; border-left-color:#D0D5DD; }
-  .data-table tr.clickable { cursor:pointer; } .data-table tr.clickable:hover td { filter:brightness(.97); }
+  .data-table tr.clickable { cursor:pointer; } @media (hover: hover) and (pointer: fine) { .data-table tr.clickable:hover td { filter:brightness(.97); } }
   .data-table td.ch { white-space:nowrap; }
   .data-table tr.excl td { background:#FEE2E2; }
   .data-table tr.review td { background:#FEF3C7; }
   .data-table tr.indiv td { background:#F3F4F6; color:#6B7280; }
-  .tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:6px; white-space:nowrap; }
+  .tag { display:inline-block; font-size:var(--fs-xs); font-weight:700; padding:1px 7px; border-radius:var(--r-sm); white-space:nowrap; }
   .tag.excl { background:#FEE2E2; color:#B91C1C; }
   .tag.review { background:#FEF3C7; color:#B45309; }
   .tag.indiv { background:#E5E7EB; color:#374151; }
@@ -56,22 +56,22 @@
   .data-table td.memo .note.sender-amb { background:#FFF2CC; color:#7F6000; }
   .ivt-grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
   .ivt-grid3 textarea.form-input { width:100%; }
-  #login-gate { background:#FEE2E2; color:#B91C1C; padding:12px 14px; border-radius:10px; font-weight:600; display:none; margin-bottom:16px; }
+  #login-gate { background:#FEE2E2; color:#B91C1C; padding:12px 14px; border-radius:var(--r-md); font-weight:600; display:none; margin-bottom:16px; }
   .invoice-upload-area.decrypting { opacity:.6; }
   .ivt-ship { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
-  .ivt-ship .lbl { font-size:13px; font-weight:700; }
+  .ivt-ship .lbl { font-size:var(--fs-sm); font-weight:700; }
   .ivt-ship input.form-input { width:auto; min-width:250px; padding:6px 10px; font-weight:700; color:var(--primary,#4F46E5); }
   .akm-cal.ivt-cal { width:316px; }
   .ivt-cal .akm-cal-day { height:40px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; gap:1px; }
-  .ivt-cal .akm-cal-day i { font-style:normal; font-size:9px; font-weight:700; color:var(--primary,#4F46E5); white-space:nowrap; }
+  .ivt-cal .akm-cal-day i { font-style:normal; font-size:0.5625rem;   /* 달력 칸(40px) 아래 건수 글 = 12px 예외(가이드 달력 칸) */ font-weight:700; color:var(--primary,#4F46E5); white-space:nowrap; }
   .ivt-cal .akm-cal-day i.x { color:#C2C7D0; font-weight:600; }
   .ivt-cal .akm-cal-day.sel i { color:#fff; }
   .ivt-cal .akm-cal-day.off { color:#C2C7D0; cursor:not-allowed; } .ivt-cal .akm-cal-day.off span { text-decoration:line-through; }
-  .ivt-cal .akm-cal-day.off:hover, .ivt-cal .akm-cal-day.past:hover { background:transparent; }
+  @media (hover: hover) and (pointer: fine) { .ivt-cal .akm-cal-day.off:hover, .ivt-cal .akm-cal-day.past:hover { background:transparent; } }
   .ivt-cal .akm-cal-day.past { color:#C2C7D0; cursor:not-allowed; }
   .ivt-cal .akm-cal-foot { justify-content:space-between; align-items:center; gap:8px; }
-  .ivt-cal-legend { font-size:11px; color:#667085; } .ivt-cal-legend .n { color:var(--primary,#4F46E5); } .ivt-cal-legend s { color:#C2C7D0; }
-  .ivt-rules { display:grid; gap:6px; font-size:12.5px; line-height:1.55; color:var(--text-mid,#475467); margin-top:10px; }
+  .ivt-cal-legend { font-size:var(--fs-xs); color:#667085; } .ivt-cal-legend .n { color:var(--primary,#4F46E5); } .ivt-cal-legend s { color:#C2C7D0; }
+  .ivt-rules { display:grid; gap:6px; font-size:var(--fs-sm); line-height:1.55; color:var(--text-mid,#475467); margin-top:10px; }
   .ivt-rules .rule { display:flex; gap:8px; align-items:flex-start; }
   .ivt-rules .tag { flex:0 0 auto; margin-top:2px; min-width:64px; text-align:center; }
   .tag.ok { background:#ECFDF3; color:#067647; } .tag.etc { background:#F2F4F7; color:#475467; }
@@ -79,40 +79,39 @@
   .ivt-filter button { min-width:118px; display:inline-flex; justify-content:center; align-items:center; gap:6px; }   /* 건수 자릿수가 바뀌어도 폭 고정(#452-w) */
   .ivt-filter button b { font-weight:800; font-variant-numeric:tabular-nums; min-width:2.2ch; text-align:center; }
   .ivt-filter button.active { background:var(--primary,#4F46E5); color:#fff; border-color:var(--primary,#4F46E5); }
-  .data-table td.req .note { display:block; width:fit-content; margin:0 0 3px; font-size:11px; font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:6px; white-space:normal; }
-  .data-table td.memo .note { display:block; width:fit-content; margin-top:3px; font-size:11px; font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:6px; }
+  .data-table td.req .note { display:block; width:fit-content; margin:0 0 3px; font-size:var(--fs-xs); font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:var(--r-sm); white-space:normal; }
+  .data-table td.memo .note { display:block; width:fit-content; margin-top:3px; font-size:var(--fs-xs); font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:var(--r-sm); }
   .ivt-lines textarea.form-input { width:100%; min-height:120px; font-family:inherit; white-space:pre; }
   /* #457 줄별 판정: 붙여넣기 칸 왼쪽에 줄마다 확인완료/확인필요/주문 없음 — 줄 높이(24px)를 칸과 똑같이 맞춰 같은 줄에 나란히 보이게 */
-  .ivt-ed { display:flex; align-items:stretch; border:1px solid var(--border,#D0D5DD); border-radius:12px; background:#fff; overflow:hidden; }
+  .ivt-ed { display:flex; align-items:stretch; border:1px solid var(--border,#D0D5DD); border-radius:var(--r-md); background:var(--card-bg); overflow:hidden; }
   .ivt-ed:focus-within { border-color:var(--primary,#4F46E5); box-shadow:0 0 0 3px rgba(79,70,229,.12); }
   .ivt-ed .ivt-gut { flex:0 0 140px; background:#F9FAFB; border-right:1px solid #ECEDF1; overflow:hidden; padding:10px 0; user-select:none; }
-  .ivt-ed .ivt-gut .m { height:24px; line-height:24px; padding:0 8px; font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; cursor:default; }
-  .ivt-ed .ivt-gut .m span { display:inline-block; line-height:18px; padding:0 7px; border-radius:6px; vertical-align:middle; }
+  .ivt-ed .ivt-gut .m { height:24px; line-height:24px; padding:0 8px; font-size:var(--fs-xs); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; cursor:default; }
+  .ivt-ed .ivt-gut .m span { display:inline-block; line-height:18px; padding:0 7px; border-radius:var(--r-sm); vertical-align:middle; }
   .ivt-ed .ivt-gut .m.ok span { background:#ECFDF3; color:#067647; } .ivt-ed .ivt-gut .m.warn span { background:#FEF3C7; color:#B45309; }
   .ivt-ed .ivt-gut .m.none span { background:#FEE2E2; color:#B91C1C; } .ivt-ed .ivt-gut .m.wait span { background:#F2F4F7; color:#667085; font-weight:600; }
   .ivt-ed .ivt-gut .m.cur { background:var(--primary-light,#EEF2FF); }
   .ivt-ed.stale .ivt-gut .m span { opacity:.35; }
-  .ivt-ed textarea.form-input { flex:1 1 auto; min-width:0; min-height:0; border:0 !important; border-radius:0; box-shadow:none !important; outline:0; resize:none; margin:0; padding:10px 12px; font-size:13.5px; line-height:24px; white-space:pre; overflow:auto; }
+  .ivt-ed textarea.form-input { flex:1 1 auto; min-width:0; min-height:0; border:0 !important; border-radius:0; box-shadow:none !important; outline:0; resize:none; margin:0; padding:10px 12px; font-size:var(--fs-md); line-height:24px; white-space:pre; overflow:auto; }
   .ivt-linebar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .ivt-linebar button { display:inline-flex; align-items:center; gap:5px; border:1px solid transparent; border-radius:999px; padding:4px 11px; font-size:12.5px; font-weight:700; cursor:pointer; background:#F2F4F7; color:#475467; transition:transform .12s cubic-bezier(.23,1,.32,1); }
+  .ivt-linebar button { display:inline-flex; align-items:center; gap:5px; border:1px solid transparent; border-radius:var(--r-pill); padding:4px 11px; font-size:var(--fs-sm); font-weight:700; cursor:pointer; background:#F2F4F7; color:#475467; transition:transform .12s cubic-bezier(.23,1,.32,1); }
   .ivt-linebar button b { font-variant-numeric:tabular-nums; }
   .ivt-linebar button.ok { background:#ECFDF3; color:#067647; } .ivt-linebar button.warn { background:#FEF3C7; color:#B45309; } .ivt-linebar button.none { background:#FEE2E2; color:#B91C1C; }
   .ivt-linebar button.zero { background:#F2F4F7; color:#98A2B3; cursor:default; }
-  .ivt-linebar button:not(.zero):hover { border-color:currentColor; } .ivt-linebar button:not(.zero):active { transform:scale(.97); }
+  @media (hover: hover) and (pointer: fine) { .ivt-linebar button:not(.zero):hover { border-color:currentColor; } }
   .ivt-linebar button:focus-visible { outline:2px solid var(--primary,#4F46E5); outline-offset:2px; }
-  .ivt-linebar .meta { font-size:12px; color:#667085; margin-left:4px; }
-  .ivt-linebar .stale-note { font-size:12px; font-weight:700; color:#B45309; }
+  .ivt-linebar .meta { font-size:var(--fs-xs); color:#667085; margin-left:4px; }
+  .ivt-linebar .stale-note { font-size:var(--fs-xs); font-weight:700; color:#B45309; }
   .ivt-res .sum { display:none; }   /* 요약은 위 칩 줄(ivt-linebar)로 이동 — 문구는 그대로 DOM에 둔다 */
   @media (prefers-reduced-motion: reduce) { .ivt-linebar button { transition:none; } }
-  @media (max-width: 640px) { .ivt-ed .ivt-gut { flex-basis:104px; } .ivt-ed .ivt-gut .m { font-size:10.5px; padding:0 5px; } .ivt-ed .ivt-gut .m span { padding:0 5px; } }   /* 폰: 표시 칸을 좁혀 입력 칸을 넓게 */
+  @media (max-width: 640px) { .ivt-ed .ivt-gut { flex-basis:104px; } .ivt-ed .ivt-gut .m { font-size:0.65625rem; padding:0 5px; } .ivt-ed .ivt-gut .m span { padding:0 5px; } }   /* 폰: 표시 칸을 좁혀 입력 칸을 넓게 */
   .ivt-lines .ivt-save { display:flex; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap; }
   .ivt-res { margin-top:12px; }
-  .ivt-res .sum { font-size:12.5px; color:#374151; margin-bottom:8px; }
-  .ivt-res .notice { background:#FFFAEB; color:#B54708; font-weight:700; font-size:13px; padding:10px 12px; border-radius:10px; }
-  .ivt-res .data-table td { vertical-align:middle; font-size:12.5px; }
+  .ivt-res .notice { background:#FFFAEB; color:#B54708; font-weight:700; font-size:var(--fs-sm); padding:10px 12px; border-radius:var(--r-md); }
+  .ivt-res .data-table td { vertical-align:middle; font-size:var(--fs-sm); }
   .ivt-res td.item { max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ivt-res .sub { display:block; font-size:11px; color:#6B7280; }
-  .ivt-res .note { display:block; width:fit-content; margin-top:3px; font-size:11px; font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:6px; white-space:normal; }   /* block이어야 품목 칸(nowrap·overflow hidden) 안에서 둘째 줄로 내려와 보인다 — inline-block이면 긴 옵션명 뒤에서 잘림 */
+  .ivt-res .sub { display:block; font-size:var(--fs-xs); color:#6B7280; }
+  .ivt-res .note { display:block; width:fit-content; margin-top:3px; font-size:var(--fs-xs); font-weight:700; color:var(--primary,#4F46E5); background:var(--primary-light,#EEF2FF); padding:1px 8px; border-radius:var(--r-sm); white-space:normal; }   /* block이어야 품목 칸(nowrap·overflow hidden) 안에서 둘째 줄로 내려와 보인다 — inline-block이면 긴 옵션명 뒤에서 잘림 */
   .ivt-res .act { font-weight:700; white-space:nowrap; }
   .ivt-res .act.del { color:#B91C1C; } .ivt-res .act.indiv { color:#374151; } .ivt-res .act.ok { color:#15803D; } .ivt-res .act.warn { color:#B45309; } .ivt-res .act.none { color:#9CA3AF; font-weight:500; }
 
@@ -143,15 +142,15 @@
   html[data-ao-theme="dark"] .invoice-mode-btn { background:var(--d-soft); color:var(--d-sub); border-color:var(--d-line); }
   html[data-ao-theme="dark"] .invoice-mode-btn.active { background:var(--d-accent-fill); color:#fff; border-color:var(--d-accent-fill); }
   html[data-ao-theme="dark"] .btn-primary { background:var(--d-accent-fill); border-color:var(--d-accent-fill); color:#fff; box-shadow:none; }
-  html[data-ao-theme="dark"] .btn-primary:hover { background:#4B4BD6; border-color:#4B4BD6; }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .btn-primary:hover { background:#4B4BD6; border-color:#4B4BD6; } }
   html[data-ao-theme="dark"] .btn-primary:disabled { background:#1A1F36; border-color:var(--d-line); color:var(--d-dim); }
   html[data-ao-theme="dark"] .btn-outline { background:transparent; color:var(--d-ink); border-color:#3A4168; }
-  html[data-ao-theme="dark"] .btn-outline:hover { background:var(--d-soft); color:var(--d-ink); }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .btn-outline:hover { background:var(--d-soft); color:var(--d-ink); } }
   html[data-ao-theme="dark"] .ivt-filter button.active, html[data-ao-theme="dark"] .btn-outline.active { background:var(--d-accent-fill); color:#fff; border-color:var(--d-accent-fill); }
   /* E4(#1538) 채널 머리 = 어두운 판 위에 채널 색을 옅게 + 색 점(낮 화면과 같은 꼴) */
   html[data-ao-theme="dark"] .channel-label { background:var(--d-card); background:color-mix(in srgb, var(--ch) 16%, var(--d-card)); border-bottom-color:color-mix(in srgb, var(--ch) 34%, var(--d-line)); color:var(--d-ink); }
   html[data-ao-theme="dark"] .invoice-upload-area { background:var(--d-bg); border-color:#3B4380; color:var(--d-sub); }
-  html[data-ao-theme="dark"] .invoice-upload-area:hover, html[data-ao-theme="dark"] .invoice-upload-area.dragover { background:#141833; border-color:var(--d-accent); }
+   html[data-ao-theme="dark"] .invoice-upload-area.dragover { background:#141833; border-color:var(--d-accent); }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .invoice-upload-area:hover { background:#141833; border-color:var(--d-accent); } }
   html[data-ao-theme="dark"] .invoice-upload-area.has-file { background:#10281F; border-color:#1F5C44; }
   html[data-ao-theme="dark"] .invoice-upload-area p { color:var(--d-sub); }
   html[data-ao-theme="dark"] .invoice-upload-area strong { color:var(--d-accent); }
@@ -165,14 +164,14 @@
   html[data-ao-theme="dark"] .data-table { background:var(--d-card); color:var(--d-ink); border-color:var(--d-line); }
   html[data-ao-theme="dark"] .data-table th { background:var(--d-soft); color:var(--d-sub); border-color:var(--d-line); }
   html[data-ao-theme="dark"] .data-table td { background:var(--d-card); color:var(--d-ink); border-color:var(--d-line); }
-  html[data-ao-theme="dark"] .data-table tbody tr:hover td { background:#1A1F38; }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .data-table tbody tr:hover td { background:#1A1F38; } }
   html[data-ao-theme="dark"] .data-table th.memo-h { background:var(--d-accent-soft); color:var(--d-accent); }
   /* 제외(빨강)·확인필요(노랑)·개별발송(회색) 줄 — 뜻 그대로, 어두운 바탕용 */
-  html[data-ao-theme="dark"] .data-table tr.excl td, html[data-ao-theme="dark"] .data-table tbody tr.excl:hover td { background:#34191C; }
-  html[data-ao-theme="dark"] .data-table tr.review td, html[data-ao-theme="dark"] .data-table tbody tr.review:hover td { background:#2E2610; }
-  html[data-ao-theme="dark"] .data-table tr.indiv td, html[data-ao-theme="dark"] .data-table tbody tr.indiv:hover td { background:#1D2138; color:var(--d-dim); }
-  html[data-ao-theme="dark"] .data-table tr.clickable:hover td { filter:brightness(1.12); }
-  html[data-ao-theme="dark"] .data-table td.memo .memo-box { background:var(--d-bg); border-color:#3B4380; border-left-color:var(--d-accent); color:var(--d-ink); box-shadow:none; }
+  html[data-ao-theme="dark"] .data-table tr.excl td{ background:#34191C; }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .data-table tbody tr.excl:hover td { background:#34191C; } }
+  html[data-ao-theme="dark"] .data-table tr.review td{ background:#2E2610; }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .data-table tbody tr.review:hover td { background:#2E2610; } }
+  html[data-ao-theme="dark"] .data-table tr.indiv td{ background:#1D2138; color:var(--d-dim); }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .data-table tbody tr.indiv:hover td { background:#1D2138; color:var(--d-dim); }
+  html[data-ao-theme="dark"] .data-table tr.clickable:hover td { filter:brightness(1.12); } }
+  html[data-ao-theme="dark"] .data-table td.memo .memo-box { background:var(--d-bg); border-color:#3B4380; color:var(--d-ink); box-shadow:none; }
   html[data-ao-theme="dark"] .data-table td.memo .memo-box.empty { color:var(--d-dim); border-left-color:#3B4380; }
   html[data-ao-theme="dark"] .tag.excl { background:#3A1B1D; color:var(--d-err); }
   html[data-ao-theme="dark"] .tag.review, html[data-ao-theme="dark"] .ivt-badge { background:#3A2E12; color:var(--d-warn); }
@@ -193,27 +192,26 @@
   html[data-ao-theme="dark"] .ivt-ed.stale .ivt-gut .m span { opacity:.5; }
   html[data-ao-theme="dark"] .ivt-linebar .meta { color:var(--d-sub); }
   html[data-ao-theme="dark"] .ivt-linebar .stale-note { color:var(--d-warn); }
-  html[data-ao-theme="dark"] .ivt-res .sum { color:var(--d-sub); }
   html[data-ao-theme="dark"] .ivt-res .notice { background:#3A2E12; color:var(--d-warn); }
   html[data-ao-theme="dark"] .ivt-res .sub { color:var(--d-dim); }
   html[data-ao-theme="dark"] .ivt-res .act.del { color:var(--d-err); } html[data-ao-theme="dark"] .ivt-res .act.indiv { color:var(--d-sub); } html[data-ao-theme="dark"] .ivt-res .act.ok { color:var(--d-ok); } html[data-ao-theme="dark"] .ivt-res .act.warn { color:var(--d-warn); } html[data-ao-theme="dark"] .ivt-res .act.none { color:var(--d-dim); }
   html[data-ao-theme="dark"] .ivt-stats b { color:var(--d-lime); }
   /* 달력(기준 발송일) */
-  html[data-ao-theme="dark"] .akm-cal { background:var(--d-card); border-color:var(--d-line); color:var(--d-ink); box-shadow:0 16px 40px -12px rgba(0,0,0,.6); }
+  html[data-ao-theme="dark"] .akm-cal { background:var(--d-card); border-color:var(--d-line); color:var(--d-ink); box-shadow:var(--shadow-lg); }
   html[data-ao-theme="dark"] .akm-cal-title { color:var(--d-ink); }
   html[data-ao-theme="dark"] .akm-cal-nav { color:var(--d-sub); background:transparent; }
-  html[data-ao-theme="dark"] .akm-cal-nav:hover, html[data-ao-theme="dark"] .akm-cal-day:hover { background:var(--d-accent-soft); color:var(--d-ink); }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .akm-cal-nav:hover, html[data-ao-theme="dark"] .akm-cal-day:hover { background:var(--d-accent-soft); color:var(--d-ink); } }
   html[data-ao-theme="dark"] .akm-cal-week span { color:var(--d-dim); }
   html[data-ao-theme="dark"] .akm-cal-week span:first-child, html[data-ao-theme="dark"] .akm-cal-day.sun { color:var(--d-err); }
   html[data-ao-theme="dark"] .akm-cal-week span:last-child, html[data-ao-theme="dark"] .akm-cal-day.sat { color:#7FB0FF; }
   html[data-ao-theme="dark"] .akm-cal-day { color:var(--d-ink); }
-  html[data-ao-theme="dark"] .akm-cal-day.today { box-shadow:inset 0 0 0 1.5px var(--d-accent); }
-  html[data-ao-theme="dark"] .akm-cal-day.sel, html[data-ao-theme="dark"] .akm-cal-day.sel:hover { background:var(--d-accent-fill); color:#fff; }
+  html[data-ao-theme="dark"] .akm-cal-day.today { box-shadow:inset 0 0 0 1px var(--d-accent); }
+  html[data-ao-theme="dark"] .akm-cal-day.sel{ background:var(--d-accent-fill); color:#fff; }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .akm-cal-day.sel:hover { background:var(--d-accent-fill); color:#fff; } }
   html[data-ao-theme="dark"] .akm-cal-foot { border-top-color:var(--d-line); }
   html[data-ao-theme="dark"] .akm-cal-today-btn { background:transparent; color:var(--d-accent); border-color:#3B4380; }
-  html[data-ao-theme="dark"] .akm-cal-today-btn:hover { background:var(--d-accent-fill); color:#fff; }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .akm-cal-today-btn:hover { background:var(--d-accent-fill); color:#fff; } }
   html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.off, html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.past, html[data-ao-theme="dark"] .ivt-cal .akm-cal-day i.x { color:#5C6388; }
-  html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.off:hover, html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.past:hover { background:transparent; color:#5C6388; }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.off:hover, html[data-ao-theme="dark"] .ivt-cal .akm-cal-day.past:hover { background:transparent; color:#5C6388; } }
   html[data-ao-theme="dark"] .ivt-cal-legend { color:var(--d-sub); }
   /* 중간발주 수량 줄 = 종이처럼(품목 색 + 검은 글자 · 보내는 이미지와 같은 색). 색 없는 줄만 살짝 누른다 */
   /* 알약(상태·채널) — 채널 색은 그대로(네이버 초록 · 쿠팡 주황 · 자사몰 인디고), 어두운 바탕용 */
@@ -225,7 +223,7 @@
   html[data-ao-theme="dark"] .pill[style*="#EEF2FF"] { background:var(--d-accent-soft) !important; color:var(--d-accent) !important; }
   html[data-ao-theme="dark"] .pill[style*="#F2F4F7"] { background:#232948 !important; color:var(--d-sub) !important; }
   html[data-ao-theme="dark"] .btn-reset { background:transparent; color:var(--d-err); border-color:#7A3436; }
-  html[data-ao-theme="dark"] .btn-reset:hover { background:#3A1B1D; color:var(--d-err); }
+  @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .btn-reset:hover { background:#3A1B1D; color:var(--d-err); } }
   html[data-ao-theme="dark"] .ivt-cal-legend s { color:var(--d-dim); }
   html[data-ao-theme="dark"] .qty-row, html[data-ao-theme="dark"] .qty-row .qty-name, html[data-ao-theme="dark"] .qty-row .qty-num { color:#101828; }
   html[data-ao-theme="dark"] .qty-row.qty-cat-none, html[data-ao-theme="dark"] .qty-row:not([class*="qty-cat-"]) { background:#ECEEF4; }
@@ -262,7 +260,7 @@
   <!-- ===== 중간발주 모드(송장 변환과 독립 — 중간에 거래처에 수량 알려주는 용도) · 결과 카드 마크업·id는 본 화면과 동일(집계·렌더·이미지 저장 = app.js 실코드) ===== -->
   <div id="invoice-qty-mode" style="display:none;">
     <div class="card">
-      <p style="font-size:13px;color:var(--text-mid,#667085);margin-bottom:12px;">스마트스토어 + 쿠팡 + 자사몰 <b>3채널 배송준비</b>를 불러와 품목별로 합산합니다. 배송메모·정리 파일 요청일자로 <b>「제외」 체크된 주문은 수량에서 빠지고</b>, 개별발송(입력o·삭제x) 주문은 실제 나가는 물량이라 그대로 포함됩니다.</p>
+      <p style="font-size:var(--fs-sm);color:var(--text-mid,#667085);margin-bottom:12px;">스마트스토어 + 쿠팡 + 자사몰 <b>3채널 배송준비</b>를 불러와 품목별로 합산합니다. 배송메모·정리 파일 요청일자로 <b>「제외」 체크된 주문은 수량에서 빠지고</b>, 개별발송(입력o·삭제x) 주문은 실제 나가는 물량이라 그대로 포함됩니다.</p>
       <div class="ivt-ship"><span class="lbl"><i data-ic=calendar></i> 기준 발송일</span><input type="text" id="qship-date" class="form-input akm-date" readonly autocomplete="off" value="불러오는 중…" data-iso=""><span class="ivt-note" id="qship-note" style="margin:0;"></span></div>
       <div class="ivt-lines" style="margin-bottom:12px;">
         <textarea id="qln-all" class="form-input" placeholder="9/20/26&#9;010-0000-0000&#9;입력o삭제x 2건&#9;네이버&#10;9/20/26&#9;010-0000-0000&#9;자사몰!! 입력o삭제X&#9;자사몰&#10;9/21/26&#9;010-0000-0000&#9;&#9;네이버&#10;(정리 파일에서 줄을 그대로 복사 — 요청일자 · 전화번호/상품주문번호 · 비고 · 플랫폼. 플랫폼 칸으로 네이버·자사몰·쿠팡 자동 구분)"></textarea>
@@ -274,13 +272,13 @@
         <div class="rule"><span class="tag ok">집계 포함</span><div>요청일자 = 기준 발송일인 줄 — 입력삭제도 그날 나가는 실물량이라 포함</div></div>
         <div class="rule"><span class="tag etc">기준 발송일</span><div>문의관리 <b>발송휴무일 달력</b>으로 계산한 다음 발송일(토요일·휴무일 제외). 다르면 달력을 눌러 바꾸세요</div></div>
       </div>
-      <button class="btn-primary" id="ivt-qty-start" style="width:100%; font-size:14px; padding:10px;"><i data-ic=package></i> 중간발주 집계하기 (3채널)</button>
-      <div style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:var(--text-mid,#667085);">
+      <button class="btn-primary" id="ivt-qty-start" style="width:100%; font-size:var(--fs-md); padding:10px;"><i data-ic=package></i> 중간발주 집계하기 (3채널)</button>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:var(--fs-xs); color:var(--text-mid,#667085);">
         <span>조회 기간</span>
         <input type="number" id="ivt-qty-days" value="20" min="1" max="180" class="form-input" style="width:64px; padding:5px 6px; text-align:center;">
         <span>일 (네이버 최대 180 · 쿠팡은 31일·자사몰은 90일까지만 조회)</span>
       </div>
-      <div id="invoice-qty-msg" style="font-size:12px; color:var(--text-mid,#666); margin-top:6px; line-height:1.5;"></div>
+      <div id="invoice-qty-msg" style="font-size:var(--fs-xs); color:var(--text-mid,#666); margin-top:6px; line-height:1.5;"></div>
     </div>
 
     <div class="card" id="qreview-card" style="display:none;">
@@ -323,7 +321,7 @@
       <label>출고지 주소</label>
       <input type="text" id="invoice-sender-address" class="form-input" value="제주특별자치도 제주시 연삼로 1066-31, 제주아꼼이네" style="width:100%;">
     </div>
-    <p style="font-size:12px; color:#888; margin-top:4px;">* 보내는사람 = 구매자명(제주아꼼이네) / 보내는사람연락처 = 구매자연락처 (자동 변환)</p>
+    <p style="font-size:var(--fs-xs); color:#888; margin-top:4px;">* 보내는사람 = 구매자명(제주아꼼이네) / 보내는사람연락처 = 구매자연락처 (자동 변환)</p>
     <div style="display:none;"><div id="invoice-catalog-list"></div><div id="invoice-success-msg"></div></div>
   </div>
 
@@ -332,17 +330,17 @@
       <div class="channel-label channel-smart">스마트스토어</div>
       <div class="invoice-upload-area" id="area-naver">
         <div class="upload-icon"><i data-ic=file></i></div>
-        <p>네이버 「전체주문발주발송관리」 엑셀을 <strong>드래그</strong>하거나 <strong>클릭</strong>하여 업로드<br><span style="font-size:11.5px;color:#888;">(비밀번호 걸린 파일도 그대로 — 자동 해제)</span></p>
+        <p>네이버 「전체주문발주발송관리」 엑셀을 <strong>드래그</strong>하거나 <strong>클릭</strong>하여 업로드<br><span style="font-size:var(--fs-xs);color:#888;">(비밀번호 걸린 파일도 그대로 — 자동 해제)</span></p>
         <div class="invoice-file-name" id="fname-naver"></div>
       </div>
       <input type="file" id="file-naver" accept=".xlsx,.xls" hidden>
-      <button class="btn-primary" id="btn-naver" style="width:100%; margin-top:8px; font-size:13px; padding:8px;"><i data-ic=link></i> 네이버 배송준비 전체 불러오기 (v2)</button>
-      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:12px; color:var(--text-mid,#666);">
+      <button class="btn-primary" id="btn-naver" style="width:100%; margin-top:8px; font-size:var(--fs-sm); padding:8px;"><i data-ic=link></i> 네이버 배송준비 전체 불러오기 (v2)</button>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:var(--fs-xs); color:var(--text-mid,#666);">
         <span>조회 기간</span>
         <input type="number" id="days-naver" value="20" min="1" max="180" style="width:56px; padding:4px 6px; text-align:center; border:1px solid var(--line,#ddd); border-radius:6px;">
         <span>일 (결제일 기준·최대 180)</span>
       </div>
-      <div id="msg-naver" style="font-size:12px; color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
+      <div id="msg-naver" style="font-size:var(--fs-xs); color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
     </div>
 
     <div class="card invoice-upload-card">
@@ -353,13 +351,13 @@
         <div class="invoice-file-name" id="fname-cafe24"></div>
       </div>
       <input type="file" id="file-cafe24" accept=".xlsx,.xls" hidden>
-      <button class="btn-primary" id="btn-cafe24" style="width:100%; margin-top:8px; font-size:13px; padding:8px;"><i data-ic=house></i> 자사몰 자동 불러오기(배송준비중)</button>
-      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:12px; color:var(--text-mid,#666);">
+      <button class="btn-primary" id="btn-cafe24" style="width:100%; margin-top:8px; font-size:var(--fs-sm); padding:8px;"><i data-ic=house></i> 자사몰 자동 불러오기(배송준비중)</button>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:var(--fs-xs); color:var(--text-mid,#666);">
         <span>조회 기간</span>
         <input type="number" id="days-cafe24" value="20" min="1" max="90" style="width:56px; padding:4px 6px; text-align:center; border:1px solid var(--line,#ddd); border-radius:6px;">
         <span>일 (최대 90)</span>
       </div>
-      <div id="msg-cafe24" style="font-size:12px; color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
+      <div id="msg-cafe24" style="font-size:var(--fs-xs); color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
     </div>
 
     <div class="card invoice-upload-card">
@@ -370,18 +368,18 @@
         <div class="invoice-file-name" id="fname-coupang"></div>
       </div>
       <input type="file" id="file-coupang" accept=".xlsx,.xls" hidden>
-      <button class="btn-primary" id="btn-coupang" style="width:100%; margin-top:8px; font-size:13px; padding:8px;"><i data-ic=cart></i> 쿠팡 자동 불러오기(상품준비중)</button>
-      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:12px; color:var(--text-mid,#666);">
+      <button class="btn-primary" id="btn-coupang" style="width:100%; margin-top:8px; font-size:var(--fs-sm); padding:8px;"><i data-ic=cart></i> 쿠팡 자동 불러오기(상품준비중)</button>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:5px; font-size:var(--fs-xs); color:var(--text-mid,#666);">
         <span>조회 기간</span>
         <input type="number" id="days-coupang" value="20" min="1" max="31" style="width:56px; padding:4px 6px; text-align:center; border:1px solid var(--line,#ddd); border-radius:6px;">
         <span>일 (최대 31)</span>
       </div>
-      <div id="msg-coupang" style="font-size:12px; color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
+      <div id="msg-coupang" style="font-size:var(--fs-xs); color:var(--text-mid,#666); margin-top:5px; line-height:1.5;"></div>
     </div>
   </div>
 
   <div class="card">
-    <h2>개별발송 처리 · 지정 발송일 <span style="font-size:12px; font-weight:500; color:#888;">— 매일 정리하는 파일(요청일자 · 번호 · 비고 · 플랫폼) 줄을 그대로 붙여넣고 [저장하기] · 이번 변환에만 적용</span></h2>
+    <h2>개별발송 처리 · 지정 발송일 <span style="font-size:var(--fs-xs); font-weight:500; color:#888;">— 매일 정리하는 파일(요청일자 · 번호 · 비고 · 플랫폼) 줄을 그대로 붙여넣고 [저장하기] · 이번 변환에만 적용</span></h2>
     <div class="ivt-ship"><span class="lbl"><i data-ic=calendar></i> 기준 발송일</span><input type="text" id="ship-date" class="form-input akm-date" readonly autocomplete="off" value="불러오는 중…" data-iso=""><span class="ivt-note" id="ship-note" style="margin:0;"></span></div>
     <div class="ivt-lines">
       <textarea id="ln-all" class="form-input" placeholder="9/20/26&#9;010-0000-0000&#9;입력o삭제x 2건&#9;네이버&#10;9/20/26&#9;010-0000-0000&#9;자사몰!! 입력o삭제X&#9;자사몰&#10;9/21/26&#9;010-0000-0000&#9;&#9;네이버&#10;(정리 파일에서 줄을 그대로 복사 — 요청일자 · 전화번호/상품주문번호 · 비고 · 플랫폼. 플랫폼 칸으로 네이버·자사몰·쿠팡 자동 구분)"></textarea>
@@ -393,7 +391,7 @@
       <div class="rule"><span class="tag ok">그날 발송</span><div>요청일자 = 기준 발송일 + 비고 없음·「메모무시」·「2건」 → 시트1 포함. 손님 배송메모(「22일」 등)는 무시하고 <b>시트1 배송메모를 비움</b></div></div>
       <div class="rule"><span class="tag excl">제외</span><div>요청일자가 기준 발송일보다 <b>뒤</b> → 시트1·시트2 모두 빠짐(그날 안 나감)</div></div>
       <div class="rule"><span class="tag review">확인필요</span><div>지난 날짜 · 날짜 없음 · 「n건 중 1건」(수취인 이름 없음) → 자동 적용 없이 아래 검토 목록에서 직접 결정</div></div>
-      <div class="rule"><span class="tag etc">그 외</span><div>「7건 중 1건(수취인 홍길동 만)」 = 그 수취인 건만 적용 · 플랫폼 칸(네이버·자사몰·쿠팡)으로 채널 구분, 비어 있으면 네이버 · 번호는 자동 하이픈 · 비고 「2건」과 실제 건수가 다르면 ⚠️ 경고</div></div>
+      <div class="rule"><span class="tag etc">그 외</span><div>「7건 중 1건(수취인 홍길동 만)」 = 그 수취인 건만 적용 · 플랫폼 칸(네이버·자사몰·쿠팡)으로 채널 구분, 비어 있으면 네이버 · 번호는 자동 하이픈 · 비고 「2건」과 실제 건수가 다르면 ⚠ 경고</div></div>
     </div>
   </div>
 
@@ -411,7 +409,7 @@
   </div>
 
   <div class="card">
-    <button class="btn-primary" id="btn-download" disabled style="width:100%; padding:14px; font-size:15px;"><i data-ic=package></i> 통합 변환 및 다운로드 (시트1 택배사 양식 · 시트2 네이버 원본 양식)</button>
+    <button class="btn-primary" id="btn-download" disabled style="width:100%; padding:14px; font-size:var(--fs-lg);"><i data-ic=package></i> 통합 변환 및 다운로드 (시트1 택배사 양식 · 시트2 네이버 원본 양식)</button>
     <div class="ivt-note" id="msg-dl" style="text-align:center;"></div>
     <div class="ivt-rules" id="sender-rules">
       <div class="rule"><span class="tag sender"><i data-ic=mail></i> 보내는이</span><div>배송메모에 「보내는이 ○○○ 변경」·「○○○ 드림」처럼 <b>확실한 요청</b>만 시트1 보내는사람을 <b>「○○○ 드림」</b>으로 바꿉니다(번호가 같이 있으면 연락처도). <b>배송메모는 그대로</b> 두고 그 칸을 <b>연파랑</b>으로 표시 — 확인 후 앞부분만 지우세요.</div></div>
@@ -425,6 +423,6 @@
 </div>
 <script>if (/[?&]embed=1/.test(location.search)) { document.body.classList.add('embed'); document.documentElement.classList.add('embed-root'); }</script>
 <script src="/invoice-sender.js?v=3"></script>
-<script src="/invoice-v2.js?v=33"></script>
+<script src="/invoice-v2.js?v=34"></script>
 </body>
 </html>

@@ -26,7 +26,7 @@
     // 검토 목록용 넓은 날짜 표현(현행 시트1 빨간 표시 규칙 + 점 날짜·명절 전) — 해석기가 null인데 이 표현이 있으면 「확인필요」
     const BROAD = /다음\s*주|다음\s*날|내일|모레|글피|\d+\s*일|\d+\s*월|\d+\s*\/\s*\d+|\d{1,2}\s*\.\s*\d{1,2}|월요|화요|수요|목요|금요|토요|일요|주말|평일|다다음|이번\s*주|일주일|이후|이전|전에|추석\s*전|명절\s*전|연휴\s*전|까지|늦게|천천히|나중/;
     const CH = ['naver', 'cafe24', 'coupang'];
-    const CH_LABEL = { naver: '🛒 네이버', cafe24: '🏠 자사몰', coupang: '🛍️ 쿠팡' };
+    const CH_LABEL = { naver: '네이버', cafe24: '자사몰', coupang: '쿠팡' };
     const PLACEHOLDER = new Set(['01000000000', '0000000000', '00000000000']);   // 네이버 선물하기 등 번호 비공개 주문의 자리표시 번호 — 실데이터에 존재(9/18 1건) → 어떤 칸에 적혀도 매칭 금지
     const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const isoOf = (y, m, d) => { const dt = new Date(Date.UTC(y, m - 1, d)); return isNaN(dt) || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d ? null : dt.toISOString().slice(0, 10); };
@@ -56,7 +56,7 @@
     const rawOf = (ctx, e) => e.ch === 'naver' ? ctx.naver.rows[e.i] : ctx[e.ch][e.i];
     // #1197 네이버 직영몰(두 번째 네이버 스토어) 주문 = 서버가 행에 _store:'biz' 를 실음 · 채널 키는 'naver' 그대로(매칭·집계·양식 무변) · 사람이 보는 판매처 글만 가름
     const isBiz = (ctx, e) => { const r = e && e.ch === 'naver' && ctx && ctx.naver && ctx.naver.rows ? ctx.naver.rows[e.i] : null; return !!(r && r._store === 'biz'); };
-    const chLab = (ctx, e) => isBiz(ctx, e) ? '🛒 네이버 직영몰' : CH_LABEL[e.ch];
+    const chLab = (ctx, e) => isBiz(ctx, e) ? '네이버 직영몰' : CH_LABEL[e.ch];
     const bizNote = rows => { const n = (rows || []).filter(x => x && x._store === 'biz').length; return n ? `(직영몰 ${n}건 포함)` : ''; };
     const telOf = (ctx, e) => { const raw = rawOf(ctx, e) || {}; return String(e.conv['구매자연락처'] || raw['구매자연락처'] || raw['주문자 휴대전화'] || raw['구매자전화번호'] || '').replace(/\D/g, ''); };
     const idsOf = (ctx, e) => { const raw = rawOf(ctx, e) || {}; return [raw._orderId, raw._pid, raw['주문번호'], raw['상품주문번호'], raw._x && raw._x.orderId, raw._x && raw._x.productOrderId].filter(Boolean).map(String); };
@@ -249,7 +249,7 @@
         });
     }
     // 저장 결과 표(알림 발송 이력 표와 같은 짜임: 플랫폼 · 요청날짜 · 구매자 · 품목 · 수량 · 수신 · 판정 · 처리) — 주문 1건당 1행, 주문 없는 줄은 1행
-    const chPill = (ch, biz) => { const m = biz ? ['🛒 네이버 직영몰', '#E8F8EF', '#1E8E4E'] : { cafe24: ['🏠 자사몰', '#EEF2FF', '#4F46E5'], coupang: ['🛍️ 쿠팡', '#FDF3E2', '#B26A00'], naver: ['🛒 네이버', '#E8F8EF', '#1E8E4E'] }[ch] || ['?', '#F2F4F7', '#667085']; return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:11px; white-space:nowrap;">${m[0]}</span>`; };
+    const chPill = (ch, biz) => { const m = biz ? ['네이버 직영몰', '#E8F8EF', '#1E8E4E'] : { cafe24: ['자사몰', '#EEF2FF', '#4F46E5'], coupang: ['쿠팡', '#FDF3E2', '#B26A00'], naver: ['네이버', '#E8F8EF', '#1E8E4E'] }[ch] || ['?', '#F2F4F7', '#667085']; return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:var(--fs-xs); white-space:nowrap;">${m[0]}</span>`; };
     const WD = ['일', '월', '화', '수', '목', '금', '토'];
     const dateLabel = iso => iso ? `${mdLabel(iso)} (${WD[new Date(iso + 'T00:00:00Z').getUTCDay()]})` : '—';
     const pillOk = '<span class="pill pill-ok"><i data-ic=check></i> 확인완료</span>', pillNone = '<span class="pill pill-off"><i data-ic=x></i> 주문 없음</span>', pillWarn = '<span class="pill pill-wait"><i data-ic=warn></i> 확인필요</span>';
@@ -299,13 +299,13 @@
         ed.classList.remove('stale'); fitEditor(ctx);
         const n = ta.value ? ta.value.split('\n').length : 0, marks = new Array(n).fill(null); const cnt = { ok: 0, warn: 0, none: 0, wait: 0 };
         all.forEach(l => { const st = lineStatus(l, ctx); cnt[st.k]++; l._st = st; if (l.srcLine != null && l.srcLine < n) marks[l.srcLine] = st; });
-        gut.innerHTML = marks.map((st, i) => st ? `<div class="m ${st.k}" data-i="${i}" title="${aoEsc(st.tip || '')}"><span>${st.k === 'ok' ? '✅' : st.k === 'warn' ? '⚠️' : st.k === 'none' ? '❌' : '·'} ${aoEsc(st.t)}</span></div>` : '<div class="m"></div>').join('');
+        gut.innerHTML = marks.map((st, i) => st ? `<div class="m ${st.k}" data-i="${i}" title="${aoEsc(st.tip || '')}"><span>${st.k === 'ok' ? '✓' : st.k === 'warn' ? '⚠' : st.k === 'none' ? '✕' : '·'} ${aoEsc(st.t)}</span></div>` : '<div class="m"></div>').join('');
         gut.scrollTop = ta.scrollTop;
         if (ctx.savedNote) ctx.savedNote.style.display = all.length ? 'none' : '';
         if (!all.length) { bar.innerHTML = ''; return; }
         const orders = all.reduce((s2, l) => s2 + (l.hits || 0), 0);
         const chip = (k, label) => `<button type="button" class="${k}${cnt[k] ? '' : ' zero'}" data-k="${k}" ${cnt[k] ? '' : 'disabled'} title="${cnt[k] ? '누르면 해당 줄로 이동' : ''}">${label} <b>${cnt[k]}</b>줄</button>`;
-        bar.innerHTML = (cnt.wait ? `<button type="button" class="zero" disabled>· 불러오기 전 <b>${cnt.wait}</b>줄</button>` : chip('warn', '⚠️ 확인필요') + chip('none', '❌ 주문 없음') + chip('ok', '✅ 확인완료'))
+        bar.innerHTML = (cnt.wait ? `<button type="button" class="zero" disabled>· 불러오기 전 <b>${cnt.wait}</b>줄</button>` : chip('warn', '⚠ 확인필요') + chip('none', '✕ 주문 없음') + chip('ok', '✓ 확인완료'))
             + `<span class="meta">${cnt.wait ? '주문을 불러오면 자동 적용' : `주문 ${orders}건 · 기준일 ${mdLabel(ctx.today || kstToday())}`}</span><span class="stale-note" style="display:none;">내용이 바뀌었어요 — [저장하기]를 다시 눌러 주세요</span>`;
         bar.querySelectorAll('button[data-k]').forEach(b => b.addEventListener('click', () => jumpLine(ctx, b.dataset.k)));
     }
@@ -338,7 +338,7 @@
         const okL = all.filter(l => !l.bad && l.hits && l.hitRows.every(e => e.req !== l || !['past', 'nodate', 'partial'].includes(e.reqKind))).length;
         const warnL = all.filter(l => l.bad || (l.hits && l.hitRows.some(e => e.req === l && ['past', 'nodate', 'partial'].includes(e.reqKind)))).length;
         const noneL = all.filter(l => !l.bad && !l.hits).length;
-        el.innerHTML = `<div class="sum">저장 <b>${all.length}</b>줄 → ✅ 확인완료 <b>${okL}</b>줄(주문 ${all.reduce((s, l) => s + (l.hits || 0), 0)}건) · ⚠️ 확인필요 <b>${warnL}</b>줄 · ❌ 주문 없음 <b>${noneL}</b>줄 · 기준일 ${today}</div>`
+        el.innerHTML = `<div class="sum">저장 <b>${all.length}</b>줄 → ✓ 확인완료 <b>${okL}</b>줄(주문 ${all.reduce((s, l) => s + (l.hits || 0), 0)}건) · ⚠ 확인필요 <b>${warnL}</b>줄 · ✕ 주문 없음 <b>${noneL}</b>줄 · 기준일 ${today}</div>`
             + `<div class="table-scroll-wrapper ivt"><table class="data-table"><thead><tr><th>플랫폼</th><th>요청날짜</th><th>구매자</th><th>품목</th><th>수량</th><th>수신</th><th>판정</th><th>처리</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
     }
     // 상태 칸(#452-y 대표): 1차 = 포함/제외 — 중간발주 「집계 포함」(파랑)·「집계 미포함(이유)」 / 송장변환 「송장 포함」·「송장 제외(이유)」 · 2차 = 확인필요류 보조 표시
@@ -407,8 +407,8 @@
         }));
     }
     function dateGuard(ctx, msgId) {   // 페이지를 전날부터 열어 두면 기준 발송일 계산이 낡는다 → 다운로드·집계 전에 막고 다시 불러오게
-        if (ctx.fetchedOn && ctx.fetchedOn !== kstToday()) { $(msgId).textContent = `⚠️ ${ctx.fetchedOn}에 불러온 화면이에요(기준 발송일 ${ctx.shipDate}). 새로고침 후 주문을 다시 불러와 검토해주세요.`; return false; }
-        if (ctx.shipDate && ctx.shipDate < kstToday()) { $(msgId).textContent = `⚠️ 기준 발송일(${ctx.shipDate})이 이미 지났어요. 기준 발송일을 다시 골라주세요.`; return false; }
+        if (ctx.fetchedOn && ctx.fetchedOn !== kstToday()) { $(msgId).textContent = `⚠ ${ctx.fetchedOn}에 불러온 화면이에요(기준 발송일 ${ctx.shipDate}). 새로고침 후 주문을 다시 불러와 검토해주세요.`; return false; }
+        if (ctx.shipDate && ctx.shipDate < kstToday()) { $(msgId).textContent = `⚠ 기준 발송일(${ctx.shipDate})이 이미 지났어요. 기준 발송일을 다시 골라주세요.`; return false; }
         return true;
     }
     // 네이버 다운로드 파일은 비밀번호(대표: 다운로드 시 입력)로 잠겨 있을 수 있다 — CFB 서명이면 서버(/api/invoice/decrypt)로 자동 해제
@@ -445,8 +445,8 @@
         const t0 = Date.now();
         const draw = () => {
             const s = Math.round((Date.now() - t0) / 1000); const pct = Math.min(95, Math.round((s / Math.max(estSec, 3)) * 100));
-            el.innerHTML = `<div style="font-size:13px;color:#e67700;font-weight:600;"><i data-ic=hourglass></i> ${label} <strong>${pct}%</strong> <span style="color:#999;font-weight:400;">(${s}초 경과)</span></div><div style="height:10px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#F5C800,#e67700);transition:width .5s ease;"></div></div>`
-                + (extraFn ? `<div style="font-size:12px;color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '') + `<div style="font-size:11px;color:#999;margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
+            el.innerHTML = `<div style="font-size:var(--fs-sm);color:#e67700;font-weight:600;"><i data-ic=hourglass></i> ${label} <strong>${pct}%</strong> <span style="color:#999;font-weight:400;">(${s}초 경과)</span></div><div style="height:10px;background:#eee;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#F5C800,#e67700);transition:width .5s ease;"></div></div>`
+                + (extraFn ? `<div style="font-size:var(--fs-xs);color:var(--text-mid,#667085);margin-top:4px;">${extraFn(s)}</div>` : '') + `<div style="font-size:var(--fs-xs);color:#999;margin-top:2px;">잠시만요 — 완료되면 여기 바로 표시됩니다 (나가지 않으셔도 돼요)</div>`;
         };
         draw(); const iv = setInterval(draw, 1000); return () => clearInterval(iv);
     }
@@ -456,9 +456,9 @@
         try {
             await P.aoLoadInvoicePricing();   // #440 동일: 클릭마다 단가표 품목명 새로 읽기(주중 이름 변경·주 바뀜)
             const r = await fetchChannel('naver', d); stop();
-            if (!r.ok) { setMsg('naver', '⚠️ ' + aoEsc(r.message || '불러오기 실패')); return; }
-            C.naver = { src: 'api', rows: r.rows || [] }; markArea('naver', `🛰️ 네이버 배송준비 ${r.count}건${bizNote(r.rows)}`);
-            setMsg('naver', `✅ 배송준비 <b>${r.count}건</b>${bizNote(r.rows)} 불러왔습니다.${r.partial_adjusted ? ` · 부분취소 수량 반영 ${r.partial_adjusted}건` : ''}`);
+            if (!r.ok) { setMsg('naver', '⚠ ' + aoEsc(r.message || '불러오기 실패')); return; }
+            C.naver = { src: 'api', rows: r.rows || [] }; markArea('naver', `네이버 배송준비 ${r.count}건${bizNote(r.rows)}`);
+            setMsg('naver', `✓ 배송준비 <b>${r.count}건</b>${bizNote(r.rows)} 불러왔습니다.${r.partial_adjusted ? ` · 부분취소 수량 반영 ${r.partial_adjusted}건` : ''}`);
             await refreshC('naver');
         } finally { stop(); btn.disabled = false; }
     }
@@ -468,8 +468,8 @@
         try {
             await P.aoLoadInvoicePricing();
             const r = await fetchChannel(ch, days(ch)); stop();
-            if (!r.ok) { setMsg(ch, '⚠️ ' + aoEsc(r.message || '불러오기 실패')); return; }
-            C[ch] = r.rows || []; markArea(ch, `${CH_LABEL[ch]} ${r.count}건`); setMsg(ch, `✅ <b>${r.count}건</b> 불러왔습니다.${r.partial_adjusted ? ` · 부분취소 수량 반영 ${r.partial_adjusted}건` : ''}`);
+            if (!r.ok) { setMsg(ch, '⚠ ' + aoEsc(r.message || '불러오기 실패')); return; }
+            C[ch] = r.rows || []; markArea(ch, `${CH_LABEL[ch]} ${r.count}건`); setMsg(ch, `✓ <b>${r.count}건</b> 불러왔습니다.${r.partial_adjusted ? ` · 부분취소 수량 반영 ${r.partial_adjusted}건` : ''}`);
             if (ch === 'coupang') C.coupangLoadedAt = new Date().toISOString();   // 변환 직전 취소 재확인 기준 시각(구버전 Task 4와 동일)
             await refreshC(ch);
         } finally { stop(); btn.disabled = false; }
@@ -488,9 +488,9 @@
             const newIdx = new Map(keep.map((row, i) => [row, i]));   // 남은 쿠팡 행의 검토 결정(체크 등)은 새 위치로 옮겨 보존
             C.merged = C.merged.filter(e => e.ch !== 'coupang' || newIdx.has(C.coupang[e.i])).map(e => (e.ch === 'coupang' ? Object.assign(e, { i: newIdx.get(C.coupang[e.i]) }) : e));
             C.coupang = keep; rebuild(C); readLines(C); applyLines(C, false); render(C);
-            setMsg('coupang', `🛡️ 변환 직전 재확인: 쿠팡 취소 요청 <b>${removed}건</b>을 자동 제외했습니다.`);
+            setMsg('coupang', `변환 직전 재확인: 쿠팡 취소 요청 <b>${removed}건</b>을 자동 제외했습니다.`);
             return removed;
-        } catch (e) { setMsg('coupang', `⚠️ 쿠팡 취소 재확인 실패(${aoEsc(String(e.message || e))}) — 변환은 진행합니다. Wing에서 취소 여부를 확인해주세요.`); return 0; }
+        } catch (e) { setMsg('coupang', `⚠ 쿠팡 취소 재확인 실패(${aoEsc(String(e.message || e))}) — 변환은 진행합니다. Wing에서 취소 여부를 확인해주세요.`); return 0; }
     }
     async function loadFile(ch, file) {
         $('area-' + ch).classList.add('decrypting');
@@ -499,10 +499,10 @@
         if (ch === 'naver') {
             const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
             const hdrIdx = aoa.findIndex(r => Array.isArray(r) && r.includes('상품주문번호'));
-            if (hdrIdx < 0) { setMsg('naver', '⚠️ 네이버 발주발송관리 파일이 아닙니다(상품주문번호 헤더 없음)'); return; }
+            if (hdrIdx < 0) { setMsg('naver', '⚠ 네이버 발주발송관리 파일이 아닙니다(상품주문번호 헤더 없음)'); return; }
             const rows = rowsFromSheet(ws, hdrIdx);
-            C.naver = { src: 'file', rows, ws, hdrIdx, fileName: file.name }; markArea('naver', file.name); setMsg('naver', `✅ 주문 <b>${rows.length}건</b>${decrypted ? ' · 🔐 비밀번호 자동 해제' : ''}`);
-        } else { const rows = rowsFromSheet(ws, 0); C[ch] = rows; markArea(ch, file.name); setMsg(ch, `✅ <b>${rows.length}건</b>`); }
+            C.naver = { src: 'file', rows, ws, hdrIdx, fileName: file.name }; markArea('naver', file.name); setMsg('naver', `✓ 주문 <b>${rows.length}건</b>${decrypted ? ' · 비밀번호 자동 해제' : ''}`);
+        } else { const rows = rowsFromSheet(ws, 0); C[ch] = rows; markArea(ch, file.name); setMsg(ch, `✓ <b>${rows.length}건</b>`); }
         await refreshC(ch);
     }
     function resetC() {
@@ -587,7 +587,7 @@
         if (C.naver) { s2 = buildSheet2(list); XLSX.utils.book_append_sheet(captured.wb, s2.ws, '발주발송관리'); sb = buildSheet2(list, true); if (sb.count + sb.indiv) XLSX.utils.book_append_sheet(captured.wb, sb.ws, '직영몰 발주발송관리'); else sb = null; }   // #1197 직영몰 행이 있을 때만 같은 양식 시트 하나 더
         const name = captured.name.replace(/\.xlsx$/i, '') + '_v2.xlsx';
         origWrite(captured.wb, name);
-        $('msg-dl').textContent = `${name} — 기준 발송일 ${mdLabel(C.shipDate)} · 시트1 ${list.length}건${memoCleared ? `(요청 줄로 발송 확정한 ${memoCleared}건은 배송메모 비움)` : ''}${window.IvtSender ? '' : ' · ⚠️ 보내는이 판정기를 불러오지 못해 보내는이 변경 0건 — 새로고침 후 다시 받아 주세요'}${marked.sender ? ` · ✉ 보내는이 변경 ${marked.sender}건(연파랑 — 메모 확인 후 지우기)` : ''}${marked.amb ? ` · ✉ 보내는이 확인 ${marked.amb}건(연노랑 — 자동 변경 안 함)` : ''}${marked.size ? ` · 사이즈 요청 ${marked.size}건(연주황)` : ''}${s2 ? ` · 시트2 ${s2.count + s2.indiv}건(개별발송 ${s2.indiv}건 노란 표시)` : ''}${sb ? ` · 직영몰 시트 ${sb.count + sb.indiv}건` : ''}${cpRemoved ? ` · 🛡️ 쿠팡 취소 ${cpRemoved}건 자동 제외` : ''}`;
+        $('msg-dl').textContent = `${name} — 기준 발송일 ${mdLabel(C.shipDate)} · 시트1 ${list.length}건${memoCleared ? `(요청 줄로 발송 확정한 ${memoCleared}건은 배송메모 비움)` : ''}${window.IvtSender ? '' : ' · ⚠ 보내는이 판정기를 불러오지 못해 보내는이 변경 0건 — 새로고침 후 다시 받아 주세요'}${marked.sender ? ` · ✉ 보내는이 변경 ${marked.sender}건(연파랑 — 메모 확인 후 지우기)` : ''}${marked.amb ? ` · ✉ 보내는이 확인 ${marked.amb}건(연노랑 — 자동 변경 안 함)` : ''}${marked.size ? ` · 사이즈 요청 ${marked.size}건(연주황)` : ''}${s2 ? ` · 시트2 ${s2.count + s2.indiv}건(개별발송 ${s2.indiv}건 노란 표시)` : ''}${sb ? ` · 직영몰 시트 ${sb.count + sb.indiv}건` : ''}${cpRemoved ? ` · 쿠팡 취소 ${cpRemoved}건 자동 제외` : ''}`;
         return captured.wb;
     }
 
@@ -608,26 +608,26 @@
         const { rows, skipped } = qtyRows();
         P.setQtyRows(rows);
         $('invoice-qty-result').style.display = '';
-        $('invoice-qty-msg').innerHTML = `✅ 배송준비 <b>${rows.length}건</b> 집계 — 제외 체크된 지정일 요청 <b>${skipped.n}건(수량 ${skipped.qty})</b>은 뺐습니다. 아래 검토 목록에서 체크를 바꾸면 수량이 바로 다시 계산됩니다. (기준일 ${Q.today || kstToday()})`;
+        $('invoice-qty-msg').innerHTML = `✓ 배송준비 <b>${rows.length}건</b> 집계 — 제외 체크된 지정일 요청 <b>${skipped.n}건(수량 ${skipped.qty})</b>은 뺐습니다. 아래 검토 목록에서 체크를 바꾸면 수량이 바로 다시 계산됩니다. (기준일 ${Q.today || kstToday()})`;
     }
     async function runQty() {
         const btn = $('ivt-qty-start'); btn.disabled = true;
         const d = Math.min(Math.max(parseInt($('ivt-qty-days').value) || 20, 1), 180);
-        const chState = { nv: '⏳ 조회 중', cp: '⏳ 조회 중', cf: '⏳ 조회 중' };   // 구버전과 같은 채널별 진행 표시
-        const stop = progressTicker($('invoice-qty-msg'), d * 1.3 + 10, `3채널 배송준비 조회 중... (최근 ${d}일)`, () => `🛰️ 네이버: ${chState.nv} · 🛒 쿠팡: ${chState.cp} · 🏠 자사몰: ${chState.cf}`);
-        const track = (p, key) => p.then(v => { chState[key] = (v && v.ok) ? `✅ ${v.count || 0}건` : '⚠️ 실패'; return v; }, e => { chState[key] = '⚠️ 실패'; throw e; });
+        const chState = { nv: '조회 중', cp: '조회 중', cf: '조회 중' };   // 구버전과 같은 채널별 진행 표시
+        const stop = progressTicker($('invoice-qty-msg'), d * 1.3 + 10, `3채널 배송준비 조회 중... (최근 ${d}일)`, () => `네이버: ${chState.nv} · 쿠팡: ${chState.cp} · 자사몰: ${chState.cf}`);
+        const track = (p, key) => p.then(v => { chState[key] = (v && v.ok) ? `✓ ${v.count || 0}건` : '⚠ 실패'; return v; }, e => { chState[key] = '⚠ 실패'; throw e; });
         try {
             await P.aoLoadInvoicePricing();   // #440 동일
             const [nv, cp, cf] = await Promise.allSettled([track(fetchChannel('naver', d), 'nv'), track(fetchChannel('coupang', d), 'cp'), track(fetchChannel('cafe24', d), 'cf')]);
-            stop(); $('invoice-qty-msg').innerHTML = '🔄 <b>2/2 변환·합산 중...</b>';
+            stop(); $('invoice-qty-msg').innerHTML = '<b>2/2 변환·합산 중...</b>';
             const val = rv => rv.status === 'fulfilled' && rv.value && rv.value.ok ? rv.value : { ok: false, message: rv.status === 'fulfilled' ? (rv.value && rv.value.message) || '불러오기 실패' : (rv.reason && rv.reason.message) || String(rv.reason) };
             const N = val(nv), P2 = val(cp), F = val(cf);
-            if (!N.ok && !P2.ok && !F.ok) { $('invoice-qty-msg').textContent = `⚠️ 3채널 모두 실패 — 네이버: ${N.message} / 쿠팡: ${P2.message} / 자사몰: ${F.message}`; return; }
+            if (!N.ok && !P2.ok && !F.ok) { $('invoice-qty-msg').textContent = `⚠ 3채널 모두 실패 — 네이버: ${N.message} / 쿠팡: ${P2.message} / 자사몰: ${F.message}`; return; }
             Q.naver = N.ok ? { src: 'api', rows: N.rows || [] } : null; Q.coupang = P2.ok ? (P2.rows || []) : []; Q.cafe24 = F.ok ? (F.rows || []) : []; Q.merged = [];
             await refreshQ();
             const fail = [!N.ok && `네이버: ${aoEsc(N.message)}`, !P2.ok && `쿠팡: ${aoEsc(P2.message)}`, !F.ok && `자사몰: ${aoEsc(F.message)}`].filter(Boolean).join(' / ');
             if (fail) $('invoice-qty-msg').innerHTML += `<br><span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패 채널 제외하고 집계됨 — ${fail}</span>`;
-        } catch (e) { $('invoice-qty-msg').textContent = '⚠️ ' + e.message; }
+        } catch (e) { $('invoice-qty-msg').textContent = '⚠ ' + e.message; }
         finally { stop(); btn.disabled = false; }
     }
     async function refreshQ() {
@@ -654,12 +654,12 @@
     // ── 이벤트 ───────────────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', async () => {
         if (!localStorage.getItem('jwt_token')) $('login-gate').style.display = '';
-        try { await loadProd(); } catch (e) { setMsg('naver', '⚠️ ' + aoEsc(e.message)); return; }
-        $('btn-naver').addEventListener('click', () => loadNaverApi().catch(e => setMsg('naver', '⚠️ ' + aoEsc(e.message))));
-        $('btn-cafe24').addEventListener('click', () => loadOther('cafe24').catch(e => setMsg('cafe24', '⚠️ ' + aoEsc(e.message))));
-        $('btn-coupang').addEventListener('click', () => loadOther('coupang').catch(e => setMsg('coupang', '⚠️ ' + aoEsc(e.message))));
+        try { await loadProd(); } catch (e) { setMsg('naver', '⚠ ' + aoEsc(e.message)); return; }
+        $('btn-naver').addEventListener('click', () => loadNaverApi().catch(e => setMsg('naver', '⚠ ' + aoEsc(e.message))));
+        $('btn-cafe24').addEventListener('click', () => loadOther('cafe24').catch(e => setMsg('cafe24', '⚠ ' + aoEsc(e.message))));
+        $('btn-coupang').addEventListener('click', () => loadOther('coupang').catch(e => setMsg('coupang', '⚠ ' + aoEsc(e.message))));
         $('btn-reset').addEventListener('click', () => { if (!C.merged.length && !$('ln-all').value.trim()) return resetC(); if (confirm('불러온 주문과 저장한 줄을 전부 지웁니다. 초기화할까요?')) resetC(); });   // 실수 방지 확인창(#452-v)
-        $('btn-download').addEventListener('click', async () => { const b = $('btn-download'); b.disabled = true; try { await download(); } catch (e) { $('msg-dl').textContent = '⚠️ ' + e.message; } finally { b.disabled = !C.merged.length; } });
+        $('btn-download').addEventListener('click', async () => { const b = $('btn-download'); b.disabled = true; try { await download(); } catch (e) { $('msg-dl').textContent = '⚠ ' + e.message; } finally { b.disabled = !C.merged.length; } });
         $('save-all').addEventListener('click', () => saveLines(C));
         $('qsave-all').addEventListener('click', () => saveLines(Q));
         $('ship-date').addEventListener('click', () => ShipCal.open(C));
@@ -669,8 +669,8 @@
             area.addEventListener('click', () => input.click());
             area.addEventListener('dragover', ev => { ev.preventDefault(); area.classList.add('dragover'); });
             area.addEventListener('dragleave', () => area.classList.remove('dragover'));
-            area.addEventListener('drop', ev => { ev.preventDefault(); area.classList.remove('dragover'); const f = ev.dataTransfer.files[0]; if (f) loadFile(ch, f).catch(e => setMsg(ch, '⚠️ ' + aoEsc(e.message))); });
-            input.addEventListener('change', () => { const f = input.files[0]; if (f) loadFile(ch, f).catch(e => setMsg(ch, '⚠️ ' + aoEsc(e.message))); input.value = ''; });
+            area.addEventListener('drop', ev => { ev.preventDefault(); area.classList.remove('dragover'); const f = ev.dataTransfer.files[0]; if (f) loadFile(ch, f).catch(e => setMsg(ch, '⚠ ' + aoEsc(e.message))); });
+            input.addEventListener('change', () => { const f = input.files[0]; if (f) loadFile(ch, f).catch(e => setMsg(ch, '⚠ ' + aoEsc(e.message))); input.value = ''; });
         }
         $('ivt-mode-convert').addEventListener('click', () => switchMode('convert'));
         $('ivt-mode-qty').addEventListener('click', () => switchMode('qty'));

@@ -112,7 +112,7 @@ const cnt = (s, w) => String(s).split(w).length - 1;
         ok(b.res.stores.length === 2 && b.res.stores[0].h === '스마트스토어' && b.res.stores[1].h === BIZ && /^1행/.test(b.res.stores[1].p) && b.res.stores[1].b === '직영몰 양식 저장', '파일 카드 = 「스마트스토어 n행」 + 「네이버 직영몰 1행」[직영몰 양식 저장]', b.res.stores);
         ok(b.prog.some(t => /네이버/.test(t) && t.includes(`${fx.naver.length}건(직영몰 1건)`)) && a1.prog.some(t => /네이버/.test(t) && !/직영몰/.test(t)), '진행 줄 네이버 = 「n건(직영몰 1건)」(줄 수 3 그대로)', b.prog);
         ok(b.prog.length === a1.prog.length, `진행 줄 ${b.prog.length}줄 그대로`);
-        ok(b.v2 && b.v2.ch.filter(t => t === '🛒 네이버 직영몰').length >= 1 && /직영몰 1건 포함/.test(b.v2.msg) && b.v2.ch.filter(t => t === '🛒 네이버').length === a1.v2.ch.filter(t => t === '🛒 네이버').length - b.v2.ch.filter(t => t === '🛒 네이버 직영몰').length, '송장변환 v2 = 그 주문 판매처 칸 「🛒 네이버 직영몰」 · 불러온 글 「(직영몰 1건 포함)」 · 나머지 「🛒 네이버」 그대로', b.v2 && [b.v2.msg, b.v2.ch.filter(t => /직영몰/.test(t)).length]);
+        ok(b.v2 && b.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버 직영몰').length >= 1 && /직영몰 1건 포함/.test(b.v2.msg) && b.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버').length === a1.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버').length - b.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버 직영몰').length, '송장변환 v2 = 그 주문 판매처 칸 「🛒 네이버 직영몰」 · 불러온 글 「(직영몰 1건 포함)」 · 나머지 「🛒 네이버」 그대로', b.v2 && [b.v2.msg, b.v2.ch.filter(t => /직영몰/.test(t)).length]);
         if (a1.cardText.includes(pick.o['구매자명'])) ok(b.cardText.includes(BIZ + ' · ' + pick.o['구매자명']) && cnt(b.cardText, BIZ) >= 1, '확인 카드 글 = 「네이버 직영몰 · 구매자 · …」', cnt(b.cardText, BIZ));
         else console.log('  (참고) 이 가짜 자료에서는 그 주문이 확인 카드에 안 나와 카드 글 확인은 건너뜀');
         ok(JSON.stringify(b.before.cards.map(c => [c.id, c.type])) === JSON.stringify(a1.before.cards.map(c => [c.id, c.type])), `카드 ${b.before.cards.length}장 종류·순서 = 스마트스토어만일 때와 같음(판정 무변)`);
@@ -135,7 +135,7 @@ const cnt = (s, w) => String(s).split(w).length - 1;
         ok(partnerRows(c) === partnerRows(a1), '택배사 양식 전 칸 = 스마트스토어만일 때와 같음');
         ok(cS && cS.rows.length <= 2 && cB && JSON.stringify(cB.rows) === JSON.stringify(A.store.rows), `스마트스토어 양식 0행 · 직영몰 양식 = 종전 스토어 양식과 전 칸 같음(${cB ? cB.rows.length - 2 : '?'}행)`, [cS && cS.rows.length, cB && cB.rows.length]);
         ok(won(c.res.biz) && won(c.res.biz).sum === A.settle.sum && won(c.res.biz).n === A.settle.n && won(c.res.settle) && won(c.res.settle).sum === 0, `정산예정 = 스토어 「${c.res.settle}」 · 직영몰 「${c.res.biz}」`, [c.res.settle, c.res.biz]);
-        ok(c.v2 && c.v2.ch.filter(t => t === '🛒 네이버').length === 0 && c.v2.ch.filter(t => t === '🛒 네이버 직영몰').length === a1.v2.ch.filter(t => t === '🛒 네이버').length, 'v2 판매처 칸 = 네이버 줄 전부 「🛒 네이버 직영몰」', c.v2 && c.v2.ch.length);
+        ok(c.v2 && c.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버').length === 0 && c.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버 직영몰').length === a1.v2.ch.filter(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') === '네이버').length, 'v2 판매처 칸 = 네이버 줄 전부 「🛒 네이버 직영몰」', c.v2 && c.v2.ch.length);
 
         console.log('\nⅤ 네이버 0건(직영몰도 0) = HEAD 와 같음');
         const fxD = clone(); fxD.naver = [];

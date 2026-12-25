@@ -123,7 +123,7 @@ const apiJ = async (url, method = 'GET', body) => (await fetch(BASE + url, { met
         await save('cafe24', TODAY + '\t20260918-0000099\t입력o삭제x');
         const c3 = await cnt(); ok(c3.cf === 1, '② 자사몰 주문번호로도 개별발송 지정', JSON.stringify(c3));
         await save('naver', TODAY + '\t' + sameTel + '\t입력o삭제x\n' + TODAY + '\t20260918-0000099\t입력o삭제x\t자사몰');
-        const c4 = await cnt(); ok(c4.nv === byTel[indivTels[0]].length && c4.cf === 1 && /🏠 자사몰/.test(await resTxt()) && /🛒 네이버/.test(await resTxt()), '② 플랫폼 칸 없는 줄 = 네이버 · 「자사몰」 줄 = 자사몰 — 한 칸에서 채널 자동 구분·표에 플랫폼 배지', JSON.stringify(c4));
+        const c4 = await cnt(); ok(c4.nv === byTel[indivTels[0]].length && c4.cf === 1 && /자사몰/.test(await resTxt()) && /네이버/.test(await resTxt()), '② 플랫폼 칸 없는 줄 = 네이버 · 「자사몰」 줄 = 자사몰 — 한 칸에서 채널 자동 구분·표에 플랫폼 배지', JSON.stringify(c4));
         await save('naver', '');
         await pg.evaluate(() => __ivt.setRows('cafe24', []));
         await pg.waitForFunction(n => document.querySelectorAll('#preview tbody tr').length === n, N);
