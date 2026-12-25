@@ -108,7 +108,7 @@ table {
 /* #487: 진해진 바탕 위에 바로 놓이는 보조 글자 — 대비 AA 유지(카드 안 글자는 무변경) */
 .page > p.text-muted { color: var(--text-on-page) !important; }
 .settlement-tab-bar:not(.inq-subtab-bar) > .settlement-tab:not(.active):not(:hover) { color: var(--text-on-page); }
-.settlement-tab-bar:not(.inq-subtab-bar) { border-bottom-color: var(--card-border); }
+.settlement-tab-bar:not(.inq-subtab-bar) { box-shadow: inset 0 -2px 0 var(--card-border); }
 
 .btn-primary, button.btn-primary, .btn-save, .btn-add, .btn-submit {
     background: var(--primary);
@@ -126,18 +126,9 @@ input:focus, textarea:focus, select:focus {
     border-color: var(--primary) !important;
     box-shadow: 0 0 0 3px var(--primary-ring) !important;
 }
-/* 스크롤 막대 — 손가락(폰·터치) = #563 꼴(9px · 옆 메뉴만 인디고) / 마우스(PC) = #1538-B 꼴(대표 「너무 두꺼워 · 맞는 디자인으로」)
-   마우스 = 잡는 폭 10px 그대로(긴 표를 끌기 쉽게) · 보이는 손잡이는 투명 테두리로 4px 알약 → 올리거나 끌 때 6px·조금 진하게 · 길은 투명 · 옆 메뉴도 같은 꼴 */
-@media not ((hover: hover) and (pointer: fine)) {
-    ::-webkit-scrollbar { width: 9px; height: 9px; }
-    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-md); }
-    ::-webkit-scrollbar-thumb:hover { background: var(--text-light); }
-    ::-webkit-scrollbar-track { background: transparent; }
-    .sidebar-nav::-webkit-scrollbar-thumb { background: var(--primary); }
-    .sidebar-nav::-webkit-scrollbar-thumb:hover { background: var(--primary-dark); }
-    .sidebar-nav::-webkit-scrollbar-track { background: var(--primary-light); border-radius: var(--r-md); }
-    @supports not selector(::-webkit-scrollbar) { .sidebar-nav { scrollbar-color: var(--primary) var(--primary-light); } }
-}
+/* 스크롤 막대 = 마우스(PC)만 꾸밈(#1538-B 꼴 · 대표 「너무 두꺼워 · 맞는 디자인으로」)
+   잡는 폭 10px 그대로(긴 표를 끌기 쉽게) · 보이는 손잡이는 투명 테두리로 4px 알약 → 올리거나 끌 때 6px·조금 진하게 · 길은 투명 · 옆 메뉴도 같은 꼴
+   손가락(폰·폴드·태블릿) = 꾸미지 않음(#1538-E6b) = 기기 기본의 가는 겹침 막대(자리 차지 0 · 스크롤할 때만 보였다 사라짐) · 종전 #563 꼴(9px · 옆 메뉴 인디고 길·손잡이)은 꾸미는 순간 자리를 차지하는 두꺼운 막대가 되어 지움 */
 @media (hover: hover) and (pointer: fine) {
     ::-webkit-scrollbar { width: 10px; height: 10px; }
     ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }

@@ -3,8 +3,9 @@
 html { -webkit-tap-highlight-color: transparent; }   /* #1538 폰 누름 번쩍임(연파랑 네모) 끔 — 상속이라 단추·표 칸·일정 칸 모두 · 눌림 표시는 각자 :active */
 h1 { letter-spacing: -0.02em; }   /* #1538 큰 글은 살짝 좁게(한글이라 −0.02em 까지) */
 h2 { letter-spacing: -0.01em; }
-h1, h2, h3 { text-wrap: balance; word-break: keep-all; }   /* 두 줄이 되면 고르게 · 한글은 띄어쓰기 자리에서만 줄바꿈(#1538-E6 「자동 수/집 키워드」·「지출결의/서 작성」) */
-:where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: #fff; color: var(--text-dark); }   /* 입력 칸 바탕 기본값(특이도 0 = 칸마다 정한 바탕이 이김) · 없으면 야간에 브라우저 회색 #3B3B3B 이 칠해짐 */
+h1, h2, h3 { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; }   /* 두 줄이 되면 고르게 · 한글은 띄어쓰기 자리에서만 줄바꿈(#1538-E6 「자동 수/집 키워드」·「지출결의/서 작성」) */
+:where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: #fff; color: var(--text-dark); }
+:where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea):disabled { background-color: var(--bg); color: var(--text-light); }   /* 꺼진 칸 = 바탕 옅은 회색 · 글 흐리게(#1538-E6b · 위 글자색이 브라우저 회색을 이기므로) */   /* 입력 칸 바탕 기본값(특이도 0 = 칸마다 정한 바탕이 이김) · 없으면 야간에 브라우저 회색 #3B3B3B 이 칠해짐 */
 
 body {
     line-height: 1.6;
@@ -1970,7 +1971,7 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     display: flex;
     gap: 0;
     margin-bottom: 24px;
-    border-bottom: 2px solid var(--border);
+    box-shadow: inset 0 -2px 0 var(--border);   /* 줄 밑선 = 안쪽 그림자(#1538-E6b · 탭 밑줄이 그 위에 그려지고 가로 밀기 칸에도 안 잘림) */
 }
 
 .doc-tab {
@@ -1978,7 +1979,6 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
     font-size: var(--fs-lg);
     font-weight: 500;
     color: var(--text-mid);
@@ -3490,7 +3490,7 @@ textarea.form-input {
     display: flex;
     gap: 0;
     margin-bottom: 20px;
-    border-bottom: 2px solid var(--border);
+    box-shadow: inset 0 -2px 0 var(--border);   /* 줄 밑선 = 안쪽 그림자(#1538-E6b · .doc-tabs 와 같은 꼴) */
 }
 .settlement-tab {
     padding: 10px 24px;
@@ -3500,7 +3500,6 @@ textarea.form-input {
     background: none;
     border: none;
     border-bottom: 3px solid transparent;
-    margin-bottom: -2px;
     cursor: pointer;
     transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1), scale 120ms cubic-bezier(0.23, 1, 0.32, 1); /* #1538 all → 칸 */
 }
@@ -4473,7 +4472,7 @@ input.ui-switch:focus-visible { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
     background: transparent;
     padding: 0;
     gap: 8px;
-    border-bottom: none;
+    box-shadow: none;
 }
 .inq-subtab-bar .settlement-tab {
     border: 1px solid #ECEDF1;
@@ -4483,7 +4482,6 @@ input.ui-switch:focus-visible { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
     color: #667085;
     padding: 8px 18px;
     border-radius: var(--r-md);
-    margin-bottom: 0;
     box-shadow: var(--shadow-sm);
     transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
@@ -5083,11 +5081,13 @@ button.rv-num:focus-visible, .rv-chip:focus-visible, .rv-link:focus-visible { ou
 /* #1540 탭 줄 — 폭이 좁아 옆으로 밀리는 동안 오른쪽 끝을 흐리게(「더 있음」) · 끝까지 밀면 흐림 0 · 넘치지 않는 넓은 화면은 흐림 0 */
 @property --akm-tabfade { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes akm-tabfade { from { --akm-tabfade: 28px; } to { --akm-tabfade: 0px; } }
-#page-inquiry > .settlement-tab-bar, .doc-tabs { --akm-tabfade: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); }
-#page-inquiry > .settlement-tab-bar::after, .doc-tabs::after { content: ''; flex: none; width: 28px; }   /* 스크롤 연동이 없으면 = 늘 흐림 + 끝 빈 자리 28px(끝까지 밀면 마지막 탭은 흐림 밖) */
+#page-inquiry > .settlement-tab-bar, .doc-tabs { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--akm-tabfade)), transparent); }
 @supports (animation-timeline: scroll()) {
     #page-inquiry > .settlement-tab-bar, .doc-tabs { animation: akm-tabfade linear both; animation-timeline: scroll(self inline); }
-    #page-inquiry > .settlement-tab-bar::after, .doc-tabs::after { content: none; }
+}
+@supports not (animation-timeline: scroll()) {   /* 스크롤 연동이 없으면(삼성 인터넷 등) = 늘 흐림 + 끝 빈 자리 28px(끝까지 밀면 마지막 탭은 흐림 밖) */
+    #page-inquiry > .settlement-tab-bar, .doc-tabs { --akm-tabfade: 28px; }
+    #page-inquiry > .settlement-tab-bar::after, .doc-tabs::after { content: ''; flex: none; width: 28px; }
 }
 /* #1111-B 알림 종: 「🟥 확인 필요」(level alert) = 빨강 띠 · 안 읽은 것만 맨 위 고정(app.js renderNotificationList) */
 .noti-hist-item.unread.nh-alert { background: var(--danger-bg); box-shadow: inset 4px 0 0 var(--danger, #F04438); }
