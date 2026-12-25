@@ -4,7 +4,7 @@
 //                                       | --opt <옵션 id> name1=…|price=…|stock=…|usable=… (옵션마다 한 번씩) | --sale-price <원> | --name "<글>"
 //                                       | --add-opt "<이름1>[|<이름2>[|<이름3>]]=<추가금>[=<재고>]" (#733 새 옵션 · 여러 번 · 재고 기본 99999 · 끝에 붙음 · 되돌리기 = 숨김)
 //                                         [--opt-order "<옵션 id>,+1,<옵션 id>,+2,…"](#1177 · --add-opt 와 같이만 · 지금 옵션 전부(숨김 포함) + 새 옵션 전부를 화면 순서대로 · +n = n번째 --add-opt · 되돌리기 = 보관본 순서)
-//                                       | --group-name1|2|3 "<묶음 이름>" | --discount <원|n%> | --custom-name <입력형 옵션 id>=<새 이름> (#773 · 여러 번 가능) | --weight <kg>(#842 상품 무게) | --page-title "<글>" --tags "<글#번호,…>"(#842 검색 설정 · 태그는 통째)
+//                                       | --group-name1|2|3 "<묶음 이름>" | --discount <원|n%> | --custom-name <입력형 옵션 id>=<새 이름> (#773 · 여러 번 가능) | --weight <kg>(#842 상품 무게) | --page-title "<글>" --meta-desc "<글>"(#1544 메타 설명 · 100자까지) --tags "<글#번호,…>"(#842 검색 설정 · 태그는 통째)
 //                                       | --rep-image <주소>(#1346 대표 그림) | --opt-images "<주소>,…"(#1348-A 추가 그림 통째 0~9장) | --opt-image-add <주소> · --opt-image-del <n> · --opt-image-order "3,1,2"(지금 번호 기준)
 //                                         주소 = upload(직영몰은 upload --store biz)가 돌려준 https://shop-phinf.pstatic.net/… 만 · 되돌리기 = revert(보관본 그림을 다시 올려 넣음)
 //                                       [--card-fix](상세의 링크 카드를 글 링크로 바꿔 보냄 · 없으면 카드가 있을 때 멈춤) [--accept-impact](묶음 이름 영향 🔴 을 되묻고 「응」 받은 뒤만)
@@ -69,6 +69,7 @@ function parseOpts(args) {
         else if (a === '--dry') o.dry = true;
         else if (a === '--group-name1' || a === '--group-name2' || a === '--group-name3') (o.groupName = o.groupName || {})['name' + a.slice(-1)] = args[++i];   // #773 옵션 묶음 이름
         else if (a === '--discount') o.discount = args[++i];                    // #773 즉시할인 <원|n%>
+        else if (a === '--meta-desc') o.metaDesc = args[++i];                   // #1544 검색 메타 설명(seoInfo.metaDescription)
         else if (a === '--page-title') o.pageTitle = args[++i];                 // #842 검색 페이지 제목(seoInfo.pageTitle)
         else if (a === '--tags') o.tags = args[++i];                            // #842 판매자 태그 통째 「글#번호,글,…」(번호 = 태그 사전 · 없으면 직접 입력)
         else if (a === '--weight') o.weight = args[++i];                        // #842 상품 무게 <kg>(상품 속성 · 단위가격 총용량)
@@ -215,9 +216,10 @@ function buildPatch(o) {
         const t = String(o.asGuide).replace(/\\n/g, '\n').replace(/\r/g, '').trim();
         if (!t) errs.push('--as-guide 가 비었어요'); else if (t.length > 200) errs.push(`A/S 안내 글은 200자까지예요(${t.length}자)`); else patch.after_service_guide = t;
     }
-    if (o.pageTitle != null || o.tags != null) {   // #842 검색 설정 — 페이지 제목 · 태그 통째(지금 태그를 다 적어야 남음)
+    if (o.pageTitle != null || o.tags != null || o.metaDesc != null) {   // #842 검색 설정 — 페이지 제목 · 태그 통째(지금 태그를 다 적어야 남음)
         const seo = {};
         if (o.pageTitle != null) { const t = String(o.pageTitle).trim(); if (!t) errs.push('--page-title 이 비었어요'); else if (t.length > 100) errs.push(`페이지 제목은 100자까지예요(${t.length}자)`); else seo.page_title = t; }
+        if (o.metaDesc != null) { const t = String(o.metaDesc).trim(); if (!t) errs.push('--meta-desc 가 비었어요'); else if (t.length > 100) errs.push(`메타 설명은 100자까지예요(${t.length}자)`); else seo.meta_description = t; }   // #1544
         if (o.tags != null) {
             const list = String(o.tags).split(',').map(x => x.trim()).filter(Boolean), out = [];
             for (const raw of list) { const m = /^([^#\s]{1,30})(?:#(\d{1,12}))?$/.exec(raw); if (!m) { errs.push(`--tags 「${raw}」: 「글」 또는 「글#번호」(띄어쓰기 없이 30자까지)`); continue; } out.push(m[2] ? { text: m[1], code: Number(m[2]) } : { text: m[1] }); }
@@ -520,6 +522,7 @@ function planRows(before, patch, opt) {
         if (!cur) stops.push('이 상품엔 검색 설정(seoInfo)이 없어요 — 스마트스토어센터에서');
         else {
             if ('page_title' in so) { if (so.page_title === cur.pageTitle) stops.push('페이지 제목이 이미 그 글이에요'); else rows.push({ field: '검색 페이지 제목', before: cur.pageTitle || '(없음)', after: so.page_title }); }
+            if ('meta_description' in so) { if (so.meta_description === cur.metaDescription) stops.push('메타 설명이 이미 그 글이에요'); else rows.push({ field: '검색 메타 설명', before: cur.metaDescription || '(없음)', after: so.meta_description }); }   // #1544
             if ('seller_tags' in so) {
                 if (tl(so.seller_tags) === tl(cur.sellerTags)) stops.push('태그가 이미 그대로예요');
                 else { rows.push({ field: '판매자 태그', before: tl(cur.sellerTags) || '(없음)', after: tl(so.seller_tags) });
@@ -895,7 +898,7 @@ async function main(argv, deps) {
         if (res.cards_fixed) extra.push('링크 카드 ' + res.cards_fixed + '개를 글 링크로 바꿔 보냈어요: ' + (res.cards_fixed_list || []).map(c => c.title || c.kind).slice(0, 4).join(' · '));
         if ('options_add' in patch && !(res.new_options || []).length) extra.push('🔴 새 옵션이 다시 읽은 상품에 안 보여요 — show 로 확인 · 다시 보내지 말고 총괄에게');
         if (res.stay_out) extra.push(miss.includes('stay_outofstock') ? '🔴 품절 유지 저장: 다시 읽으니 품절(OUTOFSTOCK)이 아니에요 — 옵션 재고가 0 이라 살 수는 없지만 show 로 확인하고 총괄에게(#1179)' : '품절 유지 저장 ✓ = 재고 0 그대로 저장 · 다시 읽어도 품절(OUTOFSTOCK) · 손님은 계속 품절(#1179)');
-        if (miss.length) extra.push(`⚠ 요청했는데 그대로인 칸: ${miss.map(k => ({ stay_outofstock: '품절 유지', options_order: '옵션 화면 순서', detail_html: '상세', status: '판매 상태', stock: '재고', options: '옵션', sale_price: '네이버 기준가', name: '상품명', discount: '즉시할인', 'weight.value': '무게', 'weight.total': '단위가격 총용량', 'seo.page_title': '검색 페이지 제목', 'seo.seller_tags': '판매자 태그' })[k] || (/^group_names\./.test(k) ? '묶음 이름 ' + k.slice(-1) + '번' : /^custom_options\./.test(k) ? '입력형 옵션 ' + k.split('.')[1] : null) || (/^options_add\./.test(k) ? '새 옵션 ' + (Number(k.split('.')[1]) + 1) + '번째' + (k.split('.')[2] ? ' ' + ({ price: '추가금', stock: '재고', usable: '판매' })[k.split('.')[2]] : '') : k)).join(' · ')}`);
+        if (miss.length) extra.push(`⚠ 요청했는데 그대로인 칸: ${miss.map(k => ({ stay_outofstock: '품절 유지', options_order: '옵션 화면 순서', detail_html: '상세', status: '판매 상태', stock: '재고', options: '옵션', sale_price: '네이버 기준가', name: '상품명', discount: '즉시할인', 'weight.value': '무게', 'weight.total': '단위가격 총용량', 'seo.page_title': '검색 페이지 제목', 'seo.meta_description': '검색 메타 설명', 'seo.seller_tags': '판매자 태그' })[k] || (/^group_names\./.test(k) ? '묶음 이름 ' + k.slice(-1) + '번' : /^custom_options\./.test(k) ? '입력형 옵션 ' + k.split('.')[1] : null) || (/^options_add\./.test(k) ? '새 옵션 ' + (Number(k.split('.')[1]) + 1) + '번째' + (k.split('.')[2] ? ' ' + ({ price: '추가금', stock: '재고', usable: '판매' })[k.split('.')[2]] : '') : k)).join(' · ')}`);
         const rowsAfter = res.options_table ? P.rows.filter(r => !/^옵션 「/.test(r.field)).concat(optionRows(res.options_table)) : P.rows;
         const eb = expectBad(patch).concat(res.detail_filtered === true ? ['detail'] : []);
         const sb = saleOkSelf(row.before_json), sa = res.sale_ok || null, sold = !!(sa && sb.ok && (sa.bad || []).filter(b => !eb.includes(b)).length);

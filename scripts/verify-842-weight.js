@@ -133,8 +133,8 @@ const da = (j) => j.originProduct.detailAttribute;
         const noSeo = clone(PRODUCT);
         for (const [p, before, re, why] of [
             [{ seo: SEO }, noSeo, /seoInfo\)이 없어요/, 'seoInfo 없는 상품'],
-            [{ seo: {} }, P2, /page_title\?, seller_tags\?/, '빈 seo'],
-            [{ seo: { meta: 'x' } }, P2, /page_title·seller_tags 만/, '모르는 칸'],
+            [{ seo: {} }, P2, /page_title\?, meta_description\?, seller_tags\?/, '빈 seo'],
+            [{ seo: { meta: 'x' } }, P2, /page_title·meta_description·seller_tags 만/, '모르는 칸'],
             [{ seo: { page_title: '' } }, P2, /1~100자/, '빈 제목'],
             [{ seo: { page_title: P2.originProduct.detailAttribute.seoInfo.pageTitle } }, P2, /지금과 같아요/, '같은 제목'],
             [{ seo: { seller_tags: [] } }, P2, /1~10개/, '태그 0개'],
@@ -149,6 +149,26 @@ const da = (j) => j.originProduct.detailAttribute;
         ok(!r.errs.length && tn(r.patch.seo) === tn(SEO), '창구 --page-title · --tags → seo', r);
         ok(ND.buildPatch(ND.parseOpts(['--tags', '제주 감귤']).o).errs.some(e => /띄어쓰기/.test(e)), '창구 --tags 띄어쓰기 = 멈춤');
         const pr = ND.planRows(P2, { seo: SEO });
+        {   // #1544 메타 설명(seoInfo.metaDescription) — 페이지 제목과 같은 길
+            const M = { meta_description: '하우스 한라봉 가정용 2.5kg·4kg·9kg · 선물용 2kg·3kg·5kg' };
+            const m2 = mk(P2), bk2 = await run({ op: 'backup', product_no: F.CH, order_id: 101 }, m2.deps);
+            const ap2 = await run({ op: 'apply', order_id: 101, backup_id: bk2.backup_id, patch: { seo: M } }, m2.deps);
+            ok(ap2.ok && ap2.unexpected_paths.length === 0 && ap2.not_applied.length === 0, '#1544 메타 설명 apply 성공 · unexpected 0 · not_applied 0', { u: ap2.unexpected_paths, n: ap2.not_applied, e: ap2.error });
+            const so2 = m2.nv.puts[0].originProduct.detailAttribute.seoInfo, o0 = P2.originProduct.detailAttribute.seoInfo;
+            ok(so2.metaDescription === M.meta_description && so2.pageTitle === o0.pageTitle && JSON.stringify(so2.sellerTags) === JSON.stringify(o0.sellerTags), '#1544 PUT 바디 = 메타 설명만 바뀌고 제목·태그 그대로');
+            ok(JSON.stringify(m2.nv.puts[0].originProduct.detailAttribute.optionInfo) === JSON.stringify(P2.originProduct.detailAttribute.optionInfo) && m2.nv.puts[0].originProduct.detailContent === P2.originProduct.detailContent && m2.nv.puts[0].originProduct.salePrice === P2.originProduct.salePrice, '#1544 옵션·상세·판매가 무접촉');
+            const rv2 = await run({ op: 'revert', order_id: 101, backup_id: bk2.backup_id }, m2.deps);
+            ok(rv2.ok && JSON.stringify(m2.nv.product) === JSON.stringify(P2), '#1544 revert = 원본 그대로(메타 설명 옛 글)', rv2);
+            ok(/1~100자/.test(mod.npwCheckPatch({ seo: { meta_description: '' } }, P2) || '') && /1~100자/.test(mod.npwCheckPatch({ seo: { meta_description: 'ㄱ'.repeat(101) } }, P2) || '') && /1~100자/.test(mod.npwCheckPatch({ seo: { meta_description: 5 } }, P2) || ''), '#1544 거절: 빈 글·101자·글이 아님');
+            ok(/지금과 같아요/.test(mod.npwCheckPatch({ seo: { meta_description: '설명 그대로' } }, P2) || ''), '#1544 거절: 같은 글');
+            ok(!mod.npwCheckPatch({ seo: { meta_description: 'ㄱ'.repeat(100) } }, P2), '#1544 100자는 통과');
+            const rm = ND.buildPatch(ND.parseOpts(['--meta-desc', ' ' + M.meta_description + ' ']).o);
+            ok(!rm.errs.length && JSON.stringify(rm.patch) === JSON.stringify({ seo: M }), '#1544 창구 --meta-desc → seo.meta_description 만', rm);
+            ok(ND.buildPatch(ND.parseOpts(['--meta-desc', 'ㄱ'.repeat(101)]).o).errs.some(e => /100자까지/.test(e)), '#1544 창구 101자 = 멈춤');
+            const pm = ND.planRows(P2, { seo: M });
+            ok(!pm.stops.length && pm.rows.length === 1 && pm.rows[0].field === '검색 메타 설명' && pm.rows[0].before === '설명 그대로' && pm.rows[0].after === M.meta_description, '#1544 창구 전/후 표 = 메타 설명 한 줄', pm);
+            ok(ND.planRows(P2, { seo: { meta_description: '설명 그대로' } }).stops.some(x => /이미 그 글/.test(x)), '#1544 창구 같은 글 = 멈춤');
+        }
         ok(!pr.stops.length && pr.rows.some(x => x.field === '판매자 태그') && pr.warns.some(w => /빠지는 태그: 추석선물, 제주도과일/.test(w)) && pr.warns.some(w => /번호 없는 태그.*타이벡감귤/.test(w)), '창구 전/후 표 · 빠지는 태그 · 번호 없는 태그 경고', pr);
         ok(/'seo'/.test((fs.readFileSync(path.join(__dirname, 'desk', 'naver-detail.js'), 'utf8').match(/const PUT_KEYS = \[[^\]]*\]/) || [''])[0]) && /'seo'/.test((src.match(/const NPW_PUT_KEYS = \[[^\]]*\]/) || [''])[0]), '검색 설정은 통째 PUT 길(창구·서버 PUT_KEYS)');
     }

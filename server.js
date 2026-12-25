@@ -16274,7 +16274,7 @@ const NPW_ATTR_PATH = ['originProduct', 'detailAttribute', 'productAttributes'];
 const NPW_UCAP_PATH = ['originProduct', 'detailAttribute', 'unitCapacity'];
 // #842 검색 설정(seoInfo) — 페이지 제목(pageTitle) · 판매자 태그(sellerTags ≤10 · { text, code? } · code 없으면 직접 입력 태그 = 황금향 「제주도과일」 실값 꼴)
 const NPW_SEO_PATH = ['originProduct', 'detailAttribute', 'seoInfo'];
-const NPW_MAX_TAGS = 10, NPW_MAX_PAGE_TITLE = 100, NPW_MAX_TAG = 30;
+const NPW_MAX_TAGS = 10, NPW_MAX_PAGE_TITLE = 100, NPW_MAX_TAG = 30, NPW_MAX_META_DESC = 100;   /* #1544 메타 설명(metaDescription) 한도 100자는 우리 쪽 막이(네이버 한도는 문서에 안 나옴 — 넘기지 않게 좁게) */
 // #1203-2 A/S 안내 글 한 칸(patch.after_service_guide) = afterServiceInfo.afterServiceGuideContent 만 · 전화 칸(afterServiceTelephoneNumber)은 안 건드림 · 200자(보수적 · 네이버 상한 미확인)
 const NPW_AS_PATH = ['originProduct', 'detailAttribute', 'afterServiceInfo'], NPW_MAX_AS_GUIDE = 200;
 const npwTagsSame = (a, b) => JSON.stringify((a || []).map(t => [t.text, t.code == null ? null : t.code])) === JSON.stringify((b || []).map(t => [t.text, t.code == null ? null : t.code]));
@@ -16471,6 +16471,7 @@ function npwApplyPatch(j, patch) {
         const so = npwGet(j, NPW_SEO_PATH);
         if (so && typeof so === 'object') {
             if ('page_title' in patch.seo) so.pageTitle = patch.seo.page_title;
+            if ('meta_description' in patch.seo) so.metaDescription = patch.seo.meta_description;   /* #1544 */
             if ('seller_tags' in patch.seo) so.sellerTags = patch.seo.seller_tags.map(t => (t.code != null ? { code: t.code, text: t.text } : { text: t.text }));
         }
     }
@@ -16584,13 +16585,17 @@ function npwCheckPatch(patch, before, opt) {
     }
     if ('seo' in patch) {   // #842 검색 설정 — 지금 seoInfo 가 있는 상품만 · 페이지 제목 1~100자 · 태그 1~10개(글 1~30자 · 같은 글 두 번 X · code = 양의 정수 또는 없음)
         const so = patch.seo, cur = npwGet(before, NPW_SEO_PATH);
-        if (!so || typeof so !== 'object' || Array.isArray(so) || !Object.keys(so).length) return 'seo 는 { page_title?, seller_tags? }';
-        const extra = Object.keys(so).filter(k => k !== 'page_title' && k !== 'seller_tags');
-        if (extra.length) return 'seo 칸은 page_title·seller_tags 만: ' + extra.join(', ');
+        if (!so || typeof so !== 'object' || Array.isArray(so) || !Object.keys(so).length) return 'seo 는 { page_title?, meta_description?, seller_tags? }';
+        const extra = Object.keys(so).filter(k => k !== 'page_title' && k !== 'meta_description' && k !== 'seller_tags');
+        if (extra.length) return 'seo 칸은 page_title·meta_description·seller_tags 만: ' + extra.join(', ');
         if (!cur || typeof cur !== 'object') return '이 상품엔 검색 설정(seoInfo)이 없어요 — 스마트스토어센터에서';
         if ('page_title' in so) {
             if (typeof so.page_title !== 'string' || !so.page_title.trim() || so.page_title.length > NPW_MAX_PAGE_TITLE) return `페이지 제목은 1~${NPW_MAX_PAGE_TITLE}자 글`;
             if (so.page_title === cur.pageTitle) return '페이지 제목이 지금과 같아요';
+        }
+        if ('meta_description' in so) {   /* #1544 메타 설명 — 페이지 제목과 같은 꼴 */
+            if (typeof so.meta_description !== 'string' || !so.meta_description.trim() || so.meta_description.length > NPW_MAX_META_DESC) return `메타 설명은 1~${NPW_MAX_META_DESC}자 글`;
+            if (so.meta_description === cur.metaDescription) return '메타 설명이 지금과 같아요';
         }
         if ('seller_tags' in so) {
             const ts = so.seller_tags, seen = new Set();
@@ -16759,7 +16764,7 @@ function npwExpected(patch, base, allStock) {
     if ('shopping' in patch) exp.push(npwPathStr(NPW_SHOP_PATH));    // #1335-A
     if ('rep_image' in patch) exp.push(npwPathStr(NPW_REP_PATH));    // #1346
     if ('optional_images' in patch) exp.push(NPW_OPT_IMG_RE);        // #1348-A 목록 칸 전부(자리 번호 · 늘고 줄어든 자리)
-    if (patch.seo && typeof patch.seo === 'object') { if ('page_title' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.pageTitle'); if ('seller_tags' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.sellerTags'); }   // #842
+    if (patch.seo && typeof patch.seo === 'object') { if ('page_title' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.pageTitle'); if ('meta_description' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.metaDescription'); if ('seller_tags' in patch.seo) exp.push(npwPathStr(NPW_SEO_PATH) + '.sellerTags'); }   // #842
     if ('weight' in patch) { const i = npwKgAttrIdx(base || {}); if (i >= 0) exp.push(`${npwPathStr(NPW_ATTR_PATH)}[${i}]`); exp.push(npwPathStr(NPW_UCAP_PATH) + '.totalCapacityValue'); }   // #842
     const cu = npwCustoms(base || {});
     for (const p of (Array.isArray(patch.custom_options) ? patch.custom_options : [])) { const i = cu.findIndex(x => String(x.id) === String(p.id)); if (i >= 0) exp.push(`${npwPathStr(NPW_CUSTOM_PATH)}[${i}].groupName`); }
@@ -17303,6 +17308,7 @@ async function naverProductWriteRun(req, deps) {
             if (patch.discount) { const d = npwDiscount(after); if (d.unitType !== patch.discount.unitType || d.value !== patch.discount.value) not_applied.push('discount'); }
             if (patch.seo) { const so = npwGet(after, NPW_SEO_PATH) || {};   // #842 태그는 글자·순서로(네이버가 직접 입력 태그에 code 를 붙여 돌려줄 수 있어 code 는 안 봄)
                 if ('page_title' in patch.seo && so.pageTitle !== patch.seo.page_title) not_applied.push('seo.page_title');
+                if ('meta_description' in patch.seo && so.metaDescription !== patch.seo.meta_description) not_applied.push('seo.meta_description');
                 if ('seller_tags' in patch.seo && JSON.stringify((so.sellerTags || []).map(t => t.text)) !== JSON.stringify(patch.seo.seller_tags.map(t => t.text))) not_applied.push('seo.seller_tags'); }
             if ('after_service_guide' in patch && (npwGet(after, NPW_AS_PATH) || {}).afterServiceGuideContent !== patch.after_service_guide) not_applied.push('after_service_guide');   // #1203-2
             if ('display' in patch && npwGet(after, NPW_DISP_PATH) !== patch.display) not_applied.push('display');       // #1335-A
@@ -17411,7 +17417,7 @@ async function naverProductWriteRun(req, deps) {
         }
         if (patch.seo) {   // #842 검색 설정 = 준 칸만 보관본 값으로
             const so = npwGet(body, NPW_SEO_PATH), bs = npwGet(before, NPW_SEO_PATH);
-            if (so && bs) { if ('page_title' in patch.seo) { so.pageTitle = bs.pageTitle; needPut = true; } if ('seller_tags' in patch.seo) { so.sellerTags = npwClone(bs.sellerTags || []); needPut = true; } }
+            if (so && bs) { if ('page_title' in patch.seo) { so.pageTitle = bs.pageTitle; needPut = true; } if ('meta_description' in patch.seo) { so.metaDescription = bs.metaDescription; needPut = true; } if ('seller_tags' in patch.seo) { so.sellerTags = npwClone(bs.sellerTags || []); needPut = true; } }
         }
         if (patch.weight) {   // #842 무게 = 보관본 값으로
             const i = npwKgAttrIdx(body), bi = npwKgAttrIdx(before), u = npwGet(body, NPW_UCAP_PATH), bu = npwGet(before, NPW_UCAP_PATH);
