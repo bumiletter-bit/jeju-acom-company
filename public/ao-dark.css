@@ -353,7 +353,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .btn-mod-request:hover { background: #FF9800; color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .mod-badge-modify { background: rgba(230, 170, 76, 0.14); color: #F89963; }
 :where(html[data-ao-theme="dark"]) .mod-badge-cancel { background: rgba(230, 76, 127, 0.14); color: #EA9999; }
-:where(html[data-ao-theme="dark"]) .channel-label { background: color-mix(in srgb, var(--ch) 9%, var(--card-bg)); border-bottom: 1px solid color-mix(in srgb, var(--ch) 22%, var(--card-border)); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .channel-label { background: var(--card-bg); background: color-mix(in srgb, var(--ch) 9%, var(--card-bg)); border-bottom: 1px solid color-mix(in srgb, var(--ch) 22%, var(--card-border)); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .channel-label::before { background: var(--ch); }
 :where(html[data-ao-theme="dark"]) .invoice-upload-area { border: 2px dashed var(--d-line); background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .invoice-upload-area:hover, :where(html[data-ao-theme="dark"]) .invoice-upload-area.dragover { border-color: var(--primary); background: var(--primary-light); }

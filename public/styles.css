@@ -183,7 +183,7 @@ body {
     position: fixed;
     top: 12px;
     right: 12px;
-    z-index: var(--z-chrome);
+    z-index: calc(var(--z-nav) + 2);   /* 열린 사이드바·어둠막 위(☰ 다시 눌러 닫기 · 종전 동작) · 창·판(--z-sheet 200~) 아래 */
     width: 44px;
     height: 44px;
     border-radius: 50%;
@@ -504,7 +504,7 @@ body {
     position: fixed;
     top: 12px;
     left: 12px;
-    z-index: var(--z-chrome);
+    z-index: calc(var(--z-nav) + 2);   /* 열린 사이드바·어둠막 위(☰ 다시 눌러 닫기 · 종전 동작) · 창·판(--z-sheet 200~) 아래 */
     width: 44px;
     height: 44px;
     border-radius: 50%;
@@ -2518,6 +2518,7 @@ textarea.form-input {
     justify-content: center;
     gap: 8px;
     padding: 12px 8px;
+    background: var(--card-bg);   /* color-mix 를 못 읽는 브라우저 */
     background: color-mix(in srgb, var(--ch) 9%, var(--card-bg));
     border-bottom: 1px solid color-mix(in srgb, var(--ch) 22%, var(--card-border));
     color: var(--text-dark);
