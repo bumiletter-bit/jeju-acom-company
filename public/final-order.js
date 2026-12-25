@@ -266,7 +266,7 @@
     function showError(err) {
         const m = sessionLost() ? '로그인이 풀렸어요. 새로고침해서 다시 로그인한 뒤 처음부터 해 주세요.' : (err && err.message ? err.message : String(err));
         const where = st.phase === 'review' || st.phase === 'result' ? $('fo-make-msg') : $('fo-in-msg');
-        where.textContent = '⚠️ ' + m; where.classList.add('err');
+        where.textContent = '⚠ ' + m; where.classList.add('err');
     }
     const clearMsg = () => ['fo-in-msg', 'fo-make-msg'].forEach(id => { $(id).textContent = ''; $(id).classList.remove('err'); });
     // 주문을 불러온 뒤 메모·현금파일·기준 발송일을 바꾸면 판정이 낡는다 → [다시 판정] 전에는 파일을 못 만든다
@@ -518,7 +518,7 @@
         $('fo-panel').hidden = false; document.body.classList.add('fo-open');
         try { history.pushState({ foPanel: 1 }, ''); } catch (_) { }
         $('fo-close').focus({ preventScroll: true });
-        if (!core()) { $('fo-in-msg').textContent = '⚠️ 최종발주 계산 파일을 불러오지 못했어요. 새로고침 후 다시 눌러 주세요.'; return; }
+        if (!core()) { $('fo-in-msg').textContent = '⚠ 최종발주 계산 파일을 불러오지 못했어요. 새로고침 후 다시 눌러 주세요.'; return; }
         try {
             await ensureFrame(); fillShip();
             if (!st.byPartner) { st.byPartner = await loadCatalog(); exRender(); exLoad(); }
@@ -676,7 +676,7 @@
         $('fo-cash-none').closest('.fo-check').classList.toggle('off', !!st.cash);
         $('fo-cash-clear').hidden = !st.cash; $('fo-cash-clear').disabled = st.busy;
         const note = $('fo-cash-note');
-        if (st.cash) note.textContent = st.cash.ok ? `${st.cashName} · ${st.cash.rows.length}행(현금 ${st.cash.rows.filter(r => r.bang).length}행 · 그 밖 ${st.cash.rows.filter(r => !r.bang).length}행)` : `${st.cashName} · ⚠️ ${st.cash.error}`;
+        if (st.cash) note.textContent = st.cash.ok ? `${st.cashName} · ${st.cash.rows.length}행(현금 ${st.cash.rows.filter(r => r.bang).length}행 · 그 밖 ${st.cash.rows.filter(r => !r.bang).length}행)` : `${st.cashName} · ⚠ ${st.cash.error}`;
         else note.textContent = st.cashNone ? '현금파일 없이 진행해요.' : '현금, 입력삭제 건의 주소 줄이 적힌 엑셀(13칸 양식). 없으면 「오늘은 없음」을 체크해요.';
         note.classList.toggle('err', !!(st.cash && !st.cash.ok));
         if (st.loaded && !st.busy) omInsert();   // #850 메모 칸이 열린 뒤 = 발주 메모함 오늘 몫을 한 번 넣음(기준 발송일이 바뀌면 바꿔 넣음)
@@ -709,7 +709,7 @@
         const msg = (doc.getElementById('msg-' + ch).textContent || '').trim();
         if (sessionLost()) throw new Error('로그인이 풀렸어요.');
         const n = ch === 'naver' ? (S().naver ? S().naver.rows.length : 0) : (S()[ch] || []).length;
-        st.chState[ch] = /^⚠/.test(msg) || !msg ? { fail: true, t: msg ? msg.replace(/^⚠️?\s*/, '') : '응답이 없었어요' } : { done: true, t: `${n}건${ch === 'naver' && S().naver ? (k => k ? `(직영몰 ${k}건)` : '')(S().naver.rows.filter(r => r && r._store === 'biz').length) : ''}` };
+        st.chState[ch] = /^⚠/.test(msg) || !msg ? { fail: true, t: msg ? msg.replace(/^⚠\uFE0F?\s*/, '') : '응답이 없었어요' } : { done: true, t: `${n}건${ch === 'naver' && S().naver ? (k => k ? `(직영몰 ${k}건)` : '')(S().naver.rows.filter(r => r && r._store === 'biz').length) : ''}` };
         drawProgress();
     }
     async function loadChannels(list) { for (const ch of list) await clickLoad(ch); }   // 하나씩(동시에 누르면 v2 재판정이 겹친다)
@@ -761,7 +761,7 @@
         const prevToday = s.today; s.today = null;
         await IVT().saveLines(s);
         if (sessionLost()) { s.today = prevToday; throw new Error('로그인이 풀렸어요.'); }
-        if (!s.today) { s.today = prevToday; const why = (D().getElementById('res-all').textContent || '').replace(/^⚠️?\s*/, '').trim(); throw new Error('판정을 끝내지 못했어요' + (why ? `(${why})` : '') + '. 잠시 뒤 [다시 판정]을 눌러 주세요.'); }
+        if (!s.today) { s.today = prevToday; const why = (D().getElementById('res-all').textContent || '').replace(/^⚠\uFE0F?\s*/, '').trim(); throw new Error('판정을 끝내지 못했어요' + (why ? `(${why})` : '') + '. 잠시 뒤 [다시 판정]을 눌러 주세요.'); }
         if (s.shipDate !== ship) throw new Error(`기준 발송일이 ${s.shipDate}로 잡혔어요. 다시 골라 주세요.`);
         st.cal = s.calendar; st.phase = 'review'; st.stale = false; st.judged = true;
         s.merged.forEach(e => { e._indivOff = !!e.indivOff; });   // #886 v2 applyLines 가 e.indivOff 주문은 입력삭제로 안 셈(그 표시 그대로) · 결정은 applyOrderDecisions 가 다시 건다
@@ -2395,7 +2395,7 @@
         w.XLSX.writeFile = () => { };                                  // v2가 직접 저장하지 못하게 — 워크북만 받는다
         try { wb = await IVT().download(); } finally { w.XLSX.writeFile = orig; }
         if (sessionLost()) throw new Error('로그인이 풀렸어요.');
-        if (!wb) throw new Error((D().getElementById('msg-dl').textContent || '내보낼 주문이 없어요.').replace(/^⚠️?\s*/, ''));
+        if (!wb) throw new Error((D().getElementById('msg-dl').textContent || '내보낼 주문이 없어요.').replace(/^⚠\uFE0F?\s*/, ''));
         const s = S(), list = s.merged.filter(goingOut), ws1 = wb.Sheets.Sheet1;   // download 뒤에 계산(쿠팡 취소 재확인이 목록을 바꿀 수 있다)
         const rows1 = ws1 && ws1['!ref'] ? w.XLSX.utils.decode_range(ws1['!ref']).e.r : 0;
         if (rows1 !== list.length) throw new Error(`택배사 양식 행 수가 맞지 않아요(시트 ${rows1}행 / 주문 ${list.length}건). 다시 판정해 주세요.`);
@@ -2510,7 +2510,7 @@
             ${Array.isArray(st.out.swap) && st.out.swap.length ? `<p class="fo-jeju fo-note ink" id="fo-swap-result"><span class="fo-note-k">행사 품목으로 바꿈:</span> <b>${esc(st.out.swap.map(x => `${swapShort(x.from)} → ${swapShort(x.to)} ${x.qty}박스`).join(' · '))}</b> <span class="fo-settle-note">행사 기간 설정 · 양식·수량표에 행사 품목으로 들어갔어요</span></p>` : ''}
             ${pl.length ? `<div class="fo-patched fo-note warn" id="fo-patched"><span class="fo-note-k">특이사항:</span> <b>${patchHead(pl)}</b> <span class="fo-settle-note">(바뀐 칸은 연보라색)</span><ul>${pl.map(x => `<li>${srcTag(pl, x)}${esc(x.screen)}</li>`).join('')}</ul></div>` : `<p class="fo-note warn is-empty" id="fo-patched-none"><span class="fo-note-k">특이사항:</span> 없음</p>`}
             </div>
-            ${/재확인 실패/.test(cpMsg) ? `<p class="fo-hint err">${esc(cpMsg.replace(/^⚠️?\s*/, ''))}</p>` : /취소/.test(cpMsg) && /자동 제외/.test(cpMsg) ? `<p class="fo-hint">${esc(cpMsg.replace(/^🛡️\s*/, ''))}</p>` : ''}
+            ${/재확인 실패/.test(cpMsg) ? `<p class="fo-hint err">${esc(cpMsg.replace(/^⚠\uFE0F?\s*/, ''))}</p>` : /취소/.test(cpMsg) && /자동 제외/.test(cpMsg) ? `<p class="fo-hint">${esc(cpMsg.replace(/^🛡️\s*/, ''))}</p>` : ''}
             <div class="fo-files">${ps.map(partner).join('')}${ss.map(store).join('')}</div>
             <p class="fo-hint">색이 칠해진 배송메세지 칸(보내는이·사이즈·날짜 요청)은 송장변환과 같아요. 확인하고 지워 주세요. 메모나 현금파일을 고치면 [다시 판정] 후 다시 만들어요.</p>`;
         cvs.forEach((cv, short) => { const m = st.qtyBlob; cv.toBlob(b => { if (b) m.set(short, b); }, 'image/png'); });   // [그림 복사]가 누르는 순간 바로 쓰게 미리 만들어 둔다
@@ -2717,7 +2717,7 @@
                 msg.textContent = (q && q.status === '대기' ? (sec > 40 ? '창구가 아직 집지 않았어요. 대표 PC가 꺼져 있으면 AI 읽기를 쓸 수 없어요([그만두기]를 누르고 카드로 확인해도 돼요)' : '창구에 올렸어요') : `AI가 메모 ${groups.length}건을 읽고 있어요`) + ` · ${sec}초`;
                 if (sec > 900) throw new Error('15분이 지나도 끝나지 않았어요');
             }
-        } catch (err) { A.failed = true; A.off = waitOnly; msg.textContent = '⚠️ AI 읽기를 못 했어요: ' + (err && err.message ? err.message : err) + ' — 카드로 직접 확인해 주세요.'; msg.classList.add('err'); }
+        } catch (err) { A.failed = true; A.off = waitOnly; msg.textContent = '⚠ AI 읽기를 못 했어요: ' + (err && err.message ? err.message : err) + ' — 카드로 직접 확인해 주세요.'; msg.classList.add('err'); }
         finally {
             const id = A.id; A.running = false; A.id = 0;
             if (id) { try { await window.api('/api/agent-office/final-order/memo-read/' + id, 'DELETE'); } catch (_) { } }   // 손님 글을 서버에 남기지 않는다
@@ -3010,14 +3010,14 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             const lines = linesOf(data).filter(l => LINEISH.test(l));
             const reply = String(data.reply || '').trim();
             if (!lines.length) { memoNote(reply || '사진에서 번호가 든 줄을 읽지 못했어요 — 글로 적어 주세요.', true); chatSay('ai', reply || '사진에서 번호가 든 줄을 읽지 못했어요.'); return; }
-            chatSay('me', `📷 ${img.name} (메모 칸에 사진으로 넣기)`);
+            chatSay('me', `사진: ${img.name} (메모 칸에 사진으로 넣기)`);
             if (reply) chatSay('ai', reply);
             if (st.ai.running) { memoNote(`사진에서 ${lines.length}줄을 읽었어요 — AI가 손님 메모를 다 읽으면 메모 칸에 넣을게요.`); band('memo', `사진에서 읽은 ${lines.length}줄을 넣으려고 기다리고 있어요`); for (let i = 0; i < 1800 && st.ai.running; i++) await sleep(500); }
             st.memoAsk = false; band('memo', ''); syncInput();
             const put = await addRuleLines(lines, `사진에서 읽은 ${lines.length}줄을 메모 칸에 넣고`);
             if (put) memoNote(`사진에서 ${lines.length}줄을 넣었어요 — 왼쪽 줄별 표시와 아래 대화 답을 확인해 주세요.`);
-            else memoNote(`⚠️ 사진에서 읽은 ${lines.length}줄을 아직 못 넣었어요 — 대화 칸에 적어 둔 줄을 메모 칸에 붙여 넣어 주세요.`, true), chatSay('ai', '사진에서 읽은 줄이에요(메모 칸에 붙여 넣어 주세요):\n' + lines.join('\n'));
-        } catch (err) { const m = (err && err.message ? err.message : String(err)); memoNote('⚠️ ' + m, true); chatSay('ai', '⚠️ 사진으로 넣기를 못 했어요: ' + m); }
+            else memoNote(`⚠ 사진에서 읽은 ${lines.length}줄을 아직 못 넣었어요 — 대화 칸에 적어 둔 줄을 메모 칸에 붙여 넣어 주세요.`, true), chatSay('ai', '사진에서 읽은 줄이에요(메모 칸에 붙여 넣어 주세요):\n' + lines.join('\n'));
+        } catch (err) { const m = (err && err.message ? err.message : String(err)); memoNote('⚠ ' + m, true); chatSay('ai', '⚠ 사진으로 넣기를 못 했어요: ' + m); }
         finally { st.memoAsk = false; band('memo', ''); syncInput(); }
     }
     // 규칙이 못 읽은 줄(형식 확인 · 사이즈 못 읽음)만 클코에게 보내 틀로 고쳐 받는다. 번호는 《번호n》 자리표로 바꿔 보내 숫자를 못 바꾸게 하고, 돌아온 줄의 자리표·숫자를 되맞춰 검사한 뒤 바꿔 넣는다.
@@ -3068,7 +3068,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             if (st.busy || (st.ai && st.ai.running)) { memoNote(`클코가 ${nFix}줄을 틀로 고쳐 썼어요 — 지금은 다른 작업 중이라 판정을 못 했어요 · [다시 판정]을 눌러 주세요.`, true); markStale(); return; }
             memoNote(`클코가 ${nFix}줄을 틀로 고쳐 썼어요 — 다시 판정했어요.`);
             await run(judge);
-        } catch (err) { memoNote('⚠️ ' + (err && err.message ? err.message : err), true); }
+        } catch (err) { memoNote('⚠ ' + (err && err.message ? err.message : err), true); }
         finally { st.memoAsk = false; band('memo', ''); syncInput(); }
     }
     // #570-b 사진 첨부: 긴 변 1600px 로 줄여 JPEG 로(서버 한도 10MB · 창구가 읽기엔 충분) · 칩에 이름 표시
@@ -3080,9 +3080,9 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
             const data = cv.toDataURL('image/jpeg', 0.85);
             st.chat.img = { name: String(file.name || '사진.jpg').slice(0, 60), data, mime: 'image/jpeg' }; renderChatChip(); $('fo-chat-msg').textContent = '';
-        } catch (err) { $('fo-chat-msg').textContent = '⚠️ ' + (err && err.message ? err.message : err); }
+        } catch (err) { $('fo-chat-msg').textContent = '⚠ ' + (err && err.message ? err.message : err); }
     }
-    function renderChatChip() { const c = $('fo-chat-chip'), im = st.chat.img; if (!c) return; c.hidden = !im; c.innerHTML = im ? `📷 <span class="fo-chip-name" title="${esc(im.name)}">${esc(im.name)}</span> <button type="button" class="fo-x" data-chat="unimg" aria-label="사진 빼기" title="사진 빼기">×</button>` : ''; }
+    function renderChatChip() { const c = $('fo-chat-chip'), im = st.chat.img; if (!c) return; c.hidden = !im; c.innerHTML = im ? `<i data-ic=camera></i> <span class="fo-chip-name" title="${esc(im.name)}">${esc(im.name)}</span> <button type="button" class="fo-x" data-chat="unimg" aria-label="사진 빼기" title="사진 빼기">×</button>` : ''; }
     const chatSay = (who, text, extra) => { st.chat.log.push(Object.assign({ who, text: String(text || '') }, extra || {})); if (st.chat.log.length > 60) st.chat.log.splice(0, st.chat.log.length - 60); renderChat(); return st.chat.log.length - 1; };
     const sq = s => String(s == null ? '' : s).replace(/\s+/g, '');
     const meText = () => sq(st.chat.log.filter(m => m.who === 'me').map(m => m.text).join('\n'));
@@ -3188,7 +3188,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         let talk = lines.filter(l => ruleOf(l) == null).join('\n').trim();
         if (rule.length && talk && CMD_ONLY.test(talk)) talk = '';   // #570 「…(번호 줄들)… 변경해줘」 = 위 줄들을 하라는 말 — 화면이 처리했으니 클코에게 묻지 않는다
         if (img && !talk) talk = '[사진 첨부] 사진에 적힌 번호와 요청(사이즈 등)을 정리 줄로 읽어 주세요.';
-        chatSay('me', (text || '') + (img ? `${text ? '\n' : ''}📷 ${img.name}` : ''));
+        chatSay('me', (text || '') + (img ? `${text ? '\n' : ''}사진: ${img.name}` : ''));
         C.img = null; renderChatChip();
         if (rule.length) await addRuleLines(rule);
         if (talk) await chatAsk(talk, img);
@@ -3223,7 +3223,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
                 chatLive(`클코가 읽고 있어요 · ${sec}초`);
             }
             msg.textContent = '';
-        } catch (err) { msg.textContent = ''; chatSay('ai', '⚠️ ' + (err && err.message ? err.message : err)); }
+        } catch (err) { msg.textContent = ''; chatSay('ai', '⚠ ' + (err && err.message ? err.message : err)); }
         finally {
             const id = C.id; C.running = false; C.id = 0; renderChat();
             if (id) { try { await window.api('/api/agent-office/final-order/memo-read/' + id, 'DELETE'); } catch (_) { } }   // 대화 글을 서버에 남기지 않는다
@@ -3516,7 +3516,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         sync();
     }
     const readB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error(f.name + ' 파일을 읽지 못했어요')); r.readAsDataURL(f); });
-    function say(t, err) { const m = $('fo-ia-msg'); m.textContent = t ? (err ? '⚠️ ' : '') + t : ''; m.classList.toggle('err', !!err); }
+    function say(t, err) { const m = $('fo-ia-msg'); m.textContent = t ? (err ? '⚠ ' : '') + t : ''; m.classList.toggle('err', !!err); }
     function sync() {
         $('fo-ia-match').disabled = ia.busy || !ia.files.length;
         $('fo-ia-pick').disabled = ia.busy;
@@ -3649,7 +3649,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             const r = await call('register', { run_id: ia.res.run_id, picks: picksNow(), skip: [], dry: true });
             if (!r || !r.ok) throw new Error((r && r.error) || '등록 결과를 받지 못했어요');
             ia.reg = r; m.textContent = ''; drawResult();
-        } catch (err) { m.textContent = '⚠️ ' + (err && err.message ? err.message : String(err)); m.classList.add('err'); }
+        } catch (err) { m.textContent = '⚠ ' + (err && err.message ? err.message : String(err)); m.classList.add('err'); }
         finally { ia.busy = false; sync(); }
     }
     async function send() {
@@ -3668,7 +3668,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             else say2('응답을 못 받았어요 — 보낸 줄이 있을 수 있으니 채널 화면을 먼저 확인해 주세요(다시 누르지 마세요)');
         } finally { ia.busy = false; sync(); }
     }
-    function say2(t) { const m = $('fo-ia-send-msg'); if (!m) return; m.textContent = '⚠️ ' + t; m.classList.add('err'); }
+    function say2(t) { const m = $('fo-ia-send-msg'); if (!m) return; m.textContent = '⚠ ' + t; m.classList.add('err'); }
     // 실패·수기 줄(화면에서 만들 때) = 등록 결과에서 준비·보냄·이미 등록·뺌이 아닌 줄 + 수기로 둔 줄(#961 주문에 안 붙은 운송장은 따로 = unmatchedRows)
     function failRows() {
         const r = ia.res, g = ia.reg, byId = new Map(((r && r.rows) || []).map(x => [x.id, x])), out = [], seen = new Set();
@@ -3774,7 +3774,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             const diff = (r.items || []).filter(x => x.diff).length;
             ia.recheckMsg = { run: ia.res && ia.res.run_id, t: r.checked ? `쿠팡에서 다시 확인했어요 — 들어감 ${r.sent} · 안 들어감 ${r.failed}${r.unknown ? ` · 그대로 모름 ${r.unknown}${diff ? `(운송장 다름 ${diff})` : ''}` : ''}${r.failed ? ' · 안 들어간 줄은 같은 파일로 [짝 맞추기]→[등록]→[채널에 보내기]' : ''}` : (r.note || '쿠팡 「모름」 줄이 없어요') };
             drawResult();   // 결과 글은 ia.recheckMsg 로 그려짐(모름이 다 풀려 단추가 없어져도)
-        } catch (err) { ia.recheckMsg = { run: ia.res && ia.res.run_id, t: '⚠️ ' + (err && err.message ? err.message : String(err)), err: true }; const m2 = $('fo-ia-recheck-msg'); if (m2) { m2.textContent = ia.recheckMsg.t; m2.classList.add('err'); } }
+        } catch (err) { ia.recheckMsg = { run: ia.res && ia.res.run_id, t: '⚠ ' + (err && err.message ? err.message : String(err)), err: true }; const m2 = $('fo-ia-recheck-msg'); if (m2) { m2.textContent = ia.recheckMsg.t; m2.classList.add('err'); } }
         finally { ia.busy = false; sync(); }
     }
 

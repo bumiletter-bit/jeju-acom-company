@@ -1,7 +1,6 @@
 /* Reset & Base */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { -webkit-tap-highlight-color: transparent; }
-@media (hover: none) { :where(button, [role="button"], [role="tab"], summary):focus { outline: none; } }   /* #1538-F1c 폰(삼성 인터넷)에서 단추를 누르고 떼면 다른 것을 누를 때까지 남던 브라우저 기본 초점 테두리 */   /* #1538 폰 누름 번쩍임(연파랑 네모) 끔 — 상속이라 단추·표 칸·일정 칸 모두 · 눌림 표시는 각자 :active */
 h1 { letter-spacing: -0.02em; }   /* #1538 큰 글은 살짝 좁게(한글이라 −0.02em 까지) */
 h2 { letter-spacing: -0.01em; }
 h1, h2, h3 { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; }   /* 두 줄이 되면 고르게 · 한글은 띄어쓰기 자리에서만 줄바꿈(#1538-E6 「자동 수/집 키워드」·「지출결의/서 작성」) */
@@ -1665,7 +1664,8 @@ input[type="date"].form-input::-webkit-datetime-edit {
 .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
 .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok,
 .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn,
-.desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
+.desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme,
+.fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn):active:not(:disabled) { scale: .97; transition-duration: 60ms; }
 :is(.btn-sm, .btn-view, .btn-view-items, .btn-danger, .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close,
 .ta-chip, .ev-chip, .xp-memobtn, .nh-more):active:not(:disabled) { scale: .98; }
 /* 움직임 줄이기 설정 = 눌림 없음(옆 메뉴·토스트·알림은 모바일 블록 뒤 「움직임 줄이기」 · 판 등장은 Modal 자리) */
@@ -1676,7 +1676,8 @@ input[type="date"].form-input::-webkit-datetime-edit {
     .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok, .btn-sm, .btn-view, .btn-view-items, .btn-danger,
     .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item,
     .oo-btn, .ta-btn, .ta-tab, .ps-btn, .akm-undo-btn, .sms-pick-btn, .ev-btn, .ev-gbtn, .xp-btn, .xp-addbtn, .xp-salebtn, .ta-chip, .ev-chip, .xp-memobtn, .nh-more,
-    .desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme):active:not(:disabled) { scale: none; }
+    .desk-btn, .desk-model button, .desk-chip, .desk-icon, .desk-cbtn, .desk-endbtn, .desk-sec-copy, .desk-theme, .side-theme,
+    .fo-btn, .fo-icon, .fo-theme, .fo-chip, .fo-fbtn, .om-btn):active:not(:disabled) { scale: none; }
 }
 
 /* ========================================

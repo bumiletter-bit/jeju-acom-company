@@ -388,7 +388,7 @@
         n.innerHTML = `<span class="om-tp-ask-t">${esc(msg)}</span><span class="om-tp-ask-b"><button type="button" class="om-btn sm" data-tpask="no">${esc((lbl && lbl[0]) || '취소')}</button><button type="button" class="om-btn sm primary" data-tpask="yes">${esc((lbl && lbl[1]) || '그래도 넣기')}</button></span>`; n.dataset.k = 'ask';
         OM.tpAsk = go; const y = n.querySelector('[data-tpask="yes"]'); if (y) y.focus({ preventScroll: true });
     }
-    function tpDoneShow(head, tl) { tpNote((tl.warn ? '⚠ ' : '✅ ') + head + ' · ' + tl.t, tl.warn ? 'donew' : 'done'); OM.tpDone = { head }; return OM.tpDone; }   // #1061 ① 완료 띠 = 다음 동작(번호 치기·꼬리표 바꾸기·다음 넣기)까지 남음
+    function tpDoneShow(head, tl) { tpNote((tl.warn ? '⚠ ' : '✓ ') + head + ' · ' + tl.t, tl.warn ? 'donew' : 'done'); OM.tpDone = { head }; return OM.tpDone; }   // #1061 ① 완료 띠 = 다음 동작(번호 치기·꼬리표 바꾸기·다음 넣기)까지 남음
     function tpDoneTail(r, sid) {   // 저장된 줄 배지(서버) 먼저 · 아직 없으면 주문 찾기 결과
         const sr = sid != null ? rowById(sid) : null, lb = sr && lineBadge(sr);
         if (lb) return lb.state === 'unknown' ? { t: '주문 확인 중' } : lb.state === 'fail' ? { t: '확인필요' + (lb.why ? '(' + lb.why + ')' : ''), warn: true } : { t: (sr.plat ? sr.plat + ' ' : '') + lbText(lb) + tpBoxN(r) + szRecvTxt(r) };

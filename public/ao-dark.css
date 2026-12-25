@@ -48,10 +48,7 @@ html[data-ao-theme="dark"] .sidebar, html[data-ao-theme="dark"] .main-content { 
 /* 안내 글(placeholder) — 어두운 칸 위 4.5:1 */
 html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textarea::placeholder { color: #A6ADC6; }
 
-/* ── styles.css 에서 옮긴 것 (879규칙) ── */
-@media (hover: none) {
-    :where(html[data-ao-theme="dark"]) :where(button, [role="button"], [role="tab"], summary):focus { outline: none; }
-}
+/* ── styles.css 에서 옮긴 것 (878규칙) ── */
 :where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: var(--d-card); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea):disabled { background-color: var(--bg); color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .btn-login { background: var(--d-accent-fill); color: #FFFFFF; border: none; }

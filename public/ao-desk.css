@@ -217,12 +217,12 @@
 .desk-a.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .desk-a-title { font-weight: 700; margin-bottom: 5px; }
 /* #484 답변 칸 강조 — 흰 바탕 · 왼쪽 인디고 띠 · 「클코 답변」 표식(지시 내용 칸과 한눈에 구분) */
-.desk-a.answer { background: var(--d-card); border: 1px solid #D8DBFF; box-shadow: var(--shadow-sm); padding: 10px 14px 12px; font-size: var(--fs-md); }
+.desk-a.answer { background: var(--d-card); border: 1px solid var(--primary-line); box-shadow: var(--shadow-sm); padding: 10px 14px 12px; font-size: var(--fs-md); }
 .desk-a-label { display: block; width: max-content; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .02em; color: var(--d-accent); background: var(--d-accent-soft); border-radius: var(--r-pill); padding: 1px 8px; margin-bottom: 6px; white-space: normal; }
 /* #484-b(대표 9/30) 답변 아래 버튼 줄(답변 복사·이어서 지시)도 같은 인디고 띠 — 답변 칸에 붙은 한 덩어리로 보이게 */
-.desk-a-acts { margin-top: 0; padding: 8px 12px 9px; border-left: 1px solid #D8DBFF; border-right: 1px solid #D8DBFF; border-bottom: 1px solid #D8DBFF; border-radius: 0 0 var(--r-md) var(--r-md); background: var(--d-accent-soft); }
+.desk-a-acts { margin-top: 0; padding: 8px 12px 9px; border: 1px solid var(--primary-line); border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md); background: var(--d-accent-soft); }
 .desk-a.answer:has(+ .desk-a-acts), .desk-a.answer:has(+ .desk-files) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; }
-.desk-a.answer + .desk-files { margin-top: 0; padding: 8px 12px 0; border-left: 1px solid #D8DBFF; border-right: 1px solid #D8DBFF; background: var(--d-accent-soft); }
+.desk-a.answer + .desk-files { margin-top: 0; padding: 8px 12px 0; border: 1px solid var(--primary-line); border-width: 0 1px; background: var(--d-accent-soft); }
 .desk-files + .desk-a-acts { margin-top: 0; }
 .desk-a-acts .desk-btn { background: var(--d-card); border-color: var(--primary-line); color: var(--d-accent); font-weight: 700; }
 @media (hover: hover) { .desk-a-acts .desk-btn:hover { background: var(--d-accent); border-color: var(--d-accent); color: #fff; } }
@@ -1370,7 +1370,7 @@ body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibil
 @media (hover: hover) { .desk-endbtn:not(.yes):not(.no):hover { border-color: transparent; background: var(--d-soft); color: var(--d-ink); } }
 .desk-endbtn:not(.yes):not(.no):focus-visible { outline-color: var(--d-accent); }
 /* ── #675 (대표 10/12) 문자 대화 머리 [처리함] — 톡톡·문의의 [확인](ao-inbox .inb-done)과 같은 꼴: 테두리 인디고 → 눌린 뒤 옅은 회색 ── */
-.sms-thread .sms-done { flex: none; margin-left: auto; min-height: 36px; padding: 0 11px; font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; background: var(--d-card); color: var(--d-accent); border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--d-accent); }
+.sms-thread .sms-done { flex: none; margin-left: auto; min-height: 36px; padding: 0 11px; font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; background: var(--d-card); color: var(--d-accent); border-color: transparent; box-shadow: inset 0 0 0 1px var(--d-accent); }
 .sms-thread .sms-done[hidden] { display: none; }
 @media (hover: hover) { .sms-thread .sms-done:hover { background: var(--d-accent-soft); } }
 .sms-thread .sms-done[aria-pressed="true"] { background: var(--d-soft); color: var(--d-sub); font-weight: 700; box-shadow: inset 0 0 0 1px var(--d-line); }
@@ -1719,11 +1719,11 @@ html[data-ao-theme="dark"] .mobile-menu-btn, html[data-ao-theme="dark"] .mobile-
 :where(html[data-ao-theme="dark"]) .desk-x { border: 0; background: none; color: var(--d-dim); }
 @media (hover: hover) { :where(html[data-ao-theme="dark"]) .desk-x:hover { background: var(--d-soft); color: var(--d-ink); } }
 :where(html[data-ao-theme="dark"]) .desk-a { background: var(--d-soft); border: 1px solid var(--d-line); }
-:where(html[data-ao-theme="dark"]) .desk-a.answer { background: var(--d-card); border: 1px solid #333B73; box-shadow: var(--shadow-sm); }
+:where(html[data-ao-theme="dark"]) .desk-a.answer { background: var(--d-card); border: 1px solid #3D468A; box-shadow: var(--shadow-sm); }
 :where(html[data-ao-theme="dark"]) .desk-a-label { color: var(--d-accent); background: var(--d-accent-soft); }
-:where(html[data-ao-theme="dark"]) .desk-a-acts { border-left: 1px solid #333B73; border-right: 1px solid #333B73; border-bottom: 1px solid #333B73; background: var(--d-accent-soft); }
+:where(html[data-ao-theme="dark"]) .desk-a-acts { border: 1px solid #3D468A; border-top: 0; background: var(--d-accent-soft); }
 :where(html[data-ao-theme="dark"]) .desk-a.answer:has(+ .desk-a-acts), :where(html[data-ao-theme="dark"]) .desk-a.answer:has(+ .desk-files) { border-bottom: 0; }
-:where(html[data-ao-theme="dark"]) .desk-a.answer + .desk-files { border-left: 1px solid #333B73; border-right: 1px solid #333B73; background: var(--d-accent-soft); }
+:where(html[data-ao-theme="dark"]) .desk-a.answer + .desk-files { border: 1px solid #3D468A; border-width: 0 1px; background: var(--d-accent-soft); }
 :where(html[data-ao-theme="dark"]) .desk-a-acts .desk-btn { background: var(--d-card); border-color: #3D468A; color: var(--d-accent); }
 @media (hover: hover) { :where(html[data-ao-theme="dark"]) .desk-a-acts .desk-btn:hover { background: var(--d-accent-fill); border-color: var(--d-accent); color: #fff; } }
 :where(html[data-ao-theme="dark"]) .desk-a-acts .desk-btn.pv-only { color: var(--d-sub); border-color: var(--d-line); }
@@ -2177,7 +2177,7 @@ html[data-ao-theme="dark"] .mobile-menu-btn, html[data-ao-theme="dark"] .mobile-
 :where(html[data-ao-theme="dark"]) .desk-endbtn:not(.yes):not(.no) { border-color: transparent; background: none; color: var(--d-sub); }
 @media (hover: hover) { :where(html[data-ao-theme="dark"]) .desk-endbtn:not(.yes):not(.no):hover { border-color: transparent; background: var(--d-soft); color: var(--d-ink); } }
 :where(html[data-ao-theme="dark"]) .desk-endbtn:not(.yes):not(.no):focus-visible { outline-color: var(--d-accent); }
-:where(html[data-ao-theme="dark"]) .sms-thread .sms-done { background: var(--d-card); color: var(--d-accent); border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--d-accent); }
+:where(html[data-ao-theme="dark"]) .sms-thread .sms-done { background: var(--d-card); color: var(--d-accent); border-color: transparent; box-shadow: inset 0 0 0 1px var(--d-accent); }
 @media (hover: hover) { :where(html[data-ao-theme="dark"]) .sms-thread .sms-done:hover { background: var(--d-accent-soft); } }
 :where(html[data-ao-theme="dark"]) .sms-thread .sms-done[aria-pressed="true"] { background: var(--d-soft); color: var(--d-sub); box-shadow: inset 0 0 0 1px var(--d-line); }
 :where(html[data-ao-theme="dark"]) .sms-pane .sms-order.sms-buy { background: var(--d-accent-soft); border-bottom: 1px solid #3D468A; }
