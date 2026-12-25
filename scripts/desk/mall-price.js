@@ -164,6 +164,8 @@ async function checkout(nno, cases) {
                 const idx = await pg.evaluate(t => { const n = s => String(s || '').normalize('NFC').replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').trim(); return [...document.querySelectorAll('.pd-dim .opt-row[data-opt-sel]')].findIndex(el => n(el.getAttribute('data-opt-text')) === n(t)); }, cse.opt);
                 if (idx < 0) { out.push({ ...row0, ok: false, why: '자사몰 화면에 그 옵션 줄이 없어요(스냅샷이 아직 옛 값일 수 있음)' }); await clear(); continue; }
                 const row = pg.locator('.pd-dim .opt-row[data-opt-sel]').nth(idx); const shown = await row.evaluate(el => parseInt(el.getAttribute('data-opt-price'), 10));
+                const og = await row.evaluate(el => { const g = el.closest('[data-og-grp]'); return g ? g.getAttribute('data-og-grp') : null; });   /* #1543 옵션 묶음이 둘 이상이면 판이 「품목 → 옵션」 두 단계(#755) = 품목 단추를 먼저 눌러야 줄이 보임 */
+                if (og != null) { await pg.locator(`.pd-dim [data-og="${og}"]`).tap(); await pg.waitForTimeout(700); }
                 await row.tap(); await pg.waitForTimeout(700); await pg.locator('#pdOrder').tap(); await pg.waitForTimeout(5000);
                 const layer = await pg.evaluate(() => { const l = document.querySelector('#akmOptList'); return !!(l && l.offsetParent); });
                 if (layer) { out.push({ ...row0, shown, ok: false, why: '옵션 확인창이 떴어요 — 자사몰 옵션 이름이 화면 글자와 달라 바로 담기지 않음' }); await clear(); continue; }
