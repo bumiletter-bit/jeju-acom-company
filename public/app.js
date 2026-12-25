@@ -6027,7 +6027,7 @@ async function loadBoxHistoryAll() {
         const typeMeta = {
             order:    { label: '📥 업체 입고', color: '#16a34a' },
             transfer: { label: '🚚 시온 이동', color: '#0066CC' },
-            transfer_hyodon: { label: '🚚 효돈 이동', color: '#F5A623' }, // 대표 7/20
+            transfer_hyodon: { label: '🚚 효돈 이동', color: '#B54708' }, // 대표 7/20 · #1538-F1 = --warn-ink 값(옛 #F5A623 은 흰 바탕 대비 2:1 · 인라인이라 야간 짝은 gen-dark 가 hex 로만 만듦)
             consume:  { label: '📤 정산 차감', color: '#dc2626' }
         };
 
@@ -6042,7 +6042,7 @@ async function loadBoxHistoryAll() {
         summaryEl.innerHTML = `<div style="background:#F0F7FF;padding:10px 14px;border-radius:var(--r-sm);display:flex;gap:18px;flex-wrap:wrap;font-size:var(--fs-sm);">
             <span><strong style="color:#16a34a;"><i data-ic=download></i> 업체 입고:</strong> +${sOrder}</span>
             <span><strong style="color:#0066CC;"><i data-ic=truck></i> 시온 이동:</strong> ${sTransfer}</span>
-            <span><strong style="color:#F5A623;"><i data-ic=truck></i> 효돈 이동:</strong> ${sHyodon}</span>
+            <span><strong style="color:#B54708;"><i data-ic=truck></i> 효돈 이동:</strong> ${sHyodon}</span>
             <span><strong style="color:#dc2626;"><i data-ic=upload></i> 정산 차감:</strong> −${sConsume}</span>
             <span style="color:#9ca3af;">건수: ${events.length}</span>
         </div>`;
@@ -10342,68 +10342,6 @@ function ssExportCSV() {
     a.download = `제주아꼼이네_정산_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     ssShowToast('📤 CSV 파일 다운로드 완료');
-}
-
-// E3(#1538): 선 아이콘(i[data-ic])은 CSS mask 라 html2canvas 1.4 가 못 그림(네모로 찍힘) → 캡처 사본에서만 같은 모양 그림(img)으로 바꿈 · 색은 그 자리 글 색
-function akmIcForCapture(doc) {
-    const w = doc.defaultView;
-    doc.querySelectorAll('i[data-ic]').forEach(i => {
-        const cs = w.getComputedStyle(i);
-        const m = /url\("?(data:image\/svg\+xml,[^")]+)"?\)/.exec(cs.getPropertyValue('--ic'));
-        if (!m) { i.remove(); return; }
-        const im = doc.createElement('img');
-        im.src = m[1].replace(/%23000/g, encodeURIComponent(cs.color)).replace('%3Csvg ', "%3Csvg width='24' height='24' ");   /* 크기 없는 SVG 는 html2canvas 가 300×150 으로 잘라 그림 */
-        im.alt = '';
-        im.style.cssText = 'display:inline-block;width:' + cs.width + ';height:' + cs.height + ';vertical-align:' + cs.verticalAlign + ';';
-        i.replaceWith(im);
-    });
-}
-
-// 캡처
-async function ssCaptureScreen() {
-    const btn = document.getElementById('ss-captureBtn');
-    const origText = btn.innerHTML;
-    btn.innerHTML = '⏳ 캡처 중...';
-    btn.disabled = true;
-    try {
-        const target = document.getElementById('ss-wrap');
-        const canvas = await html2canvas(target, {
-            backgroundColor: '#EEF2F9',
-            scale: 2,
-            useCORS: true,
-            scrollY: -window.scrollY,
-            windowWidth: document.documentElement.scrollWidth,
-            onclone: (doc) => {
-                const wrap = doc.getElementById('ss-wrap');
-                wrap.style.setProperty('--card-bg', '#fff');   /* E1 캡처 그림의 카드는 흰색 그대로(화면 카드 바탕 토큰만 옅은 톤) */
-                akmIcForCapture(doc);
-                const header = doc.createElement('div');
-                header.style.cssText = 'background:#1B3A6B;color:#fff;padding:14px 24px;font-family:sans-serif;font-size:0.9375rem;font-weight:700;';
-                header.textContent = '🍊 제주아꼼이네 정산 내역  |  ' + (ssCur || '');
-                wrap.prepend(header);
-                const abar = wrap.querySelector('.ss-abar');
-                if (abar) abar.style.display = 'none';
-            }
-        });
-        canvas.toBlob(async (blob) => {
-            try {
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                ssShowToast('✅ 캡처 완료! 붙여넣기(Ctrl+V) 하세요');
-            } catch (e) {
-                const a = document.createElement('a');
-                a.href = canvas.toDataURL('image/png');
-                a.download = '아꼼이네_정산_' + (ssCur || '날짜없음') + '.png';
-                a.click();
-                ssShowToast('📥 PNG 이미지로 저장됐어요');
-            }
-            btn.innerHTML = origText;
-            btn.disabled = false;
-        }, 'image/png');
-    } catch (err) {
-        ssShowToast('캡처 실패: ' + err.message);
-        btn.innerHTML = origText;
-        btn.disabled = false;
-    }
 }
 
 // 토스트

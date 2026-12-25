@@ -8,7 +8,7 @@
 #settlement-invoice .ta-bar { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; padding-bottom: 14px; }
 #settlement-invoice .ta-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: var(--r-lg); background: var(--bg); border: 1px solid var(--border); }
 #settlement-invoice .ta-tab { min-height: 44px; min-width: 112px; padding: 0 18px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-mid); font: inherit; font-size: var(--fs-lg); font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, color .15s ease-out; }
-#settlement-invoice .ta-tab:hover { color: var(--text-dark); }
+@media (hover: hover) { #settlement-invoice .ta-tab:hover { color: var(--text-dark); } }
 #settlement-invoice .ta-tab.on { background: var(--primary); color: #fff; font-weight: 700; }   /* 채움 1곳 */
 #settlement-invoice .ta-tab:focus-visible, #settlement-invoice .ta-chip:focus-visible, #settlement-invoice .ta-more:focus-visible, #settlement-invoice .ta-open:focus-visible, #settlement-invoice .ta-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -16,7 +16,7 @@
 #settlement-invoice .ta-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 480px; min-width: 0; }
 #settlement-invoice .ta-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
 #settlement-invoice .ta-chip::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
-#settlement-invoice .ta-chip:hover { border-color: var(--primary-line); }
+@media (hover: hover) { #settlement-invoice .ta-chip:hover { border-color: var(--primary-line); } }
 #settlement-invoice .ta-chip .ta-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 #settlement-invoice .ta-chip .ta-cc { font-size: var(--fs-xs); font-weight: 700; color: var(--text-mid); font-variant-numeric: tabular-nums; }
 #settlement-invoice .ta-chip.on { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); font-weight: 700; }
@@ -128,7 +128,7 @@ html[data-ao-theme="dark"] #settlement-invoice .ta-open b, html[data-ao-theme="d
 #settlement-invoice .ta-cfb { position: relative; cursor: pointer; font: inherit; font-size: var(--fs-xs); font-weight: 700; }
 #settlement-invoice .ta-cfb::before { content: ''; position: absolute; inset: -12px -6px; }   /* 누름 영역 44 */
 #settlement-invoice .ta-cfb.cf-none { border-style: dashed; border-color: var(--primary); color: var(--primary-ink); }
-#settlement-invoice .ta-cfb:hover { filter: brightness(.97); }
+@media (hover: hover) { #settlement-invoice .ta-cfb:hover { filter: brightness(.97); } }
 #settlement-invoice .ta-cfb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 #settlement-invoice .ta-cfb.cf-none::after { content: '›'; margin-left: 3px; font-weight: 800; }
 .ta-mo .ta-mm { position: relative; max-width: 560px; width: 92%; max-height: 86vh; padding: 22px 22px 0; display: flex; flex-direction: column; }
