@@ -1088,7 +1088,7 @@ window.toggleScheduleComplete = async function(id, checkbox) {
         const item = checkbox.closest('.day-schedule-item');
         if (res.isCompleted) {
             if (item) item.classList.add('schedule-completed');
-            showToast('미션 성공! 🎉');
+            showToast('미션 성공!');
         } else {
             if (item) item.classList.remove('schedule-completed');
         }
@@ -1282,7 +1282,7 @@ async function fetchUnreadCount() {
             const newest = notis.find(n => !n.isRead);
             if (newest && lastUnreadCount > 0) {
                 if (newest.type === 'announcement') {
-                    showNotificationToast('📢 새 지시사항이 있습니다', true);
+                    showNotificationToast('새 지시사항이 있습니다', true);
                 } else {
                     showNotificationToast(newest.message);
                 }
@@ -1295,7 +1295,7 @@ async function fetchUnreadCount() {
 function showNotificationToast(msg, isAnnouncement) {
     const toast = document.createElement('div');
     toast.className = 'noti-toast' + (isAnnouncement ? ' noti-toast-announcement' : '');
-    toast.textContent = isAnnouncement ? msg : ('🔔 ' + msg);
+    toast.textContent = isAnnouncement ? msg : (msg);
     toast.onclick = () => {
         toast.remove();
         toggleNotificationDropdown(new Event('click'));
@@ -1757,7 +1757,7 @@ window.readNotification = async function(e, id) {
 // =============================================
 const NH = { q: '', items: [], hasMore: false, busy: false, timer: null, seq: 0 };
 const nhEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const NH_ICON = { announcement: '📢', desk: '🤖', expense: '🧾', settle_recon: '📊' };
+const NH_ICON = { announcement: '<i data-ic=megaphone></i>', desk: '<i data-ic=bot></i>', expense: '<i data-ic=receipt></i>', settle_recon: '<i data-ic=chart></i>' };
 // #707-A 본문이 3줄(.nh-msg line-clamp)을 넘으면 줄 아래 「더보기」 — 그 자리에서 펼침·접기만(줄 이동·읽음 없음) · 「알림」 판·「이전 알림」 창 공용 · 펼침은 다시 그리면 접힘
 function nhClampMore(root) {
     if (!root) return;
@@ -1771,7 +1771,7 @@ function nhClampMore(root) {
         m.insertAdjacentElement('afterend', b);
     });
 }
-function nhIcon(t) { return NH_ICON[t] || (/^(document_|modification_)/.test(String(t)) ? '📄' : '🔔'); }
+function nhIcon(t) { return NH_ICON[t] || (/^(document_|modification_)/.test(String(t)) ? '<i data-ic=file></i>' : '<i data-ic=bell></i>'); }
 function nhDayKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function nhDayLabel(d) {
     const now = new Date(), today = nhDayKey(now), y = new Date(now); y.setDate(y.getDate() - 1);
@@ -1988,7 +1988,7 @@ window.submitAnnouncement = async function() {
 function showAnnouncementToast(msg) {
     const toast = document.createElement('div');
     toast.className = 'noti-toast';
-    toast.textContent = '📢 ' + msg;
+    toast.textContent = msg;
     document.body.appendChild(toast);
     requestAnimationFrame(() => toast.classList.add('show'));
     setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3000);
@@ -2281,7 +2281,7 @@ window.showSettlementDayModal = function(dateStr) {
         entries.forEach(e => {
             total += e.amount;
             const paidClass = e.isPaid ? 'settlement-day-entry paid' : 'settlement-day-entry';
-            const btnText = e.isPaid ? '✅ 완료' : '☐ 결제완료';
+            const btnText = e.isPaid ? '✓ 완료' : '☐ 결제완료';
             const btnClass = e.isPaid ? 'btn-paid active' : 'btn-paid';
             entriesHtml += `<div class="${paidClass}">
                 <span class="entry-partner" onclick="showSettlementItemsModal(${e.id})" title="클릭: 상품/수량 상세 (수량 수정 가능)" style="cursor:pointer;color:#0066CC;text-decoration:underline;">${partner}</span>
@@ -2296,7 +2296,7 @@ window.showSettlementDayModal = function(dateStr) {
         total += dp.cj;
         const cjIsPaid = dp.cjPaid === dp.cj && dp.cj > 0;
         const paidClass = cjIsPaid ? 'settlement-day-entry paid' : 'settlement-day-entry';
-        const btnText = cjIsPaid ? '✅ 완료' : '☐ 결제완료';
+        const btnText = cjIsPaid ? '✓ 완료' : '☐ 결제완료';
         const btnClass = cjIsPaid ? 'btn-paid active' : 'btn-paid';
         entriesHtml += `<div class="${paidClass}">
             <span class="entry-partner">CJ택배</span>
@@ -2470,7 +2470,7 @@ window.showSettlementItemsModal = function(settlementId) {
         } catch (err) {
             akmAlert('저장 실패: ' + err.message);
             btn.disabled = false;
-            btn.textContent = '💾 저장';
+            btn.textContent = '저장';
         }
     });
 
@@ -2940,7 +2940,7 @@ document.getElementById('settlement-save').addEventListener('click', async () =>
         if (settlementsCache && settlementsCache.length > 0) {
             const duplicate = settlementsCache.find(s => s.date === date && s.partner === selectedSettlementPartner);
             if (duplicate) {
-                if (!confirm(`⚠️ ${date} ${selectedSettlementPartner} 정산이 이미 존재합니다.\n중복 저장하시겠습니까?`)) return;
+                if (!confirm(`⚠ ${date} ${selectedSettlementPartner} 정산이 이미 존재합니다.\n중복 저장하시겠습니까?`)) return;
             }
         }
 
@@ -3427,7 +3427,7 @@ window.aoPricingSaveEdit = async function(id) {
         await api(`/api/pricing/${id}`, 'PUT', { startDate: entry.startDate, endDate: entry.endDate, partner: entry.partner, items });
         document.querySelectorAll('.ao-pricing-edit-overlay').forEach(e => e.remove());
         await renderPricingList();
-        showToast('✅ 품목별 금액이 수정되었습니다');
+        showToast('✓ 품목별 금액이 수정되었습니다');
     } catch (err) { akmAlert('저장 실패: ' + err.message); }
 };
 
@@ -3475,7 +3475,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
     btn.addEventListener('click', async () => {
         const box = document.getElementById('naver-test-result');
         btn.disabled = true;
-        if (box) box.innerHTML = '⏳ 확인 중... (중계서버 → 네이버 왕복)';
+        if (box) box.innerHTML = '확인 중... (중계서버 → 네이버 왕복)';
         try {
             const r = await api('/api/agent-office/naver/test');
             const ok = r.ok;
@@ -3486,10 +3486,10 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += line('네이버 토큰 발급', r.naver_token === 'success', r.naver_token);
             const c = r.chain || {};
             html += line('네이버 왕복(Bearer 인증)', c.reached, c.reached ? (c.note || '도달·인증 정상') : (c.reason || c.error || '실패'));
-            html += `<div style="margin-top:8px;font-weight:700;color:${ok ? '#12B76A' : '#F04438'};">${ok ? '🎉 전체 연결 정상! 3단계(정산 조회) 준비 완료' : '⚠️ 위 항목 확인 필요 — 결과를 클로드에게 알려주세요'}</div>`;
+            html += `<div style="margin-top:8px;font-weight:700;color:${ok ? '#12B76A' : '#F04438'};">${ok ? '전체 연결 정상! 3단계(정산 조회) 준비 완료' : '⚠ 위 항목 확인 필요 — 결과를 클로드에게 알려주세요'}</div>`;
             if (box) box.innerHTML = html;
         } catch (e) {
-            if (box) box.innerHTML = '❌ 테스트 실패: ' + aoEsc(e.message || String(e));
+            if (box) box.innerHTML = '✕ 테스트 실패: ' + aoEsc(e.message || String(e));
         } finally { btn.disabled = false; }
     });
 })();
@@ -3501,7 +3501,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
     btn.addEventListener('click', async () => {
         const box = document.getElementById('coupang-test-result');
         btn.disabled = true;
-        if (box) box.innerHTML = '⏳ 확인 중...';
+        if (box) box.innerHTML = '확인 중...';
         try {
             const r = await api('/api/agent-office/coupang/test');
             const line = (ok, label, extra) => `<div>${ok ? '<i data-ic=dot-on></i>' : '<i data-ic=dot-bad></i>'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
@@ -3509,7 +3509,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += line(r.coupang_keys_set, '쿠팡 키 설정(NCP)', r.coupang_keys_set ? '' : '키 미입력 — 절차서 참고');
             html += line(r.chain && r.chain.ok, '쿠팡 API 왕복', r.chain ? (r.chain.note || r.chain.reason || '') : '');
             if (box) box.innerHTML = html;
-        } catch (e) { if (box) box.innerHTML = '❌ ' + aoEsc(e.message || String(e)); }
+        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
         finally { btn.disabled = false; }
     });
 })();
@@ -3524,13 +3524,13 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
         try {
             const r = await api('/api/cafe24/auth-url');
             window.open(r.url, '_blank');
-            if (box) box.innerHTML = '🔑 새 창에서 카페24 로그인 후 <strong>[동의]</strong>를 눌러주세요. "연동 완료" 창이 뜨면 [연결 테스트]로 확인하세요.';
-        } catch (e) { if (box) box.innerHTML = '❌ ' + aoEsc(e.message || String(e)); }
+            if (box) box.innerHTML = '새 창에서 카페24 로그인 후 <strong>[동의]</strong>를 눌러주세요. "연동 완료" 창이 뜨면 [연결 테스트]로 확인하세요.';
+        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
     });
     testBtn.addEventListener('click', async () => {
         const box = document.getElementById('cafe24-test-result');
         testBtn.disabled = true;
-        if (box) box.innerHTML = '⏳ 확인 중...';
+        if (box) box.innerHTML = '확인 중...';
         try {
             const r = await api('/api/agent-office/cafe24/test');
             const line = (ok, label, extra) => `<div>${ok ? '<i data-ic=dot-on></i>' : '<i data-ic=dot-bad></i>'} ${label}${extra ? ' — ' + aoEsc(String(extra)) : ''}</div>`;
@@ -3539,7 +3539,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += line(r.token_state === 'ok', '토큰 상태', stateKo + (r.expires_at ? ` (access 만료 ${akmDateTime(r.expires_at)})` : ''));
             html += line(r.chain && r.chain.ok, '주문 API 왕복', r.chain ? (r.chain.note || r.chain.reason || '') : '');
             if (box) box.innerHTML = html;
-        } catch (e) { if (box) box.innerHTML = '❌ ' + aoEsc(e.message || String(e)); }
+        } catch (e) { if (box) box.innerHTML = '✕ ' + aoEsc(e.message || String(e)); }
         finally { testBtn.disabled = false; }
     });
 })();
@@ -3594,14 +3594,14 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
     btn.addEventListener('click', async () => {
         const box = document.getElementById('naver-settle-result');
         const from = fromEl.value, to = toEl.value;
-        if (!from || !to) { if (box) box.innerHTML = '⚠️ 시작·종료일을 선택하세요'; return; }
+        if (!from || !to) { if (box) box.innerHTML = '⚠ 시작·종료일을 선택하세요'; return; }
         btn.disabled = true;
-        if (box) box.innerHTML = '⏳ 네이버에서 정산 내역을 가져오는 중...';
+        if (box) box.innerHTML = '네이버에서 정산 내역을 가져오는 중...';
         try {
             const r = await api(`/api/agent-office/naver/settlements?from=${from}&to=${to}`);
-            if (!r.ok) { if (box) box.innerHTML = '⚠️ ' + aoEsc(r.message || '조회 실패'); return; }
+            if (!r.ok) { if (box) box.innerHTML = '⚠ ' + aoEsc(r.message || '조회 실패'); return; }
             if (!r.count) {
-                if (box) box.innerHTML = `📭 ${aoEsc(from)} ~ ${aoEsc(to)} 정산 내역이 없습니다 (응답 필드: ${(r.raw_keys || []).join(', ') || '-'})`;
+                if (box) box.innerHTML = `${aoEsc(from)} ~ ${aoEsc(to)} 정산 내역이 없습니다 (응답 필드: ${(r.raw_keys || []).join(', ') || '-'})`;
                 return;
             }
             const cols = r.columns || [];
@@ -3646,7 +3646,7 @@ document.getElementById('btn-add-user').addEventListener('click', () => openUser
             html += `<div class="text-muted" style="margin-top:6px;font-size:var(--fs-xs);">네이버 실입금 기준 집계 · 거래처 결제가(세미)와 별개 · 최대 100행 표시${hiddenCnt > 0 ? ` · 숨긴 항목 ${hiddenCnt}개(0원·가맹점 정보 등)` : ''}</div>`;
             if (box) box.innerHTML = html;
         } catch (e) {
-            if (box) box.innerHTML = '❌ 조회 실패: ' + aoEsc(e.message || String(e));
+            if (box) box.innerHTML = '✕ 조회 실패: ' + aoEsc(e.message || String(e));
         } finally { btn.disabled = false; }
     });
 })();
@@ -5830,7 +5830,7 @@ async function renderPlannerDdays() {
             const target = new Date(d.targetDate); target.setHours(0,0,0,0);
             const diff = Math.round((target - today) / (1000*60*60*24));
             let label;
-            if (diff === 0) label = '<span class="dday-today">D-DAY 🎉</span>';
+            if (diff === 0) label = '<span class="dday-today">D-DAY</span>';
             else if (diff > 0) label = `<span class="dday-label">D-${diff}</span>`;
             else label = `<span class="dday-label" style="color:var(--text-light);">D+${Math.abs(diff)}</span>`;
             return `<div class="planner-dday-item">
@@ -5907,7 +5907,7 @@ async function renderPlannerHabits() {
                 if (isToday) cls.push('today-dot', 'clickable');
                 return `<span class="${cls.join(' ')}" ${isToday ? `onclick="toggleHabitLog(${h.id},'${date}',${done})"` : ''}>${dayLabels[i]}</span>`;
             }).join('');
-            const scoreText = doneCount === 7 ? '잘 하셨어요! 🎉' : `${doneCount}/7`;
+            const scoreText = doneCount === 7 ? '잘 하셨어요!' : `${doneCount}/7`;
             return `<div class="planner-habit-item">
                 <div class="habit-dots">${dots}</div>
                 <span class="habit-name">${h.title}</span>
@@ -6025,10 +6025,10 @@ async function loadBoxHistoryAll() {
         if (typeFilter) events = events.filter(e => e.type === typeFilter);
 
         const typeMeta = {
-            order:    { label: '📥 업체 입고', color: '#16a34a' },
-            transfer: { label: '🚚 시온 이동', color: '#0066CC' },
-            transfer_hyodon: { label: '🚚 효돈 이동', color: '#B54708' }, // 대표 7/20 · #1538-F1 = --warn-ink 값(옛 #F5A623 은 흰 바탕 대비 2:1 · 인라인이라 야간 짝은 gen-dark 가 hex 로만 만듦)
-            consume:  { label: '📤 정산 차감', color: '#dc2626' }
+            order:    { label: '업체 입고', color: '#16a34a' },
+            transfer: { label: '시온 이동', color: '#0066CC' },
+            transfer_hyodon: { label: '효돈 이동', color: '#B54708' }, // 대표 7/20 · #1538-F1 = --warn-ink 값(옛 #F5A623 은 흰 바탕 대비 2:1 · 인라인이라 야간 짝은 gen-dark 가 hex 로만 만듦)
+            consume:  { label: '정산 차감', color: '#dc2626' }
         };
 
         // 요약 (필터 반영)
@@ -6201,9 +6201,9 @@ window.showBoxHistoryModal = async function(productName) {
         const s = r.summary || { consumed:0, ordered:0, transferred:0, count:0 };
 
         const typeMeta = {
-            order:    { label: '📥 업체 입고',  color: '#16a34a' },
-            transfer: { label: '🚚 시온 이동',  color: '#0066CC' },
-            consume:  { label: '📤 정산 차감',  color: '#dc2626' }
+            order:    { label: '업체 입고',  color: '#16a34a' },
+            transfer: { label: '시온 이동',  color: '#0066CC' },
+            consume:  { label: '정산 차감',  color: '#dc2626' }
         };
 
         const rows = events.map(e => {
@@ -6394,7 +6394,7 @@ document.getElementById('box-movement-btn')?.addEventListener('click', () => {
             akmAlert('등록 완료');
         } catch (err) {
             akmAlert('등록 실패: ' + err.message);
-            btn.disabled = false; btn.textContent = '💾 저장';
+            btn.disabled = false; btn.textContent = '저장';
         }
     });
     overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
@@ -7070,12 +7070,12 @@ function parseInvoiceRows(data) {
         const daysCf = Math.min(days, 90);  // 카페24 상한(3개월)
         btn.disabled = true;
         // 채널별 진행 표시 (대표 7/26): 세 채널 동시 조회 — 각 채널이 끝나는 즉시 ✅/⚠️로 갱신 (표시만, 조회 로직 무수정)
-        const chState = { nv: '⏳ 조회 중', cp: '⏳ 조회 중', cf: '⏳ 조회 중' };
+        const chState = { nv: '조회 중', cp: '조회 중', cf: '조회 중' };
         const stopTick = aoProgressBarTicker(msg, days * 1.3 + 10, `3채널 배송준비 조회 중... (최근 ${days}일)`,
-            () => `🛰️ 네이버: ${chState.nv} · 🛒 쿠팡: ${chState.cp} · 🏠 자사몰: ${chState.cf}`);
+            () => `네이버: ${chState.nv} · 쿠팡: ${chState.cp} · 자사몰: ${chState.cf}`);
         const track = (p, key) => p.then(
-            v => { chState[key] = (v && v.ok) ? `✅ ${v.count || 0}건` : '⚠️ 실패'; return v; },
-            e => { chState[key] = '⚠️ 실패'; throw e; });
+            v => { chState[key] = (v && v.ok) ? `✓ ${v.count || 0}건` : '⚠ 실패'; return v; },
+            e => { chState[key] = '⚠ 실패'; throw e; });
         try {
             await aoLoadInvoicePricing();   // #440: 중간발주도 매 클릭 단가표 품목명 새로 읽기(주중 이름 변경·주 바뀜·재로그인 뒤 낡은 캐시로 매칭되던 것)
             const [rvNaver, rvCp, rvCf] = await Promise.allSettled([
@@ -7084,12 +7084,12 @@ function parseInvoiceRows(data) {
                 track(api('/api/agent-office/cafe24/invoice-orders?days=' + daysCf), 'cf'),
             ]);
             stopTick();
-            if (msg) msg.innerHTML = '🔄 <b>2/2 변환·합산 중...</b>';
+            if (msg) msg.innerHTML = '<b>2/2 변환·합산 중...</b>';
             const chan = (rv) => rv.status === 'fulfilled' && rv.value && rv.value.ok ? rv.value
                 : { ok: false, message: rv.status === 'fulfilled' ? (rv.value && rv.value.message) || '불러오기 실패' : (rv.reason && rv.reason.message) || String(rv.reason) };
             const nv = chan(rvNaver), cp = chan(rvCp), cf = chan(rvCf);
             if (!nv.ok && !cp.ok && !cf.ok) {
-                if (msg) msg.textContent = '⚠️ 3채널 모두 불러오기 실패 — 네이버: ' + nv.message + ' / 쿠팡: ' + cp.message + ' / 자사몰: ' + cf.message;
+                if (msg) msg.textContent = '⚠ 3채널 모두 불러오기 실패 — 네이버: ' + nv.message + ' / 쿠팡: ' + cp.message + ' / 자사몰: ' + cf.message;
                 return;
             }
             // 채널별 rows → 합산이 읽는 공통 키(옵션정보·수량)로 변환. 네이버는 원래 그 키라 그대로.
@@ -7103,7 +7103,7 @@ function parseInvoiceRows(data) {
                 '옵션정보': r['주문상품명(세트상품 포함)'] || '',
                 '수량': r['수량'],
             }));
-            if (!rows.length) { if (msg) msg.textContent = `📭 3채널 모두 배송준비 주문이 없습니다. 조회 기간을 늘려보세요.`; return; }
+            if (!rows.length) { if (msg) msg.textContent = `3채널 모두 배송준비 주문이 없습니다. 조회 기간을 늘려보세요.`; return; }
             qtyRowsMain = rows;                 // 기존 합산 로직이 그대로 처리(matchProduct가 옵션정보 파싱)
             recomputeQtyAggregate();
             document.getElementById('invoice-qty-result').style.display = '';
@@ -7111,10 +7111,10 @@ function parseInvoiceRows(data) {
             const partialSum = (nv.ok ? nv.partial_adjusted || 0 : 0) + (cp.ok ? cp.partial_adjusted || 0 : 0) + (cf.ok ? cf.partial_adjusted || 0 : 0);
             const partial = partialSum ? ` · 부분취소 수량 반영 <strong>${partialSum}건</strong>` : '';
             const failNote = [!nv.ok && `네이버: ${aoEsc(nv.message)}`, !cp.ok && `쿠팡: ${aoEsc(cp.message)}`, !cf.ok && `자사몰: ${aoEsc(cf.message)}`].filter(Boolean).join(' / ');
-            if (msg) msg.innerHTML = `✅ <strong style="font-size:var(--fs-lg);">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
+            if (msg) msg.innerHTML = `✓ <strong style="font-size:var(--fs-lg);">준비 완료되었습니다!</strong> 배송준비 <strong>${rows.length}건</strong> 집계 — 네이버 ${cnt(nv)} · 쿠팡 ${cnt(cp)} · 자사몰 ${cnt(cf)} (최근 ${days}일${partial})`
                 + (failNote ? `<br><span style="color:var(--danger,#F04438);"><i data-ic=warn></i> 실패 채널 제외하고 집계됨 — ${failNote}</span>` : '');
         } catch (e) {
-            if (msg) msg.textContent = '❌ 실패: ' + (e.message || String(e));
+            if (msg) msg.textContent = '✕ 실패: ' + (e.message || String(e));
         } finally { stopTick(); btn.disabled = false; }
     });
 })();
@@ -7528,7 +7528,7 @@ async function renderWeeklySettlement() {
 
             // 클릭 가능한 거래처 금액 셀 (해당 주차 결제금액 엑셀 다운로드)
             const partnerLink = (partner, total) => total > 0
-                ? `<a href="#" onclick="downloadPartnerWeeklySettlement('${partner}','${week.start}','${week.end}');return false;" title="해당 주차 결제금액 엑셀 다운로드" style="color:#0066CC;text-decoration:underline;cursor:pointer;font-weight:600;">${total.toLocaleString()} 원 📥</a>`
+                ? `<a href="#" onclick="downloadPartnerWeeklySettlement('${partner}','${week.start}','${week.end}');return false;" title="해당 주차 결제금액 엑셀 다운로드" style="color:#0066CC;text-decoration:underline;cursor:pointer;font-weight:600;">${total.toLocaleString()} 원 <i data-ic=download></i></a>`
                 : '-';
 
             html += `<tr>
@@ -9733,7 +9733,7 @@ function ssReconCardHtml(dateStr) {
     const head = (right) => `<div class="ss-ch ss-recon-ch"><span class="ss-recon-ch-t"><i data-ic=link></i> 네이버 정산 대조</span>${right ? `<span class="ss-recon-head-r">${right}</span>` : ''}</div>`;
     if (!r) {
         const note = inputHere > 0
-            ? `⏳ ${md(dateStr)}(${dow(dateStr)}) 발송분은 다음 영업일에 네이버 정산이 잡히면(매일 09:30) 여기서 실입금과 비교됩니다.`
+            ? `${md(dateStr)}(${dow(dateStr)}) 발송분은 다음 영업일에 네이버 정산이 잡히면(매일 09:30) 여기서 실입금과 비교됩니다.`
             : `이 날짜에 넣은 정산예정이 없어 비교할 네이버 정산이 없습니다(발주 없는 날).`;
         return `<div class="ss-card" id="ss-recon-card">${head(inputHere > 0 ? '<span class="ss-badge ss-recon-badge wait"><i data-ic=hourglass></i> 입금 전</span>' : '')}<div class="ss-recon-note${inputHere > 0 ? '' : ' text-muted'}">${note}</div></div>`;
     }
@@ -10251,7 +10251,7 @@ async function ssSaveNow() {
             ...entry.record
         });
         if (entry._temp) delete entry._temp;
-        ssShowToast('✅ 저장 완료');
+        ssShowToast('✓ 저장 완료');
         ssRefreshRecon().catch(() => {});   /* #468: 저장 뒤 서버가 회차 대조를 재계산 → 카드·달력 표시 갱신 */
     } catch (err) {
         ssShowToast('저장 실패: ' + err.message);
@@ -10275,7 +10275,7 @@ async function ssConfirmAdd() {
         ssCloseModal('ss-moAdd');
         ssRenderCalendar();
         ssRenderMain();
-        ssShowToast(_ssCpRec ? '📋 복사 완료' : '📅 날짜 추가됨');
+        ssShowToast(_ssCpRec ? '복사 완료' : '날짜 추가됨');
         _ssCpRec = null;
     } catch (err) {
         ssShowToast('저장 실패: ' + err.message);
@@ -10299,7 +10299,7 @@ async function ssConfirmDel() {
         ssCloseModal('ss-moDel');
         ssRenderCalendar();
         ssRenderMain();
-        ssShowToast('🗑️ 삭제됨');
+        ssShowToast('삭제됨');
     } catch (err) {
         ssShowToast('삭제 실패: ' + err.message);
     }
@@ -10317,7 +10317,7 @@ async function ssDeleteDate(date) {
         if (ssCur === date) ssCur = ssAll.length ? ssAll[0].date : null;
         ssRenderCalendar();
         ssRenderMain();
-        ssShowToast('🗑️ 삭제됨');
+        ssShowToast('삭제됨');
     } catch (err) {
         ssShowToast('삭제 실패: ' + err.message);
     }
@@ -10343,7 +10343,7 @@ function ssExportCSV() {
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `제주아꼼이네_정산_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    ssShowToast('📤 CSV 파일 다운로드 완료');
+    ssShowToast('CSV 파일 다운로드 완료');
 }
 
 // 토스트
@@ -10555,7 +10555,7 @@ document.getElementById('rank-save-btn')?.addEventListener('click', async () => 
     } catch (err) {
         akmAlert('저장 실패: ' + err.message);
     } finally {
-        btn.disabled = false; btn.textContent = '💾 저장';
+        btn.disabled = false; btn.textContent = '저장';
     }
 });
 
@@ -10917,7 +10917,7 @@ function aoSettleBodyHtml(r, partner) {
         const unmatched = x.price == null;
         const subCell = unmatched
             ? `<span class="ao-settle-pick" style="color:#e00;font-weight:700;cursor:pointer;text-decoration:underline;" onclick="aoSettlePickItem(${i})"><i data-ic=link></i> 매칭하기</span>`
-            : `<span class="ao-settle-pick" style="cursor:pointer;" onclick="aoSettlePickItem(${i})">${x.subtotal.toLocaleString()}원 ✏️</span>`;
+            : `<span class="ao-settle-pick" style="cursor:pointer;" onclick="aoSettlePickItem(${i})">${x.subtotal.toLocaleString()}원 ✎</span>`;
         return `<tr>
         <td style="padding:6px 8px;border-bottom:1px solid #eee;">${aoEsc(x.matched || x.name)}</td>
         <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;">${x.qty}박스</td>
@@ -11041,7 +11041,7 @@ function aoSettleUpdateSaveLabel(partner) {
     const btn = document.getElementById('ao-settle-save');
     if (!btn) return;
     const c = (aoSettleModalData.candidates && aoSettleModalData.candidates[partner]) ? aoSettleModalData.candidates[partner] : aoSettleModalData;
-    btn.textContent = c.existing ? '🔁 덮어쓰기 저장' : '✅ 저장하기';
+    btn.textContent = c.existing ? '덮어쓰기 저장' : '✓ 저장하기';
 }
 window.aoSettleCloseModal = function() {
     document.querySelectorAll('.ao-settle-overlay').forEach(e => e.remove());
@@ -11059,7 +11059,7 @@ window.aoSettleSaveOcr = async function() {
         if (r.candidates && r.order_id) {
             const c = r.candidates[r.partner] || {};
             const res = await api('/api/agent-office/settlement-ocr-save', 'POST', { order_id: r.order_id, partner: r.partner, date: r.date, rows: c.rows || [] });
-            showToast('✅ ' + res.message);
+            showToast('✓ ' + res.message);
         } else {
             // #1418 옛 「응」 갈래 없앰 — 서버 확인표 결과는 늘 order_id·candidates 를 싣는다(settlementOcrBuildConfirm)
             akmAlert('확인표를 다시 열어 주세요'); if (btn) btn.disabled = false; return;
@@ -11096,7 +11096,7 @@ window.aoDownloadFile = async function(fileId) {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showToast('📎 ' + filename + ' 다운로드');
+        showToast(filename + ' 다운로드');
     } catch (e) { akmAlert(e.message); }
 };
 
@@ -11190,7 +11190,7 @@ window.gotoScenario = async function(id) {
         if (!Array.isArray(inquiryScenarios) || !inquiryScenarios.find(s => s.id === id)) await renderInquiryPage();
     } catch (_) { /* 목록 갱신 실패해도 아래에서 처리 */ }
     if (Array.isArray(inquiryScenarios) && inquiryScenarios.find(s => s.id === id)) openScenarioEdit(id);
-    else showToast('⚠️ 해당 시나리오를 찾을 수 없습니다 (삭제되었을 수 있음)');
+    else showToast('⚠ 해당 시나리오를 찾을 수 없습니다 (삭제되었을 수 있음)');
 };
 async function renderInquiryPage() {
     const d = await api('/api/agent-office/scenarios');
@@ -11227,7 +11227,7 @@ function drawInquiryList() {
         <tbody>${rows || `<tr class="empty-row"><td colspan="6">${q ? '찾는 글이 든 시나리오가 없어요.' : '등록된 시나리오가 없습니다.'}</td></tr>`}</tbody></table>`;
 }
 window.toggleScenario = async function(id, enabled) {
-    try { await api(`/api/agent-office/scenarios/${id}`, 'PUT', { enabled }); showToast(enabled ? '✅ 사용 켬 완료' : '⏸ 사용 끔 완료', 'lime'); }
+    try { await api(`/api/agent-office/scenarios/${id}`, 'PUT', { enabled }); showToast(enabled ? '✓ 사용 켬 완료' : '사용 끔 완료', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderInquiryPage().catch(console.error);
 };
@@ -11280,7 +11280,7 @@ function setupInquiryPage() {
             if (id) await api(`/api/agent-office/scenarios/${id}`, 'PUT', body);
             else await api('/api/agent-office/scenarios', 'POST', body);
             document.getElementById('inquiry-edit-card').style.display = 'none';
-            showToast(id ? '✅ 수정 완료 — 톡톡봇에 5분 내 반영됩니다' : '✅ 시나리오 등록 완료', 'lime');
+            showToast(id ? '✓ 수정 완료 — 톡톡봇에 5분 내 반영됩니다' : '✓ 시나리오 등록 완료', 'lime');
             renderInquiryPage().catch(console.error);
         } catch (e) { akmAlert(e.message); }
     });
@@ -11290,14 +11290,14 @@ function setupInquiryPage() {
         try {
             await api(`/api/agent-office/scenarios/${id}`, 'DELETE', { confirm: true });
             document.getElementById('inquiry-edit-card').style.display = 'none';
-            showToast('🗑 삭제 완료 (복구는 대표에게)', 'lime');
+            showToast('삭제 완료 (복구는 대표에게)', 'lime');
             renderInquiryPage().catch(console.error);
         } catch (e) { akmAlert(e.message); }
     });
     document.getElementById('inquiry-auto-reply-toggle').addEventListener('change', async (e) => {
         try {
             await api('/api/agent-office/scenarios-auto-reply', 'PUT', { value: e.target.checked ? 'on' : 'off' });
-            showToast(e.target.checked ? '✅ 전체 자동응답 켬 완료' : '⏸ 전체 자동응답 끔 완료', 'lime');
+            showToast(e.target.checked ? '✓ 전체 자동응답 켬 완료' : '전체 자동응답 끔 완료', 'lime');
         } catch (err) { akmAlert(err.message); e.target.checked = !e.target.checked; }
     });
 }
@@ -11479,7 +11479,7 @@ async function loadRewardList() {
             <td class="reward-coupon-cell">${couponCell(g)}</td>
             <td style="white-space:nowrap">${btns}</td>
         </tr>`;
-    }).join('') : `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:18px">${rewardFilter.status === 'pending' ? '미지급 당첨이 없습니다 🎉' : '조회된 당첨 기록이 없습니다'}</td></tr>`;
+    }).join('') : `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:18px">${rewardFilter.status === 'pending' ? '미지급 당첨이 없습니다' : '조회된 당첨 기록이 없습니다'}</td></tr>`;
 
     list.innerHTML = `<table class="data-table" style="min-width:1060px">
         <thead><tr>
@@ -11558,7 +11558,7 @@ async function renderUserInqTab() {
             <textarea id="inq-answer-${r.inquiry_id}" rows="5" class="form-input" style="font-size:var(--fs-sm);" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
             <div style="margin-top:6px;"><button class="btn-primary" onclick="postInquiryAnswer('${r.inquiry_id}')"><i data-ic=upload></i> 답변 등록</button></div>
         </div>`;
-    }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다 🎉</p>';
+    }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다</p>';
     // 대표 7/27 2차: 톡톡·상품문의와 동일 규격 (고정 열폭·상품 말줄임·min-width 가로 스크롤)
     const doneHtml = done.length ? `
         <table class="data-table" style="table-layout:fixed; width:100%; min-width:720px;">
@@ -11566,7 +11566,7 @@ async function renderUserInqTab() {
         <thead><tr><th class="cell-dt">일시</th><th>유형</th><th>상품</th><th>질문</th><th>답변</th><th>게시</th></tr></thead><tbody>
         ${done.map(r => {
             const raw = r.raw || {};
-            const by = r.posted_by === 'auto' ? '🤖 자동' : (r.posted_by ? '✍️ ' + aoEsc(r.posted_by) : '판매자센터');
+            const by = r.posted_by === 'auto' ? '자동' : (r.posted_by ? aoEsc(r.posted_by) : '판매자센터');
             return `<tr>
                 <td class="cell-dt">${fmtDt(r.posted_at || raw.registered_at)}</td>
                 <td style="overflow:hidden;">${aoEsc(raw.category || '')}</td>
@@ -11599,16 +11599,16 @@ async function renderUserInqTab() {
 window.postInquiryAnswer = async function(id) {
     const el = document.getElementById('inq-answer-' + id);
     const content = el ? el.value.trim() : '';
-    if (!content) return showToast('⚠️ 답변 내용을 입력해주세요');
+    if (!content) return showToast('⚠ 답변 내용을 입력해주세요');
     if (!confirm('이 답변을 고객문의에 등록할까요? (문의 고객에게 바로 전달됩니다)')) return;
-    try { await api('/api/agent-office/naver/inquiries/' + id + '/answer', 'POST', { content }); showToast('✅ 답변 등록 완료 — 고객에게 전달되었습니다', 'lime'); }
-    catch (e) { showToast('❌ 답변 실패 — ' + String(e.message || '').slice(0, 80)); }
+    try { await api('/api/agent-office/naver/inquiries/' + id + '/answer', 'POST', { content }); showToast('✓ 답변 등록 완료 — 고객에게 전달되었습니다', 'lime'); }
+    catch (e) { showToast('✕ 답변 실패 — ' + String(e.message || '').slice(0, 80)); }
     renderUserInqTab().catch(console.error);
 };
 window.toggleInquiryAutoPost = async function(enabled) {
     try {
         await api('/api/agent-office/naver/inquiry-auto-post', 'PUT', { enabled });
-        showToast(enabled ? '🤖 고객문의 자동 답변 켬 완료' : '⏸ 자동 답변 끔 완료 — 승인 모드', 'lime');
+        showToast(enabled ? '고객문의 자동 답변 켬 완료' : '자동 답변 끔 완료 — 승인 모드', 'lime');
     } catch (e) { akmAlert(e.message); }
     renderUserInqTab().catch(console.error);
 };
@@ -11653,7 +11653,7 @@ async function renderQnaTab() {
             <textarea id="qna-answer-${r.question_id}" rows="5" class="form-input" style="font-size:var(--fs-sm);" placeholder="답변을 작성하세요">${aoEsc(r.ai_draft || '')}</textarea>
             <div style="margin-top:6px;"><button class="btn-primary" onclick="postQnaAnswer('${r.question_id}')"><i data-ic=upload></i> 게시</button></div>
         </div>`;
-    }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다 🎉</p>';
+    }).join('') : '<p class="text-muted">답변 대기 중인 문의가 없습니다</p>';
     // 대표 7/27 2차: 톡톡 문의와 동일 규격 — 고정 열폭·상품 말줄임·모바일은 표만 가로 스크롤(min-width)
     const doneHtml = done.length ? `
         <table class="data-table" style="table-layout:fixed; width:100%; min-width:680px;">
@@ -11661,7 +11661,7 @@ async function renderQnaTab() {
         <thead><tr><th class="cell-dt">일시</th><th>상품</th><th>질문</th><th>답변</th><th>게시</th></tr></thead><tbody>
         ${done.map(r => {
             const raw = r.raw || {};
-            const by = r.posted_by === 'auto' ? '🤖 자동' : (r.posted_by ? '✍️ ' + aoEsc(r.posted_by) : '판매자센터');
+            const by = r.posted_by === 'auto' ? '자동' : (r.posted_by ? aoEsc(r.posted_by) : '판매자센터');
             const ans = r.ai_draft || raw.answer || '';
             return `<tr>
                 <td class="cell-dt">${fmtDt(r.posted_at || raw.create_date)}</td>
@@ -11709,17 +11709,17 @@ window.qnaClipToggle = function(el) {
 window.postQnaAnswer = async function(id) {
     const el = document.getElementById('qna-answer-' + id);
     const content = el ? el.value.trim() : '';
-    if (!content) return showToast('⚠️ 답변 내용을 입력해주세요');
+    if (!content) return showToast('⚠ 답변 내용을 입력해주세요');
     if (!confirm('이 답변을 네이버 상품문의에 게시할까요? (공개 게시판에 즉시 노출됩니다)')) return;
     // 디자인 가이드: 성공·실패 모두 토스트 (원시 브라우저 alert 금지 — 대표 7/27). 상세 사유는 목록의 실패 표시로
-    try { await api('/api/agent-office/naver/qnas/' + id + '/answer', 'POST', { content }); showToast('✅ 게시 등록 완료 — 판매자센터에 반영되었습니다', 'lime'); }
-    catch (e) { showToast('❌ 게시 실패 — ' + String(e.message || '').slice(0, 80)); }
+    try { await api('/api/agent-office/naver/qnas/' + id + '/answer', 'POST', { content }); showToast('✓ 게시 등록 완료 — 판매자센터에 반영되었습니다', 'lime'); }
+    catch (e) { showToast('✕ 게시 실패 — ' + String(e.message || '').slice(0, 80)); }
     renderQnaTab().catch(console.error);
 };
 window.toggleQnaAutoPost = async function(enabled) {
     try {
         await api('/api/agent-office/naver/qna-auto-post', 'PUT', { enabled });
-        showToast(enabled ? '🤖 자동 게시 켬 완료' : '⏸ 자동 게시 끔 완료 — 승인 모드 (초안이 대기 목록에 쌓입니다)', 'lime');
+        showToast(enabled ? '자동 게시 켬 완료' : '자동 게시 끔 완료 — 승인 모드 (초안이 대기 목록에 쌓입니다)', 'lime');
     } catch (e) { akmAlert(e.message); }
     renderQnaTab().catch(console.error);
 };
@@ -11731,7 +11731,7 @@ const bpQ = () => String(document.getElementById('botprod-q')?.value || '').trim
 const bpDirty = () => !!document.querySelector('#botprod-list button[id^="botprod-save-"]:not([disabled])');
 window.setBotProdFilter = function(f) {
     if (f === bpFilter) return;
-    if (bpDirty()) return showToast('⚠️ 저장 안 한 줄이 있어요 — 먼저 [저장]을 눌러 주세요');
+    if (bpDirty()) return showToast('⚠ 저장 안 한 줄이 있어요 — 먼저 [저장]을 눌러 주세요');
     bpFilter = f; drawBotProducts();
 };
 async function renderBotProducts() {
@@ -11787,7 +11787,7 @@ function drawBotProducts() {
             <td class="bp-st" style="white-space:nowrap;">${BOTPROD_STATUSES.map(s =>
                 `<button class="btn-sm ${p.status === s ? 'btn-primary' : 'btn-outline'}" data-bp-status="${s}" onclick="pickBotProdStatus(${p.id}, '${s}')">${s}</button>`).join(' ')}</td>
             <td class="bp-price"><input type="text" id="botprod-price-${p.id}" value="${escapeHtml(p.price || '')}" placeholder="가격" oninput="markBotProdDirty(${p.id})" style="width:110px; padding:6px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);"></td>
-            <td style="white-space:nowrap;">${(() => {   /* 지시 #156→#160: 단계형 뱃지 — ✅ 전부 준비 / 🔵 주문톡 OK·발송안내문 필요(정상 중간 상태) / ⚠️ 실제 결함만 / 회색 발송 대상 아님 */
+            <td style="white-space:nowrap;">${(() => {   /* 지시 #156→#160: 단계형 뱃지 — ✓ 전부 준비 / 주문톡 OK·발송안내문 필요(정상 중간 상태) / ⚠ 실제 결함만 / 회색 발송 대상 아님 */
                 const hasGuide = !!String(p.shipping_guide || '').trim();
                 if (!BOTPROD_STATUSES.includes(p.status)) return `<span class="pill" style="background:#FDECEA; color:#C0392B; font-size:var(--fs-xs); cursor:help;" title="상태값 이상(${escapeHtml(String(p.status))}) — 주문 알림톡 처리 불가, 상태를 다시 지정해주세요"><i data-ic=warn></i> 미설정</span>`;
                 if (p.status !== '판매중') return `<span class="pill" style="background:#EEF0F4; color:#767A83; font-size:var(--fs-xs); cursor:help;" title="판매중이 아니라 주문·알림톡 발송 대상이 아닙니다 (판매중 전환 시 자동 판정)">— 발송 대상 아님</span>`;
@@ -11915,7 +11915,7 @@ async function renderNotifyLogs(opts) {
     // #412: 요약 줄 재료를 보관하고 함수로 렌더 — 후채움(summary_fix)이 오면 같은 형식으로 다시 그린다(#180-A1 형식 유지)
     _nlogSumCtx = { s, cond: (from && to) ? `${from} ~ ${to}` : '오늘', searched: q ? ` · 검색 "${q}"` : '', ranged: !!((from && to) || q) };
     nlogRenderSummary();
-    const DRY = { 'switch-off': 'dry-run (스위치 OFF)', 'keys-missing': 'dry-run (키 미설정)', 'dry-run': 'dry-run' };   /* #401-c: 새 채널 dry 상태값 — 없어서 ❌실패로 오표기됐던 것(대표 실물) */
+    const DRY = { 'switch-off': 'dry-run (스위치 OFF)', 'keys-missing': 'dry-run (키 미설정)', 'dry-run': 'dry-run' };   /* #401-c: 새 채널 dry 상태값 — 없어서 ✕실패로 오표기됐던 것(대표 실물) */
     // 한 칸(주문안내/발송안내) 상태 표기 — 최종 경로 기준
     const cell = (row, kind) => {
         const st = kind === 'order' ? row.k_status : row.l_status;
@@ -11944,19 +11944,19 @@ async function renderNotifyLogs(opts) {
             //   판정 기준: **실제로 나간 것만** 종결로 본다. dry-run/switch-off(스위치 OFF 기록)는 아직 안 나간 것이므로
             //   버튼을 남긴다 — 그렇지 않으면 발사 전 dry-run 기록만으로 버튼이 사라져 대표가 안내를 못 보낸다.
             const shipDone = row.l_status === 'sent' || row.l_mode === 'real' || row.l_mode === 'sms';
-            if (shipDone) return badge('#F1F2F5', '#767A83', '⏸ 보류 → 발송안내 완료 (주문안내 불요)');
-            return badge('#FDF3E2', '#B26A00', '⏸ 보류 (8~9시)',
+            if (shipDone) return badge('#F1F2F5', '#767A83', '보류 → 발송안내 완료 (주문안내 불요)');
+            return badge('#FDF3E2', '#B26A00', '보류 (8~9시)',
                 `<div style="margin-top:5px; white-space:nowrap;"><button class="btn-sm btn-primary" onclick="manualSendHold(${row.k_id}, 'today', this)">오늘 발송으로 안내</button> <button class="btn-sm btn-outline" onclick="manualSendHold(${row.k_id}, 'tomorrow', this)">내일 발송으로 안내</button></div>`);
         }
-        if (st === 'gift-masked') return badge('#F1F2F5', '#767A83', '🎁 선물하기 (번호 비공개)');   // #199
-        if (st === 'bad-tel') return badge('#F1F2F5', '#767A83', '📵 번호 오류 (유선 — 재안내 없음)');   // #219: 중립 회색 — 조치 불요
-        if (st === 'canceled-excluded') return badge('#F1F2F5', '#767A83', '🚫 취소·클레임 제외');
-        if (st === 'experience') return badge('#F1F2F5', '#767A83', '🍊 체험 상품 (택배 안내·자동 발주확인 제외)');   // #775-A
+        if (st === 'gift-masked') return badge('#F1F2F5', '#767A83', '선물하기 (번호 비공개)');   // #199
+        if (st === 'bad-tel') return badge('#F1F2F5', '#767A83', '번호 오류 (유선 — 재안내 없음)');   // #219: 중립 회색 — 조치 불요
+        if (st === 'canceled-excluded') return badge('#F1F2F5', '#767A83', '취소·클레임 제외');
+        if (st === 'experience') return badge('#F1F2F5', '#767A83', '체험 상품 (택배 안내·자동 발주확인 제외)');   // #775-A
         if (st === 'skip-no-guide') return badge('#F1F2F5', '#767A83', '건너뜀 (구버전 기록)');
-        if (st === 'sent') return badge('#E8F8EF', '#1E8E4E', mode === 'sms' ? '🔁 문자(LMS) 대체' : (String(row.order_key || '').startsWith('cp:') ? '✅ 문자(LMS)' : '✅ 알림톡'));   /* #401: 쿠팡=안심번호라 LMS 직행 — 알림톡 오표기 방지 */
-        if (DRY[st]) return badge('#EEF1F6', '#5A616B', /^(c24|cp|join|coupon|coupon-exp):/.test(String(row.order_key || '')) ? '🧪 검수중 (미발송 — 문면만 기록)' : DRY[st]);   /* #467 룰렛 */
+        if (st === 'sent') return badge('#E8F8EF', '#1E8E4E', mode === 'sms' ? '문자(LMS) 대체' : (String(row.order_key || '').startsWith('cp:') ? '✓ 문자(LMS)' : '✓ 알림톡'));   /* #401: 쿠팡=안심번호라 LMS 직행 — 알림톡 오표기 방지 */
+        if (DRY[st]) return badge('#EEF1F6', '#5A616B', /^(c24|cp|join|coupon|coupon-exp):/.test(String(row.order_key || '')) ? '검수중 (미발송 — 문면만 기록)' : DRY[st]);   /* #467 룰렛 */
         // 실패류 — 발송안내는 수동 재발송 제공(주문안내 재발송은 보류 버튼 경로로만)
-        return badge('#FDECEA', '#C0392B', '❌ 실패',
+        return badge('#FDECEA', '#C0392B', '✕ 실패',
             kind === 'ship' && row.order_key ? ` <button class="btn-sm btn-outline" onclick="sendLmsGuide('${escapeHtml(row.order_key)}')">수동 재발송</button>` : '');
     };
     const kindLabel = (row) => {
@@ -11969,8 +11969,8 @@ async function renderNotifyLogs(opts) {
     // #401→#405: 채널 표기 — 별도 [플랫폼] 컬럼으로 승격(네이버 포함 전 행 표기·#404 타이머 라벨과 동일 채널 아이콘)
     const chCell = (row) => {
         const k = String(row.order_key || '');
-        const m = k.startsWith('c24:') ? ['🏠 자사몰', '#EEF2FF', '#4F46E5'] : k.startsWith('cp:') ? ['🛍️ 쿠팡', '#FDF3E2', '#B26A00'] : k.startsWith('join:') ? ['👋 가입', '#FDF2F8', '#BE185D']
-            : /^coupon(-exp)?:/.test(k) ? ['🎡 룰렛', '#FFF7E6', '#B45309'] : row.store === 'biz' ? ['🛒 네이버 직영몰', '#E8F8EF', '#1E8E4E'] : ['🛒 네이버', '#E8F8EF', '#1E8E4E'];   /* #467 · #1198 직영몰 = 서버가 등록부로 붙인 store 'biz'(글로만 구분 · 필터는 「네이버」에 같이) */
+        const m = k.startsWith('c24:') ? ['자사몰', '#EEF2FF', '#4F46E5'] : k.startsWith('cp:') ? ['쿠팡', '#FDF3E2', '#B26A00'] : k.startsWith('join:') ? ['가입', '#FDF2F8', '#BE185D']
+            : /^coupon(-exp)?:/.test(k) ? ['룰렛', '#FFF7E6', '#B45309'] : row.store === 'biz' ? ['네이버 직영몰', '#E8F8EF', '#1E8E4E'] : ['네이버', '#E8F8EF', '#1E8E4E'];   /* #467 · #1198 직영몰 = 서버가 등록부로 붙인 store 'biz'(글로만 구분 · 필터는 「네이버」에 같이) */
         return `<span class="pill" style="background:${m[1]}; color:${m[2]}; font-size:var(--fs-xs); white-space:nowrap;">${m[0]}</span>`;
     };
     /* 지시 #405(대표): [발주확인] 컬럼 폐지 — 주문안내 발송 성공 = 발주확인 완료가 원칙이라 정상 건 표기는 불요.
@@ -12035,9 +12035,9 @@ window.retryReceiverTel = async function(orderKey, btn) {
     btn.disabled = true; btn.textContent = '조회 중...';
     try {
         const r = await api('/api/agent-office/notify-logs/retry-tel', 'POST', { orderKey });
-        if (r.ok) { showToast('✅ ' + (r.message || '연락처 확보'), 'lime'); renderNotifyLogs().catch(console.error); }
-        else { showToast('⚠️ ' + (r.message || '아직 연락처가 없습니다')); btn.disabled = false; btn.textContent = old; }
-    } catch (e) { showToast('❌ ' + String(e.message || '').slice(0, 60)); btn.disabled = false; btn.textContent = old; }
+        if (r.ok) { showToast('✓ ' + (r.message || '연락처 확보'), 'lime'); renderNotifyLogs().catch(console.error); }
+        else { showToast('⚠ ' + (r.message || '아직 연락처가 없습니다')); btn.disabled = false; btn.textContent = old; }
+    } catch (e) { showToast('✕ ' + String(e.message || '').slice(0, 60)); btn.disabled = false; btn.textContent = old; }
 };
 // #180-A1: [더보기] 버튼 — 남은 건수 표기, 전부 표시되면 안내로 대체
 function renderNotifyMoreBtn() {
@@ -12057,8 +12057,8 @@ function renderNotifyMoreBtn() {
 window.manualSendHold = async function(id, day, btn) {
     if (!confirm(day === 'today' ? '이 건을 "오늘 발송" 안내로 알림톡 발송할까요?' : '이 건을 "내일 발송" 안내로 알림톡 발송할까요?')) return;
     btn.disabled = true;
-    try { const r = await api('/api/agent-office/kakao-notify-logs/' + id + '/manual-send', 'POST', { day }); showToast('✅ ' + (r.message || '처리 완료'), 'lime'); }
-    catch (e) { showToast('❌ ' + String(e.message || '').slice(0, 80)); btn.disabled = false; if (e && e.status === 409 && e.body && e.body.canceled) renderNotifyLogs().catch(console.error); /* #1430 취소 건 = 그 줄을 바로 「취소·클레임 제외」로 다시 그림 */ return; }
+    try { const r = await api('/api/agent-office/kakao-notify-logs/' + id + '/manual-send', 'POST', { day }); showToast('✓ ' + (r.message || '처리 완료'), 'lime'); }
+    catch (e) { showToast('✕ ' + String(e.message || '').slice(0, 80)); btn.disabled = false; if (e && e.status === 409 && e.body && e.body.canceled) renderNotifyLogs().catch(console.error); /* #1430 취소 건 = 그 줄을 바로 「취소·클레임 제외」로 다시 그림 */ return; }
     renderNotifyLogs().catch(console.error);
 };
 // ── 지시 #245(대표, 8/6): 체크바 일괄 처리 — 보류 다건 오늘/내일 발송 + 취소 건 수기 삭제(soft-delete)
@@ -12086,7 +12086,7 @@ window.nlogBulkSend = async function(day, btn) {
         catch (e) { fail++; }
         await new Promise(r => setTimeout(r, 700));   // 발송 간격(#216 소급 패턴)
     }
-    showToast(`✅ 발송 ${ok}건` + (fail ? ` · ❌ 실패 ${fail}건` : '') + (skip ? ` · 건너뜀 ${skip}건` : ''), fail ? undefined : 'lime');
+    showToast(`✓ 발송 ${ok}건` + (fail ? ` · ✕ 실패 ${fail}건` : '') + (skip ? ` · 건너뜀 ${skip}건` : ''), fail ? undefined : 'lime');
     btn.disabled = false;
     renderNotifyLogs().catch(console.error);
 };
@@ -12095,8 +12095,8 @@ window.nlogBulkDelete = async function(btn) {
     if (!ids.length) { showToast('선택된 항목이 없어요'); return; }
     if (!confirm(`선택한 ${ids.length}건을 이력에서 삭제할까요?\n(취소된 주문 등 조치가 필요 없는 건 정리용 — 기록은 감사 로그에 남아요)`)) return;
     btn.disabled = true;
-    try { const r = await api('/api/agent-office/kakao-notify-logs/delete', 'POST', { ids }); showToast('🗑 ' + (r.message || '삭제 완료'), 'lime'); }
-    catch (e) { showToast('❌ ' + String(e.message || '').slice(0, 80)); }
+    try { const r = await api('/api/agent-office/kakao-notify-logs/delete', 'POST', { ids }); showToast((r.message || '삭제 완료'), 'lime'); }
+    catch (e) { showToast('✕ ' + String(e.message || '').slice(0, 80)); }
     btn.disabled = false;
     renderNotifyLogs().catch(console.error);
 };
@@ -12104,7 +12104,7 @@ window.sendLmsGuide = async function(orderKey) {
     if (!confirm('이 주문에 발송 안내를 다시 보낼까요? (알림톡 우선 → 실패 시 문자)\n(발송 기능이 꺼져 있으면 dry-run 문면만 다시 기록됩니다)')) return;
     try {
         const r = await api('/api/agent-office/lms-guide/' + encodeURIComponent(orderKey) + '/send', 'POST', {});
-        showToast(r.mode === 'real' && r.status === 'sent' ? '✅ 발송 완료' : 'ℹ️ dry-run 기록 완료 (발송 기능 OFF)', 'lime');
+        showToast(r.mode === 'real' && r.status === 'sent' ? '✓ 발송 완료' : 'dry-run 기록 완료 (발송 기능 OFF)', 'lime');
     } catch (e) { akmAlert(e.message); }
     renderNotifyLogs().catch(console.error);
 };
@@ -12506,7 +12506,7 @@ window.inqSetAutoPost = async function(kind, enabled) {
         let t2 = null;
         document.getElementById('botprod-q')?.addEventListener('input', (e) => {
             clearTimeout(t2);
-            t2 = setTimeout(() => { if (bpDirty()) { showToast('⚠️ 저장 안 한 줄이 있어요 — 먼저 [저장]을 눌러 주세요'); return; } drawBotProducts(); }, 120);
+            t2 = setTimeout(() => { if (bpDirty()) { showToast('⚠ 저장 안 한 줄이 있어요 — 먼저 [저장]을 눌러 주세요'); return; } drawBotProducts(); }, 120);
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
@@ -12527,14 +12527,14 @@ window.saveSeasonKnow = async function(id) {
             knowledge: document.getElementById('sk-know-' + id).value,
             ...(sellEl ? { sell_match: sellEl.value.trim(), sell_rule: ruleEl ? ruleEl.value : '' } : {}),
         });
-        showToast('✅ 시기 지식 저장 완료 — AI 답변에 반영됩니다', 'lime');
+        showToast('✓ 시기 지식 저장 완료 — AI 답변에 반영됩니다', 'lime');
         skEditingId = null;
     } catch (e) { showToast('저장 실패: ' + e.message, 'error'); }
     renderSeasonKnowledge().catch(console.error);
 };
 window.deleteSeasonKnow = async function(id) {
     if (!confirm('이 구간을 삭제할까요? (soft delete — 복구는 대표에게 요청)')) return;
-    try { await api('/api/agent-office/season-knowledge/' + id, 'DELETE'); showToast('🗑 삭제 완료', 'lime'); }
+    try { await api('/api/agent-office/season-knowledge/' + id, 'DELETE'); showToast('삭제 완료', 'lime'); }
     catch (e) { showToast('삭제 실패: ' + e.message, 'error'); }
     renderSeasonKnowledge().catch(console.error);
 };
@@ -12629,7 +12629,7 @@ window.seasonWaitPreview = async function(item) {
         q('.sw-pv-title').textContent = `[${item}] 미리보기`;
         q('.sw-pv-head').textContent = `보낼 대상 ${r.will_send}명 (미발송 ${r.targets} · 수신거부 ${r.skip_refuse} · 번호 확인 ${r.bad_tel}${r.dup ? ` · 같은 번호 ${r.dup}` : ''} · 오늘 남은 상한 ${r.cap_left}/${r.cap})`
             + (Array.isArray(r.items) && r.items.length > 1 ? `\n묶음 품목: ${r.items.join(' · ')}` : '')
-            + (r.live ? '' : '\n⚠️ 문자 스위치(KAKAO_NOTIFY)가 꺼져 있어 지금은 보낼 수 없어요');
+            + (r.live ? '' : '\n⚠ 문자 스위치(KAKAO_NOTIFY)가 꺼져 있어 지금은 보낼 수 없어요');
         const others = (Array.isArray(r.messages) ? r.messages : []).slice(1);
         if (canEdit) {
             q('.sw-tpl-src').textContent = `(${srcName(r.template_source)} · 보이는 그대로 나감)`;
@@ -12664,14 +12664,14 @@ window.seasonWaitNotify = async function(item, pending) {
     if (!confirm(`[${item}] ${pending}명에게 시즌 오픈 문자를 보낼까요?\n(한 번 보낸 분께는 다시 가지 않아요 · 미리보기로 문구를 먼저 확인하세요)`)) return;
     try {
         const r = await api('/api/agent-office/season-waitlist/notify', 'POST', { item });
-        showToast(`✅ 보냄 ${r.sent} · 실패 ${r.failed} · 안 보냄 ${r.skipped}${r.capped ? ` · 상한으로 남김 ${r.capped}` : ''}`, r.failed ? 'error' : 'lime');
+        showToast(`✓ 보냄 ${r.sent} · 실패 ${r.failed} · 안 보냄 ${r.skipped}${r.capped ? ` · 상한으로 남김 ${r.capped}` : ''}`, r.failed ? 'error' : 'lime');
         if (r.failed && r.errors && r.errors.length) akmAlert('실패 사유: ' + r.errors.join('\n'));
     } catch (e) { akmAlert(e.message); }
     renderSeasonWaitlist().catch(console.error);
 };
 window.deleteSeasonWait = async function(id) {
     if (!confirm('이 대기 신청을 삭제할까요?')) return;
-    try { await api('/api/agent-office/season-waitlist/' + id, 'DELETE', { confirm: true }); showToast('🗑 삭제 완료', 'lime'); }
+    try { await api('/api/agent-office/season-waitlist/' + id, 'DELETE', { confirm: true }); showToast('삭제 완료', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderSeasonWaitlist().catch(console.error);
 };
@@ -12942,10 +12942,10 @@ function openShipHolidayModal(ymd) {
         const s = startEl.value, e2 = endEl.value;
         const dEl = $('shm-days'), exEl = $('shm-ex');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e2)) { dEl.textContent = ''; return; }
-        if (e2 < s) { dEl.className = 'shm-days bad'; dEl.textContent = '⚠️ 종료일이 시작일보다 빠릅니다'; return; }
+        if (e2 < s) { dEl.className = 'shm-days bad'; dEl.textContent = '⚠ 종료일이 시작일보다 빠릅니다'; return; }
         const n = Math.round((Date.parse(e2 + 'T00:00:00Z') - Date.parse(s + 'T00:00:00Z')) / 86400000) + 1;
         dEl.className = 'shm-days' + (n > 31 ? ' bad' : '');
-        dEl.textContent = n > 31 ? `⚠️ ${n}일 — 한 번에 31일까지만 지정할 수 있습니다`
+        dEl.textContent = n > 31 ? `⚠ ${n}일 — 한 번에 31일까지만 지정할 수 있습니다`
             : (n === 1 ? `${s} (${dowOf(s)}) 하루` : `${s} (${dowOf(s)}) ~ ${e2} (${dowOf(e2)}) · ${n}일`)
               + (n > 1 ? ' — 이 기간 전체가 아래 설정으로 통일됩니다' : '');
         const r = $('shm-reason').value.trim();
@@ -12971,9 +12971,9 @@ function openShipHolidayModal(ymd) {
             btn.disabled = true;
             try {
                 for (const id of ids) await api('/api/agent-office/shipping-holidays/' + id, 'DELETE', { confirm: true });
-                showToast(`🗑 ${ids.length}일 해제 완료`, 'lime');
+                showToast(`${ids.length}일 해제 완료`, 'lime');
                 ov.remove();
-            } catch (err) { btn.disabled = false; showToast('❌ ' + String(err.message || '').slice(0, 60)); }
+            } catch (err) { btn.disabled = false; showToast('✕ ' + String(err.message || '').slice(0, 60)); }
             renderShippingHolidays().catch(console.error);
             return;
         }
@@ -12981,19 +12981,19 @@ function openShipHolidayModal(ymd) {
             const noShip = $('shm-noship').checked, noArr = $('shm-noarr').checked;
             const reason = $('shm-reason').value.trim();
             // 화면 단 검증 — 서버도 같은 조건으로 막지만, 여기서 걸러야 무엇이 잘못됐는지 바로 보인다
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e2)) { showToast('❌ 기간을 선택해 주세요'); return; }
-            if (e2 < s) { showToast('❌ 종료일이 시작일보다 빠릅니다'); return; }
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e2)) { showToast('✕ 기간을 선택해 주세요'); return; }
+            if (e2 < s) { showToast('✕ 종료일이 시작일보다 빠릅니다'); return; }
             const n = Math.round((Date.parse(e2 + 'T00:00:00Z') - Date.parse(s + 'T00:00:00Z')) / 86400000) + 1;
-            if (n > 31) { showToast('❌ 한 번에 31일까지만 지정할 수 있습니다'); return; }
-            if (!noShip && !noArr) { showToast('❌ 발송 휴무 또는 도착 불가 중 하나는 체크해 주세요'); return; }
-            if (!reason) { showToast('❌ 사유를 입력해 주세요 (고객 알림톡에 안내됩니다)'); return; }
+            if (n > 31) { showToast('✕ 한 번에 31일까지만 지정할 수 있습니다'); return; }
+            if (!noShip && !noArr) { showToast('✕ 발송 휴무 또는 도착 불가 중 하나는 체크해 주세요'); return; }
+            if (!reason) { showToast('✕ 사유를 입력해 주세요 (고객 알림톡에 안내됩니다)'); return; }
             btn.disabled = true;
             try {
                 await api('/api/agent-office/shipping-holidays', 'POST',
                     { date: s, end: e2, reason, no_ship: noShip, no_arrive: noArr });
-                showToast(`✅ ${n === 1 ? s : s + ' ~ ' + e2 + ' (' + n + '일)'} 저장 — ${noShip ? '발송휴무' : ''}${noShip && noArr ? ' · ' : ''}${noArr ? '도착불가' : ''}`, 'lime');
+                showToast(`✓ ${n === 1 ? s : s + ' ~ ' + e2 + ' (' + n + '일)'} 저장 — ${noShip ? '발송휴무' : ''}${noShip && noArr ? ' · ' : ''}${noArr ? '도착불가' : ''}`, 'lime');
                 ov.remove();
-            } catch (err) { btn.disabled = false; showToast('❌ ' + String(err.message || '').slice(0, 60)); }
+            } catch (err) { btn.disabled = false; showToast('✕ ' + String(err.message || '').slice(0, 60)); }
             renderShippingHolidays().catch(console.error);
         }
     });
@@ -13004,12 +13004,12 @@ window.deleteShipHolidayGroup = async function(idsCsv) {
     if (!confirm(`이 휴무 ${ids.length > 1 ? '기간(' + ids.length + '일)' : '일'}을 삭제할까요? (발송일 계산에 즉시 반영)`)) return;
     try {
         for (const id of ids) await api('/api/agent-office/shipping-holidays/' + id, 'DELETE', { confirm: true });
-        showToast('🗑 휴무일 삭제 완료', 'lime');
+        showToast('휴무일 삭제 완료', 'lime');
     } catch (e) { akmAlert(e.message); }
     renderShippingHolidays().catch(console.error);
 };
 window.setBotProdStatus = async function(id, status) {
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { status }); showToast(`✅ '${status}' 변경 완료 — 봇 답변에 1분 내 반영`, 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { status }); showToast(`✓ '${status}' 변경 완료 — 봇 답변에 1분 내 반영`, 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
@@ -13046,37 +13046,37 @@ window.saveBotProdRow = async function(id) {
     const row = document.getElementById('botprod-row-' + id);
     const rsvOn = document.getElementById('botprod-rsvon-' + id).checked;
     const rss = document.getElementById('botprod-rss-' + id).value.trim();
-    if (rsvOn && !/^\d{4}-\d{2}-\d{2}$/.test(rss)) return showToast('⚠️ 예약발송이 켜져 있습니다 — 발송 시작일(YYYY-MM-DD)을 입력해주세요');
+    if (rsvOn && !/^\d{4}-\d{2}-\d{2}$/.test(rss)) return showToast('⚠ 예약발송이 켜져 있습니다 — 발송 시작일(YYYY-MM-DD)을 입력해주세요');
     const patch = {   // #156: notify_message 칸 제거 — 알림톡은 승인 템플릿으로만 (DB 값은 보존·미전송)
         price: document.getElementById('botprod-price-' + id).value,
         shipping_guide: document.getElementById('botprod-guide-' + id).value,
         reserve_ship_start: rsvOn ? rss : '',   // X = 빈값 저장 → 일반 발송일 계산 복귀
     };
     if (row && row.dataset.pickedStatus) patch.status = row.dataset.pickedStatus;
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', patch); showToast('✅ 행 저장 완료 — 봇 답변에 1분 내 반영', 'lime'); }
-    catch (e) { return showToast('❌ 저장 실패 — ' + String(e.message || '').slice(0, 80)); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', patch); showToast('✓ 행 저장 완료 — 봇 답변에 1분 내 반영', 'lime'); }
+    catch (e) { return showToast('✕ 저장 실패 — ' + String(e.message || '').slice(0, 80)); }
     renderBotProducts().catch(console.error);
 };
 window.saveBotProdPrice = async function(id) {
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { price: document.getElementById('botprod-price-' + id).value }); showToast('✅ 가격 저장 완료 — 봇 답변에 1분 내 반영', 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { price: document.getElementById('botprod-price-' + id).value }); showToast('✓ 가격 저장 완료 — 봇 답변에 1분 내 반영', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
 // 알림톡 품목별 안내문 저장 (지시 #68 C2) — 발송 기능 OFF 상태에서도 문구는 미리 관리
 window.saveBotProdNotify = async function(id) {
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { notify_message: document.getElementById('botprod-notify-' + id).value }); showToast('✅ 알림톡 안내문 저장 완료', 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { notify_message: document.getElementById('botprod-notify-' + id).value }); showToast('✓ 알림톡 안내문 저장 완료', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
 // 예약 발송 시작일 저장 (지시 #144)
 window.saveBotProdReserveStart = async function(id) {
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { reserve_ship_start: document.getElementById('botprod-rss-' + id).value }); showToast('✅ 예약 발송 시작일 저장 완료', 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { reserve_ship_start: document.getElementById('botprod-rss-' + id).value }); showToast('✓ 예약 발송 시작일 저장 완료', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
 // 발송 안내문(LMS 장문) 저장 (지시 #74)
 window.saveBotProdGuide = async function(id) {
-    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { shipping_guide: document.getElementById('botprod-guide-' + id).value }); showToast('✅ 발송 안내문 저장 완료', 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'PUT', { shipping_guide: document.getElementById('botprod-guide-' + id).value }); showToast('✓ 발송 안내문 저장 완료', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
@@ -13084,7 +13084,7 @@ window.saveBotProdGuide = async function(id) {
 window.deleteBotProd = async function(id) {
     const p = botProducts.find(x => x.id === id);
     if (!p || !confirm(`"${p.name}" 품목을 삭제할까요? (예외 품목 — 복구 가능)`)) return;
-    try { await api('/api/agent-office/bot-products/' + id, 'DELETE', { confirm: true }); showToast('🗑 품목 삭제 완료 (복구 가능)', 'lime'); }
+    try { await api('/api/agent-office/bot-products/' + id, 'DELETE', { confirm: true }); showToast('품목 삭제 완료 (복구 가능)', 'lime'); }
     catch (e) { akmAlert(e.message); }
     renderBotProducts().catch(console.error);
 };
@@ -13169,10 +13169,10 @@ function syncInqLogCard() {
 function runInqLogSearch() {
     const from = document.getElementById('inq-log-from')?.value.trim();
     const to = document.getElementById('inq-log-to')?.value.trim();
-    if (!from || !to) return showToast('⚠️ 시작일과 종료일을 선택해주세요');
-    if (from > to) return showToast('⚠️ 시작일이 종료일보다 늦습니다');
+    if (!from || !to) return showToast('⚠ 시작일과 종료일을 선택해주세요');
+    if (from > to) return showToast('⚠ 시작일이 종료일보다 늦습니다');
     const t = INQ_LOG_TARGETS[inquiryActiveTab];
-    if (!t) return showToast('⚠️ 이 탭에는 수정 이력이 없습니다');
+    if (!t) return showToast('⚠ 이 탭에는 수정 이력이 없습니다');
     t.render({ from, to }).catch(console.error);
 }
 // 대표 7/25(2차): 예외 품목(사전예약특가 등 단가표에 없는 상품)용 [품목 추가] 부활 — 이렇게 추가한 것만 삭제 가능
@@ -13188,7 +13188,7 @@ function setupBotProductsTab() {
             await api('/api/agent-office/bot-products', 'POST', { name, price: document.getElementById('botprod-add-price').value });
             document.getElementById('botprod-add-name').value = '';
             document.getElementById('botprod-add-price').value = '';
-            showToast('✅ 품목 추가 완료', 'lime');
+            showToast('✓ 품목 추가 완료', 'lime');
             renderBotProducts().catch(console.error);
         } catch (e) { akmAlert(e.message); }
     });
@@ -13239,7 +13239,7 @@ function setupBotProductsTab() {
             document.getElementById('season-wait-item').value = '';
             document.getElementById('season-wait-contact').value = '';
             document.getElementById('season-wait-memo').value = '';
-            showToast('✅ 대기 신청 등록 완료', 'lime');
+            showToast('✓ 대기 신청 등록 완료', 'lime');
             renderSeasonWaitlist().catch(console.error);
         } catch (e) { akmAlert(e.message); }
     });
@@ -13255,7 +13255,7 @@ function setupBotProductsTab() {
         try {
             await api('/api/agent-office/season-knowledge', 'POST', { item_key, label: phase, start_md, end_md, knowledge });
             ['sk-item', 'sk-start', 'sk-end', 'sk-knowledge'].forEach(id => document.getElementById(id).value = '');
-            showToast('✅ 시기 지식 등록 완료 — AI 답변에 반영됩니다', 'lime');
+            showToast('✓ 시기 지식 등록 완료 — AI 답변에 반영됩니다', 'lime');
             renderSeasonKnowledge().catch(console.error);
         } catch (e) { akmAlert(e.message); }
     });
@@ -13349,7 +13349,7 @@ async function renderUnansweredLogs() {
             <td style="overflow:hidden;">${qnaClipHtml(r.message || '')}</td>
             <td><span style="color:#c0392b; font-size:var(--fs-xs);">${aoEsc(r.bot_response || '[무응답]')}</span></td>
             <td style="overflow:hidden;">${r.staff_response ? qnaClipHtml(r.staff_response) : '-'}</td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="6">무응답 문의가 없습니다 🎉</td></tr>`;
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="6">무응답 문의가 없습니다</td></tr>`;
     const tbl = (cols, thead, body) =>
         `<div class="table-scroll-wrapper"><table class="data-table" style="table-layout:fixed; width:100%; min-width:940px;">${cols}${thead}<tbody>${body}</tbody></table></div>`;
     // 서브탭별 단일 목록 (대표 7/27 2차 — 상품문의 라임) + 미매칭 엑셀 버튼은 미매칭 서브탭에서만
@@ -13357,7 +13357,7 @@ async function renderUnansweredLogs() {
     const excelBtn = document.getElementById('btn-unans-excel');
     if (excelBtn) excelBtn.style.display = unansSubTab === 'skip' ? '' : 'none';
     document.getElementById('unans-list').innerHTML = unansSubTab === 'skip'
-        ? `<h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=inbox></i> 미매칭·무응답 <b>${pendRows.length}건</b> <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(직원 확인 필요 — 자주 나오는 유형은 시나리오로 등록 · 우측 상단 [📥 미매칭 엑셀]로 다운로드)</span></h3>${tbl(pendCols, pendThead, pendBody)}`
+        ? `<h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=inbox></i> 미매칭·무응답 <b>${pendRows.length}건</b> <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(직원 확인 필요 — 자주 나오는 유형은 시나리오로 등록 · 우측 상단 [미매칭 엑셀]로 다운로드)</span></h3>${tbl(pendCols, pendThead, pendBody)}`
         : `<h3 style="font-size:var(--fs-md); margin:6px 0;"><i data-ic=bot></i> 봇 답변 <b>${answeredRows.length}건</b> <span class="text-muted" style="font-size:var(--fs-xs); font-weight:400;">(재료 번호 클릭 → 시나리오 편집)</span></h3>${tbl(ansCols, ansThead, ansBody)}`;
 }
 function setupUnansweredTab() {
@@ -13478,7 +13478,7 @@ window.saveMallGameConfig = async function(n) {
             daily_spin_limit: 1,   // QA D3: 구조상 1 고정 — 참여권은 주문 연동(spin_per_order)으로 운용
             physical_monthly_limit: num('mg-phys-limit', 30) };
         await api('/api/agent-office/mall-game-config', 'PUT', { config });
-        showToast('✅ 게임 설정 저장 완료', 'lime');
+        showToast('✓ 게임 설정 저장 완료', 'lime');
         renderMallGameConfig().catch(console.error);   // QA D5: 성공 시에만 재렌더 — 실패 시 입력값 보존
     } catch (e) { akmAlert(e.message); }
 };
@@ -13486,7 +13486,7 @@ window.resetMallGameConfig = async function() {
     if (!confirm('게임 설정을 대표 확정값(지시 #184)으로 복원할까요?')) return;
     try {
         await api('/api/agent-office/mall-game-config', 'PUT', { reset: true });
-        showToast('✅ 기본값 복원 완료', 'lime');
+        showToast('✓ 기본값 복원 완료', 'lime');
         renderMallGameConfig().catch(console.error);
     } catch (e) { akmAlert(e.message); }
 };
@@ -13495,21 +13495,21 @@ window.resetMallGameConfig = async function() {
 // #404: 채널(네이버🛒/자사몰🏠/쿠팡🛍️)별 그룹 정렬(o) + 발송 상태는 하드코딩하지 않고 서버 channel_mode로 자동 표기
 //   live:true = 네이버 전역 실발송(KAKAO_NOTIFY on) · ch = notify_channel_mode 게이트 채널 · hide = 은퇴 타이머(화면 숨김)
 const NAVER_TIMER_LABELS_UI = {
-    order:            { o: 1,  t: '🛒 네이버 · 신규 주문 알림 (대표 폰 보고)' },
-    kakao_notify:     { o: 2,  t: '🛒 네이버 · 주문 안내 알림톡', live: true },
-    lms_guide:        { o: 3,  t: '🛒 네이버 · 발송 안내 문자 (발송처리 감지)', live: true },
-    claim:            { o: 4,  t: '🛒 네이버 · 반품·교환 알림' },
-    inquiry:          { o: 5,  t: '🛒 네이버 · 고객문의 수집' },
-    qna:              { o: 6,  t: '🛒 네이버 · 상품문의 수집·자동 게시' },
-    settlement:       { o: 7,  t: '🛒 네이버 · 정산 수집 (하루 1회)' },
-    product_snapshot: { o: 8,  t: '🛒 네이버 · 상품 스냅샷 일일 수집 (새벽 04:30)' },
-    cafe24_notify:    { o: 10, t: '🏠 자사몰 · 주문 안내 알림톡', ch: 'c24' },
-    cafe24_guide:     { o: 11, t: '🏠 자사몰 · 발송 안내 알림톡', ch: 'c24' },
-    cafe24_sync:      { o: 12, t: '🏠 자사몰 · 가격·품절 동기화 (05:10 · 네이버 기준)' },
-    coupang_notify:   { o: 20, t: '🛍️ 쿠팡 · 주문 안내 문자(LMS)', ch: 'cp' },
-    coupang_guide:    { o: 21, t: '🛍️ 쿠팡 · 발송 안내 문자(LMS)', ch: 'cp' },
-    coupon_expire_notify: { o: 30, t: '🎡 룰렛 · 쿠폰 만료 7일 전 안내 (하루 1회 10:00 · 사용 여부 갱신)', ch: 'coupon' },   // #467
-    welcome_notify:   { o: 90, t: '👋 가입 환영 (은퇴)', hide: true },   // #401-d 이벤트형 전환 — 가입완료 페이지가 자동 처리
+    order:            { o: 1,  t: '네이버 · 신규 주문 알림 (대표 폰 보고)' },
+    kakao_notify:     { o: 2,  t: '네이버 · 주문 안내 알림톡', live: true },
+    lms_guide:        { o: 3,  t: '네이버 · 발송 안내 문자 (발송처리 감지)', live: true },
+    claim:            { o: 4,  t: '네이버 · 반품·교환 알림' },
+    inquiry:          { o: 5,  t: '네이버 · 고객문의 수집' },
+    qna:              { o: 6,  t: '네이버 · 상품문의 수집·자동 게시' },
+    settlement:       { o: 7,  t: '네이버 · 정산 수집 (하루 1회)' },
+    product_snapshot: { o: 8,  t: '네이버 · 상품 스냅샷 일일 수집 (새벽 04:30)' },
+    cafe24_notify:    { o: 10, t: '자사몰 · 주문 안내 알림톡', ch: 'c24' },
+    cafe24_guide:     { o: 11, t: '자사몰 · 발송 안내 알림톡', ch: 'c24' },
+    cafe24_sync:      { o: 12, t: '자사몰 · 가격·품절 동기화 (05:10 · 네이버 기준)' },
+    coupang_notify:   { o: 20, t: '쿠팡 · 주문 안내 문자(LMS)', ch: 'cp' },
+    coupang_guide:    { o: 21, t: '쿠팡 · 발송 안내 문자(LMS)', ch: 'cp' },
+    coupon_expire_notify: { o: 30, t: '룰렛 · 쿠폰 만료 7일 전 안내 (하루 1회 10:00 · 사용 여부 갱신)', ch: 'coupon' },   // #467
+    welcome_notify:   { o: 90, t: '가입 환영 (은퇴)', hide: true },   // #401-d 이벤트형 전환 — 가입완료 페이지가 자동 처리
 };
 async function renderNaverTimers() {
     const d = await api('/api/agent-office/naver/auto-collect');
@@ -13520,13 +13520,13 @@ async function renderNaverTimers() {
         .map(t => {
         const meta = NAVER_TIMER_LABELS_UI[t.key];
         let label = meta ? meta.t : t.key;
-        if (meta && meta.live) label += ' — 🚀 실발송 가동 중';
-        else if (meta && meta.ch) label += (cm[meta.ch] === 'live' ? ' — 🚀 실발송 가동 중' : ' — 🧪 검수중 (문면만 기록)');
+        if (meta && meta.live) label += ' — 실발송 가동 중';
+        else if (meta && meta.ch) label += (cm[meta.ch] === 'live' ? ' — 실발송 가동 중' : ' — 검수중 (문면만 기록)');
         const cycle = t.key === 'settlement'
             ? `실행시각 <input type="text" id="naver-timer-time-${t.key}" value="${escapeHtml(t.run_at_time || '09:30')}" style="width:64px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`
             : `주기(분) <input type="number" min="3" max="1440" id="naver-timer-min-${t.key}" value="${Number(t.interval_min) || 60}" style="width:70px; padding:5px; border:1px solid var(--border,#ccc); border-radius:var(--r-md);">`;
         const last = t.last_run_at ? akmDateTime(t.last_run_at) : '-';
-        const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '✅ 성공' : `❌ 실패`);
+        const st = !t.last_status ? '-' : (t.last_status === 'ok' ? '✓ 성공' : `✕ 실패`);
         const err = (t.last_status === 'fail' && t.last_error) ? `<div class="text-muted" style="font-size:var(--fs-xs); max-width:260px;">${escapeHtml(String(t.last_error).slice(0, 120))}</div>` : '';
         return `<tr>
             <td>${escapeHtml(label)}</td>
@@ -13549,7 +13549,7 @@ async function renderNaverTimers() {
         ['autodone', '문의 답변완료(확인)'], ['staffneed', '직접 처리 필요'], ['reminder', '미처리 리마인더'], ['briefing', '아침 브리핑'],
         ['office', '에이전트 오피스 완료·질문'], // 대표 7/27: 지시 처리 알림(요원·마루 완료, 되묻기, 미소 생성) — 기본 OFF, 문구 편집 없음
         ['kakaosend', '알림톡 발송 결과'], // 지시 #68 C6: 기본 OFF — 발송 기능 가동 전까지 알림 없음
-        ['ccbox', '지시함 알림']]; // 지시 #84: 기본 OFF — CS폰 공유 소음 방지 (긴급 🚨 똑똑확인요청은 이 스위치와 무관하게 발송), 문구 편집 없음
+        ['ccbox', '지시함 알림']]; // 지시 #84: 기본 OFF — CS폰 공유 소음 방지 (긴급 똑똑확인요청은 이 스위치와 무관하게 발송), 문구 편집 없음
     const tplEditors = alerts ? ALERT_LABELS.filter(([k]) => k !== 'office' && k !== 'ccbox').map(([k, label]) => {   // ccbox도 문구 편집 없음 (지시 #84 — 폴러가 자체 문구 생성)
         const tpl = (alertData.templates && alertData.templates[k]) || '';
         const vars = ((alertData.variables && alertData.variables[k]) || []).map(v => `{{${v}}}`).join(' ');
@@ -13613,16 +13613,16 @@ window.refreshProductDetails = async function() {
     if (btn.disabled) return;   // 중복 클릭 방지
     btn.disabled = true;
     const orig = btn.textContent;
-    btn.textContent = '⏳ 불러오는 중...';
+    btn.textContent = '불러오는 중...';
     st.textContent = '판매중 상품 상세를 다시 수집하고 있습니다 (10~30초)';
     try {
         const r = await api('/api/agent-office/naver/refresh-details', 'POST', {});
         const hhmm = new Date(r.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-        st.textContent = `✅ 상세 갱신 완료 — ${r.count}종 · ${hhmm}`;
-        showToast(`✅ 상세 갱신 완료 — ${r.count}종`, 'lime');
+        st.textContent = `✓ 상세 갱신 완료 — ${r.count}종 · ${hhmm}`;
+        showToast(`✓ 상세 갱신 완료 — ${r.count}종`, 'lime');
     } catch (e) {
-        st.textContent = `❌ 갱신 실패 — ${e.message}`;   // #113 규약: 실패를 성공으로 표기 금지
-        showToast('❌ 상세 갱신 실패: ' + e.message, 'error');
+        st.textContent = `✕ 갱신 실패 — ${e.message}`;   // #113 규약: 실패를 성공으로 표기 금지
+        showToast('✕ 상세 갱신 실패: ' + e.message, 'error');
     } finally { btn.disabled = false; btn.textContent = orig; }
 };
 window.saveSessionIdle = async function() {
@@ -13636,19 +13636,19 @@ window.saveAlertQuiet = async function() {
     const v = (id) => (document.getElementById(id) || {}).value || '';
     const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
     if (!hhmm.test(v('alert-q-start')) || !hhmm.test(v('alert-q-end')) || !hhmm.test(v('alert-q-brief'))) {
-        return showToast('⚠️ 시각은 HH:MM 형식으로 입력해주세요 (예: 21:30)');
+        return showToast('⚠ 시각은 HH:MM 형식으로 입력해주세요 (예: 21:30)');
     }
     try {
         await api('/api/agent-office/naver/alert-settings', 'PUT', { quiet: {
             night_start: v('alert-q-start'), night_end: v('alert-q-end'),
             briefing_time: v('alert-q-brief'), reminder_min: parseInt(v('alert-q-remind')) || 120,
         } });
-        showToast('✅ 야간·브리핑·리마인더 설정 저장 완료', 'lime');
+        showToast('✓ 야간·브리핑·리마인더 설정 저장 완료', 'lime');
     } catch (e) { akmAlert(e.message); }
     renderNaverTimers().catch(console.error);
 };
 window.saveAlertSetting = async function(key, enabled) {
-    try { await api('/api/agent-office/naver/alert-settings', 'PUT', { [key]: enabled }); showToast('✅ 알림 설정이 저장되었습니다'); }
+    try { await api('/api/agent-office/naver/alert-settings', 'PUT', { [key]: enabled }); showToast('✓ 알림 설정이 저장되었습니다'); }
     catch (e) { akmAlert(e.message); }
     renderNaverTimers().catch(console.error);
 };
@@ -13663,7 +13663,7 @@ window.saveAlertTemplate = async function(key, reset) {
     renderNaverTimers().catch(console.error);
 };
 window.toggleNaverTimer = async function(key, enabled) {
-    try { await api('/api/agent-office/naver/auto-collect/' + key, 'PUT', { enabled }); showToast(enabled ? '✅ 켰습니다 — 자동 수집 시작' : '⏸ 껐습니다'); }
+    try { await api('/api/agent-office/naver/auto-collect/' + key, 'PUT', { enabled }); showToast(enabled ? '✓ 켰습니다 — 자동 수집 시작' : '껐습니다'); }
     catch (e) { akmAlert(e.message); }
     renderNaverTimers().catch(console.error);
 };
@@ -13673,7 +13673,7 @@ window.saveNaverTimer = async function(key) {
     const minEl = document.getElementById('naver-timer-min-' + key);
     if (timeEl) body.run_at_time = timeEl.value.trim();
     if (minEl) body.interval_min = parseInt(minEl.value);
-    try { await api('/api/agent-office/naver/auto-collect/' + key, 'PUT', body); showToast('✅ 저장되었습니다'); }
+    try { await api('/api/agent-office/naver/auto-collect/' + key, 'PUT', body); showToast('✓ 저장되었습니다'); }
     catch (e) { akmAlert(e.message); }
     renderNaverTimers().catch(console.error);
 };

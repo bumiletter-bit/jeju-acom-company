@@ -47,7 +47,7 @@ $('#ooBtnSaveSettings').onclick = async ()=>{
   settings.channel = $('#ooSetChannel').value.trim();
   try {
     await api('/api/agent-office/organizer-settings', 'PUT', settings);
-    toast('설정을 저장했어요 (전 직원 공용) ✅', 'lime');
+    toast('설정을 저장했어요 (전 직원 공용)', 'lime');
     $('#ooSettingsPanel').classList.remove('open');
   } catch(e){ toast('설정 저장 실패: ' + e.message); }
   loadSettingsUI();
@@ -102,7 +102,7 @@ function parseText(raw, {silent}={}){
     return n;
   }
   const { orders, context } = akParseOrders(raw);
-  if (!orders.length){ if(!silent) toast('주문을 찾지 못했어요. 형식을 확인해주세요 🥲'); return 0; }
+  if (!orders.length){ if(!silent) toast('주문을 찾지 못했어요. 형식을 확인해주세요'); return 0; }
   if (context.sender && !$('#ooOrdererName').value) $('#ooOrdererName').value = context.sender;
   if (context.senderPhone && !$('#ooOrdererPhone').value) $('#ooOrdererPhone').value = context.senderPhone;
   const n = addOrders(orders);
@@ -352,7 +352,7 @@ $('#ooBtnVerifyAll').onclick = async ()=>{
       await new Promise(r=>setTimeout(r,150));
     }
     const bad = rows.filter(r=>r.status!=='ok').length;
-    toast(bad ? `검증 완료! ${bad}건은 배지를 눌러 확인해주세요` : '모든 주소 확인 완료! ✅');
+    toast(bad ? `검증 완료! ${bad}건은 배지를 눌러 확인해주세요` : '모든 주소 확인 완료!');
   } catch(e){ /* NOKEY 등 */ }
   $('#ooBtnVerifyAll').disabled = false;
 };
@@ -368,7 +368,7 @@ window.ooOpenModal = async i => {
   $('#ooModalDetail').value = r.detail || '';
   const box = $('#ooModalCands');
   if (r.status === 'fail'){
-    box.innerHTML = `<div style="font-size:13px; color:var(--text-mid); margin-bottom:10px;">주소를 찾지 못했어요. 아래에 주소를 다시 입력하고 검색해보세요.</div>
+    box.innerHTML = `<div style="font-size:var(--fs-sm); color:var(--text-mid); margin-bottom:10px;">주소를 찾지 못했어요. 아래에 주소를 다시 입력하고 검색해보세요.</div>
       <input class="detail-edit" id="ooModalRetry" value="${esc(splitAddr(r.addr)[0])}">
       <button class="btn primary mt10" style="margin-top:8px" onclick="ooRetrySearch()"><i data-ic=search></i> 다시 검색</button>
       <div id="ooModalRetryResults" style="margin-top:10px;"></div>`;
@@ -388,15 +388,15 @@ window.ooRetrySearch = async ()=>{
   const q = $('#ooModalRetry').value.trim();
   if (!q) return;
   const out = $('#ooModalRetryResults');
-  out.innerHTML = '<div style="font-size:12px;color:var(--text-mid)">검색 중…</div>';
+  out.innerHTML = '<div style="font-size:var(--fs-xs);color:var(--text-mid)">검색 중…</div>';
   try {
     const data = await jusoSearch(q);
     const list = (data.results && data.results.juso) || [];
-    if (!list.length){ out.innerHTML = '<div style="font-size:12px;color:var(--danger)">결과가 없어요. 도로명+건물번호(예: 연삼로 1066-31)나 동+지번으로 검색해보세요.</div>'; return; }
+    if (!list.length){ out.innerHTML = '<div style="font-size:var(--fs-xs);color:var(--danger)">결과가 없어요. 도로명+건물번호(예: 연삼로 1066-31)나 동+지번으로 검색해보세요.</div>'; return; }
     rows[modalIdx].candidates = list;
     rows[modalIdx].status = 'multi';
     out.innerHTML = list.map((c,k)=>candHtml(c,k)).join('');
-  } catch(e){ out.innerHTML = '<div style="font-size:12px;color:var(--danger)">검색 실패: '+esc(e.message==='NOKEY'?NOKEY_MSG:e.message)+'</div>'; }
+  } catch(e){ out.innerHTML = '<div style="font-size:var(--fs-xs);color:var(--danger)">검색 실패: '+esc(e.message==='NOKEY'?NOKEY_MSG:e.message)+'</div>'; }
 };
 window.ooPickCand = k => {
   const r = rows[modalIdx];
@@ -494,7 +494,7 @@ $('#ooBtnExcel').onclick = ()=>{
   const d = new Date();
   const fname = `아꼼이네_CJ발송_${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}.xlsx`;
   XLSX.writeFile(wb, fname);
-  toast('엑셀 파일을 내려받았어요 ⬇️');
+  toast('엑셀 파일을 내려받았어요');
 };
 $('#ooBtnCopy').onclick = async ()=>{
   if (!checkBeforeExport()) return;
@@ -533,7 +533,7 @@ async function handleFiles(fileList){
   const files = [...fileList];
   for (const f of files){
     if (f.type.startsWith('image/')){ await handleImage(f); continue; }
-    fileStatus(`📄 ${f.name} 읽는 중…`);
+    fileStatus(`${f.name} 읽는 중…`);
     try {
       await ensurePako();   // hwp 압축 해제용 (자체 서버 서빙 — 1회 45KB)
       const res = await akExtractFile(f);
@@ -644,11 +644,11 @@ function ocrRowsFromLines(data){
 }
 async function handleImage(blob){
   try {
-    fileStatus('🖼️ 이미지 인식 준비 중… (처음 한 번은 내려받느라 몇 초 걸려요)', 0);
-    const worker = await ensureOcr(p=> fileStatus('🖼️ 이미지에서 글자를 읽는 중…', p));
-    fileStatus('🖼️ 이미지 다듬는 중…', 0.03);
+    fileStatus('이미지 인식 준비 중… (처음 한 번은 내려받느라 몇 초 걸려요)', 0);
+    const worker = await ensureOcr(p=> fileStatus('이미지에서 글자를 읽는 중…', p));
+    fileStatus('이미지 다듬는 중…', 0.03);
     const prepped = await preprocessImage(blob);
-    fileStatus('🖼️ 이미지에서 글자를 읽는 중…', 0.05);
+    fileStatus('이미지에서 글자를 읽는 중…', 0.05);
     const { data } = await worker.recognize(prepped);
     let text = (ocrRowsFromLines(data) || data.text || '').trim();
     // OCR 흔한 오류 보정 (원형)
@@ -668,11 +668,11 @@ async function handleImage(blob){
       return l;
     }).filter(l=>l).join('\n');
     fileStatus(null);
-    if (!text){ toast('이미지에서 글자를 찾지 못했어요 🥲 더 선명한 이미지로 해보세요'); return; }
+    if (!text){ toast('이미지에서 글자를 찾지 못했어요. 더 선명한 이미지로 해보세요'); return; }
     const ta = $('#ooRawInput');
     ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + text;
     const n = parseText(text, {silent:true});
-    if (n) toast(`이미지에서 ${n}건 읽었어요! 인식이 정확한지 꼭 확인해주세요 👀`);
+    if (n) toast(`이미지에서 ${n}건 읽었어요! 인식이 정확한지 꼭 확인해주세요`);
     else toast('이미지 글자를 입력칸에 넣었어요. 오타를 고친 뒤 주문 정리하기를 눌러주세요');
   } catch(e){
     console.error(e);

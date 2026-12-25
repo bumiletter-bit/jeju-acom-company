@@ -201,7 +201,7 @@ select.ev-in { padding-right: 28px; }
 .ev-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); background: var(--primary-light, #EEF0FF); }
 .ev-stats span { font-size: var(--fs-xs); color: var(--ev-off); }
 .ev-stats b { font-size: var(--fs-xl); color: var(--primary, #4F46E5); font-variant-numeric: tabular-nums; }
-.ev-drop { padding: 18px; border: 2px dashed var(--border, #ECEDF1); border-radius: var(--r-lg); text-align: center; color: var(--text-mid, #667085); font-size: var(--fs-sm); cursor: pointer; background: var(--ev-soft); }
+.ev-drop { padding: 18px; border: 1px dashed var(--border, #ECEDF1); border-radius: var(--r-lg); text-align: center; color: var(--text-mid, #667085); font-size: var(--fs-sm); cursor: pointer; background: var(--ev-soft); }
 .ev-drop.on { border-color: var(--primary, #4F46E5); background: var(--primary-light, #EEF0FF); }
 .ev-up { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border, #ECEDF1); font-size: var(--fs-sm); color: var(--text-dark, #101828); }
 .ev-up .ev-in { min-height: 38px; width: auto; }

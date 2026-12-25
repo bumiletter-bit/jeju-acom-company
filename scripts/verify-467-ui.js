@@ -92,7 +92,7 @@ const ok = (name, pass, note) => { results.push({ name, pass }); console.log((pa
         await pg.evaluate(() => switchInquiryTab('notify'));
         await pg.waitForTimeout(1500);
         const nf = await pg.evaluate(() => { const s = document.getElementById('notify-log-ch'); return s ? [...s.options].map(o => o.value + ':' + o.textContent.trim()) : null; });
-        ok('알림 이력 채널 필터에 🎡 룰렛', !!nf && nf.some(o => o === 'coupon:🎡 룰렛'), nf && nf.join(' '));
+        ok('알림 이력 채널 필터에 🎡 룰렛', !!nf && nf.some(o => /^coupon:(🎡 )?룰렛$/.test(o)), nf && nf.join(' '));
         await pg.evaluate(() => switchPage('data'));
         await pg.waitForTimeout(2500);
         const tl = await pg.evaluate(() => [...document.querySelectorAll('td')].map(t => t.textContent.trim()).filter(t => /룰렛 · 쿠폰 만료/.test(t)));

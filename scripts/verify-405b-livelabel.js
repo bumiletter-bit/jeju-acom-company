@@ -27,11 +27,11 @@ const ok = (c, t, d) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  �
   if (probe) {
     const L = probe.labels;
     console.log('   [행 순서]'); L.forEach((x, i) => console.log('    ' + (i + 1) + '. ' + x));
-    const newCh = L.filter(x => /^(🏠 자사몰|🛍️ 쿠팡) · (주문|발송) 안내/.test(x));
+    const newCh = L.filter(x => /^(🏠 |🛍️ )?(자사몰|쿠팡) · (주문|발송) 안내/.test(x));
     ok(newCh.length === 4, '② 자사몰·쿠팡 안내 4행 존재', newCh.length + '행');
     ok(newCh.every(x => /실발송 가동 중/.test(x)), '③ 4행 전부 「🚀 실발송 가동 중」', newCh.filter(x => !/실발송 가동 중/.test(x)).join(' | ') || 'OK');
     ok(!newCh.some(x => /검수중/.test(x)), '④ 「검수중」 표기 소멸', '');
-    ok(L.some(x => /^🛒 네이버 · 주문 안내 알림톡.*실발송 가동 중/.test(x)), '⑤ 네이버 라벨 무회귀');
+    ok(L.some(x => /^(🛒 )?네이버 · 주문 안내 알림톡.*실발송 가동 중/.test(x)), '⑤ 네이버 라벨 무회귀');
     ok(!L.some(x => /가입 환영|welcome/.test(x)), '⑥ welcome(가입·dry 유지) 숨김 그대로');
   }
   ok(errs.length === 0, '⑦ pageerror 0', errs.join(' | ') || '없음');

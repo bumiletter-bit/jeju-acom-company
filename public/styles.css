@@ -21,7 +21,7 @@ body {
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    background: linear-gradient(135deg, #4F46E5 0%, #4338CA 55%, #312E81 100%) !important;
+    background: linear-gradient(135deg, #4F46E5 0%, #4338CA 55%, #312E81 100%);
 }
 
 .login-card {

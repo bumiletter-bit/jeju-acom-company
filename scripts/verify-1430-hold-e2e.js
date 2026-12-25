@@ -345,7 +345,7 @@ const logRows = async (W) => (await W.pool.query(`SELECT order_key, product_name
         touch ? await btn.tap() : await btn.click();
         const rr = await resp; const status = rr.status();
         await settle(pg); await pg.waitForTimeout(500);
-        const toasts = await pg.evaluate(() => window.__toasts.slice());
+        const toasts = await pg.evaluate(() => window.__toasts.slice().map(t => t.replace(/^✓ /, '✅ ')));   // #1538-F5: 화면 글 ✅ → ✓ (기대값은 옛 꼴 그대로 비교)
         const tr = await pg.evaluate((s) => { const t = document.querySelector(s); return t ? { text: t.innerText.replace(/\s+/g, ' ').trim(), btns: [...t.querySelectorAll('button')].map(b => b.textContent.trim()).filter(x => /발송으로 안내|내일 발송/.test(x)) } : null; }, sel);
         return { status, toasts, tr, sends: NOW.S.sends.slice(s0), nv: NOW.S.nvConfirm.slice(n0), cp: NOW.S.cpAck.slice(c0) };
     }
