@@ -454,7 +454,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .desk-top1 .desk-wake { margin-top: 10px; }
 .desk-hero-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 .desk-top1 .desk-state { margin-top: 0; }
-.desk-top1 .desk-say { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: var(--fs-sm); color: var(--d-sub); }
+.desk-top1 .desk-say { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: var(--fs-sm); color: var(--d-sub); flex: 1 1 12em; min-width: 0; min-height: 1lh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* #1538-E6 늘 한 줄 자리(비어 있을 때도 · 좁으면 상태 칩 아래 줄 · 넘치면 …) = 상태 글이 바뀌어도 아래 입력 칸이 안 밀림 · 읽어 주기는 글 전체 */
 .desk-top1 .desk-stage img { width: 156px; height: 156px; display: block; }   /* #507 3D 아꼼이 — 정사각 틀이라 조금 크게 */
 .desk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .desk-compose { position: relative; background: #fff; border: 2px solid #A5ACFF; border-radius: var(--r-lg); padding: 13px 12px 10px 44px; box-shadow: var(--shadow-sm); transition: border-color 160ms var(--d-ease), box-shadow 160ms var(--d-ease); }
@@ -2311,6 +2311,7 @@ html[data-ao-theme="dark"] .side-theme { color: var(--d-warn); }
 
 /* #918 연도 줄 위 「터미널」 칩 — 총괄·워커 창이 나스/노트북 어디서 켜져 있나(점 = 초록 켜짐 · 노랑 둘 다(총괄 겹침 주의) · 회색 없음) · 대표만 누름 → 확인 한 줄 → 지시 */
 .desk-term { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 6px; }
+.desk-term[data-off] { visibility: hidden; }   /* #1538-E6 상태를 받기 전·못 받으면 = 자리만 잡고 안 보임(늦게 붙어 아래가 밀리던 것) */
 .desk-term-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 11px; border-radius: var(--r-pill); background: var(--d-soft); border: 1px solid var(--d-line); color: var(--d-sub); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; transition: background-color 160ms var(--d-ease), border-color 160ms var(--d-ease); }
 .desk-term-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--d-dim); flex: none; }
 .desk-term-chip[data-s="nas"] i, .desk-term-chip[data-s="notebook"] i { background: var(--d-ok); }

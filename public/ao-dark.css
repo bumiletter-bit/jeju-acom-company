@@ -49,7 +49,7 @@ html[data-ao-theme="dark"] .sidebar, html[data-ao-theme="dark"] .main-content { 
 html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textarea::placeholder { color: #A6ADC6; }
 
 /* ── styles.css 에서 옮긴 것 (880규칙) ── */
-:where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: var(--d-card); }
+:where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: var(--d-card); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .btn-login { background: var(--d-accent-fill); color: #FFFFFF; border: none; }
 :where(html[data-ao-theme="dark"]) .btn-login:hover { background: var(--d-accent-hover); }
 :where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border); box-shadow: none; }

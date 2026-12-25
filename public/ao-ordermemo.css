@@ -4,7 +4,7 @@ html:not([data-ao-theme="dark"]) .om-modal {
     --d-ink: var(--text-dark, #101828); --d-sub: var(--text-mid, #667085); --d-dim: #646D7F; --d-line: var(--border, #ECEDF1); --d-card: var(--card-bg, #fff); --d-soft: #F8F9FC;
     --d-accent: var(--primary, #4F46E5); --d-accent-soft: var(--primary-light, #EEF0FF); --d-ok: var(--success, #12B76A); --d-warn: #F59E0B; --d-err: var(--danger, #F04438);
     --d-ch-sms-bg: #E0E7FF; --d-ch-sms-fg: #3730A3; --d-ch-inquiry-bg: #FCE7F6; --d-ch-inquiry-fg: #9E165F;
-    --d-shadow: var(--shadow-card, 0 1px 3px rgba(16, 24, 40, .06)); --d-card-line: var(--card-border, #ECEDF1);
+    --d-card-line: var(--card-border, #ECEDF1);
 }
 .om-modal { --d-ease: cubic-bezier(0.23, 1, 0.32, 1); font-family: inherit; }
 .om-modal [hidden] { display: none !important; }

@@ -186,7 +186,7 @@
                 <div class="desk-theme-slot"><button type="button" class="desk-theme" id="desk-theme" aria-pressed="false" aria-label="야간 화면으로 바꾸기" title="야간 화면으로 바꾸기"></button></div>
                 <div class="desk-hero">
                     <div class="desk-hero-info">
-                        <div class="desk-term" id="desk-term" hidden><button type="button" class="desk-term-chip" id="desk-term-chip" data-s="none" aria-live="polite"><i></i><span id="desk-term-text">터미널</span></button><span class="desk-term-ask" id="desk-term-ask" hidden><span id="desk-term-q"></span><button type="button" class="desk-btn sm primary" id="desk-term-yes">네</button><button type="button" class="desk-btn sm" id="desk-term-no">아니요</button></span><span class="desk-term-note" id="desk-term-note" role="status"></span></div>
+                        <div class="desk-term" id="desk-term" data-off><button type="button" class="desk-term-chip" id="desk-term-chip" data-s="none" aria-live="polite"><i></i><span id="desk-term-text">터미널</span></button><span class="desk-term-ask" id="desk-term-ask" hidden><span id="desk-term-q"></span><button type="button" class="desk-btn sm primary" id="desk-term-yes">네</button><button type="button" class="desk-btn sm" id="desk-term-no">아니요</button></span><span class="desk-term-note" id="desk-term-note" role="status"></span></div>
                         <div class="desk-date" id="desk-date"></div>
                         <div class="desk-clock" id="desk-clock" aria-live="off"></div>
                         <div class="desk-hero-line">
@@ -195,7 +195,7 @@
                         </div>
                         <span class="desk-state-sub" id="desk-state-sub"></span>
                         <div class="desk-wake" id="desk-wake">
-                            <button type="button" class="desk-btn primary" id="desk-wake-btn">창구 깨우기</button>
+                            <button type="button" class="desk-btn primary" id="desk-wake-btn" hidden>창구 깨우기</button>
                             <span class="desk-wake-note" id="desk-wake-note"></span>
                         </div>
                     </div>
@@ -3013,8 +3013,8 @@
     async function loadTerminal() {
         S.termAt = Date.now();
         const box = $('desk-term'); if (!box) return;
-        let d; try { d = await api('/api/agent-office/terminal', 'GET', null, POLL_T); } catch (e) { if (!S.term) box.hidden = true; return; }
-        if (!d || !d.notebook || !d.nas) { box.hidden = true; return; }
+        let d; try { d = await api('/api/agent-office/terminal', 'GET', null, POLL_T); } catch (e) { if (!S.term) box.dataset.off = ''; return; }
+        if (!d || !d.notebook || !d.nas) { box.dataset.off = ''; return; }
         S.term = d;
         const nb = !!d.notebook.on, ns = !!d.nas.on;
         const k = nb && ns ? 'both' : ns ? 'nas' : nb ? 'notebook' : 'none';
@@ -3026,7 +3026,7 @@
         const tip = [nb ? `노트북 켜짐${d.notebook.host ? ' (' + d.notebook.host + ')' : ''}` : '노트북 꺼짐', d.nas.unknown ? '나스 상태 모름' : ns ? `나스 켜짐${d.nas.idle_min != null ? ' · 쉰 지 ' + d.nas.idle_min + '분' : ''}` : '나스 꺼짐'].join(' · ');
         chip.title = tip + (d.can_toggle ? ` — 누르면 나스 터미널 ${ns ? '끄기' : '켜기'}` : '');
         chip.setAttribute('aria-label', TERM_LABEL[k] + ' · ' + tip + (d.can_toggle ? ` · 누르면 나스 터미널 ${ns ? '끄기' : '켜기'}` : ''));
-        box.hidden = false;
+        delete box.dataset.off;
     }
     function termAsk(show) {
         const ask = $('desk-term-ask'), d = S.term;
