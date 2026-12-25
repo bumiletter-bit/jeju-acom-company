@@ -6,7 +6,7 @@
 .inb-host > .sms-cols { flex: 1 1 auto; min-height: 0; }
 
 /* 목록 — 제목이 길다(상품 이름) → 한 줄 줄임 · 안 읽은 줄은 바탕을 한 단 올리고 제목을 진하게 */
-.inb-host .inb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; }
+.inb-host .inb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.875rem; font-weight: 700; }
 .inb-host .sms-item.unread > .sms-row { background: color-mix(in srgb, var(--d-accent-soft) 62%, var(--d-card)); }
 .inb-host .sms-item.unread > .sms-row:hover { background: var(--d-accent-soft); }
 .inb-host .sms-item.unread .inb-title { font-weight: 800; }
@@ -27,7 +27,7 @@
 .inb-thread #inb-th-badge { flex: none; white-space: nowrap; }
 .inb-thread #inb-th-badge:empty { display: none; }
 .inb-thread .inb-acts { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.inb-thread .inb-done { flex: none; min-height: 36px; padding: 0 11px; font-size: 12.5px; white-space: nowrap; background: var(--d-card); color: var(--d-sub); }
+.inb-thread .inb-done { flex: none; min-height: 36px; padding: 0 11px; font-size: 0.78125rem; white-space: nowrap; background: var(--d-card); color: var(--d-sub); }
 .inb-thread .inb-done { color: var(--d-accent); font-weight: 800; box-shadow: inset 0 0 0 1.5px var(--d-accent); }
 .inb-thread .inb-done[hidden] { display: none; }
 .inb-thread .inb-done:hover { background: var(--d-accent-soft); }
@@ -39,16 +39,16 @@
 .inb-meta span { min-width: 0; overflow-wrap: anywhere; }
 .inb-thread .sms-thumb img { visibility: visible; }
 .inb-note { margin-left: 4px; font-weight: 700; }
-.inb-timenote { align-self: center; margin: 6px 0 0; color: var(--d-sub); font-size: 11.5px; text-align: center; }
+.inb-timenote { align-self: center; margin: 6px 0 0; color: var(--d-sub); font-size: 0.71875rem; text-align: center; }
 
 /* 입력 칸 위 — 상품문의는 누구나 보는 게시판(확인 창 대신 한 줄) */
-.inb-public { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: 8px; background: #FEF6E7; color: #93370D; font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.inb-public { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: 8px; background: #FEF6E7; color: #93370D; font-size: 0.78125rem; font-weight: 600; line-height: 1.45; }
 .inb-public i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #DC6803; }
 .inb-thread .sms-reply-row .desk-btn.primary { box-shadow: 0 8px 18px -8px rgba(79, 70, 229, .7); }
 .inb-thread .sms-reply-row .desk-btn.primary:disabled { box-shadow: none; }
 
 /* 보낼 수 없는 대화 — 등록된 문의(초록 점) · 카카오·자사몰 대화(회색 점) */
-.inb-lock { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 10px; background: var(--d-soft); box-shadow: inset 0 0 0 1px var(--d-line); color: var(--d-sub); font-size: 13.5px; font-weight: 600; line-height: 1.5; }
+.inb-lock { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 10px; background: var(--d-soft); box-shadow: inset 0 0 0 1px var(--d-line); color: var(--d-sub); font-size: 0.84375rem; font-weight: 600; line-height: 1.5; }
 .inb-lock i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--d-dim); }
 .inb-lock[data-k="done"] { background: #E7F8EF; box-shadow: inset 0 0 0 1px #ABEFC6; color: var(--success-ink); }
 .inb-lock[data-k="done"] i { background: #12B76A; }
@@ -58,7 +58,7 @@
     .inb-thread .inb-done { min-height: 44px; padding: 0 9px; }
     .inb-thread .inb-acts { gap: 4px; }
     .inb-thread #inb-th-badge .inb-gen { display: none; }   /* 좁은 폭 — 사유 없는 「답 필요」는 [확인] 단추가 대신 말한다 */
-    .inb-th-title { font-size: 15px; }
+    .inb-th-title { font-size: 0.9375rem; }
 }
 
 /* 야간 — 따로 고른 색만(나머지는 토큰) */
@@ -76,7 +76,7 @@ html[data-ao-theme="dark"] .inb-lock[data-k="done"] i { background: #3DD68C; }
 /* #673 폴드 펼침·터치 기기: 대화 머리 [확인]도 44px(종전 720 이하에만) */
 @media (max-width: 960px), (pointer: coarse) { .inb-thread .inb-done { min-height: 44px; } }
 /* #1201 직영몰(사업자몰) 톡톡 손님 알약 — 색은 styles.css .pill-ch-biz(야간 ao-dark.css) · 여기는 목록·대화 머리 안 크기만 */
-.inb-biz { font-size: 10.5px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; white-space: nowrap; }
+.inb-biz { font-size: 0.65625rem; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; white-space: nowrap; }
 /* #1453(대표 12/16) 여럿 골라 읽음 표시 — 문자·톡톡·상품문의·주문문의 목록 공통(문자 창 목록도 이 class 를 씀) · 색은 --d-* 토큰만(야간에 저절로 바뀜)
  * [선택]을 눌렀을 때만 체크 칸이 보인다(평소 줄 폭 그대로) · 고르는 중 줄 = 왼쪽 44px 안에 22px 체크 칸 · 누름 영역은 줄 전체(44px 이상) */
 /* #1455(대표 12/16 「겹겹이 안 되게」) 고르는 동안 막대는 찾기 줄 자리에 대신 선다(.sms-left.pk = 찾기 줄 숨김 · 두 겹으로 쌓이지 않음) · 막대는 늘 한 줄(줄바꿈 없음 · 좁으면 안내 글이 줄어듦)
@@ -96,8 +96,8 @@ html[data-ao-theme="dark"] .inb-lock[data-k="done"] i { background: #3DD68C; }
 .sms-pickbar[data-mode="clear"] .sms-pick-note { order: 2; }
 .sms-pickbar .sms-pick-x { order: 3; margin-left: auto; background: transparent; border-color: transparent; color: var(--d-sub); font-weight: 700; }
 .sms-pickbar .sms-pick-x:hover { background: var(--d-soft); }
-.sms-pick-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-sub); font-size: 12.5px; }
-@media (max-width: 420px) { .sms-pickbar { gap: 4px; } .sms-pickbar .desk-btn { padding: 0 8px; font-size: 12.5px; } .sms-left > .sms-pickbar { padding: 12px 10px; } }
+.sms-pick-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-sub); font-size: 0.78125rem; }
+@media (max-width: 420px) { .sms-pickbar { gap: 4px; } .sms-pickbar .desk-btn { padding: 0 8px; font-size: 0.78125rem; } .sms-left > .sms-pickbar { padding: 12px 10px; } }
 .sms-bar .sms-pick-btn[hidden] { display: none; }
 .sms-list.picking .sms-row { position: relative; padding-left: 44px; }
 .sms-ck { position: absolute; left: 12px; top: 50%; width: 22px; height: 22px; margin-top: -11px; box-sizing: border-box; border: 2px solid var(--d-sub); border-radius: 6px; background: var(--d-card); }
@@ -107,7 +107,7 @@ html[data-ao-theme="dark"] .inb-lock[data-k="done"] i { background: #3DD68C; }
 .sms-item.nopick > .sms-row { cursor: default; }
 .sms-list.picking .sms-item.picked > .sms-row, .inb-host .sms-list.picking .sms-item.picked > .sms-row { background: var(--d-accent-soft); }
 /* [되돌리기]가 달린 토스트(AkmUndoToast) — 기본 토스트(.toast-message · 검은 바탕 흰 글)에 단추 하나 · 화면 아래쪽 · 누를 수 있게 */
-.toast-message.akm-undo { top: auto; bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px)); transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; font-size: 14.5px; font-weight: 600; line-height: 1.45; text-align: left; pointer-events: auto; max-width: min(560px, calc(100vw - 24px)); }
+.toast-message.akm-undo { top: auto; bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px)); transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; font-size: 0.90625rem; font-weight: 600; line-height: 1.45; text-align: left; pointer-events: auto; max-width: min(560px, calc(100vw - 24px)); }
 .toast-message.akm-undo.show { transform: translate(-50%, 0); }
 .akm-undo-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 14px; border: 1.5px solid currentColor; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .akm-undo-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

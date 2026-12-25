@@ -13,20 +13,20 @@
     <!-- Pretendard 웹폰트 (실패해도 시스템 폰트로 폴백 — 하드 의존 없음) -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/static/pretendard.min.css">
-    <link rel="stylesheet" href="styles.css?v=150">
-    <link rel="stylesheet" href="theme.css?v=20">
-    <link rel="stylesheet" href="ao-desk.css?v=105">
-    <link rel="stylesheet" href="ao-inbox.css?v=8">
-    <link rel="stylesheet" href="ao-ordermemo.css?v=67">
-    <link rel="stylesheet" href="ao-exp.css?v=17">
-    <link rel="stylesheet" href="final-order.css?v=45">
-    <link rel="stylesheet" href="order-organizer.css?v=3">
-    <link rel="stylesheet" href="noti-history.css?v=3">
-    <link rel="stylesheet" href="event-admin.css?v=8">
-    <link rel="stylesheet" href="grievance.css?v=1">
-    <link rel="stylesheet" href="card-unbilled.css?v=1"><!-- #1401-S3 결의서 없는 카드 사용 판 -->
-    <link rel="stylesheet" href="tax-all.css?v=3"><!-- #1402 계산서 매입현황·매출현황 -->
-    <link rel="stylesheet" href="ao-dark.css?v=17">
+    <link rel="stylesheet" href="styles.css?v=151">
+    <link rel="stylesheet" href="theme.css?v=21">
+    <link rel="stylesheet" href="ao-desk.css?v=106">
+    <link rel="stylesheet" href="ao-inbox.css?v=9">
+    <link rel="stylesheet" href="ao-ordermemo.css?v=68">
+    <link rel="stylesheet" href="ao-exp.css?v=18">
+    <link rel="stylesheet" href="final-order.css?v=46">
+    <link rel="stylesheet" href="order-organizer.css?v=4">
+    <link rel="stylesheet" href="noti-history.css?v=4">
+    <link rel="stylesheet" href="event-admin.css?v=9">
+    <link rel="stylesheet" href="grievance.css?v=2">
+    <link rel="stylesheet" href="card-unbilled.css?v=2"><!-- #1401-S3 결의서 없는 카드 사용 판 -->
+    <link rel="stylesheet" href="tax-all.css?v=4"><!-- #1402 계산서 매입현황·매출현황 -->
+    <link rel="stylesheet" href="ao-dark.css?v=18">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -68,12 +68,12 @@
     <div id="ios-install-modal" class="modal-overlay" style="display:none;">
         <div class="modal" style="max-width:360px;">
             <h3 style="margin-bottom:16px;">📱 앱 설치 방법</h3>
-            <div style="font-size:14px; line-height:1.8; color:var(--text-mid);">
+            <div style="font-size:0.875rem; line-height:1.8; color:var(--text-mid);">
                 <p><strong>iPhone / iPad:</strong></p>
                 <p>1. 하단 공유 버튼 (↑) 클릭</p>
                 <p>2. <strong>"홈 화면에 추가"</strong> 선택</p>
                 <p>3. 홈 화면에서 앱처럼 사용!</p>
-                <p style="margin-top:12px; font-size:12px; color:var(--text-light);">※ Safari 브라우저에서만 가능합니다</p>
+                <p style="margin-top:12px; font-size:0.75rem; color:var(--text-light);">※ Safari 브라우저에서만 가능합니다</p>
             </div>
             <div style="text-align:right; margin-top:20px;">
                 <button class="btn-primary" onclick="document.getElementById('ios-install-modal').style.display='none'">확인</button>
@@ -85,7 +85,7 @@
     <div id="pc-install-modal" class="modal-overlay" style="display:none;">
         <div class="modal" style="max-width:360px;">
             <h3 style="margin-bottom:16px;">💻 앱 설치 방법</h3>
-            <div style="font-size:14px; line-height:1.8; color:var(--text-mid);">
+            <div style="font-size:0.875rem; line-height:1.8; color:var(--text-mid);">
                 <p>크롬 브라우저에서 접속 후</p>
                 <p><strong>주소창 오른쪽 설치 아이콘</strong> 또는</p>
                 <p><strong>메뉴(⋮) → 앱 설치</strong>를 눌러주세요.</p>
@@ -303,27 +303,27 @@
 
                 <!-- #910 자동 수집 키워드 목록(전 직원 편집 · 옛 서버면 숨김 = app.js loadRankKeywords) -->
                 <style>
-                    #rank-kw-card .rank-kw-sub { font-size: 12px; color: #667085; }
+                    #rank-kw-card .rank-kw-sub { font-size: 0.75rem; color: #667085; }
                     .rank-kw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-                    .rank-kw-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px 0 12px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 13px; font-weight: 700; }
-                    .rank-kw-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: none; color: #4F46E5; font-size: 16px; line-height: 1; cursor: pointer; }
+                    .rank-kw-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px 0 12px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 0.8125rem; font-weight: 700; }
+                    .rank-kw-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: none; color: #4F46E5; font-size: 1rem; line-height: 1; cursor: pointer; }
                     .rank-kw-chip button:hover { background: rgba(79, 70, 229, .12); }
                     .rank-kw-chip button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 1px; }
-                    .rank-kw-empty { font-size: 13px; color: #667085; }
+                    .rank-kw-empty { font-size: 0.8125rem; color: #667085; }
                     .rank-kw-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
                     .rank-kw-add .form-input { flex: 1 1 180px; max-width: 280px; }
-                    .rank-kw-msg { margin-top: 8px; font-size: 12px; color: #667085; min-height: 1em; }
+                    .rank-kw-msg { margin-top: 8px; font-size: 0.75rem; color: #667085; min-height: 1em; }
                     .rank-kw-msg.err { color: #B42318; }
-                    .rank-auto-note { margin: -4px 0 12px; font-size: 13px; color: #344054; }
+                    .rank-auto-note { margin: -4px 0 12px; font-size: 0.8125rem; color: #344054; }
                     /* #1221 야간 — 이 <style> 은 생성기(gen-dark.js)가 읽지 않고 ao-dark.css 보다 뒤라, 같은 자리에서 점수 높은 선택자로 테마 변수를 줌(밝은 화면 무변경) */
                     html[data-ao-theme="dark"] #rank-kw-card .rank-kw-sub, html[data-ao-theme="dark"] .rank-kw-empty, html[data-ao-theme="dark"] .rank-kw-msg { color: var(--text-mid); }
                     html[data-ao-theme="dark"] .rank-kw-msg.err { color: var(--d-err); }
                     html[data-ao-theme="dark"] .rank-auto-note { color: var(--text-dark); }
-                    .rank-auto-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+                    .rank-auto-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 0.6875rem; font-weight: 700; vertical-align: 1px; }
                     @media (max-width: 960px), (pointer: coarse) {
                         .rank-kw-chip { min-height: 44px; }
                         .rank-kw-chip button { width: 44px; height: 44px; }
-                        .rank-kw-add .form-input { max-width: none; min-height: 44px; font-size: 16px; }
+                        .rank-kw-add .form-input { max-width: none; min-height: 44px; font-size: 1rem; }
                         .rank-kw-add .btn-outline, .rank-kw-add .btn-primary { min-height: 44px; }
                     }
                 </style>
@@ -345,7 +345,7 @@
                 <div class="card">
                     <div class="card-header-row">
                         <h2>카톡 텍스트 붙여넣기</h2>
-                        <span style="font-size:12px;color:#9ca3af;">예: "귤(16위) 광고2위 파워링크1위"</span>
+                        <span style="font-size:0.75rem;color:#9ca3af;">예: "귤(16위) 광고2위 파워링크1위"</span>
                     </div>
                     <div class="rank-auto-note" id="rank-auto-note" hidden>09:30 자동 수집 · 안 들어온 날만 붙여 넣기</div>
                     <div class="form-group">
@@ -361,9 +361,9 @@
                         <button class="btn-outline" id="rank-clear-btn">초기화</button>
                     </div>
                     <div id="rank-preview-wrap" style="margin-top:16px;display:none;">
-                        <h3 style="margin:0 0 8px 0;font-size:15px;">미리보기</h3>
+                        <h3 style="margin:0 0 8px 0;font-size:0.9375rem;">미리보기</h3>
                         <div id="rank-preview-table"></div>
-                        <div style="margin-top:10px;font-size:12px;color:#6b7280;">💡 같은 날짜+키워드는 덮어쓰기됩니다.</div>
+                        <div style="margin-top:10px;font-size:0.75rem;color:#6b7280;">💡 같은 날짜+키워드는 덮어쓰기됩니다.</div>
                         <button class="btn-primary" id="rank-save-btn" style="margin-top:10px;">💾 저장</button>
                     </div>
                 </div>
@@ -381,13 +381,13 @@
                             <button class="btn-toggle" data-months="6">6개월</button>
                         </div>
                         <span style="color:#9ca3af;">|</span>
-                        <label style="font-size:13px;">시작</label>
+                        <label style="font-size:0.8125rem;">시작</label>
                         <input type="text" id="rank-range-start" class="form-input akm-date" style="width:160px;" readonly autocomplete="off" placeholder="시작일">
-                        <label style="font-size:13px;">종료</label>
+                        <label style="font-size:0.8125rem;">종료</label>
                         <input type="text" id="rank-range-end" class="form-input akm-date" style="width:160px;" readonly autocomplete="off" placeholder="종료일">
                         <button class="btn-outline" id="rank-range-apply">적용</button>
                         <span style="color:#9ca3af;">|</span>
-                        <label style="font-size:13px;">키워드</label>
+                        <label style="font-size:0.8125rem;">키워드</label>
                         <select id="rank-keyword-select" class="form-input" style="width:170px;"></select>
                     </div>
                     <div style="position:relative;height:320px;">
@@ -398,7 +398,7 @@
                 <!-- 일자별 표 (증감 표시) -->
                 <div class="card">
                     <h2>📋 일자별 기록</h2>
-                    <div style="font-size:12px;color:#6b7280;margin-bottom:8px;">💡 ▲ 파랑 = 순위 개선 (숫자 감소) / ▼ 빨강 = 하락 (숫자 증가)</div>
+                    <div style="font-size:0.75rem;color:#6b7280;margin-bottom:8px;">💡 ▲ 파랑 = 순위 개선 (숫자 감소) / ▼ 빨강 = 하락 (숫자 증가)</div>
                     <div class="table-scroll-wrapper rank-log-wrap">
                         <table class="data-table rank-log-table">
                             <thead>
@@ -464,7 +464,7 @@
                     </div>
                     <div class="modal-body">
                         <div class="form-group">
-                            <label id="worklog-modal-date-label" style="font-weight:600; font-size:15px; color:var(--primary);"></label>
+                            <label id="worklog-modal-date-label" style="font-weight:600; font-size:0.9375rem; color:var(--primary);"></label>
                         </div>
                         <div class="form-group">
                             <label>오전 업무</label>
@@ -477,7 +477,7 @@
                         <div class="form-group" id="worklog-meeting-group">
                             <label style="display:flex; align-items:center; gap:6px;">
                                 <span>📋 회의록 작성</span>
-                                <span style="font-size:11px; color:#888; font-weight:normal;">(관리자만 열람 가능)</span>
+                                <span style="font-size:0.6875rem; color:#888; font-weight:normal;">(관리자만 열람 가능)</span>
                             </label>
                             <textarea id="worklog-meeting" class="form-input" rows="5" placeholder="회의 내용을 작성해주세요...&#10;&#10;예) 참석자, 안건, 결정사항, 후속조치 등" style="min-height:120px; border-left:3px solid #F5A623;"></textarea>
                         </div>
@@ -602,7 +602,7 @@
 
                     <!-- 재직증명서 안내 -->
                     <div class="form-group" id="doc-employment-notice" style="display:none;">
-                        <div style="padding:12px 14px;background:#fef3c7;border-left:4px solid #f59e0b;border-radius:6px;font-size:13px;color:#92400e;line-height:1.5;">
+                        <div style="padding:12px 14px;background:#fef3c7;border-left:4px solid #f59e0b;border-radius:6px;font-size:0.8125rem;color:#92400e;line-height:1.5;">
                             ⚠️ 법인 인감도장 직인은 따로 법인직인대장에 기록 후 사용
                         </div>
                     </div>
@@ -627,7 +627,7 @@
                         </div>
                     </div>
                     <div class="form-group" id="doc-time-hours-group" style="display:none;">
-                        <span id="doc-time-hours" style="font-size:14px; color:var(--primary); font-weight:600;"></span>
+                        <span id="doc-time-hours" style="font-size:0.875rem; color:var(--primary); font-weight:600;"></span>
                     </div>
                     <!-- #1185-2 차감될 연차 미리 보기(서버와 같은 식 · app.js docDeductDays) -->
                     <p id="doc-deduct-preview" class="doc-deduct-preview" hidden aria-live="polite"></p>
@@ -695,7 +695,7 @@
                         <h3 style="margin-bottom:16px;">서류 수정 요청</h3>
                         <input type="hidden" id="mod-doc-id">
 
-                        <div id="mod-original-info" style="background:var(--bg-secondary); padding:12px; border-radius:8px; margin-bottom:16px; font-size:13px;"></div>
+                        <div id="mod-original-info" style="background:var(--bg-secondary); padding:12px; border-radius:8px; margin-bottom:16px; font-size:0.8125rem;"></div>
 
                         <div class="form-group">
                             <label>수정 유형</label>
@@ -751,7 +751,7 @@
                     <div class="card">
                         <div class="card-header-row">
                             <h2>직원별 연차 현황</h2>
-                            <button class="btn-outline" onclick="downloadLeaveSummary()" style="font-size:13px;padding:6px 14px;">📥 다운로드</button>
+                            <button class="btn-outline" onclick="downloadLeaveSummary()" style="font-size:0.8125rem;padding:6px 14px;">📥 다운로드</button>
                         </div>
                         <div class="stats-grid" id="leave-summary-grid"></div>
                     </div>
@@ -794,8 +794,8 @@
                         <div class="card-header-row">
                             <h2>승인/반려 이력</h2>
                             <div style="display:flex;gap:8px;">
-                                <button class="btn-outline" onclick="downloadDocHistory()" style="font-size:13px;padding:6px 14px;">📥 다운로드</button>
-                                <button class="btn-primary" onclick="openManualDocModal()" style="font-size:13px; padding:6px 14px;">+ 추가하기</button>
+                                <button class="btn-outline" onclick="downloadDocHistory()" style="font-size:0.8125rem;padding:6px 14px;">📥 다운로드</button>
+                                <button class="btn-primary" onclick="openManualDocModal()" style="font-size:0.8125rem; padding:6px 14px;">+ 추가하기</button>
                             </div>
                         </div>
                         <div class="table-scroll-wrapper">
@@ -898,7 +898,7 @@
                 <div id="leave-adjustment-section" class="card" style="display:none;">
                     <div class="card-header-row">
                         <h2>연차 조정 내역</h2>
-                        <button id="btn-add-leave-adj" class="btn-primary" onclick="openLeaveAdjModal()" style="font-size:13px; padding:6px 14px; display:none;">+ 연차 조정</button>
+                        <button id="btn-add-leave-adj" class="btn-primary" onclick="openLeaveAdjModal()" style="font-size:0.8125rem; padding:6px 14px; display:none;">+ 연차 조정</button>
                     </div>
                     <div class="table-scroll-wrapper">
                     <table class="data-table">
@@ -976,7 +976,7 @@
                 <!-- 작성 탭 -->
                 <div id="expense-section-write" class="card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                        <h2 style="margin:0;">지출결의서 작성 <span id="expense-edit-bar" style="display:none;font-size:13px;font-weight:600;color:#B45309;background:#FEF3C7;border-radius:8px;padding:4px 10px;margin-left:8px;vertical-align:middle;"><b>#0 수정 중</b> · 승인 전 결의서를 고치는 중입니다 <button type="button" class="btn-outline" onclick="cancelExpenseEdit()" style="padding:2px 8px;font-size:12px;margin-left:6px;">취소</button></span></h2>
+                        <h2 style="margin:0;">지출결의서 작성 <span id="expense-edit-bar" style="display:none;font-size:0.8125rem;font-weight:600;color:#B45309;background:#FEF3C7;border-radius:8px;padding:4px 10px;margin-left:8px;vertical-align:middle;"><b>#0 수정 중</b> · 승인 전 결의서를 고치는 중입니다 <button type="button" class="btn-outline" onclick="cancelExpenseEdit()" style="padding:2px 8px;font-size:0.75rem;margin-left:6px;">취소</button></span></h2>
                         <div>
                             <input type="file" id="expense-bulk-file" accept=".xlsx,.xls" hidden>
                             <button class="btn-outline" id="expense-bulk-btn" type="button">📤 엑셀 일괄 업로드</button>
@@ -993,7 +993,7 @@
                     <div class="form-group">
                         <label>사용날짜</label>
                         <input type="text" id="expense-use-date" class="form-input akm-date" style="width:200px;" readonly autocomplete="off" placeholder="날짜 선택">
-                        <div style="font-size:12px;color:#6b7280;margin-top:4px;">실제 지출이 발생한 날짜 (작성일과 다를 수 있음)</div>
+                        <div style="font-size:0.75rem;color:#6b7280;margin-top:4px;">실제 지출이 발생한 날짜 (작성일과 다를 수 있음)</div>
                     </div>
                     <div class="form-group">
                         <label>지출 목적</label>
@@ -1043,13 +1043,13 @@
                 <div id="expense-section-history" class="card" style="display:none;">
                     <h2>전체 지출결의서 조회</h2>
                     <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
-                        <label style="font-weight:600;font-size:14px;">직원:</label>
+                        <label style="font-weight:600;font-size:0.875rem;">직원:</label>
                         <select id="expense-history-filter" class="form-input" style="width:160px;">
                             <option value="">전체</option>
                         </select>
-                        <label style="font-weight:600;font-size:14px;">사용 시작일:</label>
+                        <label style="font-weight:600;font-size:0.875rem;">사용 시작일:</label>
                         <input type="text" id="expense-history-start" class="form-input akm-date" style="width:160px;" readonly autocomplete="off" placeholder="날짜 선택">
-                        <label style="font-weight:600;font-size:14px;">사용 종료일:</label>
+                        <label style="font-weight:600;font-size:0.875rem;">사용 종료일:</label>
                         <input type="text" id="expense-history-end" class="form-input akm-date" style="width:160px;" readonly autocomplete="off" placeholder="날짜 선택">
                         <button class="btn-primary" id="expense-history-search" style="padding:8px 20px;">검색</button>
                         <button class="btn-outline" id="expense-history-download" style="padding:8px 20px;">📥 엑셀 다운로드</button>
@@ -1058,7 +1058,7 @@
                         <button class="btn-primary" id="expense-history-batch-approve" type="button" style="padding:8px 20px;display:none;background:#16a34a;border-color:#16a34a;">✅ 선택 승인</button>
                         <button class="btn-danger" id="expense-history-batch-delete" type="button" style="padding:8px 20px;display:none;">🗑 선택 삭제</button>
                     </div>
-                    <div style="font-size:12px;color:#6b7280;margin-bottom:12px;">💡 검색 기준: <strong>사용날짜</strong> (실제 지출 발생일). 사용날짜 없는 기존 데이터는 작성일 기준<br>💡 일괄 업로드: 통장 거래내역 엑셀 파일 (사용날짜+거래처+금액 동일 시 자동 중복 스킵)</div>
+                    <div style="font-size:0.75rem;color:#6b7280;margin-bottom:12px;">💡 검색 기준: <strong>사용날짜</strong> (실제 지출 발생일). 사용날짜 없는 기존 데이터는 작성일 기준<br>💡 일괄 업로드: 통장 거래내역 엑셀 파일 (사용날짜+거래처+금액 동일 시 자동 중복 스킵)</div>
                     <div class="card-bank-summary" id="expense-history-summary" style="margin-bottom:12px;"></div>
                     <div class="table-scroll-wrapper">
                         <table class="data-table">
@@ -1068,7 +1068,7 @@
                                 <tr class="card-tx-total-row">
                                     <td colspan="3" style="text-align:right;font-weight:600;">총 합계</td>
                                     <td id="expense-history-total" style="font-weight:700;color:#0066CC;">0 원</td>
-                                    <td colspan="4" id="expense-history-count" style="color:#6b7280;font-size:13px;">-</td>
+                                    <td colspan="4" id="expense-history-count" style="color:#6b7280;font-size:0.8125rem;">-</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -1113,7 +1113,7 @@
                                 <tr class="card-tx-total-row">
                                     <td colspan="2" style="text-align:right;font-weight:600;">합계</td>
                                     <td id="card-tx-total" style="font-weight:700;color:#0066CC;">0 원</td>
-                                    <td colspan="4" id="card-tx-count" style="color:#6b7280;font-size:13px;">-</td>
+                                    <td colspan="4" id="card-tx-count" style="color:#6b7280;font-size:0.8125rem;">-</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -1179,7 +1179,7 @@
                             <div class="stat-value" id="cj-payment">0 원</div>
                             <div id="cj-carryover-detail" class="stat-sub" style="display:none;">
                                 <span id="cj-carryover-line"></span>
-                                <button onclick="openCjCarryoverModal()" style="background:none;border:none;cursor:pointer;font-size:12px;padding:0 2px;" title="이월금액 편집">✏️</button>
+                                <button onclick="openCjCarryoverModal()" style="background:none;border:none;cursor:pointer;font-size:0.75rem;padding:0 2px;" title="이월금액 편집">✏️</button>
                             </div>
                             <div id="cj-monthly-line" class="stat-sub" style="display:none;"></div>
                         </div>
@@ -1262,8 +1262,8 @@
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <input type="number" id="cj-parcel-qty" class="form-input" placeholder="주문건 수량을 입력하세요" min="0" style="flex:1; min-width:150px;">
                             <button type="button" class="btn-auto-calc" id="cj-auto-calc-btn">자동 계산</button>
-                            <span style="white-space:nowrap; font-size:14px; color:#666;">x 3,100원 =</span>
-                            <span id="cj-calc-amount" style="white-space:nowrap; font-weight:bold; font-size:16px; color:var(--primary);">0 원</span>
+                            <span style="white-space:nowrap; font-size:0.875rem; color:#666;">x 3,100원 =</span>
+                            <span id="cj-calc-amount" style="white-space:nowrap; font-weight:bold; font-size:1rem; color:var(--primary);">0 원</span>
                         </div>
                         <div id="cj-auto-detail" class="cj-auto-detail" style="display:none;"></div>
                     </div>
@@ -1454,7 +1454,7 @@
                         <div class="ss-mbox">
                             <div class="ss-mh">🗑️ 날짜 삭제</div>
                             <div class="ss-mb">
-                                <p style="font-size:14px;line-height:1.9">이 날짜의 정산 데이터를 삭제할까요?<br>
+                                <p style="font-size:0.875rem;line-height:1.9">이 날짜의 정산 데이터를 삭제할까요?<br>
                                 <span style="color:#E53935;font-weight:600">되돌릴 수 없습니다.</span></p>
                             </div>
                             <div class="ss-mf">
@@ -1508,7 +1508,7 @@
                         <div class="settlement-rows-header" id="pricing-rows-header" style="display:none;">
                             <span class="row-header-item">품목명</span>
                             <span class="row-header-price">단가 (원)</span>
-                            <span class="row-header-box" style="flex:1;color:#6b7280;font-size:13px;">📦 박스 (1개 선택)</span>
+                            <span class="row-header-box" style="flex:1;color:#6b7280;font-size:0.8125rem;">📦 박스 (1개 선택)</span>
                             <span class="row-header-action"></span>
                         </div>
                         <div id="pricing-rows"></div>
@@ -1553,10 +1553,10 @@
                 <div id="planner-welcome" class="planner-welcome">
                     <div class="pw-row" style="display:flex; justify-content:space-between; align-items:flex-start;">
                         <div>
-                            <strong style="font-size:16px;">🔒 나만의 비밀 플래너</strong>
+                            <strong style="font-size:1rem;">🔒 나만의 비밀 플래너</strong>
                             <p style="margin:8px 0 4px;">이 공간은 오직 나만 볼 수 있는 개인 공간이에요.<br>관리자를 포함해 그 누구도 내 플래너를 볼 수 없으니 편하게 자유롭게 활용해보세요!</p>
                             <p style="margin:12px 0 4px; font-weight:600;">💡 이렇게 활용해보세요</p>
-                            <p style="margin:0; font-size:13px; line-height:1.8;">
+                            <p style="margin:0; font-size:0.8125rem; line-height:1.8;">
                                 ✅ 할일: "어린이집 선생님 통화", "남편 회식"<br>
                                 📝 메모: "오늘은 ○○ 꼭 잊지말고 하기"<br>
                                 📅 D-day: "아들 생일 D-7", "차량 정기검사 D-30"<br>
@@ -1564,8 +1564,8 @@
                             </p>
                         </div>
                         <div class="pw-acts" style="display:flex; gap:8px; flex-shrink:0; margin-left:16px;">
-                            <button class="btn-outline" onclick="hidePlannerWelcome(true)" style="font-size:12px; padding:4px 10px;">다시 보지 않기</button>
-                            <button class="btn-outline" onclick="hidePlannerWelcome(false)" style="font-size:12px; padding:4px 10px;">닫기</button>
+                            <button class="btn-outline" onclick="hidePlannerWelcome(true)" style="font-size:0.75rem; padding:4px 10px;">다시 보지 않기</button>
+                            <button class="btn-outline" onclick="hidePlannerWelcome(false)" style="font-size:0.75rem; padding:4px 10px;">닫기</button>
                         </div>
                     </div>
                 </div>
@@ -1585,7 +1585,7 @@
                                 <div style="display:flex; align-items:center; gap:4px;">
                                     <button class="btn-nav" onclick="plannerPrevMonth()">&lt;</button>
                                     <button class="btn-nav" onclick="plannerNextMonth()">&gt;</button>
-                                    <button id="planner-help-btn" class="btn-nav" onclick="document.getElementById('planner-welcome').style.display=''" title="도움말" style="font-size:14px;">?</button>
+                                    <button id="planner-help-btn" class="btn-nav" onclick="document.getElementById('planner-welcome').style.display=''" title="도움말" style="font-size:0.875rem;">?</button>
                                 </div>
                             </div>
                             <table class="planner-mini-cal">
@@ -1614,7 +1614,7 @@
                         <div class="card">
                             <div class="card-header-row">
                                 <h2>📅 D-day</h2>
-                                <button class="btn-primary" onclick="openDdayModal()" style="font-size:12px; padding:4px 12px;">+ 추가</button>
+                                <button class="btn-primary" onclick="openDdayModal()" style="font-size:0.75rem; padding:4px 12px;">+ 추가</button>
                             </div>
                             <div id="planner-dday-list"></div>
                         </div>
@@ -1622,7 +1622,7 @@
                         <div class="card">
                             <div class="card-header-row">
                                 <h2>💪 습관 트래커</h2>
-                                <button class="btn-primary" onclick="addPlannerHabit()" style="font-size:12px; padding:4px 12px;">+ 추가</button>
+                                <button class="btn-primary" onclick="addPlannerHabit()" style="font-size:0.75rem; padding:4px 12px;">+ 추가</button>
                             </div>
                             <div id="planner-habit-list"></div>
                         </div>
@@ -1656,7 +1656,7 @@
                     <div class="card-header-row">
                         <h2>박스재고 현황</h2>
                         <div style="display:flex; align-items:center; gap:8px;">
-                            <button class="btn-primary" id="box-movement-btn" style="padding:6px 14px;font-size:13px;">📥 박스 입고/이동 등록</button>
+                            <button class="btn-primary" id="box-movement-btn" style="padding:6px 14px;font-size:0.8125rem;">📥 박스 입고/이동 등록</button>
                             <button id="inventory-refresh-btn" class="btn-refresh" title="새로고침">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
@@ -1675,23 +1675,23 @@
                 <div class="card" style="margin-top:18px;">
                     <div class="card-header-row">
                         <h2>📋 전체 입출고 현황</h2>
-                        <button class="btn-outline" id="box-hist-excel-btn" style="padding:6px 14px;font-size:13px;">📄 엑셀 다운로드</button>
+                        <button class="btn-outline" id="box-hist-excel-btn" style="padding:6px 14px;font-size:0.8125rem;">📄 엑셀 다운로드</button>
                     </div>
                     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:12px 0 6px;">
                         <div>
-                            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">시작일</label>
+                            <label style="font-size:0.75rem;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">시작일</label>
                             <input type="text" id="box-hist-start" class="form-input akm-date" style="padding:6px 8px;" readonly autocomplete="off" placeholder="날짜 선택">
                         </div>
                         <div>
-                            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">종료일</label>
+                            <label style="font-size:0.75rem;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">종료일</label>
                             <input type="text" id="box-hist-end" class="form-input akm-date" style="padding:6px 8px;" readonly autocomplete="off" placeholder="날짜 선택">
                         </div>
                         <div>
-                            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">박스 종류</label>
+                            <label style="font-size:0.75rem;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">박스 종류</label>
                             <select id="box-hist-product" class="form-input" style="padding:6px 8px;"><option value="">전체</option></select>
                         </div>
                         <div>
-                            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">구분</label>
+                            <label style="font-size:0.75rem;font-weight:600;display:block;margin-bottom:4px;color:#6b7280;">구분</label>
                             <select id="box-hist-type" class="form-input" style="padding:6px 8px;">
                                 <option value="">전체</option>
                                 <option value="order">📥 업체 입고</option>
@@ -1719,7 +1719,7 @@
             <!-- 주문 정리기 페이지 (지시 #395 — 원본: 주문정리기/app_template.html v2.4 이식) -->
             <div id="page-organizer" class="page">
                 <div class="card-header-row" style="margin-bottom:20px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                    <h1>주문 정리기 <span style="font-size:12.5px; font-weight:500; color:var(--text-mid);">현금·단체주문 주소 자동 정리 → CJ대한통운 발송 엑셀</span></h1>
+                    <h1>주문 정리기 <span style="font-size:0.78125rem; font-weight:500; color:var(--text-mid);">현금·단체주문 주소 자동 정리 → CJ대한통운 발송 엑셀</span></h1>
                     <div class="oo-row-flex">
                         <button class="oo-btn" id="ooBtnReset">↺ 초기화</button>
                         <button class="oo-btn" id="ooBtnSample">예시 넣어보기</button>
@@ -1729,7 +1729,7 @@
 
                 <!-- 설정 -->
                 <div class="card oo-settings" id="ooSettingsPanel">
-                    <h2 class="oo-h2">⚙️ 기본 설정 <span style="font-weight:400; font-size:11.5px; color:var(--text-mid);">(전 직원 공용으로 저장됩니다 — 주소 검증 승인키는 서버에서 관리해요)</span></h2>
+                    <h2 class="oo-h2">⚙️ 기본 설정 <span style="font-weight:400; font-size:0.71875rem; color:var(--text-mid);">(전 직원 공용으로 저장됩니다 — 주소 검증 승인키는 서버에서 관리해요)</span></h2>
                     <div class="set-grid">
                         <label>출고지</label>
                         <input id="ooSetOrigin">
@@ -1746,7 +1746,7 @@
 
                 <!-- 1단계: 붙여넣기 -->
                 <div class="card">
-                    <h2 class="oo-h2"><span class="oo-step">1단계</span> 주문 내용 붙여넣기 <span style="font-weight:400; font-size:11.5px; color:var(--text-mid);">카톡·문자 그대로, 여러 건 한꺼번에 OK</span></h2>
+                    <h2 class="oo-h2"><span class="oo-step">1단계</span> 주문 내용 붙여넣기 <span style="font-weight:400; font-size:0.71875rem; color:var(--text-mid);">카톡·문자 그대로, 여러 건 한꺼번에 OK</span></h2>
                     <textarea id="ooRawInput" placeholder="예)
 받는분: 김영희  010-5554-1234
 서울 마포구 월드컵북로 400, 101동 202호
@@ -1775,11 +1775,11 @@
 
                 <!-- 2단계: 확인/검증 -->
                 <div class="card">
-                    <h2 class="oo-h2"><span class="oo-step">2단계</span> 확인하고 주소 검증하기 <span style="font-weight:400; font-size:11.5px; color:var(--text-mid);">표를 클릭하면 바로 수정할 수 있어요</span></h2>
+                    <h2 class="oo-h2"><span class="oo-step">2단계</span> 확인하고 주소 검증하기 <span style="font-weight:400; font-size:0.71875rem; color:var(--text-mid);">표를 클릭하면 바로 수정할 수 있어요</span></h2>
                     <div class="apikey-warn" id="ooApikeyWarn">⚠️ 주소 검증 승인키가 서버에 등록되지 않았어요 — 대표에게 문의해주세요. (정리·엑셀은 그대로 사용 가능)</div>
                     <div class="oo-row-flex" style="margin-bottom:10px;">
                         <button class="oo-btn primary" id="ooBtnVerifyAll">전체 주소 검증</button>
-                        <span style="font-size:12px; color:var(--text-mid);">노란 <b>선택필요</b>·빨간 <b>확인필요</b> 배지를 누르면 후보 주소를 고를 수 있어요</span>
+                        <span style="font-size:0.75rem; color:var(--text-mid);">노란 <b>선택필요</b>·빨간 <b>확인필요</b> 배지를 누르면 후보 주소를 고를 수 있어요</span>
                     </div>
                     <div class="oo-table-scroll">
                         <table id="ooOrdersTable">
@@ -1814,7 +1814,7 @@
                         <button class="oo-btn primary" id="ooBtnExcel">아꼼이네 CJ양식 엑셀 다운로드</button>
                         <button class="oo-btn" id="ooBtnCopy">표 복사 (엑셀에 붙여넣기)</button>
                     </div>
-                    <div style="font-size:12px; color:var(--text-mid); margin-top:8px;">엑셀 컬럼: 보내는사람 · 보내는사람연락처 · 출고지 · 수취인명 · 옵션정보 · 수량 · 수취인연락처1 · 수취인연락처2 · 배송지 · 배송메세지 · 구매자연락처 · 주문경로 · 보내는이 변경주소</div>
+                    <div style="font-size:0.75rem; color:var(--text-mid); margin-top:8px;">엑셀 컬럼: 보내는사람 · 보내는사람연락처 · 출고지 · 수취인명 · 옵션정보 · 수량 · 수취인연락처1 · 수취인연락처2 · 배송지 · 배송메세지 · 구매자연락처 · 주문경로 · 보내는이 변경주소</div>
                 </div>
 
                 <!-- 후보 선택 모달 (✕/취소로만 닫힘 — 바깥 클릭 닫기 없음) -->
@@ -1824,7 +1824,7 @@
                         <h3 id="ooModalTitle">주소 후보 선택</h3>
                         <div class="oo-modal-sub" id="ooModalOrig"></div>
                         <div id="ooModalCands"></div>
-                        <label style="font-size:12px; font-weight:700; color:var(--text-mid); display:block; margin-top:10px;">상세주소 (동·호수 등)</label>
+                        <label style="font-size:0.75rem; font-weight:700; color:var(--text-mid); display:block; margin-top:10px;">상세주소 (동·호수 등)</label>
                         <input class="detail-edit" id="ooModalDetail" placeholder="예: 109동 1402호">
                         <div class="oo-row-flex oo-mt10" style="justify-content:flex-end;">
                             <button class="oo-btn" id="ooModalKeep">원본 그대로 두기</button>
@@ -1854,14 +1854,14 @@
                     <h1>CS처리방</h1>
                     <button class="btn-primary" onclick="openCsTemplateModal()">+ 문구 추가</button>
                 </div>
-                <p style="color:var(--text-light); font-size:13px; margin-bottom:16px;">문구를 클릭하면 바로 복사됩니다! 📋</p>
+                <p style="color:var(--text-light); font-size:0.8125rem; margin-bottom:16px;">문구를 클릭하면 바로 복사됩니다! 📋</p>
 
                 <!-- 카테고리 탭 (동적 생성) -->
                 <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
                     <div class="cs-tabs" id="cs-tabs-container" style="flex:1;">
                         <button class="cs-tab active" onclick="filterCsCategory('전체')">전체</button>
                     </div>
-                    <button class="btn-icon" onclick="openCsCategoryModal()" title="카테고리 관리" style="font-size:18px; padding:6px; cursor:pointer; background:none; border:none;">⚙️</button>
+                    <button class="btn-icon" onclick="openCsCategoryModal()" title="카테고리 관리" style="font-size:1.125rem; padding:6px; cursor:pointer; background:none; border:none;">⚙️</button>
                 </div>
 
                 <!-- 검색 -->
@@ -1906,7 +1906,7 @@
                     <h3 style="margin-bottom:16px;">카테고리 관리</h3>
                     <div id="cs-category-list" style="margin-bottom:16px;"></div>
                     <div style="border-top:1px solid var(--border); padding-top:12px;">
-                        <p style="font-size:13px; font-weight:600; margin-bottom:8px;">새 카테고리 추가</p>
+                        <p style="font-size:0.8125rem; font-weight:600; margin-bottom:8px;">새 카테고리 추가</p>
                         <div style="display:flex; gap:8px; align-items:center;">
                             <input type="color" id="cs-new-cat-color" value="#9E9E9E" style="width:36px; height:36px; border:none; cursor:pointer;">
                             <input type="text" id="cs-new-cat-name" class="form-input" placeholder="카테고리 이름" style="flex:1;">
@@ -1922,7 +1922,7 @@
             <!-- 문의 관리 (문의시나리오 DB 통합 2026-07-25) — 직원 편집 가능 · 삭제/전체스위치는 대표 전용 -->
             <div class="page" id="page-inquiry">
                 <h1>문의 관리</h1>
-                <p class="text-muted" style="font-size:13px; margin:4px 0 16px;">여기서 저장하면 톡톡봇에 5분 내 자동 반영됩니다. ⚠️ 답변문구에 고객 개인정보(이름·연락처·주소)를 넣지 마세요.</p>
+                <p class="text-muted" style="font-size:0.8125rem; margin:4px 0 16px;">여기서 저장하면 톡톡봇에 5분 내 자동 반영됩니다. ⚠️ 답변문구에 고객 개인정보(이름·연락처·주소)를 넣지 마세요.</p>
                 <!-- 디자인 v5.9.85: 정산관리와 동일한 탭바 컴포넌트 재사용 (클릭 시 인디고 활성) -->
                 <!-- 대표 7/27 개편: 탭 순서 판매현황 → 시나리오 → 톡톡 문의 → 상품문의 → 고객문의 (초기 활성은 시나리오 유지) -->
                 <!-- 지시 #407(대표 8/24): 판매현황·가격 탭에 뭉쳐 있던 3개 섹션을 독립 탭으로 분리 — 순서 ①알림 발송 이력 ②발송 휴무일 ③판매현황·가격, 나머지는 종전 순서 그대로 -->
@@ -1998,8 +1998,8 @@
                             <button class="settlement-tab active" id="inq-mat-seg-scenario" onclick="switchInquiryTab('scenario')">늘 쓰는 글 <span id="inq-mat-n-scenario"></span></button>
                             <button class="settlement-tab" id="inq-mat-seg-season" onclick="switchInquiryTab('season')">기간 있는 글 <span id="inq-mat-n-season"></span></button>
                         </div>
-                        <input type="search" id="inq-mat-q" class="form-input" placeholder="이름·본문·품목으로 찾기" aria-label="답변 재료 찾기" autocomplete="off" style="flex:1; min-width:200px; max-width:420px; padding:8px 12px; font-size:13.5px;">
-                        <span id="inq-mat-found" class="text-muted" style="font-size:12.5px;"></span>
+                        <input type="search" id="inq-mat-q" class="form-input" placeholder="이름·본문·품목으로 찾기" aria-label="답변 재료 찾기" autocomplete="off" style="flex:1; min-width:200px; max-width:420px; padding:8px 12px; font-size:0.84375rem;">
+                        <span id="inq-mat-found" class="text-muted" style="font-size:0.78125rem;"></span>
                     </div>
                 </div>
                 <div id="inquiry-tab-scenario" style="display:none;">
@@ -2008,18 +2008,18 @@
                     <h2 id="inquiry-edit-title">시나리오 수정</h2>
                     <input type="hidden" id="inquiry-edit-id">
                     <div style="display:grid; gap:10px; max-width:720px;">
-                        <label style="font-size:13px;">시나리오명<br><input type="text" id="inquiry-edit-name" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
-                        <label style="font-size:13px;">키워드 (쉼표로 구분)<br><input type="text" id="inquiry-edit-keywords" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
-                        <label style="font-size:13px;">답변문구 <span class="text-muted">({{가격표}}·{{판매현황}}·"(예시)" 줄은 발송 시 실데이터로 자동 치환 · 사진 요청 문장은 <b>줄 맨 앞에 📸 유지</b> — 사진을 이미 보낸 고객에겐 그 줄이 자동 생략됩니다)</span><br>
+                        <label style="font-size:0.8125rem;">시나리오명<br><input type="text" id="inquiry-edit-name" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
+                        <label style="font-size:0.8125rem;">키워드 (쉼표로 구분)<br><input type="text" id="inquiry-edit-keywords" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></label>
+                        <label style="font-size:0.8125rem;">답변문구 <span class="text-muted">({{가격표}}·{{판매현황}}·"(예시)" 줄은 발송 시 실데이터로 자동 치환 · 사진 요청 문장은 <b>줄 맨 앞에 📸 유지</b> — 사진을 이미 보낸 고객에겐 그 줄이 자동 생략됩니다)</span><br>
                             <textarea id="inquiry-edit-response" rows="10" style="width:100%; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;"></textarea></label>
-                        <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:13px;">
+                        <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.8125rem;">
                             <label>동작 <select id="inquiry-edit-action"><option>자동응답</option><option>담당자연결</option></select></label>
                             <label>채널 <select id="inquiry-edit-channel"><option>톡톡</option><option>상품문의</option><option>공통</option></select></label>
                             <label>사용 <input type="checkbox" id="inquiry-edit-enabled" checked></label>
                         </div>
                         <div>
-                            <h3 style="font-size:14px; margin:8px 0 4px;">💬 고객에게 이렇게 보입니다</h3>
-                            <div id="inquiry-preview" style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border:1px solid var(--border,#e2e2e6); border-radius:10px; padding:12px; font-size:13px;"></div>
+                            <h3 style="font-size:0.875rem; margin:8px 0 4px;">💬 고객에게 이렇게 보입니다</h3>
+                            <div id="inquiry-preview" style="white-space:pre-wrap; background:var(--bg-soft,#f7f7f9); border:1px solid var(--border,#e2e2e6); border-radius:10px; padding:12px; font-size:0.8125rem;"></div>
                         </div>
                         <div style="display:flex; gap:8px;">
                             <button class="btn-primary" id="btn-inquiry-save">저장</button>
@@ -2030,7 +2030,7 @@
                 </div>
                 <div class="card">
                     <div class="card-header-row">
-                        <h2>📋 시나리오 목록 <span id="inquiry-count" class="text-muted" style="font-size:13px; font-weight:400;"></span></h2>
+                        <h2>📋 시나리오 목록 <span id="inquiry-count" class="text-muted" style="font-size:0.8125rem; font-weight:400;"></span></h2>
                         <div style="display:flex; gap:8px; align-items:center;">
                             <button class="btn-primary" id="btn-inquiry-add">+ 새 시나리오</button>
                         </div>
@@ -2041,10 +2041,10 @@
                 <div id="inquiry-tab-products" style="display:none;">
                     <div class="card">
                         <div class="card-header-row bp-head">
-                            <h2>🏷️ 판매현황·가격 <span class="text-muted" style="font-size:13px; font-weight:400;">스마트스토어 판매가 — 품목별 금액(거래처 결제가)과 다른 데이터입니다</span></h2>
+                            <h2>🏷️ 판매현황·가격 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">스마트스토어 판매가 — 품목별 금액(거래처 결제가)과 다른 데이터입니다</span></h2>
                             <button class="btn-primary" id="btn-botprod-add-toggle">+ 품목 추가 (예외)</button>
                         </div>
-                        <p class="text-muted" style="font-size:13px; margin:4px 0 10px;">저장하면 톡톡봇 답변의 가격표·판매현황에 1분 내 자동 반영됩니다.<br>품목은 <b>품목별 금액에 저장하면 자동 등록</b>됩니다(<b>준비중 = 봇 미노출</b>) — 판매가 입력 후 [판매중]을 누르면 손님에게 보입니다.<br>[+ 품목 추가]는 <b>단가표에 없는 예외 상품</b>(사전예약특가 등)용 — 예외·수동 추가 품목만 삭제할 수 있고, 품목별 금액과 매칭되는 품목은 삭제 불가(상태로만 관리)입니다.</p>
+                        <p class="text-muted" style="font-size:0.8125rem; margin:4px 0 10px;">저장하면 톡톡봇 답변의 가격표·판매현황에 1분 내 자동 반영됩니다.<br>품목은 <b>품목별 금액에 저장하면 자동 등록</b>됩니다(<b>준비중 = 봇 미노출</b>) — 판매가 입력 후 [판매중]을 누르면 손님에게 보입니다.<br>[+ 품목 추가]는 <b>단가표에 없는 예외 상품</b>(사전예약특가 등)용 — 예외·수동 추가 품목만 삭제할 수 있고, 품목별 금액과 매칭되는 품목은 삭제 불가(상태로만 관리)입니다.</p>
                         <div id="botprod-add-form" style="display:none; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
                             <input type="text" id="botprod-add-name" placeholder="품목명 (예: ★사전예약특가★ 청귤(풋귤) 5kg)" style="flex:1; min-width:180px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
                             <input type="text" id="botprod-add-price" placeholder="판매가 (예: 18,800원)" style="width:140px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
@@ -2052,9 +2052,9 @@
                         </div>
                         <!-- #1110 ③ 찾기 + 상태 알약(화면 안 필터 · 서버 0) — 기본 = 전체(판매중이 맨 위) · 찾기 글이 있으면 상태와 무관하게 전체에서 찾음 -->
                         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 10px;">
-                            <input type="search" id="botprod-q" class="form-input" placeholder="품목 이름·판매가로 찾기" aria-label="판매현황 찾기" autocomplete="off" style="flex:1; min-width:200px; max-width:360px; padding:8px 12px; font-size:13.5px;">
+                            <input type="search" id="botprod-q" class="form-input" placeholder="품목 이름·판매가로 찾기" aria-label="판매현황 찾기" autocomplete="off" style="flex:1; min-width:200px; max-width:360px; padding:8px 12px; font-size:0.84375rem;">
                             <div class="settlement-tab-bar inq-subtab-bar" id="botprod-filter" style="margin:0; flex-wrap:wrap;"></div>
-                            <span id="botprod-found" class="text-muted" style="font-size:12.5px;"></span>
+                            <span id="botprod-found" class="text-muted" style="font-size:0.78125rem;"></span>
                         </div>
                         <div id="botprod-list" class="table-scroll-wrapper"></div>
                     </div>
@@ -2065,7 +2065,7 @@
                     <!-- 지시 #69: 발송 휴무일 관리 — 발송일 안내 계산에서 이 날짜들은 발송 불가일로 제외 (직원 추가/삭제 가능) -->
                     <div class="card">
                         <div class="card-header-row">
-                            <h2>🚫 발송 휴무일 관리 <span class="text-muted" style="font-size:13px; font-weight:400;">공휴일·명절 임시휴무·태풍 결항 등 — 주문 안내 발송일 계산에서 제외됩니다</span></h2>
+                            <h2>🚫 발송 휴무일 관리 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">공휴일·명절 임시휴무·태풍 결항 등 — 주문 안내 발송일 계산에서 제외됩니다</span></h2>
                         </div>
                         <!-- 지시 #178-1: 목록 나열 → 월 달력.
                              지시 #383(대표 2026-08-12): 날짜를 누르면 편집 창이 열려 기간·구분(발송휴무/도착불가)·사유를
@@ -2079,10 +2079,10 @@
                     <!-- 지시 #176: [알림 발송 이력] 통합 — 주문 단위 한 줄(주문안내·발송안내 두 칸). 구 2화면(#76 발송 안내 이력·#92 주문 알림톡 이력) 흡수 -->
                     <div class="card">
                         <div class="card-header-row nlog-head">
-                            <h2>📬 알림 발송 이력 <span class="text-muted" style="font-size:13px; font-weight:400;">한 줄 = 한 주문 · 알림톡 우선 발송 → 실패 시 문자(LMS) 자동 대체</span></h2><!-- 지시 #407: 「지금은 dry-run」 낡은 문구 제거 — 8/24 live 전환(#215 계열 낡은 라벨 방지) -->
+                            <h2>📬 알림 발송 이력 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">한 줄 = 한 주문 · 알림톡 우선 발송 → 실패 시 문자(LMS) 자동 대체</span></h2><!-- 지시 #407: 「지금은 dry-run」 낡은 문구 제거 — 8/24 live 전환(#215 계열 낡은 라벨 방지) -->
                             <div style="display:flex; gap:8px; align-items:center;">
                                 <!-- 지시 #405: 채널(플랫폼) 필터 — 상태 필터와 조합 가능(예: 자사몰 + 발송안내 미도래) -->
-                                <select id="notify-log-ch" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:13px;">
+                                <select id="notify-log-ch" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
                                     <option value="all">전체 채널</option>
                                     <option value="naver">🛒 네이버</option>
                                     <option value="c24">🏠 자사몰</option>
@@ -2090,7 +2090,7 @@
                                     <option value="join">👋 가입</option>
                                     <option value="coupon">🎡 룰렛</option>
                                 </select>
-                                <select id="notify-log-filter" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:13px;">
+                                <select id="notify-log-filter" style="padding:6px 8px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
                                     <option value="all">전체</option>
                                     <option value="pending">발송안내 미도래</option>
                                     <option value="issue">실패·보류만</option>
@@ -2100,17 +2100,17 @@
                         </div>
                         <!-- 지시 #178-3 · #179-3·4: 날짜 조회 + 빠른 기간 버튼 + 연락처 검색 -->
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:2px 0 8px;">
-                            <input type="text" id="notify-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:13px;">
+                            <input type="text" id="notify-log-from" class="akm-date" readonly autocomplete="off" placeholder="시작일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
                             <span style="color:var(--text-mid,#667085);">~</span>
-                            <input type="text" id="notify-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:13px;">
+                            <input type="text" id="notify-log-to" class="akm-date" readonly autocomplete="off" placeholder="종료일" style="width:126px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
                             <button class="btn-outline btn-sm" id="btn-notify-log-today">오늘</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-week">최근 7일</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-month">최근 30일</button>
-                            <input type="text" id="notify-log-q" placeholder="이름 · 연락처 · 품목명으로 검색" style="flex:1; min-width:180px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:13px;">
+                            <input type="text" id="notify-log-q" placeholder="이름 · 연락처 · 품목명으로 검색" style="flex:1; min-width:180px; padding:7px; border:1px solid var(--border,#ccc); border-radius:8px; font-size:0.8125rem;">
                             <button class="btn-primary btn-sm" id="btn-notify-log-search">조회</button>
                             <button class="btn-outline btn-sm" id="btn-notify-log-reset">초기화</button>
                         </div>
-                        <div id="notify-log-summary" class="text-muted" style="font-size:12.5px; margin:2px 0 8px;"></div>
+                        <div id="notify-log-summary" class="text-muted" style="font-size:0.78125rem; margin:2px 0 8px;"></div>
                         <!-- #578(#579 연동): 날짜를 안 고르면 서버가 최근 90일만 준다(default_days) -->
                         <div id="notify-log-range-note" class="text-muted nlog-range-note" hidden>최근 30일 기록이에요 · 더 오래된 것은 날짜를 고르세요</div>
                         <div id="notify-log-list" class="table-scroll-wrapper"></div>
@@ -2123,7 +2123,7 @@
                     <!-- 지시 #108: 시기별 상품 지식 — 날짜 구간별 맛·상태 안내 (3채널 AI 답변에 '오늘 상태'로 주입. 직원 편집 가능) -->
                     <div class="card">
                         <div class="card-head">
-                            <h2>📅 시기별 상품 지식 <span class="text-muted" style="font-size:13px; font-weight:400;">농산물은 날짜 따라 맛·상태가 변해요 — 오늘 날짜 구간의 내용이 톡톡·상품문의·고객문의 AI 답변에 자동 반영됩니다 (매년 반복, 연도 없이 월-일)</span></h2>
+                            <h2>📅 시기별 상품 지식 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">농산물은 날짜 따라 맛·상태가 변해요 — 오늘 날짜 구간의 내용이 톡톡·상품문의·고객문의 AI 답변에 자동 반영됩니다 (매년 반복, 연도 없이 월-일)</span></h2>
                         </div>
                         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
                             <input type="text" id="sk-item" placeholder="품목 (예: 미니밤호박 — 하우스/노지 구분 품목은 별도 품목으로)" style="width:200px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
@@ -2140,7 +2140,7 @@
                     <!-- 지시 #68 C5: 시즌 오픈 대기 신청 — 저장소·화면까지만 (알림톡 발송 연동은 향후) -->
                     <div class="card" style="margin-top:14px;">
                         <div class="card-header-row">
-                            <h2>⏰ 시즌 오픈 대기 신청 <span class="text-muted" style="font-size:13px; font-weight:400;">품절·시즌 대기 손님 명단 — 품목마다 [오픈 알림 보내기](관리자 · 문자 1회 · 미리보기로 문구 확인)</span></h2>
+                            <h2>⏰ 시즌 오픈 대기 신청 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">품절·시즌 대기 손님 명단 — 품목마다 [오픈 알림 보내기](관리자 · 문자 1회 · 미리보기로 문구 확인)</span></h2>
                         </div>
                         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
                             <input type="text" id="season-wait-item" placeholder="품목 (예: 청귤 5kg)" style="flex:1; min-width:160px; padding:8px; border:1px solid var(--border,#ccc); border-radius:8px;">
@@ -2155,7 +2155,7 @@
                 <div id="inquiry-tab-unanswered" style="display:none;">
                     <div class="card">
                         <div class="card-header-row">
-                            <h2>💬 톡톡 문의 <span class="text-muted" style="font-size:13px; font-weight:400;">실시간 자동응답 · 재료 번호 클릭 시 시나리오 편집</span></h2>
+                            <h2>💬 톡톡 문의 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">실시간 자동응답 · 재료 번호 클릭 시 시나리오 편집</span></h2>
                             <div style="display:flex; gap:8px; align-items:center;">
                                 <button class="btn-sm btn-outline" id="btn-unans-excel" style="display:none;">📥 미매칭 엑셀</button>
                                 <button class="btn-sm btn-outline" id="btn-unans-refresh">🔄 새로고침</button>
@@ -2166,17 +2166,17 @@
                             <button class="settlement-tab active" id="unans-sub-btn-auto" onclick="switchUnansSub('auto')">🤖 톡톡문의 자동답변</button>
                             <button class="settlement-tab" id="unans-sub-btn-skip" onclick="switchUnansSub('skip')">📭 미매칭·무응답</button>
                         </div>
-                        <div id="unans-stats" style="font-size:13px; margin:4px 0 10px;"></div>
-                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:13px; margin-bottom:10px;">
-                            <label>기간 <select id="unans-period" class="form-input" style="width:auto; padding:7px 10px; font-size:13px;">
+                        <div id="unans-stats" style="font-size:0.8125rem; margin:4px 0 10px;"></div>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:0.8125rem; margin-bottom:10px;">
+                            <label>기간 <select id="unans-period" class="form-input" style="width:auto; padding:7px 10px; font-size:0.8125rem;">
                                 <option value="1m" selected>최근 1개월</option>
                                 <option value="3m">최근 3개월</option>
                                 <option value="6m">최근 6개월</option>
                                 <option value="1y">최근 1년</option>
                             </select></label>
-                            <label>날짜 <input class="akm-date form-input" id="unans-date" placeholder="YYYY-MM-DD" readonly autocomplete="off" style="width:136px; padding:7px 10px; font-size:13px;"></label>
-                            <label>품목 <select id="unans-item" class="form-input" style="width:auto; max-width:280px; padding:7px 10px; font-size:13px;"><option value="">전체 품목</option></select></label>
-                            <label>검색 <input type="text" id="unans-q" class="form-input" placeholder="메시지 검색" style="width:150px; padding:7px 10px; font-size:13px;"></label>
+                            <label>날짜 <input class="akm-date form-input" id="unans-date" placeholder="YYYY-MM-DD" readonly autocomplete="off" style="width:136px; padding:7px 10px; font-size:0.8125rem;"></label>
+                            <label>품목 <select id="unans-item" class="form-input" style="width:auto; max-width:280px; padding:7px 10px; font-size:0.8125rem;"><option value="">전체 품목</option></select></label>
+                            <label>검색 <input type="text" id="unans-q" class="form-input" placeholder="메시지 검색" style="width:150px; padding:7px 10px; font-size:0.8125rem;"></label>
                         </div>
                         <div id="unans-list" class="table-scroll-wrapper"></div>
                     </div>
@@ -2190,7 +2190,7 @@
                 <!-- 대표 7/26: 수정 이력은 관리자만 (직원에겐 카드 숨김) -->
                 <div class="card" id="inquiry-history-card" style="display:none;">
                     <div class="card-header-row">
-                        <h2>🕓 수정 이력 <span class="text-muted" style="font-size:13px; font-weight:400;">기간을 선택해 조회하세요</span></h2>
+                        <h2>🕓 수정 이력 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">기간을 선택해 조회하세요</span></h2>
                     </div>
                     <!-- 지시 #178-2: 항상 나열 → 조회식(기본 비표시) -->
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
@@ -2202,8 +2202,8 @@
                         <button class="btn-outline btn-sm" id="btn-inq-log-week">최근 7일</button>
                     </div>
                     <!-- 지시 #181-2: 조회가 실행된 사실이 화면에 드러나게 (0건이어도 조건·건수 표시) -->
-                    <div id="inq-log-summary" class="text-muted" style="font-size:12.5px; margin:0 0 8px;"></div>
-                    <div id="inquiry-logs" style="font-size:13px; overflow-x:auto;"></div>
+                    <div id="inq-log-summary" class="text-muted" style="font-size:0.78125rem; margin:0 0 8px;"></div>
+                    <div id="inquiry-logs" style="font-size:0.8125rem; overflow-x:auto;"></div>
                 </div>
             </div>
 
@@ -2243,7 +2243,7 @@
                         <h2>🛰️ 네이버 커머스API 연동</h2>
                         <button class="btn-primary" id="btn-naver-test">연결 테스트</button>
                     </div>
-                    <div id="naver-test-result" style="font-size:14px; line-height:1.8; color:var(--text-mid,#555);">
+                    <div id="naver-test-result" style="font-size:0.875rem; line-height:1.8; color:var(--text-mid,#555);">
                         중계서버(NCP) → 네이버 왕복 연결을 확인합니다.<br>
                         <span class="text-muted">Render 환경변수 <code>NAVER_RELAY_URL</code> / <code>NAVER_RELAY_TOKEN</code> 설정 후 눌러주세요.</span>
                     </div>
@@ -2251,7 +2251,7 @@
                     <!-- 대표 7/24: 3단계 — 네이버 일별 정산 조회 (세미와 별개 '네이버 정산' 영역) -->
                     <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border,#eee);">
                         <div class="card-header-row" style="margin-bottom:8px;">
-                            <h3 style="margin:0; font-size:15px;">📅 네이버 일별 정산 조회 <span class="text-muted" style="font-size:12px; font-weight:400;">(네이버 실입금 기준 · 거래처 결제가와 별개)</span></h3>
+                            <h3 style="margin:0; font-size:0.9375rem;">📅 네이버 일별 정산 조회 <span class="text-muted" style="font-size:0.75rem; font-weight:400;">(네이버 실입금 기준 · 거래처 결제가와 별개)</span></h3>
                         </div>
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                             <div class="btn-group" id="naver-settle-quick">
@@ -2259,12 +2259,12 @@
                                 <button class="btn-toggle" data-range="week">일주일</button>
                                 <button class="btn-toggle" data-range="month">한달</button>
                             </div>
-                            <label style="font-size:13px;">시작 <input class="akm-date" type="text" id="naver-settle-from" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
-                            <label style="font-size:13px;">종료 <input class="akm-date" type="text" id="naver-settle-to" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
+                            <label style="font-size:0.8125rem;">시작 <input class="akm-date" type="text" id="naver-settle-from" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
+                            <label style="font-size:0.8125rem;">종료 <input class="akm-date" type="text" id="naver-settle-to" style="padding:5px 8px; border:1px solid var(--border,#ccc); border-radius:8px;" readonly autocomplete="off" placeholder="날짜 선택"></label>
                             <button class="btn-primary" id="btn-naver-settle" style="padding:7px 15px;">정산 조회</button>
-                            <span style="font-size:12px;color:#98A0AE;">⚠️ 조회 기간은 최대 1개월 이내</span>
+                            <span style="font-size:0.75rem;color:#98A0AE;">⚠️ 조회 기간은 최대 1개월 이내</span>
                         </div>
-                        <div id="naver-settle-result" style="margin-top:12px; font-size:13px;"></div>
+                        <div id="naver-settle-result" style="margin-top:12px; font-size:0.8125rem;"></div>
                     </div>
                 </div>
 
@@ -2274,8 +2274,8 @@
                         <h2>🛒 쿠팡 OPEN API 연동</h2>
                         <button class="btn-primary" id="btn-coupang-test">연결 테스트</button>
                     </div>
-                    <p class="text-muted" style="font-size:13px;">중계서버(NCP) → 쿠팡 왕복 연결을 확인합니다. 키는 NCP에만 저장됩니다 (docs/쿠팡_키입력_절차.md).</p>
-                    <div id="coupang-test-result" style="font-size:13px;"></div>
+                    <p class="text-muted" style="font-size:0.8125rem;">중계서버(NCP) → 쿠팡 왕복 연결을 확인합니다. 키는 NCP에만 저장됩니다 (docs/쿠팡_키입력_절차.md).</p>
+                    <div id="coupang-test-result" style="font-size:0.8125rem;"></div>
                 </div>
 
                 <!-- 대표 7/26: 카페24(자사몰) 연동 (연결 확인 카드) -->
@@ -2287,28 +2287,28 @@
                             <button class="btn-primary" id="btn-cafe24-test">연결 테스트</button>
                         </div>
                     </div>
-                    <p class="text-muted" style="font-size:13px;">최초 1회 [연동 승인]에서 카페24 로그인 후 [동의]를 눌러주세요. 이후 토큰은 자동 갱신됩니다.</p>
-                    <div id="cafe24-test-result" style="font-size:13px;"></div>
+                    <p class="text-muted" style="font-size:0.8125rem;">최초 1회 [연동 승인]에서 카페24 로그인 후 [동의]를 눌러주세요. 이후 토큰은 자동 갱신됩니다.</p>
+                    <div id="cafe24-test-result" style="font-size:0.8125rem;"></div>
                 </div>
 
                 <!-- 자동수집 타이머 (설계v2 T3) -->
                 <div class="card" id="naver-timer-card" style="display:none;">
                     <div class="card-header-row">
-                        <h2>⏱️ 자동수집 타이머 <span class="text-muted" style="font-size:13px; font-weight:400;">전부 기본 OFF — 켠 것만 자동 수집됩니다</span></h2>
+                        <h2>⏱️ 자동수집 타이머 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">전부 기본 OFF — 켠 것만 자동 수집됩니다</span></h2>
                         <div style="display:flex; gap:6px;">
                             <button class="btn-sm btn-outline" id="btn-naver-timer-all-on">전체 ON</button>
                             <button class="btn-sm btn-outline" id="btn-naver-timer-all-off">전체 OFF</button>
                         </div>
                     </div>
-                    <div id="naver-timer-list" class="table-scroll-wrapper" style="font-size:13px;"></div>
+                    <div id="naver-timer-list" class="table-scroll-wrapper" style="font-size:0.8125rem;"></div>
                 </div>
 
                 <!-- 지시 #85 STEP3: 게임 운영 (자사몰 게임 백엔드 — MALL_API=off 동안은 설정 준비만) -->
                 <div class="card" id="mall-game-card" style="display:none;">
                     <div class="card-header-row">
-                        <h2>🎮 게임 운영 <span class="text-muted" style="font-size:13px; font-weight:400;">준비 중 — 자사몰 룰렛·물방울 설정 (확률·한도는 여기서, 코드 수정 없이)</span></h2>
+                        <h2>🎮 게임 운영 <span class="text-muted" style="font-size:0.8125rem; font-weight:400;">준비 중 — 자사몰 룰렛·물방울 설정 (확률·한도는 여기서, 코드 수정 없이)</span></h2>
                     </div>
-                    <div id="mall-game-config" style="font-size:13px;"></div>
+                    <div id="mall-game-config" style="font-size:0.8125rem;"></div>
                 </div>
 
                 <!-- #1185: 「데이터관리 페이지입니다 · 추후 기능이 추가됩니다」 빈 카드 삭제(시공 전 자리 글) -->
@@ -2334,23 +2334,23 @@
                     <h2>개인 정보</h2>
                     <div style="display:grid; grid-template-columns:100px 1fr; gap:12px 16px; align-items:center; max-width:400px;">
                         <span style="font-weight:600; color:#666;">아이디</span>
-                        <span id="myinfo-username" style="font-size:15px;">-</span>
+                        <span id="myinfo-username" style="font-size:0.9375rem;">-</span>
                         <span style="font-weight:600; color:#666;">이름</span>
-                        <span id="myinfo-name" style="font-size:15px;">-</span>
+                        <span id="myinfo-name" style="font-size:0.9375rem;">-</span>
                         <span style="font-weight:600; color:#666;">직급</span>
-                        <span id="myinfo-position" style="font-size:15px;">-</span>
+                        <span id="myinfo-position" style="font-size:0.9375rem;">-</span>
                         <span style="font-weight:600; color:#666;">캘린더 색상</span>
                         <span id="myinfo-color" style="display:inline-block; width:24px; height:24px; border-radius:50%; border:1px solid #ccc;"></span>
                     </div>
                 </div>
 
                 <!-- #945 연차 칸 = 잔여연차 + 최근 조정 내역(본인 것만) -->
-                <style>#myinfo-leave-adj{list-style:none;margin:6px 0 0;padding:0}#myinfo-leave-adj li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border,#E4E7EC);font-size:14px}#myinfo-leave-adj .d{color:var(--text-light);font-size:13px}#myinfo-leave-adj .p{color:#2563eb}#myinfo-leave-adj .m{color:#dc2626}#myinfo-leave-adj .r{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}#myinfo-leave-adj .e{color:var(--text-light);border-top:0}</style>
+                <style>#myinfo-leave-adj{list-style:none;margin:6px 0 0;padding:0}#myinfo-leave-adj li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border,#E4E7EC);font-size:0.875rem}#myinfo-leave-adj .d{color:var(--text-light);font-size:0.8125rem}#myinfo-leave-adj .p{color:#2563eb}#myinfo-leave-adj .m{color:#dc2626}#myinfo-leave-adj .r{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}#myinfo-leave-adj .e{color:var(--text-light);border-top:0}</style>
                 <div class="card" id="myinfo-leave">
                     <h2>연차</h2>
                     <div style="max-width:520px;">
-                        <div style="display:flex;gap:10px;align-items:baseline;font-size:15px;"><span>잔여연차</span><strong id="myinfo-leave-left">-</strong></div>
-                        <div style="margin-top:12px;font-size:13px;font-weight:700;">최근 조정 내역</div>
+                        <div style="display:flex;gap:10px;align-items:baseline;font-size:0.9375rem;"><span>잔여연차</span><strong id="myinfo-leave-left">-</strong></div>
+                        <div style="margin-top:12px;font-size:0.8125rem;font-weight:700;">최근 조정 내역</div>
                         <ul id="myinfo-leave-adj"><li class="e">불러오는 중</li></ul>
                     </div>
                 </div>
@@ -2369,7 +2369,7 @@
                             </label>
                             <button class="btn-danger" id="signature-delete-btn" style="display:none;padding:8px 16px;">삭제</button>
                         </div>
-                        <p style="font-size:12px;color:#9ca3af;margin:0;">* 투명 배경 PNG 권장, 정사각형 이미지 권장 (예: 200×200px), 최대 2MB</p>
+                        <p style="font-size:0.75rem;color:#9ca3af;margin:0;">* 투명 배경 PNG 권장, 정사각형 이미지 권장 (예: 200×200px), 최대 2MB</p>
                     </div>
                 </div>
 
@@ -2421,7 +2421,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="today-rules.js?v=2"></script>
-    <script src="app.js?v=480"></script>
+    <script src="app.js?v=481"></script>
     <script src="ao-desk.js?v=141"></script>
     <script src="ao-inbox.js?v=18"></script>
     <script src="ao-phrases.js?v=4"></script>

@@ -1083,7 +1083,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .settle-paid-diff { background: rgba(230, 165, 76, 0.14); color: #F79E5A; }
 :where(html[data-ao-theme="dark"]) .rv-num .rv-open14 { color: var(--primary); }
 
-/* ── theme.css 에서 옮긴 것 (208규칙) ── */
+/* ── theme.css 에서 옮긴 것 (213규칙) ── */
 :where(html[data-ao-theme="dark"]) .main-content { background: var(--page-bg); }
 :where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border); box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .sidebar-header { border-bottom: 1px solid var(--border-soft); }
@@ -1293,6 +1293,15 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .modal-overlay, :where(html[data-ao-theme="dark"]) .mobile-overlay { background: rgba(16, 24, 40, .45); }
 :where(html[data-ao-theme="dark"]) .modal, :where(html[data-ao-theme="dark"]) .modal-card { box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.53), 0 2px 6px rgba(0, 0, 0, 0.33); }
 :where(html[data-ao-theme="dark"]) .toast-message { background: rgba(52, 60, 84, .97); color: #FFFFFF; box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.6); }
+@media (max-width: 768px) {
+    :where(html[data-ao-theme="dark"]) #page-settlement .calendar-table td .day-payment-item .pay-label { background: currentColor; }
+}
+@media (hover: hover) and (pointer: fine) {
+    :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-track, :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-corner, :where(html[data-ao-theme="dark"]) .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+    :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-thumb, :where(html[data-ao-theme="dark"]) .sidebar-nav::-webkit-scrollbar-thumb { background-color: rgba(117, 144, 200, 0.26); background-clip: padding-box; border: 3px solid transparent; }
+    :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-thumb:hover, :where(html[data-ao-theme="dark"]) .sidebar-nav::-webkit-scrollbar-thumb:hover { background-color: rgba(117, 144, 200, 0.44); border-width: 2px; }
+    :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-thumb:active, :where(html[data-ao-theme="dark"]) .sidebar-nav::-webkit-scrollbar-thumb:active { background-color: rgba(117, 144, 200, 0.56); border-width: 2px; }
+}
 
 /* ── order-organizer.css 에서 옮긴 것 (66규칙) ── */
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-btn { border: 1px solid var(--border); background: var(--d-card); color: var(--text-dark); box-shadow: var(--shadow-sm); }
