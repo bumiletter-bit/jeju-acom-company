@@ -20,7 +20,7 @@
 .cu-modal .cu-f { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--card-bg); color: var(--text-dark);
     font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
 .cu-modal .cu-f::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
-@media (hover: hover) { .cu-modal .cu-f:hover { border-color: var(--primary-line); } }
+@media (hover: hover) and (pointer: fine) { .cu-modal .cu-f:hover { border-color: var(--primary-line); } }
 .cu-modal .cu-f[aria-pressed="true"] { background: var(--primary-light); border-color: var(--primary-line); color: var(--primary-ink); font-weight: 700; }
 .cu-modal .cu-f:focus-visible, .cu-modal .cu-chk:focus-visible, .cu-modal .cu-all:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -89,6 +89,6 @@ html[data-ao-theme="dark"] .cu-modal .cu-pill.k-credit, html[data-ao-theme="dark
 html[data-ao-theme="dark"] .cu-modal .cu-sum-main .cu-sum-num { color: var(--d-accent); }
 html[data-ao-theme="dark"] .cu-modal .cu-pill.k-check { background: transparent; border-color: var(--d-line); color: var(--d-ok); }
 html[data-ao-theme="dark"] .cu-modal .cu-tag.t-dup { background: transparent; border-color: var(--d-line); color: var(--d-warn); }
-@media (hover: hover) { html[data-ao-theme="dark"] .cu-modal .cu-f:hover { border-color: var(--d-accent); } }
+@media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .cu-modal .cu-f:hover { border-color: var(--d-accent); } }
 
 @media (prefers-reduced-motion: reduce) { .cu-modal .cu-f { transition: none; } }
