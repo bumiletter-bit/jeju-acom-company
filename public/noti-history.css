@@ -1,6 +1,6 @@
 /* #576 이전 알림 보기 창(대표 10/7) — 밝은 규칙 + 야간 규칙(html[data-ao-theme="dark"]) 을 이 파일에 함께 둔다.
    ao-dark.css 생성기(scripts/ao-dark/gen-dark.js)는 이 파일을 읽지 않는다 → 색을 바꿀 때 이 파일만 고치면 된다. */
-.noti-hist-overlay { position: fixed; inset: 0; z-index: 1150; background: rgba(16, 24, 40, .45); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.noti-hist-overlay { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 150); background: rgba(16, 24, 40, .45); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
 .noti-hist-overlay[hidden] { display: none !important; }
 .noti-hist { width: 100%; max-width: 520px; height: min(80vh, 720px); background: #fff; border-radius: var(--r-lg); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; }
 body.noti-hist-open { overflow: hidden; }
@@ -8,7 +8,7 @@ body.noti-hist-open { overflow: hidden; }
 .nh-head-title { flex: 1; font-size: var(--fs-lg); font-weight: 700; color: var(--text-dark, #101828); }
 .nh-link { min-height: 36px; padding: 0 10px; border: none; border-radius: var(--r-md); background: none; color: var(--primary, #4F46E5); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .nh-link:hover { background: var(--primary-light, #EEF2FF); }
-.nh-close { min-width: 40px; min-height: 40px; border: none; border-radius: var(--r-md); background: none; color: #667085; font-size: var(--fs-2xl); line-height: 1; cursor: pointer; }
+.nh-close { min-width: 40px; min-height: 40px; border: none; border-radius: var(--r-md); background: none; color: #667085; font-size: 1.5rem; line-height: 1; cursor: pointer; }
 .nh-close:hover { background: #F2F4F7; color: #101828; }
 .nh-search { position: relative; padding: 10px 14px; border-bottom: 1px solid var(--border, #ECEDF1); }
 .nh-search input { width: 100%; min-height: 44px; padding: 0 40px 0 14px; border: 1px solid #D0D5DD; border-radius: var(--r-md); background: #FAFBFF; font-size: var(--fs-lg); color: var(--text-dark, #101828); -webkit-appearance: none; appearance: none; }

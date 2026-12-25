@@ -327,7 +327,7 @@
 .desk-inbox .desk-close { display: none; }
 
 /* 크게 보기: 같은 칸을 화면 위로 띄운다(버튼·답 칸이 그대로 동작) — 확인표 창(1000)보다는 아래 */
-.desk .is-full { position: fixed; inset: 0; z-index: 950; margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow-y: auto; overscroll-behavior: contain; animation: desk-full-in 220ms var(--d-ease); }
+.desk .is-full { position: fixed; inset: 0; z-index: var(--z-panel); margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow-y: auto; overscroll-behavior: contain; animation: desk-full-in 220ms var(--d-ease); }
 @keyframes desk-full-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (min-width: 900px) {
     .desk .is-full { inset: 24px max(24px, calc((100vw - 1240px) / 2)); border: 1px solid var(--d-line); border-radius: var(--r-lg); box-shadow: 0 0 0 100vmax rgba(16, 24, 40, .45), 0 24px 64px -12px rgba(16, 24, 40, .35); }
@@ -505,12 +505,12 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .desk-media-item figcaption { font-size: var(--fs-xs); color: var(--d-sub); margin-top: 4px; }
 .desk-media-item.fail figcaption::after { content: " · 미리 보기를 못 불러왔어요(내려받기는 됩니다)"; color: var(--d-err); }
 .desk-media-item img:not([src]), .desk-media-item video:not([src]) { width: 160px; height: 110px; background: var(--d-soft); }
-.desk-zoom { position: fixed; inset: 0; z-index: 980; background: rgba(16, 24, 40, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; cursor: zoom-out; }
+.desk-zoom { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 30); background: rgba(16, 24, 40, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; cursor: zoom-out; }
 .desk-zoom img { max-width: 100%; max-height: calc(100vh - 80px); border-radius: var(--r-md); background: #fff; }
 .desk-zoom-cap { color: #fff; font-size: var(--fs-sm); }
 @media (max-width: 640px) { .desk-thread-box { padding: 10px 10px 12px; } .desk-media-item img { max-width: 100%; } }
 /* #504 대화 닫기(×)를 또렷하게 — 둥근 테두리 버튼 */
-.desk-th-head .desk-x { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--primary-line); background: #fff; color: var(--d-accent); font-size: var(--fs-xl); line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.desk-th-head .desk-x { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--primary-line); background: #fff; color: var(--d-accent); font-size: 1.125rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .desk-th-head .desk-x:hover { background: var(--d-accent); border-color: var(--d-accent); color: #fff; }
 .desk-th-head .desk-x:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 2px; }
 @media (max-width: 640px) { .desk-th-head .desk-x { width: 44px; height: 44px; } }
@@ -628,7 +628,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 
 /* ── #543·#544(대표 10/5 폰 실물) 검색칸(세 탭) · 강조 · 이력 음영 · 파일 칩 ───────────────────────── */
 .desk-hist-search input::-webkit-search-cancel-button { display: none; }
-.desk-hist-x { flex: none; width: 32px; height: 32px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: var(--d-sub); font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
+.desk-hist-x { flex: none; width: 32px; height: 32px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: var(--d-sub); font-size: 1.125rem; line-height: 1; cursor: pointer; }
 .desk-hist-x:hover { background: var(--d-soft); color: var(--d-ink); }
 .desk-hist-x:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
 .desk-hl { background: #FFF3B0; color: inherit; border-radius: var(--r-sm); padding: 0 1px; }
@@ -925,7 +925,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .qty-pick-ar { flex: none; width: 8px; height: 8px; margin: 0 3px 4px 0; border-right: 2px solid var(--d-sub); border-bottom: 2px solid var(--d-sub); transform: rotate(45deg); transition: transform 160ms var(--d-ease); }
 .qty-pick[aria-expanded="true"] .qty-pick-ar { transform: rotate(225deg); margin: 4px 3px 0 0; }
 .qty-pickback { display: none; }
-.qty-pickpanel { position: fixed; z-index: 990; display: flex; flex-direction: column; min-height: 0; width: 420px; max-height: 440px; background: var(--d-card); color: var(--d-ink); border: 1px solid var(--d-card-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); overflow: hidden; animation: qty-pick-in 160ms var(--d-ease); transform-origin: top left; }
+.qty-pickpanel { position: fixed; z-index: calc(var(--z-panel) + 40); display: flex; flex-direction: column; min-height: 0; width: 420px; max-height: 440px; background: var(--d-card); color: var(--d-ink); border: 1px solid var(--d-card-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); overflow: hidden; animation: qty-pick-in 160ms var(--d-ease); transform-origin: top left; }
 .qty-pickpanel[data-up="1"] { transform-origin: bottom left; }
 .qty-pickpanel:focus { outline: none; }
 @keyframes qty-pick-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
@@ -955,7 +955,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
     .qty-xrow .qty-xstep .qty-xq { flex: 1 1 0; width: auto; }
 }
 @media (max-width: 640px) {
-    .qty-pickback { display: block; position: fixed; inset: 0; z-index: 989; background: rgba(16, 24, 40, .45); }
+    .qty-pickback { display: block; position: fixed; inset: 0; z-index: calc(var(--z-panel) + 39); background: rgba(16, 24, 40, .45); }
     .qty-pickpanel { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 76%; border-radius: var(--r-lg) var(--r-lg) 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0); animation-name: qty-pick-up; animation-duration: 220ms; transform-origin: center bottom; }
     .qty-pick-x { min-height: 44px; padding: 0 14px; }
     .qty-pick-q .ship-q { min-height: 44px; font-size: var(--fs-lg); }
@@ -1085,7 +1085,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 .sms-new .sms-reply-row .desk-btn { font-variant-numeric: tabular-nums; }
 @media (max-width: 960px), (pointer: coarse) { .sms-new-goto { display: inline-flex; align-items: center; min-height: 44px; } .sms-new-in { max-width: none; } }
 @media (max-width: 720px) { .sms-new-form { max-width: none; padding: 14px; } .sms-new-f.grow .sms-text { max-height: none; } }
-.sms-view { position: fixed; inset: 0; z-index: 985; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(16, 24, 40, .86); }
+.sms-view { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 35); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(16, 24, 40, .86); }
 .sms-view .sms-view-x { flex: none; align-self: flex-end; min-height: 44px; }
 .sms-view img { min-height: 0; max-width: 100%; max-height: calc(100% - 60px); border-radius: var(--r-md); object-fit: contain; }
 .sms-view img:not([src]) { visibility: hidden; }
@@ -1108,8 +1108,8 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 @media (max-width: 640px) {
     .sms-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "tail badge time" "hint hint hint" "last last last" "out out out" "tags tags tags"; padding: 12px 4px; }
     .sms-q { font-size: var(--fs-lg); }
-    .sms-back { display: block; position: fixed; inset: 0; z-index: 969; background: rgba(16, 24, 40, .45); }
-    .sms-thread { position: fixed; left: 0; right: 0; bottom: var(--sms-kb, 0px); z-index: 970; height: calc(var(--sms-vh, 100vh) * .88); max-height: calc(var(--sms-vh, 100vh) - 16px); margin: 0; border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom, 0); animation: qty-pick-up 220ms var(--d-ease); }
+    .sms-back { display: block; position: fixed; inset: 0; z-index: calc(var(--z-panel) + 19); background: rgba(16, 24, 40, .45); }
+    .sms-thread { position: fixed; left: 0; right: 0; bottom: var(--sms-kb, 0px); z-index: calc(var(--z-panel) + 20); height: calc(var(--sms-vh, 100vh) * .88); max-height: calc(var(--sms-vh, 100vh) - 16px); margin: 0; border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom, 0); animation: qty-pick-up 220ms var(--d-ease); }
     .sms-msgs { flex: 1 1 auto; min-height: 0; max-height: none; }
     .sms-msg { max-width: 86%; }
     .sms-text { min-height: 64px; font-size: var(--fs-lg); }
@@ -1274,7 +1274,7 @@ body.desk-full-open .mobile-menu-btn, body.desk-full-open .mobile-noti-btn { vis
 @media (prefers-reduced-motion: reduce) { .pc-chev { transition: none; } }
 @media (max-width: 640px) { .ship-form .ship-find { flex: 1 1 100%; max-width: none; font-size: var(--fs-lg); } .pc-only { flex: 1 1 100%; } }
 /* ═ #653-가(대표 10/11): 문자 = 화면을 덮는 전용 창 — PC 는 왼쪽 목록 + 오른쪽 대화, 폰은 목록 → 대화 전체 화면. 색은 기존 토큰만. ═ */
-#desk-sms.sms-modal:not([hidden]) { position: fixed; inset: 0; z-index: 965; display: flex; align-items: stretch; justify-content: center; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: rgba(16, 24, 40, .45); }
+#desk-sms.sms-modal:not([hidden]) { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 15); display: flex; align-items: stretch; justify-content: center; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: rgba(16, 24, 40, .45); }
 body.sms-win-open { overflow: hidden; }
 body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibility: hidden; }
 .sms-win { display: flex; flex-direction: column; min-height: 0; min-width: 0; width: 100%; max-width: 1180px; background: var(--d-card); color: var(--d-ink); animation: sms-win-in 220ms var(--d-ease); }
@@ -1328,7 +1328,7 @@ body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibil
     .sms-left { border-right: 0; }
     .sms-pane { flex: none; height: 0; min-height: 0; overflow: visible; background: none; }
     .sms-pane-empty { display: none; }
-    .sms-pane > .sms-thread { position: fixed; left: 0; right: 0; top: var(--sms-vt, 0px); bottom: var(--sms-kb, 0px); z-index: 966; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding-bottom: env(safe-area-inset-bottom, 0); background: var(--d-card); animation: none; }
+    .sms-pane > .sms-thread { position: fixed; left: 0; right: 0; top: var(--sms-vt, 0px); bottom: var(--sms-kb, 0px); z-index: calc(var(--z-panel) + 16); height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding-bottom: env(safe-area-inset-bottom, 0); background: var(--d-card); animation: none; }
     .sms-th-back { display: inline-flex; align-items: center; }
     .sms-th-head { padding-left: 14px; }
     .sms-th-head .sms-th-x { display: none; }
@@ -1345,7 +1345,7 @@ body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibil
 .desk-cbox-row .desk-shorts { flex: 0 1 auto; min-width: 0; margin: 0 0 0 8px; padding: 0; border: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .desk-cbox-row .desk-shorts::-webkit-scrollbar { display: none; }
 .desk-short { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.desk-plus { position: absolute; left: 0; top: calc(100% + 8px); z-index: 60; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px; align-content: start; width: 600px; max-width: calc(100vw - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--d-card); border: 1px solid var(--d-card-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); transform-origin: 22px 0; animation: desk-plus-in 160ms var(--d-ease); }
+.desk-plus { position: absolute; left: 0; top: calc(100% + 8px); z-index: calc(var(--z-raise) + 40); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px; align-content: start; width: 600px; max-width: calc(100vw - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--d-card); border: 1px solid var(--d-card-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); transform-origin: 22px 0; animation: desk-plus-in 160ms var(--d-ease); }
 @keyframes desk-plus-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 .desk-plus[hidden] { display: none; }
 .desk-plus-g:nth-child(n+3) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--d-line); }
@@ -1366,8 +1366,8 @@ body.sms-win-open .mobile-menu-btn, body.sms-win-open .mobile-noti-btn { visibil
 .desk-short small { color: var(--d-sub); font-size: var(--fs-xs); font-weight: 700; }
 @media (max-width: 720px) {
     body.desk-plus-open { overflow: hidden; }
-    .desk-plus-back:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 940; background: rgba(16, 24, 40, .45); }
-    .desk-plus { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 941; grid-template-columns: minmax(0, 1fr); width: auto; max-width: none; max-height: 82vh; padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg); transform-origin: 50% 100%; animation: qty-pick-up 220ms var(--d-ease); }
+    .desk-plus-back:not([hidden]) { display: block; position: fixed; inset: 0; z-index: calc(var(--z-panel) - 10); background: rgba(16, 24, 40, .45); }
+    .desk-plus { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: calc(var(--z-panel) - 9); grid-template-columns: minmax(0, 1fr); width: auto; max-width: none; max-height: 82vh; padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg); transform-origin: 50% 100%; animation: qty-pick-up 220ms var(--d-ease); }
     .desk-plus-g + .desk-plus-g { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--d-line); }
     .desk-mi { min-height: 56px; }
     .desk-short { min-height: 44px; }
@@ -2354,10 +2354,10 @@ html[data-app="sms"] #desk-sms .desk-tool-head > b, html[data-app="sms"] #desk-s
 .sms-app-ico { min-width: 40px; min-height: 36px; padding: 0 8px; font-size: var(--fs-lg); line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 720px), (pointer: coarse) { .sms-app-ico { min-width: 44px; min-height: 44px; } }
 /* #1062-c 문자 앱 첫 진입 = 문자 창이 열릴 때까지 본 화면(사이드바·에이전트 오피스) 대신 가림막 한 장(로그인 화면은 .app 밖이라 그대로 · 창 닫혀 다시 열 때도 같음 · 실패 띠 #sms-app-fail 은 위) */
-html[data-app="sms"] body:not(.sms-win-open) .app::after { content: "문자 불러오는 중…"; position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: var(--card-bg, #fff); color: var(--text-mid, #667085); font-size: var(--fs-lg); font-weight: 600; }
+html[data-app="sms"] body:not(.sms-win-open) .app::after { content: "문자 불러오는 중…"; position: fixed; inset: 0; z-index: var(--z-cover); display: flex; align-items: center; justify-content: center; background: var(--card-bg, #fff); color: var(--text-mid, #667085); font-size: var(--fs-lg); font-weight: 600; }
 html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after { background: #151a33; color: #c7cce6; }
 /* #1062-e 문자 앱 기기 캐시로 먼저 그린 동안 「새로 고치는 중…」 작은 알약(서버 값이 오면 사라짐) */
-.sms-app-stale { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9500; padding: 4px 12px; border-radius: var(--r-pill); background: rgba(17, 24, 39, .78); color: #fff; font-size: var(--fs-xs); font-weight: 600; pointer-events: none; }
+.sms-app-stale { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-cover) + 500); padding: 4px 12px; border-radius: var(--r-pill); background: rgba(17, 24, 39, .78); color: #fff; font-size: var(--fs-xs); font-weight: 600; pointer-events: none; }
 /* ── #1096(대표 11/10 폴드7 겉화면 「손님 글 칸 넓게」) 폰(≤720)만 — 구매이력 판·[지우기][답 보내기] 줄을 낮춰 대화 칸을 넓힌다 · 글은 줄바꿈으로 전부 보임(말줄임 0) · PC·880 변화 0 · 송장·[조회] 누르는 자리 44px 는 위 ::after 그대로 ── */
 @media (max-width: 720px) {
     .sms-pane .sms-order.sms-buy { padding: 4px 8px 4px; }
@@ -2430,7 +2430,7 @@ html[data-app="sms"][data-ao-theme="dark"] body:not(.sms-win-open) .app::after {
 }
 @container smsreply (max-width: 356px) { .sms-reply .sms-reply-row .sms-len { display: none; } }
 /* 문구 판(body 아래 · .akm-ph) — 폰 = 아래에서 올라오는 판 · PC = 단추 곁 펼침 · z 는 손님 연락 창(970)·사진 보기 위 */
-.akm-ph { position: fixed; inset: 0; z-index: 990; color: var(--d-ink); font-size: var(--fs-sm); }
+.akm-ph { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 40); color: var(--d-ink); font-size: var(--fs-sm); }
 .akm-ph[hidden] { display: none !important; }
 .akm-ph-back { position: absolute; inset: 0; }
 .akm-ph.is-sheet .akm-ph-back { background: rgba(16, 24, 40, .45); }

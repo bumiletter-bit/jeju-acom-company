@@ -12,7 +12,7 @@
     --f-accent-soft: var(--primary-light, #EEF0FF);
     --f-err: #B42318;
     --f-ease: cubic-bezier(0.23, 1, 0.32, 1);
-    position: fixed; inset: 0; z-index: 960;
+    position: fixed; inset: 0; z-index: calc(var(--z-panel) + 10);
     display: flex; align-items: stretch; justify-content: center;
     background: rgba(16, 24, 40, .45);
     color: var(--f-ink);
@@ -826,7 +826,7 @@ html[data-ao-theme="dark"] .fo-note { border-color: var(--n-line); border-left-c
 
 /* #841 자동 송장 등록 손질 — 미리 고른 운송장 「확인 필요」(주황 글) · 보낸 결과 팝업(인디고 · 44px · Esc·바깥 닫힘) */
 .fo-ia-sg { font-size: var(--fs-sm); font-weight: 600; color: var(--warn-ink); overflow-wrap: anywhere; }
-.fo-iam { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(16, 24, 40, .5); }
+.fo-iam { position: fixed; inset: 0; z-index: calc(var(--z-raise) + 10); display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(16, 24, 40, .5); }
 .fo-iam-box { width: 100%; max-width: 520px; max-height: 100%; /* #1186 dvh 안 씀 — 바깥 .fo-iam 이 화면 전체(fixed · padding 16)라 100% = 보이는 높이 − 32 */ overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px; background: #fff; color: var(--f-ink); border: 1px solid var(--f-card-line); border-top: 4px solid var(--f-accent); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); animation: fo-in 200ms var(--f-ease); }
 .fo-iam-box[data-ok="false"] { border-top-color: #F59E0B; }
 .fo-iam-box h3 { margin: 0; font-size: var(--fs-lg); font-weight: 700; }

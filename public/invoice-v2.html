@@ -7,7 +7,7 @@
 <title>송장변환 — 제주아꼼이네</title>
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="theme.css?v=25">
+<link rel="stylesheet" href="theme.css?v=26">
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
@@ -149,8 +149,8 @@
   html[data-ao-theme="dark"] .btn-outline { background:transparent; color:var(--d-ink); border-color:#3A4168; }
   html[data-ao-theme="dark"] .btn-outline:hover { background:var(--d-soft); color:var(--d-ink); }
   html[data-ao-theme="dark"] .ivt-filter button.active, html[data-ao-theme="dark"] .btn-outline.active { background:var(--d-accent-fill); color:#fff; border-color:var(--d-accent-fill); }
-  /* 채널 이름표 = 채널 고유 색(초록·파랑·빨강) 그대로, 흰 글자가 읽히게 조금 눌렀다 */
-  html[data-ao-theme="dark"] .channel-smart { background:#0A7F3E; } html[data-ao-theme="dark"] .channel-jasamol { background:#3F5FE0; } html[data-ao-theme="dark"] .channel-coupang { background:#C81E22; }
+  /* E4(#1538) 채널 머리 = 어두운 판 위에 채널 색을 옅게 + 색 점(낮 화면과 같은 꼴) */
+  html[data-ao-theme="dark"] .channel-label { background:color-mix(in srgb, var(--ch) 16%, var(--d-card)); border-bottom-color:color-mix(in srgb, var(--ch) 34%, var(--d-line)); color:var(--d-ink); }
   html[data-ao-theme="dark"] .invoice-upload-area { background:var(--d-bg); border-color:#3B4380; color:var(--d-sub); }
   html[data-ao-theme="dark"] .invoice-upload-area:hover, html[data-ao-theme="dark"] .invoice-upload-area.dragover { background:#141833; border-color:var(--d-accent); }
   html[data-ao-theme="dark"] .invoice-upload-area.has-file { background:#10281F; border-color:#1F5C44; }

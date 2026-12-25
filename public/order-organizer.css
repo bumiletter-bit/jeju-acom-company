@@ -69,12 +69,12 @@
 #page-organizer .oo-stats .g{color:var(--success); font-weight:700;}
 #page-organizer .oo-stats .y{color:var(--oo-amber); font-weight:700;}
 #page-organizer .oo-stats .r{color:var(--danger); font-weight:700;}
-#page-organizer .oo-modal-back{display:none; position:fixed; inset:0; background:rgba(16,24,40,.4); z-index:1200; align-items:center; justify-content:center; padding:16px;}
+#page-organizer .oo-modal-back{display:none; position:fixed; inset:0; background:rgba(16,24,40,.4); z-index:calc(var(--z-modal) + 200); align-items:center; justify-content:center; padding:16px;}
 #page-organizer .oo-modal-back.open{display:flex;}
 #page-organizer .oo-modal-box{background:#fff; border-radius:var(--r-lg); max-width:560px; width:100%; max-height:80vh; overflow-y:auto; padding:20px; box-shadow:var(--shadow-md); position:relative;}
 #page-organizer .oo-modal-box h3{font-size:var(--fs-lg); margin-bottom:5px; font-weight:700;}
 #page-organizer .oo-modal-sub{font-size:var(--fs-xs); color:var(--text-mid); margin-bottom:12px; word-break:break-all;}
-#page-organizer .oo-modal-x{position:absolute; top:14px; right:14px; border:none; background:#F2F4F7; color:#667085; width:30px; height:30px; border-radius:var(--r-md); font-size:var(--fs-lg); cursor:pointer; line-height:1;}
+#page-organizer .oo-modal-x{position:absolute; top:14px; right:14px; border:none; background:#F2F4F7; color:#667085; width:30px; height:30px; border-radius:var(--r-md); font-size:0.9375rem; cursor:pointer; line-height:1;} /* E4(#1538) 닫기 × = 글자가 아니라 단추 안 기호 → 단추 크기에 맞춘 값(6단계 밖) */
 #page-organizer .oo-modal-x:hover{background:var(--danger-bg); color:var(--danger);}
 #page-organizer .cand{border:1px solid var(--border); border-radius:var(--r-lg); padding:11px 13px; margin-bottom:8px; cursor:pointer; transition:.12s;}
 #page-organizer .cand:hover{border-color:var(--primary); background:var(--primary-light);}

@@ -9,7 +9,7 @@ html:not([data-ao-theme="dark"]) .om-modal {
 .om-modal { --d-ease: cubic-bezier(0.23, 1, 0.32, 1); font-family: inherit; }
 .om-modal [hidden] { display: none !important; }
 .om-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.om-modal:not([hidden]) { position: fixed; inset: 0; z-index: 968; display: flex; align-items: stretch; justify-content: center; background: rgba(16, 24, 40, .45); }
+.om-modal:not([hidden]) { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 18); display: flex; align-items: stretch; justify-content: center; background: rgba(16, 24, 40, .45); }
 body.om-open { overflow: hidden; }
 body.om-open .mobile-menu-btn, body.om-open .mobile-noti-btn { visibility: hidden; }
 .om-win { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 1120px; min-height: 0; background: var(--d-card); color: var(--d-ink); animation: om-in 220ms var(--d-ease); }
@@ -216,8 +216,8 @@ button.om-open:focus-visible { outline: 2px solid var(--d-accent); outline-offse
 }
 
 /* ── 정리 결과 카드 ── */
-.om-card-back:not([hidden]) { position: fixed; inset: 0; z-index: 970; background: rgba(16, 24, 40, .45); }
-.om-card:not([hidden]) { position: fixed; z-index: 971; display: flex; flex-direction: column; background: var(--d-card); color: var(--d-ink); animation: om-in 200ms var(--d-ease); }
+.om-card-back:not([hidden]) { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 20); background: rgba(16, 24, 40, .45); }
+.om-card:not([hidden]) { position: fixed; z-index: calc(var(--z-panel) + 21); display: flex; flex-direction: column; background: var(--d-card); color: var(--d-ink); animation: om-in 200ms var(--d-ease); }
 @media (min-width: 721px) { .om-card:not([hidden]) { left: 50%; top: 50%; width: min(600px, calc(100vw - 48px)); max-height: calc(100vh - 48px); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); transform: translate(-50%, -50%); animation: none; } }
 @media (max-width: 720px) { .om-card:not([hidden]) { inset: 0; } }
 .om-card-h { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 14px 6px 6px; border-bottom: 1px solid var(--d-line); }
@@ -294,8 +294,8 @@ button.om-open:focus-visible { outline: 2px solid var(--d-accent); outline-offse
 .om-pending i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--d-accent); }
 
 /* 옵션정보 고르기(찾기 · 최근) — PC = 칸 아래 팝오버 · 폰 = 아래 시트 */
-.om-optpop:not([hidden]) { position: fixed; z-index: 975; display: flex; flex-direction: column; max-height: 340px; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); overflow: hidden; }
-@media (max-width: 720px) { .om-optpop:not([hidden]) { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto !important; max-height: 72vh; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: om-sheet 220ms var(--d-ease); } .om-modal.opt-open::after { content: ""; position: fixed; inset: 0; z-index: 974; background: rgba(16, 24, 40, .35); } }
+.om-optpop:not([hidden]) { position: fixed; z-index: calc(var(--z-panel) + 25); display: flex; flex-direction: column; max-height: 340px; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); overflow: hidden; }
+@media (max-width: 720px) { .om-optpop:not([hidden]) { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto !important; max-height: 72vh; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: om-sheet 220ms var(--d-ease); } .om-modal.opt-open::after { content: ""; position: fixed; inset: 0; z-index: calc(var(--z-panel) + 24); background: rgba(16, 24, 40, .35); } }
 @keyframes om-sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .om-optpop-h { flex: none; display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--d-line); }
 .om-optpop-h input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--d-line); border-radius: var(--r-md); background: var(--d-card); color: var(--d-ink); font: inherit; font-size: var(--fs-lg); }
@@ -456,8 +456,8 @@ html[data-ao-theme="dark"] .om-pair.ok > b { color: var(--d-sub); }
 .om-cash-q input:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; border-color: var(--d-accent); }
 @media (max-width: 960px), (pointer: coarse) { .om-cash-q input { font-size: var(--fs-lg); } }
 .om-ctw .om-empty { background: var(--d-card); margin: 0; }
-.om-ask-back:not([hidden]) { position: fixed; inset: 0; z-index: 980; background: rgba(16, 24, 40, .45); }
-.om-ask:not([hidden]) { box-sizing: border-box; position: fixed; z-index: 981; left: 50%; top: 50%; width: min(400px, calc(100vw - 32px)); display: grid; gap: 8px; padding: 20px; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); transform: translate(-50%, -50%); animation: om-ask-in 160ms var(--d-ease); }
+.om-ask-back:not([hidden]) { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 30); background: rgba(16, 24, 40, .45); }
+.om-ask:not([hidden]) { box-sizing: border-box; position: fixed; z-index: calc(var(--z-panel) + 31); left: 50%; top: 50%; width: min(400px, calc(100vw - 32px)); display: grid; gap: 8px; padding: 20px; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); transform: translate(-50%, -50%); animation: om-ask-in 160ms var(--d-ease); }
 @keyframes om-ask-in { from { opacity: 0; } to { opacity: 1; } }
 .om-ask > b { font-size: var(--fs-lg); font-weight: 800; line-height: 1.45; word-break: keep-all; }
 .om-ask > p { margin: 0; color: var(--d-sub); font-size: var(--fs-md); line-height: 1.5; }
@@ -1013,7 +1013,7 @@ html[data-ao-theme="dark"] .om-pill.k-kind { background: #0C4A6E; color: #BAE6FD
 .om-modal input.om-sd:disabled { cursor: not-allowed; }
 .om-modal input.om-sd[aria-expanded="true"] { border-color: var(--d-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--d-accent) 20%, transparent); }
 .om-orddt input.om-sd { width: 9.5em; }
-.om-modal .akm-cal.om-cal { position: fixed; z-index: 976; box-sizing: border-box; background: var(--d-card); border-color: var(--d-line); color: var(--d-ink); }
+.om-modal .akm-cal.om-cal { position: fixed; z-index: calc(var(--z-panel) + 26); box-sizing: border-box; background: var(--d-card); border-color: var(--d-line); color: var(--d-ink); }
 /* 색 = 메모함 --d-* 토큰(밝음 = 공통 달력과 같은 값 · 야간 = 메모함 야간 토큰 · ao-dark.css 의 .akm-cal 줄보다 앞섬) */
 .om-cal .akm-cal-title { color: var(--d-ink); }
 .om-cal .akm-cal-nav { color: var(--d-sub); }
@@ -1047,7 +1047,7 @@ html[data-ao-theme="dark"] .om-cal .akm-cal-week span:last-child, html[data-ao-t
 html .om-modal .om-cal .akm-cal-day.sel { background: var(--d-accent); color: var(--d-card); font-weight: 700; }   /* 고른 날 = 일·토요일 색보다 앞섬 */
 @media (max-width: 720px) {   /* #1161 폰 = 아래 판(옵션 고르기 판 꼴) · 뒤 흐림 = 누르면 닫힘 */
     .om-modal .akm-cal.om-cal { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; border-radius: var(--r-lg) var(--r-lg) 0 0; border-width: 1px 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); animation: om-sheet 220ms var(--d-ease); }
-    .om-modal.cal-open::after { content: ""; position: fixed; inset: 0; z-index: 974; background: rgba(16, 24, 40, .35); }
+    .om-modal.cal-open::after { content: ""; position: fixed; inset: 0; z-index: calc(var(--z-panel) + 24); background: rgba(16, 24, 40, .35); }
 }
 @media (prefers-reduced-motion: reduce) { .om-modal .akm-cal.om-cal { animation: none; } }
 /* #1165 고른 날 한 줄 + [취소][확인](확인을 눌러야 칸에 들어감) · 폰 아래 판이 화면보다 길면 판 안에서 밀리고 [확인] 줄은 늘 보임 */
@@ -1078,7 +1078,7 @@ html .om-modal .om-cal .akm-cal-day.sel { background: var(--d-accent); color: va
 html[data-ao-theme="dark"] .om-calb em { color: #FCD34D; background: rgba(245, 158, 11, .16); }
 .om-calb .om-btn.sm { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
 @media (max-width: 560px) { .om-calb em { display: none; } .om-calb.on::before { content: "시험"; font-weight: 800; color: var(--warn-ink); } }
-.om-callog { position: fixed; z-index: 982; left: 12px; right: 12px; top: 64px; max-height: 70vh; display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); }
+.om-callog { position: fixed; z-index: calc(var(--z-panel) + 32); left: 12px; right: 12px; top: 64px; max-height: 70vh; display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--d-card); color: var(--d-ink); box-shadow: 0 24px 64px -12px rgba(16, 24, 40, .4), inset 0 0 0 1px var(--d-card-line); }
 .om-callog-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--d-line); }
 .om-callog-h b { flex: 1; font-size: var(--fs-md); }
 .om-callog pre { margin: 0; padding: 10px 12px; overflow: auto; font: 0.75rem/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }

@@ -1569,7 +1569,7 @@ function smsAppBadge() {
 function smsAppFail() {   // #1062 문자 창을 18초 안에 못 엶 = 메뉴 숨긴 빈 화면에서 멈추지 않게 안내 + [새로고침]
     if (document.getElementById('sms-app-fail')) return;
     const n = document.createElement('div'); n.id = 'sms-app-fail'; n.className = 'sms-app-note'; n.setAttribute('role', 'alert');
-    n.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:9999;margin:0';
+    n.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:calc(var(--z-toast) - 1);margin:0';
     n.innerHTML = '<span class="sms-app-note-t">문자 창을 못 열었어요 · 새로고침해 주세요</span><button type="button" class="desk-btn sm sms-app-push">새로고침</button>';
     n.querySelector('button').addEventListener('click', () => location.reload());
     document.body.appendChild(n);
@@ -9910,9 +9910,9 @@ function ssRenderCalendar() {
 
     let html = `
     <div class="ss-cal-header">
-      <button class="ss-cal-nav" onclick="ssCalPrev()"><i data-ic=chev-l></i></button>
+      <button class="ss-cal-nav" onclick="ssCalPrev()" aria-label="이전 달"><i data-ic=chev-l></i></button>
       <div class="ss-cal-title">${year}년 ${month + 1}월</div>
-      <button class="ss-cal-nav" onclick="ssCalNext()"><i data-ic=chev-r></i></button>
+      <button class="ss-cal-nav" onclick="ssCalNext()" aria-label="다음 달"><i data-ic=chev-r></i></button>
     </div>
     <div class="ss-cal-grid">`;
 
@@ -12081,7 +12081,7 @@ async function renderNotifyLogs(opts) {
         // #245-2: 액션 바는 스크롤 래퍼(overflow-x:auto — sticky 무효화) 바깥에 렌더해야 화면 스크롤에 고정된다.
         document.getElementById('nlogBulkBar')?.remove();
         if (rows) el.insertAdjacentHTML('beforebegin',
-          `<div id="nlogBulkBar" style="display:none; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; background:var(--card-bg); border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); flex-wrap:wrap; position:sticky; top:8px; z-index:30; box-shadow:var(--shadow-md);">
+          `<div id="nlogBulkBar" style="display:none; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; background:var(--card-bg); border:1px solid var(--border,#ECEDF1); border-radius:var(--r-md); flex-wrap:wrap; position:sticky; top:8px; z-index:calc(var(--z-raise) + 10); box-shadow:var(--shadow-md);">
              <b style="font-size:var(--fs-sm);">선택 <span id="nlogSelCnt">0</span>건</b>
              <button class="btn-sm btn-primary" onclick="nlogBulkSend('today', this)">보류 → 오늘 발송으로 안내</button>
              <button class="btn-sm btn-outline" onclick="nlogBulkSend('tomorrow', this)">보류 → 내일 발송으로 안내</button>
@@ -12795,9 +12795,9 @@ async function renderShippingHolidays() {
     cal.innerHTML = `
     <div class="shcal-wrap">
       <div class="shcal-head">
-        <button class="btn-sm btn-outline" data-shcal-mv="-1"><i data-ic=chev-l></i></button>
+        <button class="btn-sm btn-outline" data-shcal-mv="-1" aria-label="이전 달"><i data-ic=chev-l></i></button>
         <b>${y}년 ${m + 1}월</b>
-        <button class="btn-sm btn-outline" data-shcal-mv="1"><i data-ic=chev-r></i></button>
+        <button class="btn-sm btn-outline" data-shcal-mv="1" aria-label="다음 달"><i data-ic=chev-r></i></button>
         <button class="btn-sm btn-outline" data-shcal-mv="0" style="margin-left:6px;">오늘</button>
         <span class="shcal-hint" style="margin-left:auto;"><i data-ic=pointer></i> 날짜를 누르면 편집 창이 열립니다 — 기간·구분(발송휴무·도착불가)·사유를 정해 저장하세요</span>
       </div>

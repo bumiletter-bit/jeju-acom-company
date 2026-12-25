@@ -2,7 +2,7 @@
 .xp-layer {
     --x-card: var(--d-card, #fff); --x-soft: var(--d-soft, #F8F9FC); --x-line: var(--d-line, #ECEDF1); --x-ink: var(--d-ink, #101828); --x-sub: var(--d-sub, #667085); --x-dim: var(--d-dim, #646D7F);
     --x-acc: var(--d-accent, #4F46E5); --x-acc-fill: var(--d-accent-fill, #4F46E5); --x-acc-soft: var(--d-accent-soft, #EEF0FF); --x-ok: var(--d-ok, #067647); --x-warn: var(--d-warn, #B54708); --x-err: var(--d-err, #D92D20);
-    position: fixed; inset: 0; z-index: 1150; display: flex; justify-content: center; background: rgba(16, 24, 40, .45); color: var(--x-ink);
+    position: fixed; inset: 0; z-index: calc(var(--z-modal) + 150); display: flex; justify-content: center; background: rgba(16, 24, 40, .45); color: var(--x-ink);
     font-family: inherit;
 }
 body.xp-open { overflow: hidden; }
@@ -326,7 +326,7 @@ html[data-ao-theme="dark"] .xp-sale-line { background: rgba(255, 146, 43, .10); 
 .xp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .xp-q { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--x-line); border-radius: var(--r-md); background: var(--x-soft); color: var(--x-ink); font: inherit; font-size: var(--fs-md); }
 .xp-q:focus { outline: 2px solid var(--x-acc); outline-offset: 0; background: var(--x-card); }
-.xp-qres { position: absolute; left: 20px; right: 20px; top: calc(100% - 4px); z-index: 30; max-height: min(60vh, 420px); overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--x-card); border: 1px solid var(--x-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+.xp-qres { position: absolute; left: 20px; right: 20px; top: calc(100% - 4px); z-index: calc(var(--z-raise) + 10); max-height: min(60vh, 420px); overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--x-card); border: 1px solid var(--x-line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
 .xp-qres li { margin: 0; }
 .xp-qhit { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-left: 3px solid var(--x-st); border-radius: var(--r-md); background: transparent; color: var(--x-ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .xp-qhit.src-pl { border-left-color: var(--x-pl); } .xp-qhit.src-mn { border-left-color: var(--x-mn); }
