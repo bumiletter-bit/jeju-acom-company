@@ -572,9 +572,8 @@ async function renderScheduleMonth() {
     const activeTypes = window._scheduleTypeFilter || new Set(['event','product','duty','normal','vacation','attendance']);
     const filteredSchedules = schedules.filter(s => activeTypes.has(s.type));
     // 3단계 일정 카테고리 아이콘·색상 (일반은 기존 담당자 색 유지)
-    window.SCHED_CAT_ICON = window.SCHED_CAT_ICON || { '휴가': '🏖️ ', '톡톡발송': '💬 ', '문자발송': '📩 ', '할인·이벤트': '🏷️ ' };
     window.SCHED_CAT_COLOR = window.SCHED_CAT_COLOR || { '휴가': '#1098AD', '톡톡발송': '#2F9E44', '문자발송': '#E8590C', '할인·이벤트': '#D6336C' };
-    const SCHED_CAT_ICON = window.SCHED_CAT_ICON, SCHED_CAT_COLOR = window.SCHED_CAT_COLOR;
+    const SCHED_CAT_COLOR = window.SCHED_CAT_COLOR;   /* #1538 종류 이모지 꼬리표는 뺌 = 칩 앞 점(--sch-c)이 같은 뜻 */
 
     // 일별 일정 — 기간형 일정(endDate, 3단계 할인·이벤트)은 기간 내 매일 표시
     const dailySchedules = {};
@@ -651,21 +650,15 @@ async function renderScheduleMonth() {
                     const visibleSchedules = normalSchedules.slice(0, MAX_VISIBLE);
                     scheduleHtml = '<div class="day-schedules">';
                     visibleSchedules.forEach(s => {
-                        const typeIcon =
-                            s.type === 'event' ? '🎉 ' :
-                            s.type === 'product' ? '📦 ' :
-                            s.type === 'vacation' ? '🏖️ ' :
-                            s.type === 'attendance' ? '📌 ' : '';
-                        // 3단계: 카테고리 아이콘·색상 구분 (일반은 기존 표시 유지)
-                        const catIco = SCHED_CAT_ICON[s.category] || '';
+                        // 3단계: 카테고리 색 구분(점 · 일반은 담당자 색)
                         const bcol = SCHED_CAT_COLOR[s.category] || s.userColor;
                         const typeClass = ` type-${s.type}`;
                         if (s.type === 'normal') {
                             const checked = s.isCompleted ? 'checked' : '';
                             const completedClass = s.isCompleted ? ' schedule-completed' : '';
-                            scheduleHtml += `<div class="day-schedule-item${typeClass}${completedClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}"><label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label><span class="schedule-text">${catIco}${s.title}</span></div>`;
+                            scheduleHtml += `<div class="day-schedule-item${typeClass}${completedClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}"><label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label><span class="schedule-text">${s.title}</span></div>`;
                         } else {
-                            scheduleHtml += `<div class="day-schedule-item${typeClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}">${catIco || typeIcon}${s.title}</div>`;
+                            scheduleHtml += `<div class="day-schedule-item${typeClass}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}"><span class="schedule-text">${s.title}</span></div>`;
                         }
                     });
                     if (normalSchedules.length > MAX_VISIBLE) {
@@ -889,7 +882,6 @@ async function renderScheduleWeek() {
         });
     });
 
-    const CAT_ICO = window.SCHED_CAT_ICON || {};
     const CAT_COL = window.SCHED_CAT_COLOR || {};
     const todayStr = schedFmtDate(new Date());
     const wnames = ['일', '월', '화', '수', '목', '금', '토'];
@@ -902,17 +894,15 @@ async function renderScheduleWeek() {
             if (s.type === 'duty') {
                 return `<span class="sch-wchip type-duty" title="${s.userName} 당직"><i data-ic=moon></i> 당직 — ${s.userName}</span>`;
             }
-            const ico = CAT_ICO[s.category] ||
-                (s.type === 'event' ? '🎉 ' : s.type === 'product' ? '📦 ' : s.type === 'vacation' ? '🏖️ ' : s.type === 'attendance' ? '📌 ' : '');
             const bcol = CAT_COL[s.category] || s.userColor || '#C7CBD4';
             if (s.type === 'normal') {
                 const checked = s.isCompleted ? 'checked' : '';
                 const doneCls = s.isCompleted ? ' schedule-completed' : '';
                 return `<span class="sch-wchip type-normal${doneCls}" style="--sch-c:${bcol};" title="${s.userName}: ${s.title}">` +
                     `<label class="schedule-check" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleScheduleComplete(${s.id}, this)"><span class="schedule-checkmark"></span></label>` +
-                    `<span class="schedule-text">${ico}${s.title}</span></span>`;
+                    `<span class="schedule-text">${s.title}</span></span>`;
             }
-            return `<span class="sch-wchip type-${s.type}" title="${s.userName}: ${s.title}">${ico}${s.title}</span>`;
+            return `<span class="sch-wchip type-${s.type}" title="${s.userName}: ${s.title}"><span class="schedule-text">${s.title}</span></span>`;
         }).join('');
         return `<div class="sch-wday${isToday ? ' today' : ''}" onclick="openScheduleModal('${ds}')">` +
             `<div class="sch-wdate ${i === 0 ? 'su' : i === 6 ? 'sa' : ''}"><div class="n">${d.getDate()}</div><div class="w">${wnames[i]}${isToday ? ' · 오늘' : ''}</div></div>` +
@@ -11927,7 +11917,7 @@ function nlogRenderSummary() {
     const sumEl = document.getElementById('notify-log-summary');
     if (!sumEl || !_nlogSumCtx) return;
     const { s, cond, searched, ranged } = _nlogSumCtx;
-    const tail = `주문안내 ${s.order_notice || 0} · 발송안내 ${s.ship_notice || 0} · 실패 ${s.failed || 0} · 보류 ${s.hold || 0}${Number(s.no_tel) > 0 ? " · ⚠️ 수동 연락 " + s.no_tel : ""}${Number(s.gift) > 0 ? " · 🎁 선물하기 " + s.gift : ""}${Number(s.bad_tel) > 0 ? " · 📵 번호 오류 " + s.bad_tel : ""}`;
+    const tail = `주문안내 ${s.order_notice || 0} · 발송안내 ${s.ship_notice || 0} · 실패 ${s.failed || 0} · 보류 ${s.hold || 0}${Number(s.no_tel) > 0 ? " · 수동 연락 " + s.no_tel : ""}${Number(s.gift) > 0 ? " · 선물하기 " + s.gift : ""}${Number(s.bad_tel) > 0 ? " · 번호 오류 " + s.bad_tel : ""}`;
     sumEl.textContent = ranged
         ? `조회 결과 ${notifyLogTotal}건 (${cond}${searched}) — 당일 집계: ${tail}`
         : `오늘: ${tail} · 건너뜀 ${s.skipped || 0}`;

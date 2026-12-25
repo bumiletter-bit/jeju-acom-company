@@ -69,19 +69,8 @@ input, button, textarea, select,
 table {
     font-family: var(--font-app);
 }
-body { background: var(--page-bg); color: var(--text-dark); }
-.main-content { background: var(--page-bg); }
 
 /* ================= 사이드바 (화이트 + 브랜드 + SVG 아이콘) ================= */
-.sidebar {
-    background: var(--sidebar-bg);
-    border-right: 1px solid var(--border);
-    box-shadow: none;
-}
-.sidebar-header {
-    padding: 18px 16px 14px;
-    border-bottom: 1px solid var(--border-soft);
-}
 /* 좌측 상단: 아꼼이 캐릭터 로고 + 회사명 (참고 디자인과 동일 배치·크기) */
 .brand-row { display: flex; align-items: center; gap: 11px; }
 .brand-logo {
@@ -101,23 +90,6 @@ body { background: var(--page-bg); color: var(--text-dark); }
 }
 
 /* 네비 — 둥근 아이템 + 좌측 인디고 액센트 바 + SVG 아이콘 */
-.sidebar-nav { padding: 2px 10px 8px; gap: 2px; }
-.nav-item {
-    color: var(--sidebar-text);
-    border-left: none;
-    border-radius: var(--r-md);
-    margin: 1px 0;
-    padding: 11px 13px;
-    font-weight: 500;
-    position: relative;
-}
-.nav-item:hover { background: var(--sidebar-hover); color: var(--text-dark); }
-.nav-item.active {
-    background: var(--sidebar-active-bg);
-    color: var(--primary);
-    border-left: none;
-    font-weight: 700;
-}
 .nav-item:active { background: var(--primary-light); scale: .99; }   /* #1538-A 누르는 순간 눌림 */
 @media (hover: none) { .nav-item:active { transition-delay: 90ms; } }   /* #1538 폰에서 메뉴를 밀어 올릴 때 손 닿은 줄이 번쩍이지 않게 = 90ms 넘게 누를 때만 */
 .nav-item.active::before {
@@ -127,36 +99,11 @@ body { background: var(--page-bg); color: var(--text-dark); }
     width: 3px; border-radius: 0 var(--r-sm) var(--r-sm) 0;
     background: var(--primary);
 }
-.nav-icon {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 20px; height: 20px; color: inherit;
-}
 .nav-icon svg { width: 20px; height: 20px; display: block; }
 
-.sidebar-footer { border-top: 1px solid var(--border-soft); }
-.user-info { color: var(--text-mid); }
-.btn-logout {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    color: var(--text-mid);
-    border-radius: var(--r-md);
-}
 .btn-logout .nav-icon svg { width: 17px; height: 17px; }
-.btn-logout:hover {
-    background: rgba(240, 68, 56, 0.08);
-    color: var(--danger-ink);
-    border-color: var(--danger);
-}
-.sidebar-close-btn { background: var(--bg-soft); color: var(--text-mid); }
-.sidebar-close-btn:hover { background: var(--border); }
 
 /* ================= 카드 / 버튼 / 입력 ================= */
-.card {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
-    border-radius: var(--r-lg);
-    box-shadow: var(--shadow-card);
-}
 .card h2, .card h3, .page > h1, .page-header h1 { color: var(--text-dark); }
 /* #487: 진해진 바탕 위에 바로 놓이는 보조 글자 — 대비 AA 유지(카드 안 글자는 무변경) */
 .page > p.text-muted { color: var(--text-on-page) !important; }
@@ -204,34 +151,14 @@ input:focus, textarea:focus, select:focus {
 .ao-desk { background: var(--primary); box-shadow: var(--shadow-sm); }
 
 /* 남은 주황 액센트 통일 (styles.css 하드코딩분) */
-.btn-install-app {
-    background: var(--primary-light); border: 1px solid var(--primary);
-    color: var(--primary); border-radius: var(--r-md);
-}
 .btn-install-app .nav-icon svg { width: 17px; height: 17px; }
-.noti-toast-announcement { border-left-color: var(--primary) !important; }
-
-/* 로그인 화면 — 인디고 그라디언트(브랜드 통일) */
-.login-container {
-    background: linear-gradient(135deg, #4F46E5 0%, #4338CA 55%, #312E81 100%) !important;
-}
 
 /* ================= AGENT OFFICE 헤더 · 로그 · 지시바 (참고 디자인) ================= */
 /* 타이틀 + 봇 배지 + 버전 칩 */
 
-/* 세그먼트 토글 (전체/법인/오션라운지 · 사무실/보고서함) */
-
-/* 헤더/카드 버튼 → 깔끔한 아웃라인 */
-
-/* LIVE 로그 카드 + 헤더(빨간 점) — 대표 7/22: 한 줄 가로 고정(줄바꿈 방지) */
-
-/* 상태 배지 — 완료 초록 / 대기·진행 주황 / 오류 빨강 */
-
 /* 지시 입력바 — 화이트 라운드 + 인디고 라벨/전송 */
 /* 대표 7/26: 입력칸이 호버 전엔 안 보이던 문제 — 테두리·배경 상시 표시 (직원 지시 진입점 가시화) */
 #ao-order-send { border-radius: var(--r-md); }
-
-/* 세미 보고서 등 네이비/골드 잔재 → 인디고 톤 */
 
 /* ================= 조직도 배정 흐름 모션 (대표 7/22, v2 — SVG 오버레이) ================= */
 /* 지시하면 마루→담당 요원까지 '하나의 연속 실선'을 좌표로 계산해 SVG로 그림.
@@ -243,9 +170,7 @@ input:focus, textarea:focus, select:focus {
 
 /* ================= 반응형 보강 (모바일) ================= */
 @media (max-width: 768px) {
-    .card { border-radius: var(--r-lg); }
     /* 햄버거(삼단바) 버튼이 아꼼이 캐릭터·회사명을 가리지 않도록 우측으로 이동 */
-    .sidebar-header { padding: 14px 16px 14px 66px; transition: padding 0.3s ease; }
     .brand-row { align-items: center; }
 }
 
@@ -254,11 +179,6 @@ input:focus, textarea:focus, select:focus {
 
 /* 헤더 바 */
 /* #1218 그라데이션 판 → 흰 판(머리 띠 · 날짜 띠 · 총 합계) · 강조는 큰 숫자와 글자색으로 */
-
-/* 달력 */
-
-/* 날짜 배너 — #1218 흰 판(한 줄 제목) */
-.ss-date-banner-co, .ss-date-banner-day { color: var(--text-mid); }
 
 /* 요약 카드 — #1218 위 색 띠 = 옅은 선 하나(색은 숫자가 말함) · 총 합계 = 흰 판 큰 숫자 */
 /* 네이버 대조 「차이 큼·미입금」 = 빨강은 차이 숫자·경고 한 줄·왼쪽 3px 막대만(자리는 그대로) */
@@ -284,83 +204,27 @@ input:focus, textarea:focus, select:focus {
 /* 띠에서 눌러 온 메모함 줄 = 잠깐 테두리(ao-ordermemo.js focusRow) */
 .om-flash { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* 섹션 라벨·카드·카드 헤더 */
-
-/* 테이블 */
-.ss-tbl td { font-variant-numeric: tabular-nums; }
-
-/* 입력·계산값·뱃지 */
-
-/* 버튼 */
-
-/* 모달·토스트 */
-
 /* ================= 중간발주 — 화면 목록·캡처 이미지 리디자인 (v5.9.89) ================= */
 /* 집계·매칭·이미지 저장 로직 무수정 — 보이는 것만. 원복은 이 블록 삭제.
    품목별 색 구분(qtyCategory: 노랑=기본·주황=호박·파랑=블러드오렌지·초록=자몽·흰색=미매칭)은 유지하되
    원색 배경 → 파스텔 배경 + 진한 색 왼쪽 띠로 구분이 더 잘 보이게. 글씨는 Pretendard. */
 
-/* 공용 카테고리 배경 (화면 행 + 캡처 셀) — 원색 → 파스텔 */
-.qty-cat-yellow { background: #FFF3BF; }
-.qty-cat-orange { background: #FFE3CC; }
-.qty-cat-blue   { background: #DBEAFE; }
-.qty-cat-green  { background: #DCF2D9; }
-.qty-cat-pink   { background: #FCE4EC; }   /* #502 황금향 선물용 */
-
 /* 화면 목록 행 */
-.qty-row {
-    border: 1px solid var(--border);
-    border-left: 6px solid #98A0AE;
-    border-radius: var(--r-md);
-    margin-bottom: 5px;
-    padding: 9px 12px;
-}
 .qty-row.qty-cat-yellow { border-left-color: #FACC15; }
 .qty-row.qty-cat-orange { border-left-color: #F97316; }
 .qty-row.qty-cat-blue   { border-left-color: #3B82F6; }
 .qty-row.qty-cat-green  { border-left-color: #12B76A; }
 .qty-row.qty-cat-pink   { border-left-color: #EC4899; }
-.qty-row input[type="checkbox"] { accent-color: var(--primary); }
-.qty-row .qty-name { font-weight: 600; color: var(--text-dark); }
 /* 수량 입력칸 — 1,000개 이상(4자리+스피너)도 안 잘리게 폭 확대 */
-.qty-row .qty-num-input {
-    width: 84px;
-    padding: 4px 6px;
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-dark);
-}
 .qty-row .qty-num-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); outline: none; }
-.qty-row.unmatched { color: #c0392b; }
 .qty-row.unmatched .qty-name { color: #c0392b; }
 
 /* 캡처 이미지 (거래처 발송용) — Pretendard + 또렷한 구분 */
-#invoice-qty-capture {
-    font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif;
-}
-#invoice-qty-capture table { border: 2px solid #101828; }
-#invoice-qty-capture td {
-    border: 1px solid #C7CCD4;
-    padding: 8px 14px;
-    font-size: 15px;
-    font-weight: 600;
-    color: #101828;
-}
-#invoice-qty-capture td.cap-name { border-left: 7px solid #98A0AE; }
 #invoice-qty-capture td.cap-name.qty-cat-yellow { border-left-color: #FACC15; }
 #invoice-qty-capture td.cap-name.qty-cat-orange { border-left-color: #F97316; }
 #invoice-qty-capture td.cap-name.qty-cat-blue   { border-left-color: #3B82F6; }
 #invoice-qty-capture td.cap-name.qty-cat-green  { border-left-color: #12B76A; }
 #invoice-qty-capture td.cap-name.qty-cat-pink   { border-left-color: #EC4899; }
-#invoice-qty-capture td.cap-num {
-    background: #fff;
-    min-width: 72px;
-    font-weight: 800;
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
-}
 /* 합계 행 — 인디고 강조 (기존: 노랑) */
 #invoice-qty-capture tr.cap-total td.cap-name,
 #invoice-qty-capture tr.cap-total td.cap-num {
@@ -378,23 +242,14 @@ input:focus, textarea:focus, select:focus {
    :has 를 못 읽는 옛 브라우저는 그 줄만 종전 모양(기능 무관) */
 
 /* 일정 — 오늘 칸 = 옅은 인디고 바탕 + 2px 테두리 · 오늘 일정 굵게 · 오늘 앞 지난날 = 흐리게 */
-.calendar-table td.today { background: #F4F5FF; box-shadow: inset 0 0 0 2px var(--primary); }
-.calendar-table td.today .day-number { box-shadow: none; }
 .calendar-table td.today .day-schedule-item:not(.schedule-completed) { font-weight: 700; }
 /*   지난날 = 투명도 대신 「날짜 보조 글자색 + 일정 흑백」(투명도 0.62 는 일요일 날짜 2.35:1 로 미달 → 대비 유지하며 조용히) · 일요일 빨강은 의미색이라 진한 단으로 남김 */
 #schedule-calendar-body tr:has(~ tr td.today) td:not(.sun) .day-number, #schedule-calendar-body td:has(~ td.today):not(.sun) .day-number { color: var(--text-mid); }
 #schedule-calendar-body tr:has(~ tr td.today) td.sun .day-number, #schedule-calendar-body td.sun:has(~ td.today) .day-number { color: var(--danger-ink); }
 #schedule-calendar-body tr:has(~ tr td.today) .day-schedules, #schedule-calendar-body td:has(~ td.today) .day-schedules { filter: grayscale(1); }
-.sch-b-chip { box-shadow: none; }
-
-/* 품목별 금액 — 박스 옵션 「고른 것」 옛 파랑(#0066CC) → 인디고 */
-.pricing-row.pricing-row-v2 .pricing-box-opt:hover { background: var(--primary-light); border-color: var(--primary); }
-.pricing-row.pricing-row-v2 .pricing-box-opt input[type="radio"]:checked + span { color: var(--primary-ink); }
-.pricing-row.pricing-row-v2 .pricing-box-opt:has(input[type="radio"]:checked) { background: var(--primary-light); border-color: var(--primary); }
 
 /* 문의 관리 › 응대 현황 — 미답 = 옅은 인디고 바탕 + 테두리 + 큰 숫자(자리 그대로) */
 .rv-num.is-open { background: var(--primary-light); border-color: var(--primary-line); box-shadow: inset 3px 0 0 var(--primary); }
-.rv-num.is-open b { font-size: var(--fs-2xl); color: var(--primary-ink); }
 .rv-num.is-open span { color: var(--text-dark); font-weight: 700; }
 .rv-num.is-open small { color: var(--primary-ink); }   /* 옅은 인디고 바탕 위 보조 글 = 진한 인디고(종전 --text-mid 4.4:1) */
 

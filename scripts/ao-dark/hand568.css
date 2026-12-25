@@ -33,7 +33,6 @@ html[data-ao-theme="dark"], html[data-ao-theme="dark"] .desk {
     --d-pf-coupang: #FF8A99; --d-pf-coupang-dot: #FF4D63;
     --d-pf-mall: #FFB066; --d-pf-mall-dot: #F08A24;
     --d-lime: #C5EE4F;              /* 답변 강조(대표 「라임」) */
-    --d-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px -2px rgba(0, 0, 0, .45);
 }
 html[data-ao-theme="dark"] .desk { color-scheme: dark; }
 

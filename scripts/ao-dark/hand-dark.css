@@ -4,7 +4,6 @@ html[data-ao-theme="dark"] {
     --d-ink: #E9EBF5; --d-sub: #AEB4CB; --d-dim: #9299B4;
     --d-accent: #8C94FF; --d-accent-fill: #5B5BEA; --d-accent-hover: #6464EE; --d-accent-soft: #232A52;
     --d-ok: #3DD68C; --d-warn: #FBBF4A; --d-err: #FF7A6E; --d-lime: #C5EE4F;
-    --d-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px -2px rgba(0, 0, 0, .45);
 }
 /* ① 테마 토큰(theme.css :root)을 어두운 값으로 — var() 로 쓴 곳은 이것만으로 따라온다 */
 html[data-ao-theme="dark"] {

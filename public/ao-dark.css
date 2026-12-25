@@ -8,7 +8,6 @@ html[data-ao-theme="dark"] {
     --d-ink: #E9EBF5; --d-sub: #AEB4CB; --d-dim: #9299B4;
     --d-accent: #8C94FF; --d-accent-fill: #5B5BEA; --d-accent-hover: #6464EE; --d-accent-soft: #232A52;
     --d-ok: #3DD68C; --d-warn: #FBBF4A; --d-err: #FF7A6E; --d-lime: #C5EE4F;
-    --d-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px -2px rgba(0, 0, 0, .45);
 }
 /* ① 테마 토큰(theme.css :root)을 어두운 값으로 — var() 로 쓴 곳은 이것만으로 따라온다 */
 html[data-ao-theme="dark"] {
@@ -49,11 +48,12 @@ html[data-ao-theme="dark"] .sidebar, html[data-ao-theme="dark"] .main-content { 
 /* 안내 글(placeholder) — 어두운 칸 위 4.5:1 */
 html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textarea::placeholder { color: #A6ADC6; }
 
-/* ── styles.css 에서 옮긴 것 (878규칙) ── */
+/* ── styles.css 에서 옮긴 것 (880규칙) ── */
+:where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: var(--d-card); }
 :where(html[data-ao-theme="dark"]) .btn-login { background: var(--d-accent-fill); color: #FFFFFF; border: none; }
 :where(html[data-ao-theme="dark"]) .btn-login:hover { background: var(--d-accent-hover); }
-:where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); }
-:where(html[data-ao-theme="dark"]) .sidebar-header { border-bottom: 1px solid rgba(233, 235, 245, 0.16); }
+:where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border); box-shadow: none; }
+:where(html[data-ao-theme="dark"]) .sidebar-header { border-bottom: 1px solid var(--border-soft); }
 :where(html[data-ao-theme="dark"]) .sidebar-header h2 { color: #FBE256; }
 :where(html[data-ao-theme="dark"]) .bell-badge { background: #DC2626; color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .mobile-noti-btn { border: none; background: var(--sidebar-bg); }
@@ -88,25 +88,27 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .noti-item.noti-announcement:hover { background: rgba(235, 201, 71, 0.2); }
 :where(html[data-ao-theme="dark"]) .noti-item.noti-announcement.unread { background: rgba(230, 194, 76, 0.14); }
 :where(html[data-ao-theme="dark"]) .noti-item.noti-announcement .noti-dot { background: none; }
-:where(html[data-ao-theme="dark"]) .noti-toast-announcement { border-left-color: #F5A623; }
+:where(html[data-ao-theme="dark"]) .noti-toast-announcement { border-left-color: var(--primary) !important; }
 :where(html[data-ao-theme="dark"]) .announcement-user-check { background: var(--d-soft); border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .announcement-user-check:hover { background: var(--d-soft); }
-:where(html[data-ao-theme="dark"]) .nav-item { text-decoration: none; color: var(--sidebar-text); border-left: 3px solid transparent; }
-:where(html[data-ao-theme="dark"]) .nav-item:hover { background: var(--sidebar-hover); color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .nav-item.active { background: var(--sidebar-active-bg); color: #FFFFFF; border-left-color: var(--d-line); }
-:where(html[data-ao-theme="dark"]) .sidebar-footer { border-top: 1px solid rgba(233, 235, 245, 0.16); }
-:where(html[data-ao-theme="dark"]) .user-info { color: var(--text-light); }
-:where(html[data-ao-theme="dark"]) .btn-logout { background: transparent; border: 1px solid rgba(233, 235, 245, 0.23); color: var(--sidebar-text); }
-:where(html[data-ao-theme="dark"]) .btn-logout:hover { background: rgba(240, 76, 76, 0.21); color: #F19A93; border-color: var(--danger); }
-:where(html[data-ao-theme="dark"]) .btn-install-app { background: rgba(247, 180, 70, 0.21); border: 1px solid rgba(246, 176, 60, 0.4); color: #FBE256; }
+:where(html[data-ao-theme="dark"]) .nav-item { text-decoration: none; color: var(--sidebar-text); border-left: none; }
+:where(html[data-ao-theme="dark"]) .nav-item:hover { background: var(--sidebar-hover); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .nav-item.active { border-left-color: var(--d-line); background: var(--sidebar-active-bg); color: var(--primary); border-left: none; }
+:where(html[data-ao-theme="dark"]) .nav-icon { color: inherit; }
+:where(html[data-ao-theme="dark"]) .sidebar-footer { border-top: 1px solid var(--border-soft); }
+:where(html[data-ao-theme="dark"]) .user-info { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .btn-logout { background: var(--card-bg); border: 1px solid var(--border); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .btn-logout:hover { background: rgba(241, 86, 75, 0.14); color: #F19A93; border-color: var(--danger); }
+:where(html[data-ao-theme="dark"]) .btn-install-app { background: var(--primary-light); border: 1px solid var(--primary); color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .btn-install-app:hover { background: rgba(247, 180, 70, 0.31); color: #FFFFFF; border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .pwa-install-banner { background: var(--d-accent-fill); color: #FFFFFF; box-shadow: var(--shadow-card); }
 :where(html[data-ao-theme="dark"]) .pwa-banner-install { background: var(--card-bg); color: var(--primary-dark); border: none; }
 :where(html[data-ao-theme="dark"]) .pwa-banner-close { background: transparent; color: #FFFFFF; border: 1px solid rgba(233, 235, 245, 0.5); }
 :where(html[data-ao-theme="dark"]) .mobile-menu-btn { border: 1px solid rgba(0, 0, 0, 0.14); background: var(--sidebar-bg, #fff); color: #B0B0CA; box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) .mobile-overlay { background: rgba(16, 24, 40, .45); }
-:where(html[data-ao-theme="dark"]) .sidebar-close-btn { border: none; background: rgba(233, 235, 245, 0.012); color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .sidebar-close-btn:hover { background: rgba(233, 235, 245, 0.024); }
+:where(html[data-ao-theme="dark"]) .sidebar-close-btn { border: none; background: var(--bg-soft); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .sidebar-close-btn:hover { background: var(--border); }
+:where(html[data-ao-theme="dark"]) .main-content { background: var(--page-bg); }
 :where(html[data-ao-theme="dark"]) .page > h1 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .welcome-section h1, :where(html[data-ao-theme="dark"]) .page-header h1 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .annual-leave-info { background: var(--primary-light); border: 1px solid #FDE68A; color: #F19D6A; }
@@ -179,7 +181,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .toast-message.toast-lime { background: linear-gradient(135deg, #84CC16, #4D7C0F); color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .noti-toast { background: var(--card-bg); color: var(--text-dark); box-shadow: var(--shadow-md); border-left: 4px solid var(--primary); }
 :where(html[data-ao-theme="dark"]) .schedule-detail-item { background: var(--d-soft); }
-:where(html[data-ao-theme="dark"]) .card { background: var(--card-bg); border: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .card { background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--shadow-card); }
 :where(html[data-ao-theme="dark"]) .card h2 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .form-group label { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .form-input { border: 1px solid var(--d-line); color: var(--text-dark); background: var(--d-card); }
@@ -271,9 +273,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-row-box-line { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-label { color: #A4AFC1; }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt { background: var(--card-bg); border: 1px solid var(--card-border); }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:hover { background: rgba(76, 148, 230, 0.14); border-color: #4C9EF0; }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt input[type="radio"]:checked + span { color: #74B8FB; }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:has(input[type="radio"]:checked) { background: rgba(85, 153, 221, 0.14); border-color: #4C9EF0; }
+:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:hover { background: var(--primary-light); border-color: var(--primary); }
+:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt input[type="radio"]:checked + span { color: #ACA8E5; }
+:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:has(input[type="radio"]:checked) { background: var(--primary-light); border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .pricing-row input { border: 1px solid var(--d-line); }
 :where(html[data-ao-theme="dark"]) .pricing-row input:focus { outline: none; border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .doc-tabs { border-bottom: 2px solid var(--border); }
@@ -368,14 +370,15 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .invoice-qty-summary strong { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) #invoice-qty-addform input[type="text"] { border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) #invoice-qty-addform input[type="number"] { border: 1px solid var(--card-border); }
-:where(html[data-ao-theme="dark"]) .qty-row { border: 1px solid #7C84AB; }
-:where(html[data-ao-theme="dark"]) .qty-row .qty-num-input { border: 1px solid #565F8A; background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .qty-row { border: 1px solid var(--border); border-left: 6px solid #565F8A; }
+:where(html[data-ao-theme="dark"]) .qty-row .qty-name { color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .qty-row .qty-num-input { background: var(--d-card); border: 1px solid var(--border); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .qty-row.unmatched { color: #E79B93; }
-:where(html[data-ao-theme="dark"]) .qty-cat-yellow { background: #FFFF00; }
-:where(html[data-ao-theme="dark"]) .qty-cat-orange { background: rgba(234, 132, 62, 0.32); }
-:where(html[data-ao-theme="dark"]) .qty-cat-blue { background: rgba(93, 157, 213, 0.2); }
-:where(html[data-ao-theme="dark"]) .qty-cat-green { background: rgba(140, 192, 103, 0.32); }
-:where(html[data-ao-theme="dark"]) .qty-cat-pink { background: rgba(219, 87, 87, 0.2); }
+:where(html[data-ao-theme="dark"]) .qty-cat-yellow { background: rgba(235, 204, 71, 0.2); }
+:where(html[data-ao-theme="dark"]) .qty-cat-orange { background: rgba(235, 145, 71, 0.2); }
+:where(html[data-ao-theme="dark"]) .qty-cat-blue { background: rgba(71, 141, 235, 0.2); }
+:where(html[data-ao-theme="dark"]) .qty-cat-green { background: rgba(115, 203, 103, 0.2); }
+:where(html[data-ao-theme="dark"]) .qty-cat-pink { background: rgba(230, 76, 127, 0.14); }
 :where(html[data-ao-theme="dark"]) .qty-cat-none { background: var(--d-card); }
 :where(html[data-ao-theme="dark"]) .invoice-stat-card { background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) .invoice-stat-card .number { color: var(--primary); }
@@ -502,10 +505,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-slbl { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .ss-date-banner { background: var(--card-bg); box-shadow: none; border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .ss-date-banner::before { background: rgba(255, 219, 61, 0.16); }
-:where(html[data-ao-theme="dark"]) .ss-date-banner-co { color: rgba(255, 255, 255, 0.84); }
+:where(html[data-ao-theme="dark"]) .ss-date-banner-co { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-date-banner-title { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ss-date-banner-title span { color: #ACA8E5; }
-:where(html[data-ao-theme="dark"]) .ss-date-banner-day { color: rgba(255, 255, 255, 0.84); }
+:where(html[data-ao-theme="dark"]) .ss-date-banner-day { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-date-banner-badge { background: var(--primary-light); color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .ss-sc { background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
 :where(html[data-ao-theme="dark"]) .ss-sc:hover { box-shadow: var(--shadow-md); }
@@ -566,7 +569,6 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-finp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
 :where(html[data-ao-theme="dark"]) .ss-toast { color: #FFFFFF; box-shadow: var(--shadow-md); background: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ss-empty { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .card-bank { border-top: 4px solid #4C9EF0; }
 :where(html[data-ao-theme="dark"]) .card-bank-header h2 { color: #74B8FB; }
 :where(html[data-ao-theme="dark"]) .card-bank-filter { background: rgba(76, 148, 230, 0.14); }
 :where(html[data-ao-theme="dark"]) .card-bank-filter label { color: #74B8FB; }
@@ -601,15 +603,15 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ao-manage-item:hover { background: var(--d-soft); border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .ao-manage-item small { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .sch-brief { background: linear-gradient(90deg, rgba(76, 94, 230, 0.14), var(--d-soft)); border: 1px solid rgba(82, 98, 224, 0.4); }
-:where(html[data-ao-theme="dark"]) .sch-b-chip { background: var(--card-bg); border: 1px solid rgba(106, 117, 200, 0.4); color: #A0B3D9; box-shadow: var(--shadow-sm); }
+:where(html[data-ao-theme="dark"]) .sch-b-chip { background: var(--card-bg); border: 1px solid rgba(106, 117, 200, 0.4); color: #A0B3D9; box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .sch-b-chip b { color: #AAA6F2; }
 :where(html[data-ao-theme="dark"]) .sch-vtoggle { background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .sch-vtoggle button { border: 0; background: transparent; color: var(--d-sub); }
 :where(html[data-ao-theme="dark"]) .sch-vtoggle button.on { background: var(--card-bg); color: #AAA6F2; box-shadow: var(--shadow-sm); }
 :where(html[data-ao-theme="dark"]) .calendar-table th { border: 1px solid var(--d-line); background: linear-gradient(var(--d-card), var(--d-soft)); color: var(--d-sub); }
 :where(html[data-ao-theme="dark"]) .calendar-table td { border-color: var(--d-line); }
-:where(html[data-ao-theme="dark"]) .calendar-table td.today { background: var(--d-card); box-shadow: inset 0 0 0 1.5px rgba(85, 76, 230, 0.9); }
-:where(html[data-ao-theme="dark"]) .calendar-table td.today .day-number { box-shadow: var(--shadow-md); }
+:where(html[data-ao-theme="dark"]) .calendar-table td.today { background: var(--d-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+:where(html[data-ao-theme="dark"]) .calendar-table td.today .day-number { box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .day-schedule-item.type-vacation { background: rgba(79, 227, 199, 0.14); color: #5CF5C6 !important; }
 :where(html[data-ao-theme="dark"]) .day-schedule-item.type-attendance { background: rgba(230, 162, 76, 0.14); color: #F79E5A !important; }
 :where(html[data-ao-theme="dark"]) .day-more { color: #AAA6F2; background: rgba(76, 94, 230, 0.14); }
@@ -852,7 +854,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .rv-num small { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) button.rv-num:hover { border-color: var(--primary); background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) button.rv-num:focus-visible, :where(html[data-ao-theme="dark"]) .rv-chip:focus-visible, :where(html[data-ao-theme="dark"]) .rv-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-:where(html[data-ao-theme="dark"]) .rv-num.is-open b { color: var(--primary); }
+:where(html[data-ao-theme="dark"]) .rv-num.is-open b { color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .rv-note { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .rv-chip { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .rv-chip:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
@@ -866,7 +868,6 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .rv-msg.err { background: var(--d-soft); color: #F19A93; border: 1px solid rgba(224, 90, 82, 0.4); }
 :where(html[data-ao-theme="dark"]) .rv-meta { border-top: 1px dashed var(--card-border); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .rv-msg.skip .rv-meta, :where(html[data-ao-theme="dark"]) .rv-msg.err .rv-meta { border-top: 0; }
-:where(html[data-ao-theme="dark"]) .rv-talk { background: var(--rvc-bg); border-color: var(--rvc-line); }
 :where(html[data-ao-theme="dark"]) .rv-talk .rv-top { background: var(--rvc-bg); border-bottom: 1px solid var(--rvc-line); }
 :where(html[data-ao-theme="dark"]) .rv-talk .rv-top .rv-h { color: var(--rvc-ink); }
 :where(html[data-ao-theme="dark"]) .rv-talk .rv-seg { background: none; border: 0; }
@@ -941,27 +942,13 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) [data-ic=dot-info] { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) [data-ic=x] { color: var(--danger); }
 
-/* ── theme.css 에서 옮긴 것 (93규칙) ── */
-:where(html[data-ao-theme="dark"]) .main-content { background: var(--page-bg); }
-:where(html[data-ao-theme="dark"]) .sidebar { background: var(--sidebar-bg); border-right: 1px solid var(--border); box-shadow: none; }
-:where(html[data-ao-theme="dark"]) .sidebar-header { border-bottom: 1px solid var(--border-soft); }
+/* ── theme.css 에서 옮긴 것 (60규칙) ── */
 :where(html[data-ao-theme="dark"]) .brand-logo { background: var(--primary-light); box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) .brand-name { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .brand-sub { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .nav-section-label { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .nav-item { color: var(--sidebar-text); border-left: none; }
-:where(html[data-ao-theme="dark"]) .nav-item:hover { background: var(--sidebar-hover); color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .nav-item.active { background: var(--sidebar-active-bg); color: var(--primary); border-left: none; }
 :where(html[data-ao-theme="dark"]) .nav-item:active { background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) .nav-item.active::before { background: var(--d-accent-fill); }
-:where(html[data-ao-theme="dark"]) .nav-icon { color: inherit; }
-:where(html[data-ao-theme="dark"]) .sidebar-footer { border-top: 1px solid var(--border-soft); }
-:where(html[data-ao-theme="dark"]) .user-info { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .btn-logout { background: var(--card-bg); border: 1px solid var(--border); color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .btn-logout:hover { background: rgba(241, 86, 75, 0.14); color: #F19A93; border-color: var(--danger); }
-:where(html[data-ao-theme="dark"]) .sidebar-close-btn { background: var(--bg-soft); color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .sidebar-close-btn:hover { background: var(--border); }
-:where(html[data-ao-theme="dark"]) .card { background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--shadow-card); }
 :where(html[data-ao-theme="dark"]) .card h2, :where(html[data-ao-theme="dark"]) .card h3, :where(html[data-ao-theme="dark"]) .page > h1, :where(html[data-ao-theme="dark"]) .page-header h1 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .page > p.text-muted { color: var(--text-on-page) !important; }
 :where(html[data-ao-theme="dark"]) .settlement-tab-bar:not(.inq-subtab-bar) > .settlement-tab:not(.active):not(:hover) { color: var(--text-on-page); }
@@ -984,9 +971,6 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
     :where(html[data-ao-theme="dark"]) ::-webkit-scrollbar-thumb:active { background-color: rgba(117, 144, 200, 0.56); border-width: 2px; }
 }
 :where(html[data-ao-theme="dark"]) .ao-desk { background: var(--d-accent-fill); box-shadow: var(--shadow-sm); }
-:where(html[data-ao-theme="dark"]) .btn-install-app { background: var(--primary-light); border: 1px solid var(--primary); color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .noti-toast-announcement { border-left-color: var(--primary) !important; }
-:where(html[data-ao-theme="dark"]) .ss-date-banner-co, :where(html[data-ao-theme="dark"]) .ss-date-banner-day { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) #ss-recon-card:has(.ss-recon-badge.warn) { box-shadow: inset 3px 0 0 rgba(231, 86, 75, 0.9), 0 1px 3px rgba(0, 0, 0, 0.31); }
 :where(html[data-ao-theme="dark"]) .ss-why { border: 1px solid rgba(224, 92, 82, 0.4); background: var(--d-soft); box-shadow: inset 3px 0 0 rgba(231, 86, 75, 0.9); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ss-why:hover { border-color: #E85E54; }
@@ -999,32 +983,16 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #ao-why-bar .ao-why-more:hover { border-color: rgba(82, 92, 224, 0.4); }
 :where(html[data-ao-theme="dark"]) #ao-why-bar .ao-why-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 :where(html[data-ao-theme="dark"]) .om-flash { outline: 2px solid var(--primary); outline-offset: 2px; }
-:where(html[data-ao-theme="dark"]) .qty-cat-yellow { background: rgba(235, 204, 71, 0.2); }
-:where(html[data-ao-theme="dark"]) .qty-cat-orange { background: rgba(235, 145, 71, 0.2); }
-:where(html[data-ao-theme="dark"]) .qty-cat-blue { background: rgba(71, 141, 235, 0.2); }
-:where(html[data-ao-theme="dark"]) .qty-cat-green { background: rgba(115, 203, 103, 0.2); }
-:where(html[data-ao-theme="dark"]) .qty-cat-pink { background: rgba(230, 76, 127, 0.14); }
-:where(html[data-ao-theme="dark"]) .qty-row { border: 1px solid var(--border); border-left: 6px solid #565F8A; }
 :where(html[data-ao-theme="dark"]) .qty-row.qty-cat-yellow { border-left-color: #FACC15; }
 :where(html[data-ao-theme="dark"]) .qty-row.qty-cat-orange { border-left-color: #F97316; }
 :where(html[data-ao-theme="dark"]) .qty-row.qty-cat-blue { border-left-color: #3B82F6; }
 :where(html[data-ao-theme="dark"]) .qty-row.qty-cat-green { border-left-color: #4FEEA3; }
 :where(html[data-ao-theme="dark"]) .qty-row.qty-cat-pink { border-left-color: #EC4899; }
-:where(html[data-ao-theme="dark"]) .qty-row .qty-name { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .qty-row .qty-num-input { background: var(--d-card); border: 1px solid var(--border); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .qty-row .qty-num-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); outline: none; }
-:where(html[data-ao-theme="dark"]) .qty-row.unmatched { color: #E79B93; }
 :where(html[data-ao-theme="dark"]) .qty-row.unmatched .qty-name { color: #E79B93; }
-:where(html[data-ao-theme="dark"]) .calendar-table td.today { background: var(--d-soft); box-shadow: inset 0 0 0 2px var(--primary); }
-:where(html[data-ao-theme="dark"]) .calendar-table td.today .day-number { box-shadow: none; }
 :where(html[data-ao-theme="dark"]) #schedule-calendar-body tr:has(~ tr td.today) td:not(.sun) .day-number, :where(html[data-ao-theme="dark"]) #schedule-calendar-body td:has(~ td.today):not(.sun) .day-number { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) #schedule-calendar-body tr:has(~ tr td.today) td.sun .day-number, :where(html[data-ao-theme="dark"]) #schedule-calendar-body td.sun:has(~ td.today) .day-number { color: #F19A93; }
-:where(html[data-ao-theme="dark"]) .sch-b-chip { box-shadow: none; }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:hover { background: var(--primary-light); border-color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt input[type="radio"]:checked + span { color: #ACA8E5; }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:has(input[type="radio"]:checked) { background: var(--primary-light); border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .rv-num.is-open { background: var(--primary-light); border-color: rgba(82, 92, 224, 0.4); box-shadow: inset 3px 0 0 var(--primary); }
-:where(html[data-ao-theme="dark"]) .rv-num.is-open b { color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .rv-num.is-open span { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .rv-num.is-open small { color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .tb-item { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-dark); }
