@@ -660,6 +660,12 @@ h1, h2, h3 { text-wrap: balance; }
     .btn-toggle, .btn-paid, .btn-auto-calc, .btn-add-row, .btn-approve, .btn-reject, .btn-reset, .btn-settle-week, .btn-cancel-settle,
     .settlement-tab, .doc-tab, .doc-main-tab, .cs-tab, .sch-flt-btn, .invoice-mode-btn, .ss-btn, .ss-cal-nav, .card-status-btn,
     .mobile-menu-btn, .mobile-noti-btn, .sidebar-close-btn, .akm-notice-ok, .btn-sm, .btn-view, .btn-view-items, .btn-danger,
-    .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item):active { scale: none; }
+    .btn-danger-outline, .btn-mod-request, .ss-cal-cell, .modal-close, .nav-item):active:not(:disabled) { scale: none; }   /* 눌림 규칙(:active:not(:disabled))과 같은 특이도 · 뒤에 있어 이김 */
 }
+/* A-fix ① [되돌리기] 토스트(ao-inbox.css .akm-undo = 가운데 left 50% + translate(-50%))는 종전 가운데 아래 자리 그대로 */
+.toast-message.akm-undo { left: 50%; right: auto; width: max-content; margin: 0; }
+/* A-fix ③ 지웠다 다시 그린 판(정산 날짜 판 등)은 등장 움직임 없이 — app.js 끝 관찰기가 akm-noenter 를 붙임 */
+.modal-overlay.akm-noenter, .modal-overlay.akm-noenter > .modal, .modal-overlay.akm-noenter > .modal-card, .modal-overlay > .modal.akm-noenter, .modal-overlay > .modal-card.akm-noenter { animation: none !important; }
+/* A-fix ⑥ 폰에서 옆 메뉴를 밀어 올릴 때 손 닿은 줄이 눌림 색으로 번쩍이지 않게 = 90ms 넘게 누르고 있을 때만 */
+@media (hover: none) { .nav-item:active { transition-delay: 90ms; } }
 /* ================= /#1538-A ================= */

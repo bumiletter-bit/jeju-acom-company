@@ -14086,3 +14086,25 @@ setupNaverTimerCard();
     window.siOpen = function () { shell(); if (!S.inited) { S.inited = true; setMonth(kstYm()); load(); } };
     window._siState = S;   // 검증용
 })();
+
+// #1538 A-fix ③ 지웠다 곧바로 다시 그린 판(예: 정산 날짜 판 결제완료 → 판 다시 그림)은 등장 움직임 없이 — 화면 기능 줄은 그대로 · 표시만(theme.css .akm-noenter)
+//   · 같은 판(id 또는 class 가 같음)이 400ms 안에 빠졌다 다시 붙으면 → 판에 akm-noenter
+//   · 이미 떠 있던(등장 움직임이 250ms 넘게 지난) 판 안에 .modal 이 새로 붙으면 → 그 .modal 에 akm-noenter
+(function () {
+    if (!window.MutationObserver || !document.body) return;
+    const gone = new Map();
+    const key = e => e.id || String(e.className).replace(/\s*akm-noenter/g, '');
+    document.addEventListener('animationstart', e => { if (e.animationName === 'akm1538-ov-in' && e.target.classList) e.target.dataset.akmShownAt = String(performance.now()); }, true);
+    new MutationObserver(list => {
+        const now = performance.now();
+        for (const m of list) {
+            m.removedNodes.forEach(n => { if (n.nodeType === 1 && n.classList && n.classList.contains('modal-overlay')) gone.set(key(n), now); });
+            m.addedNodes.forEach(n => {
+                if (n.nodeType !== 1 || !n.classList) return;
+                if (n.classList.contains('modal-overlay')) { const t = gone.get(key(n)); if (t != null && now - t < 400) n.classList.add('akm-noenter'); return; }
+                if (n.classList.contains('modal') || n.classList.contains('modal-card')) { const ov = n.parentElement; const at = ov && ov.classList.contains('modal-overlay') ? Number(ov.dataset.akmShownAt || 0) : 0; if (at && now - at > 250) n.classList.add('akm-noenter'); }
+            });
+        }
+        if (gone.size > 50) gone.clear();
+    }).observe(document.body, { childList: true, subtree: true });
+})();
