@@ -15529,7 +15529,7 @@ async function collectCafe24Sync(modeOverride, opt) {
             //   바꿔 쓰는데 카페24 옵션은 「제주레몬 10kg」 그대로라, 자사몰 화면은 못난이·결제는 레몬으로 붙어 손님 1건 취소. 이름 불일치는 #427(가격)로는 못 잡는다.
             //   알려진 구성 차이(못난이 5kg = 네이버만 등)는 agent_office_config 'cafe24_sync_ignore_opts' {keys:[...]}로 제외(매일 오경보 방지). 감지만 — 이름 변경은 관리자(API 불가 422).
             const naverOnly = Object.keys(nOpts).filter(k => !c24Keys.has(k) && !ignoreKeys.has(k));
-            if (naverOnly.length) rep.optMissing.push({ tag, name: String(cp.product_name || '').slice(0, 14),
+            if (naverOnly.length) rep.optMissing.push({ tag: `c${m.c24}(n${nno})`, name: String(cp.product_name || '').slice(0, 14),
                 opts: naverOnly.map(k => { const o = (sn.opts || []).find(x => cafe24OptKey((x.n1 || '') + ' ' + (x.n2 || '')) === k); return o ? String(o.n2 || o.n1).slice(0, 26) : k; }) });
             await new Promise(r => setTimeout(r, 300));
         }
