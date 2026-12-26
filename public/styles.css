@@ -4526,6 +4526,11 @@ body.akm-expired #fo-panel, body.akm-expired .noti-hist-overlay, body.akm-expire
         min-width: 44px; min-height: 44px;
         display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
     }
+    /* #1538-F7 정산 목록·사용자 목록 = 표가 화면보다 넓어도 「관리」 칸은 오른쪽에 붙어 늘 보임 · 위아래로 쌓인 단추 사이 8px */
+    #settlement-list td:last-child, #user-list td:last-child { position: sticky; right: 0; z-index: 1; background: var(--card-bg); box-shadow: inset 1px 0 0 var(--border); }
+    .data-table:has(#settlement-list) thead th:last-child, .data-table:has(#user-list) thead th:last-child { position: sticky; right: 0; z-index: 6; box-shadow: inset 1px 0 0 var(--border); }
+    #settlement-list td:last-child > button, #user-list td:last-child > button { margin-block: 4px; }   /* 위아래로 쌓이면 사이 8px · 옆으로 나란하면 같은 높이 */
+    #settlement-list td, .data-table:has(#settlement-list) thead th { padding-left: 6px; padding-right: 6px; }   /* 폰 = 네 칸이 한 화면에 들어가게(결제금액이 관리 칸에 가리지 않음) */
     .settlement-tab, .doc-main-tab, .inq-subtab-bar .settlement-tab, #schedule-view-toggle > button, .doc-tab { min-height: 44px; }
     #schedule-view-toggle > button { min-width: 44px; }
     td > input[type="checkbox"]:not(.ui-switch), th > input[type="checkbox"]:not(.ui-switch) { width: 24px; height: 24px; margin: 10px; }
