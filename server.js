@@ -14962,6 +14962,22 @@ function tgFailKind(text) {
         return ((box ? box + ' ' : '') + (words.length ? words.join(' ') : 'etc')).slice(0, 40);
     } catch (_) { return 'etc'; }
 }
+// #1550 텔레그램 sendMessage 는 IPv4 로만 붙음 — 종전 fetch 는 IPv4 연결이 0.25초(Node 의 주소 갈래 시도 한도) 안에 안 되면 IPv6 로 넘어갔고,
+//   이 서버는 IPv6 가 안 닿아 0.26초 만에 'fetch failed'(ETIMEDOUT / ENETUNREACH)로 끝났음(재시도도 같은 꼴 → 알림 빠짐). 이제는 시간 상한(signal)까지 IPv4 연결을 기다림.
+//   돌려주는 것 = { ok, status }(종전에 쓰던 두 칸) · 연결 오류는 종전처럼 'fetch failed' + cause(실패 기록 꼴 그대로) · 시간 초과는 signal 의 이유 그대로
+function tgPostV4(url, body, signal) {
+    return new Promise((resolve, reject) => {
+        const req = require('https').request(url, {
+            method: 'POST', family: 4, signal,
+            headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+        }, (res) => { res.on('error', () => {}); res.resume(); res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode })); });
+        req.on('error', (err) => {
+            if (signal && signal.aborted) return reject(signal.reason || err);
+            const e = new TypeError('fetch failed'); e.cause = err; reject(e);
+        });
+        req.end(body);
+    });
+}
 async function notifyTelegram(text, opts) {
     const html = !!(opts && opts.html);   // #1069 문의·톡톡 알림만 HTML(<b>) · 400 이면 평문으로 1번 다시
     const keepNums = !!(html && opts && opts.keepNums);   // #1091 반품·교환 · #1300 손님 응대(HTML 일 때만)
@@ -14972,11 +14988,9 @@ async function notifyTelegram(text, opts) {
         if (!token) return 'no-token';
         const chatId = await telegramChatId();
         if (!chatId) return 'no-chat';
-        const post = (t, pm) => fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-            method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(pm ? { chat_id: chatId, text: t, parse_mode: pm } : { chat_id: chatId, text: t }),
-            signal: AbortSignal.timeout(TG_TIMEOUT_MS),   // #794 텔레그램이 응답을 안 주면 10초에 끊음(재시도 1회 포함 최대 약 25초 · 던지지 않고 audit 만 — 호출부 동작 무변경)
-        });
+        const post = (t, pm) => tgPostV4(`https://api.telegram.org/bot${token}/sendMessage`,
+            JSON.stringify(pm ? { chat_id: chatId, text: t, parse_mode: pm } : { chat_id: chatId, text: t }),
+            AbortSignal.timeout(TG_TIMEOUT_MS));   // #794 텔레그램이 응답을 안 주면 10초에 끊음(재시도 1회 포함 최대 약 25초 · 던지지 않고 audit 만 — 호출부 동작 무변경)
         let res = html ? await post(tgMask(text, 4096, keepNums), 'HTML') : await post(tgMask(text), null);
         if (html && res.status === 400) res = await post(tgMask(tgPlain(text), 4096, keepNums), null);   // #1069 HTML 꼴 거절 = 평문 1번
         if (!res.ok) throw new Error('HTTP ' + res.status);
