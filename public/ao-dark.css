@@ -366,9 +366,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .leave-summary-card.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 :where(html[data-ao-theme="dark"]) .leave-summary-card .emp-name { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .leave-summary-card .emp-position { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .used { color: #F69898; }
-:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .remaining { color: #5FF1C1; }
-:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .pending { color: #F8BD58; }
+:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .used { color: #F19A93; }
+:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .remaining { color: #5AF7B5; }
+:where(html[data-ao-theme="dark"]) .leave-summary-card .leave-numbers .pending { color: #F89963; }
 :where(html[data-ao-theme="dark"]) .box-editable { border-bottom: 2px dashed currentColor; }
 :where(html[data-ao-theme="dark"]) .cs-tab { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {

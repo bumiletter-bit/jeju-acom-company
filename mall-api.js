@@ -69,7 +69,7 @@ const crypto = require('crypto');
 //    지시 #148(대표 확정): 꽝 없음(0%) 확정 — lose 제거. weight는 임시값(실확률은 오픈 전 대표 확정·운영 화면 편집이 최종).
 const DEFAULT_CONFIG = Object.freeze({
     probabilities: [
-        { key: 'box',      label: '제주 감귤 1박스',   points: 0,   weight: 1 },
+        { key: 'box',      label: '제철 귤 4.5kg (그때 가장 싱싱한 품목)',   points: 0,   weight: 1 },   /* #1556-C 설정이 없거나 깨졌을 때 폴백도 운영 글과 같게(글만 · 확률은 그대로) */
         { key: 'upgrade',  label: '업그레이드 이용권', points: 0,   weight: 4 },
         { key: 'coupon10', label: '10% 할인 쿠폰',     points: 0,   weight: 10 },
         { key: 'coupon5',  label: '5% 할인 쿠폰',      points: 0,   weight: 25 },

@@ -13429,7 +13429,7 @@ async function renderMallGameConfig() {
         <div id="mg-sum" style="margin:8px 0 4px; font-weight:700;"></div>
         <h3 style="font-size:var(--fs-md); margin:14px 0 6px;"><i data-ic=tree></i> 감귤나무 · 물 획득</h3>
         <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-            <label>나무 목표 물 개수 <input type="number" id="mg-tree-goal" value="${Number(c.tree_goal_water) || 100}" min="1" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:var(--fs-xs);">개 = 하우스귤 3kg 선물용 1박스</span></label>
+            <label>나무 목표 물 개수 <input type="number" id="mg-tree-goal" value="${Number(c.tree_goal_water) || 100}" min="1" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:var(--fs-xs);">개 = 제철 귤 4.5kg 1박스</span></label>
             <label>구매 <input type="number" id="mg-water-krw" value="${Number(c.water_per_krw) || 10000}" min="1" step="1000" style="width:100px; ${inp}"> 원당 물 <input type="number" id="mg-water-unit" value="${Number(c.water_per_unit) || 1}" min="1" step="1" style="width:64px; ${inp}"> 개</label>
             <label>출석 물 <input type="number" id="mg-water-att" value="${Number(c.water_attendance) || 0}" min="0" step="1" style="width:64px; ${inp}"> 개/일</label>
             <label>출석 누적 상한 <input type="number" id="mg-att-cap" value="${Number(c.attendance_cap) || 0}" min="0" step="1" style="width:80px; ${inp}"> <span class="text-muted" style="font-size:var(--fs-xs);">0 = 상한 없음</span></label>

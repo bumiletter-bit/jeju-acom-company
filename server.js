@@ -6323,9 +6323,9 @@ const MALL_GAME_CONFIG_DEFAULT = {
         { key: 'coupon5',  label: '쿠폰 5%',                  points: 0, percent: 28,  weight: 280, coupon_rate: 5 },
         { key: 'coupon10', label: '쿠폰 10%',                 points: 0, percent: 10,  weight: 100, coupon_rate: 10 },
         { key: 'upgrade',  label: '업그레이드 이용권',         points: 0, percent: 3.5, weight: 35 },
-        { key: 'box',      label: '하우스귤 3kg 선물용 1박스', points: 0, percent: 0.5, weight: 5 },
+        { key: 'box',      label: '제철 귤 4.5kg (그때 가장 싱싱한 품목)', points: 0, percent: 0.5, weight: 5 },   /* #1556-C 운영 값과 같게 = 「기본값 복원」을 눌러도 손님 룰렛 칸 글이 안 바뀜(종전 글 = 하우스귤 3kg 선물용) */
     ],
-    tree_goal_water: 100,        // 물 100개 = 하우스귤 3kg 선물용 1박스
+    tree_goal_water: 100,        // 물 100개 = 제철 귤 4.5kg 1박스
     water_per_krw: 10000,        // 구매 금액당 물 지급 단위 (1만원 = 1개)
     water_per_unit: 1,
     water_attendance: 1,         // 매일 출석 물 개수
@@ -6529,8 +6529,35 @@ function guideEventCardHtml(cfg, nowMs, opt) {
   .ev a.ev-btn:focus-visible { outline:3px solid var(--primary-dark); outline-offset:2px; }
   @media (prefers-reduced-motion: reduce) { .ev a.ev-btn { transition:none; } }
 </style>
-    <section class="ev" aria-labelledby="ev-title"><h2 id="ev-title">${title}</h2>${lines.map(l => `<p>${l}</p>`).join('')}<a class="ev-btn" href="${guideEsc(url)}" target="_blank" rel="noopener">${btn} ›</a></section>`;
+    <section class="ev" aria-labelledby="ev-title"><h2 id="ev-title">${title}</h2>${lines.map(l => `<p>${l}</p>`).join('')}<a class="ev-btn" href="${guideEsc(url)}" target="_blank" rel="noopener"${opt && opt.count === true ? ` onclick="try{navigator.sendBeacon('/guide/ev')}catch(e){}"` : ''}>${btn} ›</a></section>`;
 }
+// #1556-A(대표 12/28 「카드 권고대로 해」): 카드 보임·누름을 날짜별 건수로만 셈 — 센터 방문 리포트로는 카드 효과를 못 가려서.
+//   저장 = agent_office_config 'guide_event_card_stats' {"YYYY-MM-DD|v": 보임, "|c": 누름, "|vb"·"|cb": 봇·미리보기 UA} · 손님 번호·주문·IP·UA 원문은 저장하지 않음(건수만).
+//   누름 = 카드 링크의 sendBeacon(이동은 원래 링크 그대로 = 서버가 죽어도 손님은 스토어로 감) · 세는 쿼리는 기다리지 않고 실패는 버림(안내 화면 출력에 영향 0).
+//   읽기 = node scripts/desk/q.js "SELECT value FROM agent_office_config WHERE key='guide_event_card_stats'"
+const GUIDE_EV_BOT_RE = /bot|crawl|spider|scrap|preview|facebookexternalhit|slurp|headless|whatsapp|telegram|curl|wget|python|okhttp|axios|node-fetch/i;
+const guideEvRate = { v: { min: 0, n: 0 }, c: { min: 0, n: 0 } };   /* 보임·누름 한도 따로(누름 주소를 두드려도 보임 수는 그대로 쌓임) */
+function guideEvStatKey(kind, ua, nowMs) {
+    const day = new Date((Number(nowMs) || Date.now()) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const u = String(ua || '');
+    return day + '|' + (kind === 'c' ? 'c' : 'v') + ((!u || GUIDE_EV_BOT_RE.test(u.replace(/cubot/ig, ''))) ? 'b' : '');   /* CUBOT = 폰 제조사 이름(봇 아님) */
+}
+function guideEvCount(kind, ua, nowMs) {
+    try {
+        const now = Number(nowMs) || Date.now(), min = Math.floor(now / 60000);
+        const rt = kind === 'c' ? guideEvRate.c : guideEvRate.v;
+        if (rt.min !== min) { rt.min = min; rt.n = 0; }
+        if (++rt.n > 300) return false;   /* 분당 300건 넘으면 버림(누가 주소를 두드려도 DB 가 안 바빠지게) */
+        const k = guideEvStatKey(kind, ua, now);
+        pool.query(`INSERT INTO agent_office_config (key, value) VALUES ('guide_event_card_stats', jsonb_build_object($1::text, 1))
+            ON CONFLICT (key) DO UPDATE SET value = jsonb_set(agent_office_config.value, ARRAY[$1::text], to_jsonb(COALESCE((agent_office_config.value->>$1)::int, 0) + 1), true), updated_at = NOW()`, [k]).catch(() => {});
+        return true;
+    } catch (_) { return false; }
+}
+app.post('/guide/ev', (req, res) => {
+    guideEvCount('c', req.get('user-agent'));
+    res.status(204).end();
+});
 app.get('/guide', async (req, res) => {
     try {
         const pRaw = parseInt(req.query.p, 10) || 0;
@@ -6558,7 +6585,9 @@ app.get('/guide', async (req, res) => {
         const groups = (!picked && GUIDE_LIST_WHEN_EMPTY) ? guideGroups(rows) : [];   // #639: 고른 품목이 없을 때만 — 번호 없이 나간 링크가 빈 화면이 되지 않게
         const listEmpty = groups.length > 0;
         const others = rows.filter(r => !picked || r.id !== picked.id);
-        let evCard = ''; try { evCard = guideEventCardHtml(await naverCfgGet('guide_event_card'), Date.now(), { preview: guideEvPrevOk(req.query.evprev) }); } catch (_) { evCard = ''; }   // #449: 이벤트 블록(설정 없으면 '' — 출력 무변경) · #1262 evprev = 시험 발송 미리보기 키
+        const evPrev = guideEvPrevOk(req.query.evprev);
+        let evCard = ''; try { evCard = guideEventCardHtml(await naverCfgGet('guide_event_card'), Date.now(), { preview: evPrev, count: !evPrev }); } catch (_) { evCard = ''; }   // #449: 이벤트 블록(설정 없으면 '' — 출력 무변경) · #1262 evprev = 시험 발송 미리보기 키
+        if (evCard && !evPrev && req.method === 'GET') guideEvCount('v', req.get('user-agent'));   /* #1556-A 카드가 실제로 실린 응답만 보임 1(시험 발송 미리보기·HEAD 요청은 안 셈) */
         // #691(대표 10/14): 품목 장마다 「네이버에서 구매하기」 — 그 행의 네이버 상품 번호로. 번호가 없으면 버튼도 글자도 없다(종전 「구매처 링크 준비 중」 글자 제거)
         const buyBtn = (r) => /^\d{6,18}$/.test(String((r && r.naver_product_no) || '')) ? `
                     <a class="buy-btn" href="https://brand.naver.com/jejuakkome/products/${r.naver_product_no}" target="_blank" rel="noopener">네이버에서 구매하기 ›</a>` : '';

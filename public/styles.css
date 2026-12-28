@@ -2072,9 +2072,9 @@ tr.pricing-aewol td { background: #f3e8ff; border-color: #d8b4fe; }
     margin-top: 2px;
 }
 
-.leave-summary-card .leave-numbers .used { color: #ef4444; }
-.leave-summary-card .leave-numbers .remaining { color: #10b981; }
-.leave-summary-card .leave-numbers .pending { color: #f59e0b; }
+.leave-summary-card .leave-numbers .used { color: var(--danger-ink); }   /* #1556-B 옅은 바탕(--bg) 위 숫자 = 글자용 진한 색(-ink) · 종전 밝은 색은 대비 2~3대 */
+.leave-summary-card .leave-numbers .remaining { color: var(--success-ink); }
+.leave-summary-card .leave-numbers .pending { color: var(--warn-ink); }
 
 .box-editable {
     cursor: pointer;
@@ -4527,7 +4527,8 @@ body.akm-expired #fo-panel, body.akm-expired .noti-hist-overlay, body.akm-expire
     /* #1538-F7 정산 목록·사용자 목록 = 표가 화면보다 넓어도 「관리」 칸은 오른쪽에 붙어 늘 보임 · 위아래로 쌓인 단추 사이 8px */
     #settlement-list td:last-child, #user-list td:last-child, #weekly-settlement-list tr:not(.empty-row) td:last-child { position: sticky; right: 0; z-index: 1; background: var(--card-bg); box-shadow: inset 1px 0 0 var(--border); }   /* #1553-E 주간 정산 「합계」 칸도 같이(폴드 펼침 749 에서 칸 밖으로 나가던 것) */
     .data-table:has(#settlement-list) thead th:last-child, .data-table:has(#user-list) thead th:last-child, .data-table:has(#weekly-settlement-list) thead th:last-child { position: sticky; right: 0; z-index: 6; box-shadow: inset 1px 0 0 var(--border); }
-    #settlement-list td:last-child > button, #user-list td:last-child > button { margin-block: 4px; }   /* 위아래로 쌓이면 사이 8px · 옆으로 나란하면 같은 높이 */
+    #settlement-list td:last-child > button, #user-list td:last-child > button { margin-block: 4px; white-space: nowrap; }   /* 위아래로 쌓이면 사이 8px · 옆으로 나란하면 같은 높이 */
+    #weekly-settlement-list td:first-child { white-space: nowrap; }   /* #1556-B 「주차」 칸 날짜 범위가 접혀 세 줄이 되던 것 → 두 줄(주차 / 날짜) */
     #settlement-list td, .data-table:has(#settlement-list) thead th { padding-left: 6px; padding-right: 6px; }   /* 폰 = 네 칸이 한 화면에 들어가게(결제금액이 관리 칸에 가리지 않음) */
     .settlement-tab, .doc-main-tab, .inq-subtab-bar .settlement-tab, #schedule-view-toggle > button, .doc-tab { min-height: 44px; }
     #schedule-view-toggle > button { min-width: 44px; }
