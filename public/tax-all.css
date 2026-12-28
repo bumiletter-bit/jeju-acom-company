@@ -15,7 +15,7 @@
 #settlement-invoice .ta-prow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 #settlement-invoice .ta-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 480px; min-width: 0; }
 #settlement-invoice .ta-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--card-bg); color: var(--text-dark); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
-#settlement-invoice .ta-chip::before { content: ''; position: absolute; inset: -4px 0; }   /* 누름 44 */
+#settlement-invoice .ta-chip::before { content: ''; position: absolute; inset: -5px 0; }   /* 누름 44(테두리 안쪽 34 + 10) */
 @media (hover: hover) and (pointer: fine) { #settlement-invoice .ta-chip:hover { border-color: var(--primary-line); } }
 #settlement-invoice .ta-chip .ta-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 #settlement-invoice .ta-chip .ta-cc { font-size: var(--fs-xs); font-weight: 700; color: var(--text-mid); font-variant-numeric: tabular-nums; }
@@ -26,7 +26,7 @@
 #settlement-invoice .ta-chip.ta-c-hyodon { border-left-color: #2F9E44; }
 #settlement-invoice .ta-chip.ta-c-cj { border-left-color: var(--primary); }
 #settlement-invoice .ta-more { position: relative; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border); border-radius: var(--r-pill); background: transparent; color: var(--text-mid); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
-#settlement-invoice .ta-more::before { content: ''; position: absolute; inset: -4px 0; }
+#settlement-invoice .ta-more::before { content: ''; position: absolute; inset: -5px 0; }
 #settlement-invoice .ta-more b { color: var(--text-dark); }
 #settlement-invoice .ta-none { align-self: center; font-size: var(--fs-sm); color: var(--text-mid); }
 #settlement-invoice .ta-pqw { flex: 0 1 220px; min-width: 160px; }

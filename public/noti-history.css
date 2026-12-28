@@ -8,19 +8,19 @@ body.noti-hist-open { overflow: hidden; }
 .nh-head-title { flex: 1; font-size: var(--fs-lg); font-weight: 700; color: var(--text-dark, #101828); }
 .nh-link { min-height: 36px; padding: 0 10px; border: none; border-radius: var(--r-md); background: none; color: var(--primary, #4F46E5); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .nh-link:hover { background: var(--primary-light, #EEF2FF); } }
-.nh-close { min-width: 40px; min-height: 40px; border: none; border-radius: var(--r-md); background: none; color: #667085; font-size: 1.5rem; line-height: 1; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .nh-close:hover { background: #F2F4F7; color: #101828; } }
+.nh-close { min-width: 40px; min-height: 40px; border: none; border-radius: var(--r-md); background: none; color: var(--text-mid); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .nh-close:hover { background: var(--bg); color: var(--text-dark); } }
 .nh-search { position: relative; padding: 10px 14px; border-bottom: 1px solid var(--border, #ECEDF1); }
-.nh-search input { width: 100%; min-height: 44px; padding: 0 40px 0 14px; border: 1px solid #D0D5DD; border-radius: var(--r-md); background: #FAFBFF; font-size: var(--fs-lg); color: var(--text-dark, #101828); -webkit-appearance: none; appearance: none; }
-.nh-search input::placeholder { color: #667085; }
+.nh-search input { width: 100%; min-height: 44px; padding: 0 40px 0 14px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: var(--bg); font-size: var(--fs-lg); color: var(--text-dark, #101828); -webkit-appearance: none; appearance: none; }
+.nh-search input::placeholder { color: var(--text-mid); }
 .nh-search input:focus { outline: none; border-color: var(--primary, #4F46E5); box-shadow: 0 0 0 3px rgba(79, 70, 229, .18); }
 .nh-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-.nh-x { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 34px; border: none; border-radius: 50%; background: none; color: #667085; font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .nh-x:hover { background: #F2F4F7; color: #101828; } }
+.nh-x { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 34px; border: none; border-radius: 50%; background: none; color: var(--text-mid); font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .nh-x:hover { background: var(--bg); color: var(--text-dark); } }
 .nh-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
-.noti-hist-day { position: sticky; top: 0; z-index: 1; padding: 8px 18px 6px; background: #F8F9FC; border-bottom: 1px solid var(--border, #ECEDF1); font-size: var(--fs-xs); font-weight: 700; color: #475467; letter-spacing: .01em; }
-.noti-hist-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px 12px 16px; min-height: 56px; border-bottom: 1px solid #F2F4F7; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .noti-hist-item:hover { background: #F8F9FC; } }
+.noti-hist-day { position: sticky; top: 0; z-index: 1; padding: 8px 18px 6px; background: var(--bg); border-bottom: 1px solid var(--border, #ECEDF1); font-size: var(--fs-xs); font-weight: 700; color: var(--text-mid); letter-spacing: .01em; }
+.noti-hist-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px 12px 16px; min-height: 56px; border-bottom: 1px solid var(--border-soft); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .noti-hist-item:hover { background: var(--bg); } }
 .noti-hist-item.unread { background: #F5F6FF; box-shadow: inset 3px 0 0 var(--primary, #4F46E5); }
 @media (hover: hover) and (pointer: fine) { .noti-hist-item.unread:hover { background: #EEF0FF; } }
 .noti-hist-item:focus-visible { outline: 2px solid var(--primary, #4F46E5); outline-offset: -2px; }
@@ -28,16 +28,16 @@ body.noti-hist-open { overflow: hidden; }
 .nh-body { flex: 1; min-width: 0; }
 .nh-title { font-size: var(--fs-md); font-weight: 600; color: var(--text-dark, #101828); line-height: 1.4; word-break: break-word; }
 .noti-hist-item.unread .nh-title { font-weight: 700; }
-.nh-msg { margin-top: 2px; font-size: var(--fs-sm); color: #475467; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.nh-time { margin-top: 4px; font-size: var(--fs-xs); color: #667085; }
+.nh-msg { margin-top: 2px; font-size: var(--fs-sm); color: var(--text-mid); line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nh-time { margin-top: 4px; font-size: var(--fs-xs); color: var(--text-mid); }
 .noti-hist-item.unread .nh-time { color: var(--primary, #4F46E5); font-weight: 600; }
 .nh-del { flex: 0 0 auto; align-self: center; min-width: 36px; min-height: 36px; border: none; border-radius: var(--r-md); background: none; color: #98A2B3; font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .nh-del:hover { background: var(--primary-light, #EEF0FF); color: var(--primary, #4F46E5); } }   /* #719 × = 읽음(삭제 아님) → 빨강 대신 인디고 */
-.noti-hist-empty { padding: 44px 20px; text-align: center; color: #667085; font-size: var(--fs-md); line-height: 1.5; }
+.noti-hist-empty { padding: 44px 20px; text-align: center; color: var(--text-mid); font-size: var(--fs-md); line-height: 1.5; }
 .nh-foot { padding: 8px 14px 12px; border-top: 1px solid var(--border, #ECEDF1); }
 .nh-foot:has(.nh-more[hidden]) { display: none; }
-.nh-more { width: 100%; min-height: 44px; border: 1px solid #D0D5DD; border-radius: var(--r-md); background: #fff; color: var(--text-dark, #101828); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .nh-more:hover { background: #F8F9FC; } }
+.nh-more { width: 100%; min-height: 44px; border: 1px solid var(--card-border); border-radius: var(--r-md); background: #fff; color: var(--text-dark, #101828); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .nh-more:hover { background: var(--bg); } }
 .nh-more[disabled] { opacity: .5; cursor: default; }
 @media (max-width: 640px) {
     .noti-hist-overlay { padding: 0; align-items: stretch; }

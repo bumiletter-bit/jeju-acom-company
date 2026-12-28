@@ -48,7 +48,7 @@ html[data-ao-theme="dark"] .sidebar, html[data-ao-theme="dark"] .main-content { 
 /* 안내 글(placeholder) — 어두운 칸 위 4.5:1 */
 html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textarea::placeholder { color: #A6ADC6; }
 
-/* ── styles.css 에서 옮긴 것 (880규칙) ── */
+/* ── styles.css 에서 옮긴 것 (882규칙) ── */
 :where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) { background-color: var(--d-card); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea):disabled { background-color: var(--bg); color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .btn-login { background: var(--d-accent-fill); color: #FFFFFF; border: none; }
@@ -68,31 +68,31 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
     :where(html[data-ao-theme="dark"]) .mobile-noti-btn:focus-visible { outline: 2px solid var(--primary, #4F46E5); outline-offset: 2px; }
 }
 :where(html[data-ao-theme="dark"]) .noti-close-btn { background: none; border: none; color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .noti-push { border-bottom: 1px solid var(--border, #ECEDF1); background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .noti-push { border-bottom: 1px solid var(--border, #ECEDF1); background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .noti-push-row { color: var(--text-dark, #101828); }
 :where(html[data-ao-theme="dark"]) .noti-push-btn { border: 1px solid var(--primary, #4F46E5); background: var(--primary, #4F46E5); color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .noti-push-btn.off { background: var(--card-bg); color: var(--primary, #4F46E5); }
 :where(html[data-ao-theme="dark"]) .noti-push-sub { color: var(--text-mid, #667085); }
 :where(html[data-ao-theme="dark"]) .notification-dropdown { background: var(--card-bg); box-shadow: var(--shadow-lg); }
-:where(html[data-ao-theme="dark"]) .noti-header { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .noti-header { border-bottom: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .noti-title { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .noti-read-all { background: none; border: none; color: var(--primary); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .noti-read-all:hover { background: var(--primary-light); }
 }
-:where(html[data-ao-theme="dark"]) .noti-item { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .noti-item { border-bottom: 1px solid var(--border-soft); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .noti-item:hover { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .noti-item:hover { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .noti-item.unread { background: rgba(230, 217, 76, 0.14); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .noti-item.unread:hover { background: rgba(235, 218, 71, 0.2); }
 }
 :where(html[data-ao-theme="dark"]) .noti-dot.unread { background: #DC2626; }
-:where(html[data-ao-theme="dark"]) .noti-dot.read { background: #343B60; }
+:where(html[data-ao-theme="dark"]) .noti-dot.read { background: var(--card-border); }
 :where(html[data-ao-theme="dark"]) .noti-msg { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .noti-time { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .noti-empty { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .noti-empty { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .noti-delete { background: none; border: none; color: var(--text-light); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .noti-delete:hover { color: #F69898; }
@@ -104,9 +104,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .noti-item.noti-announcement.unread { background: rgba(230, 194, 76, 0.14); }
 :where(html[data-ao-theme="dark"]) .noti-item.noti-announcement .noti-dot { background: none; }
 :where(html[data-ao-theme="dark"]) .noti-toast-announcement { border-left-color: var(--primary) !important; }
-:where(html[data-ao-theme="dark"]) .announcement-user-check { background: var(--d-soft); border: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .announcement-user-check { background: var(--bg); border: 1px solid var(--border); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .announcement-user-check:hover { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .announcement-user-check:hover { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .nav-item { text-decoration: none; color: var(--sidebar-text); border-left: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -127,7 +127,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .pwa-install-banner { background: var(--d-accent-fill); color: #FFFFFF; box-shadow: var(--shadow-card); }
 :where(html[data-ao-theme="dark"]) .pwa-banner-install { background: var(--card-bg); color: var(--primary-dark); border: none; }
 :where(html[data-ao-theme="dark"]) .pwa-banner-close { background: transparent; color: #FFFFFF; border: 1px solid rgba(233, 235, 245, 0.5); }
-:where(html[data-ao-theme="dark"]) .mobile-menu-btn { border: 1px solid rgba(0, 0, 0, 0.14); background: var(--sidebar-bg, #fff); color: #B0B0CA; box-shadow: var(--shadow-md); }
+:where(html[data-ao-theme="dark"]) .mobile-menu-btn { border: 1px solid rgba(0, 0, 0, 0.14); background: var(--sidebar-bg, #fff); color: var(--text-dark); box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) .mobile-overlay { background: rgba(16, 24, 40, .45); }
 :where(html[data-ao-theme="dark"]) .sidebar-close-btn { border: none; background: var(--bg-soft); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
@@ -140,18 +140,18 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .annual-leave-info strong { color: var(--primary-dark); }
 :where(html[data-ao-theme="dark"]) .duty-count-info { background: var(--d-soft); border: 1px solid rgba(224, 82, 82, 0.4); color: #ED9797; }
 :where(html[data-ao-theme="dark"]) .duty-count-info strong { color: #EE9696; }
-:where(html[data-ao-theme="dark"]) .btn-nav { border: 1px solid var(--d-line); background: var(--card-bg); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .btn-nav { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .btn-nav:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 }
-:where(html[data-ao-theme="dark"]) .btn-refresh { border: 1px solid var(--d-line); background: var(--card-bg); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .btn-refresh { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .btn-refresh:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 }
 :where(html[data-ao-theme="dark"]) .refresh-time { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .monthly-total-badge { background: rgba(76, 153, 230, 0.14); color: #87B5F3; border: 1px solid rgba(82, 153, 224, 0.4); }
 :where(html[data-ao-theme="dark"]) .stat-card { background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-md); }
-:where(html[data-ao-theme="dark"]) .card .stat-card { background: transparent; box-shadow: none; }
+:where(html[data-ao-theme="dark"]) .card .stat-card { background: var(--bg); border-color: transparent; box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .stat-label { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .stat-card:not(.expected) .stat-label::before { background: var(--stat-dot, var(--text-light)); }
 :where(html[data-ao-theme="dark"]) .stat-value { color: var(--text-dark); }
@@ -160,10 +160,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .dot-daesung, :where(html[data-ao-theme="dark"]) .legend-dot.dot-daesung { background: var(--d-accent-fill); }
 :where(html[data-ao-theme="dark"]) .dot-hyodon, :where(html[data-ao-theme="dark"]) .legend-dot.dot-hyodon { background: var(--k-success-fill); }
 :where(html[data-ao-theme="dark"]) .dot-cj, :where(html[data-ao-theme="dark"]) .legend-dot.dot-cj { background: #F59E0B; }
-:where(html[data-ao-theme="dark"]) .calendar-table th { color: var(--d-sub); border: 1px solid var(--d-line); background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .calendar-table th { color: var(--text-mid); border: 1px solid var(--card-border); background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .calendar-table th.sun { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .calendar-table th.sat { color: var(--accent-blue); }
-:where(html[data-ao-theme="dark"]) .calendar-table td { color: var(--text-dark); border: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .calendar-table td { color: var(--text-dark); border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .calendar-table td.sun { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .calendar-table td.sat { color: var(--accent-blue); }
 :where(html[data-ao-theme="dark"]) .calendar-table td.today { background: var(--d-soft); box-shadow: inset 0 0 0 2px var(--primary); }
@@ -171,7 +171,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .calendar-table td.clickable-day:hover { background: var(--primary-light); }
 }
-:where(html[data-ao-theme="dark"]) .day-header { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .day-header { border-bottom: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .duty-badge { background: var(--primary-light); border: 1px solid var(--primary); }
 :where(html[data-ao-theme="dark"]) .duty-label { color: var(--primary-dark); }
 :where(html[data-ao-theme="dark"]) .duty-name { color: var(--d-ink); }
@@ -180,7 +180,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .day-payment-item.aewol { color: #C1A2F6; }
 :where(html[data-ao-theme="dark"]) .day-payment-item.cj { color: #F89963; }
 :where(html[data-ao-theme="dark"]) .day-payment-item.paid, :where(html[data-ao-theme="dark"]) .day-total.paid { text-decoration: line-through; }
-:where(html[data-ao-theme="dark"]) .settlement-day-entry { background: var(--d-soft); border: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .settlement-day-entry { background: var(--bg); border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .settlement-day-entry.paid { background: var(--d-soft); border-color: rgba(82, 224, 132, 0.4); }
 :where(html[data-ao-theme="dark"]) .entry-note { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .btn-paid { border: 1px solid var(--card-border); background: var(--card-bg); }
@@ -209,7 +209,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .sch-flt-btn.sch-flt-rank:hover { background: var(--d-accent-fill); border-color: var(--primary); color: #FFFFFF; }
 }
-:where(html[data-ao-theme="dark"]) .day-schedule-item { background: var(--d-soft); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .day-schedule-item { background: var(--bg); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .day-schedule-item::before { background: var(--sch-c, #C7CBD4); }
 :where(html[data-ao-theme="dark"]) .day-schedule-item.schedule-completed .schedule-text { text-decoration: line-through; color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .schedule-detail-item.schedule-completed span { text-decoration: line-through; color: var(--text-mid); }
@@ -219,20 +219,20 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .toast-message { background: rgba(52, 60, 84, .97); color: #FFFFFF; box-shadow: var(--shadow-lg); }
 :where(html[data-ao-theme="dark"]) .toast-message.toast-lime { background: linear-gradient(135deg, #84CC16, #4D7C0F); color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .noti-toast { background: var(--card-bg); color: var(--text-dark); box-shadow: var(--shadow-md); border-left: 4px solid var(--primary); }
-:where(html[data-ao-theme="dark"]) .schedule-detail-item { background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .schedule-detail-item { background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .card { background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--shadow-card); }
 :where(html[data-ao-theme="dark"]) .card h2 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .form-group label { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .form-input { border: 1px solid var(--d-line); color: var(--text-dark); background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .form-input { border: 1px solid var(--card-border); color: var(--text-dark); background: var(--d-card); }
 :where(html[data-ao-theme="dark"]) .form-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
-:where(html[data-ao-theme="dark"]) .form-input-sm { border: 1px solid var(--d-line); color: var(--text-dark); background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .form-input-sm { border: 1px solid var(--card-border); color: var(--text-dark); background: var(--d-card); }
 :where(html[data-ao-theme="dark"]) .form-input-sm:focus { outline: none; border-color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .btn-toggle { border: 1px solid var(--d-line); background: var(--card-bg); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .btn-toggle { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .btn-toggle:hover { border-color: var(--primary); color: var(--primary); }
 }
 :where(html[data-ao-theme="dark"]) .btn-toggle.active { background: var(--d-accent-fill); color: #FFFFFF; border-color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .upload-area { border: 1px dashed var(--text-light); background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .upload-area { border: 1px dashed var(--text-light); background: var(--bg); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .upload-area:hover { border-color: var(--primary); background: var(--primary-light); }
 }
@@ -240,20 +240,20 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .upload-icon { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .upload-area p { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .upload-hint { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .upload-preview img { border: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .upload-preview img { border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .upload-preview .remove-btn { background: var(--k-danger-fill); color: #FFFFFF; border: none; }
-:where(html[data-ao-theme="dark"]) .paste-area { border: 1px dashed var(--text-light); background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .paste-area { border: 1px dashed var(--text-light); background: var(--bg); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .paste-area:hover { border-color: var(--primary); background: var(--primary-light); }
 }
 :where(html[data-ao-theme="dark"]) .paste-area.dragover { border-color: var(--primary); background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) .paste-area p { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .paste-hint { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .settlement-rows-header { border-bottom: 1px solid var(--d-line); color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .settlement-row input { border: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .settlement-rows-header { border-bottom: 1px solid var(--border); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .settlement-row input { border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .settlement-row input:focus { outline: none; border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .settlement-row .s-item-subtotal { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .settlement-row .btn-remove-row, :where(html[data-ao-theme="dark"]) .pricing-row .btn-remove-row { border: 1px solid var(--d-line); background: var(--card-bg); color: #F19A93; }
+:where(html[data-ao-theme="dark"]) .settlement-row .btn-remove-row, :where(html[data-ao-theme="dark"]) .pricing-row .btn-remove-row { border: 1px solid var(--card-border); background: var(--card-bg); color: #F19A93; }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .settlement-row .btn-remove-row:hover, :where(html[data-ao-theme="dark"]) .pricing-row .btn-remove-row:hover { background: var(--d-soft); border-color: var(--danger); }
 }
@@ -284,39 +284,39 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .table-scroll-wrapper { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .data-table { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .table-scroll-wrapper .data-table { border: none; box-shadow: none; }
-:where(html[data-ao-theme="dark"]) .data-table thead th { color: var(--d-sub); background: linear-gradient(var(--d-card), var(--d-soft)); border-bottom: 1px solid var(--d-line); }
-:where(html[data-ao-theme="dark"]) .data-table tbody td { color: var(--text-dark); border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .data-table thead th { color: var(--text-mid); background: linear-gradient(var(--card-bg), var(--bg)); border-bottom: 1px solid var(--card-border); }
+:where(html[data-ao-theme="dark"]) .data-table tbody td { color: var(--text-dark); border-bottom: 1px solid var(--border-soft); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .data-table tbody tr:hover td { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .data-table tbody tr:hover td { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .data-table tbody tr:last-child td { border-bottom: none; }
-:where(html[data-ao-theme="dark"]) .data-table tfoot td { border-top: 2px solid var(--d-line); background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .data-table tfoot td { border-top: 2px solid var(--card-border); background: var(--card-bg); }
 :where(html[data-ao-theme="dark"]) .empty-row td { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .rank-log-table thead th { background: linear-gradient(var(--d-card), var(--d-soft)); color: var(--d-sub); border-bottom: 1px solid var(--d-line); }
-:where(html[data-ao-theme="dark"]) .rank-log-table tbody td { border-bottom: 1px solid var(--d-line); }
-:where(html[data-ao-theme="dark"]) .rank-log-table tbody td:nth-child(1) { color: var(--d-sub); }
-:where(html[data-ao-theme="dark"]) .rank-log-table tbody td:nth-child(2) { color: #A0B3D9; }
+:where(html[data-ao-theme="dark"]) .rank-log-table thead th { background: linear-gradient(var(--card-bg), var(--bg)); color: var(--text-mid); border-bottom: 1px solid var(--card-border); }
+:where(html[data-ao-theme="dark"]) .rank-log-table tbody td { border-bottom: 1px solid var(--border-soft); }
+:where(html[data-ao-theme="dark"]) .rank-log-table tbody td:nth-child(1) { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .rank-log-table tbody td:nth-child(2) { color: var(--text-dark); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .rank-log-table tbody tr:hover td { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .rank-log-table tbody tr:hover td { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .rank-log-table tbody tr:last-child td { border-bottom: none; }
-:where(html[data-ao-theme="dark"]) .rank-cell .rank-val { color: #A0B3D9; }
-:where(html[data-ao-theme="dark"]) .rank-cell.rank-sub .rank-val { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .rank-cell .rank-val { color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .rank-cell.rank-sub .rank-val { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .rank-diff.up { color: #AAA6F2; }
 :where(html[data-ao-theme="dark"]) .rank-diff.down { color: #F19A93; }
-:where(html[data-ao-theme="dark"]) .rank-diff.same { color: var(--d-dim); }
-:where(html[data-ao-theme="dark"]) .rank-cell .rank-none { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .rank-diff.same { color: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .rank-cell .rank-none { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .akm-date { background-color: var(--d-card); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' ry='2'/%3E%3Cline x1='16' y1='2' x2='16' y2='6'/%3E%3Cline x1='8' y1='2' x2='8' y2='6'/%3E%3Cline x1='3' y1='10' x2='21' y2='10'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 16px 16px; }
-:where(html[data-ao-theme="dark"]) .akm-cal { background: var(--card-bg); border: 1px solid var(--d-line); box-shadow: var(--shadow-lg); }
-:where(html[data-ao-theme="dark"]) .akm-cal-title { color: #A0B3D9; }
-:where(html[data-ao-theme="dark"]) .akm-cal-nav { border: none; background: transparent; color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .akm-cal { background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-lg); }
+:where(html[data-ao-theme="dark"]) .akm-cal-title { color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .akm-cal-nav { border: none; background: transparent; color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .akm-cal-nav:hover { background: rgba(76, 94, 230, 0.14); color: #AAA6F2; }
 }
-:where(html[data-ao-theme="dark"]) .akm-cal-week span { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .akm-cal-week span { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .akm-cal-week span:first-child { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .akm-cal-week span:last-child { color: #8AB4FA; }
-:where(html[data-ao-theme="dark"]) .akm-cal-day { border: none; background: transparent; color: #A0B3D9; }
+:where(html[data-ao-theme="dark"]) .akm-cal-day { border: none; background: transparent; color: var(--text-dark); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .akm-cal-day:hover { background: rgba(76, 94, 230, 0.14); }
 }
@@ -324,30 +324,27 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .akm-cal-day.sat { color: var(--accent-blue); }
 :where(html[data-ao-theme="dark"]) .akm-cal-day.today { box-shadow: inset 0 0 0 1.5px rgba(85, 76, 230, 0.9); }
 :where(html[data-ao-theme="dark"]) .akm-cal-day.sel { background: #4338CA; color: #FFFFFF; box-shadow: var(--shadow-md); }
-:where(html[data-ao-theme="dark"]) .akm-cal-foot { border-top: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .akm-cal-foot { border-top: 1px solid var(--border-soft); }
 :where(html[data-ao-theme="dark"]) .akm-cal-today-btn { border: none; background: rgba(76, 94, 230, 0.14); color: #AAA6F2; }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .akm-cal-today-btn:hover { background: #4338CA; color: #FFFFFF; }
 }
-:where(html[data-ao-theme="dark"]) #pricing-list td { border: none; border-bottom: 1px solid var(--d-line); border-right: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) #pricing-list td { border: none; border-bottom: 1px solid var(--card-border); border-right: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) #pricing-list td:last-child { border-right: none; }
 :where(html[data-ao-theme="dark"]) tr.pricing-daesung td { background: var(--accent-blue-light); border-color: rgba(82, 145, 224, 0.4); }
 :where(html[data-ao-theme="dark"]) tr.pricing-hyodon td { background: rgba(230, 216, 76, 0.14); border-color: #FDE68A; }
 :where(html[data-ao-theme="dark"]) tr.pricing-aewol td { background: rgba(150, 76, 230, 0.14); border-color: rgba(151, 82, 224, 0.4); }
 :where(html[data-ao-theme="dark"]) .month-picker { color: var(--text-mid); }
-@media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .box-card-clickable:hover { box-shadow: var(--shadow-md); }
-}
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 { background: var(--d-soft); border: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 { background: var(--bg); border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-row-box-line { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-label { color: #A4AFC1; }
+:where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-label { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt { background: var(--card-bg); border: 1px solid var(--card-border); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:hover { background: var(--primary-light); border-color: var(--primary); }
 }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt input[type="radio"]:checked + span { color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .pricing-row.pricing-row-v2 .pricing-box-opt:has(input[type="radio"]:checked) { background: var(--primary-light); border-color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .pricing-row input { border: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .pricing-row input { border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .pricing-row input:focus { outline: none; border-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .doc-tabs { box-shadow: inset 0 -2px 0 var(--border); }
 :where(html[data-ao-theme="dark"]) .doc-tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-mid); }
@@ -361,10 +358,11 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
     :where(html[data-ao-theme="dark"]) .doc-main-tab:hover { color: var(--primary); }
 }
 :where(html[data-ao-theme="dark"]) .doc-main-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .leave-summary-card { border: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .leave-summary-card { border: 1px solid transparent; background: var(--bg); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .leave-summary-card:hover { box-shadow: var(--shadow-md); }
+    :where(html[data-ao-theme="dark"]) .leave-summary-card:hover { background: var(--bg-soft); }
 }
+:where(html[data-ao-theme="dark"]) .leave-summary-card:active { background: var(--bg-soft); }
 :where(html[data-ao-theme="dark"]) .leave-summary-card.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 :where(html[data-ao-theme="dark"]) .leave-summary-card .emp-name { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .leave-summary-card .emp-position { color: var(--text-mid); }
@@ -380,7 +378,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .cs-card { background: var(--card-bg); border: 1px solid var(--border); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .cs-card:hover { border-color: var(--primary); box-shadow: var(--shadow-card); }
-    :where(html[data-ao-theme="dark"]) .cs-card:hover::after { color: var(--text-mid); background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .cs-card:hover::after { color: var(--text-mid); background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .cs-card-content { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .cs-cat-item { border-bottom: 1px solid var(--border); }
@@ -399,7 +397,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .planner-mini-cal th { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .planner-mini-cal th.sun { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .planner-mini-cal th.sat { color: var(--accent-blue); }
-:where(html[data-ao-theme="dark"]) .planner-mini-cal td { border: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .planner-mini-cal td { border: 1px solid var(--border); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .planner-mini-cal td:hover { background: var(--primary-light); }
 }
@@ -417,18 +415,18 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .planner-cal-events .cal-evt-todo { color: var(--primary-dark); }
 :where(html[data-ao-theme="dark"]) .planner-cal-events .cal-evt-dday { color: #FFFFFF; background: var(--k-danger-fill); }
 :where(html[data-ao-theme="dark"]) .planner-cal-events .cal-evt-memo { color: var(--accent-blue); }
-:where(html[data-ao-theme="dark"]) .planner-todo-item { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .planner-todo-item { border-bottom: 1px solid var(--border-soft); }
 :where(html[data-ao-theme="dark"]) .planner-todo-item:last-child { border-bottom: none; }
 :where(html[data-ao-theme="dark"]) .planner-todo-item .todo-text.completed { text-decoration: line-through; color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .planner-todo-item .todo-actions button { background: none; border: 1px solid var(--border); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .planner-todo-item .todo-actions button:hover { background: var(--d-soft); color: var(--text-dark); }
+    :where(html[data-ao-theme="dark"]) .planner-todo-item .todo-actions button:hover { background: var(--bg); color: var(--text-dark); }
 }
-:where(html[data-ao-theme="dark"]) .planner-dday-item { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .planner-dday-item { border-bottom: 1px solid var(--border-soft); }
 :where(html[data-ao-theme="dark"]) .planner-dday-item:last-child { border-bottom: none; }
 :where(html[data-ao-theme="dark"]) .dday-label { color: var(--primary-dark); }
 :where(html[data-ao-theme="dark"]) .dday-today { color: #F19A93; }
-:where(html[data-ao-theme="dark"]) .planner-habit-item { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .planner-habit-item { border-bottom: 1px solid var(--border-soft); }
 :where(html[data-ao-theme="dark"]) .planner-habit-item:last-child { border-bottom: none; }
 :where(html[data-ao-theme="dark"]) .habit-dot { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .habit-dot.done { background: var(--k-success-fill); border-color: var(--success); color: #FFFFFF; }
@@ -458,7 +456,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .mod-badge-cancel { background: rgba(230, 76, 127, 0.14); color: #EA9999; }
 :where(html[data-ao-theme="dark"]) .channel-label { background: var(--card-bg); background: color-mix(in srgb, var(--ch) 9%, var(--card-bg)); border-bottom: 1px solid color-mix(in srgb, var(--ch) 22%, var(--card-border)); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .channel-label::before { background: var(--ch); }
-:where(html[data-ao-theme="dark"]) .invoice-upload-area { border: 1px dashed var(--text-light); background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .invoice-upload-area { border: 1px dashed var(--text-light); background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .invoice-upload-area.dragover { border-color: var(--primary); background: var(--primary-light); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .invoice-upload-area:hover { border-color: var(--primary); background: var(--primary-light); }
@@ -468,13 +466,13 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .invoice-upload-area strong { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .invoice-file-name { color: #5AF7B5; }
 :where(html[data-ao-theme="dark"]) .invoice-convert-btn:disabled { background: var(--border) !important; color: var(--text-mid) !important; }
-:where(html[data-ao-theme="dark"]) .invoice-mode-btn { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .invoice-mode-btn { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .invoice-mode-btn.active { border-color: var(--primary); background: var(--d-accent-fill); color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .invoice-qty-summary { color: var(--d-ink); }
+:where(html[data-ao-theme="dark"]) .invoice-qty-summary { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .invoice-qty-summary strong { color: var(--primary); }
 :where(html[data-ao-theme="dark"]) #invoice-qty-addform input[type="text"] { border: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) #invoice-qty-addform input[type="number"] { border: 1px solid var(--card-border); }
-:where(html[data-ao-theme="dark"]) .qty-row { border: 1px solid var(--border); border-left: 6px solid #565F8A; }
+:where(html[data-ao-theme="dark"]) .qty-row { border: 1px solid var(--border); border-left: 6px solid var(--text-light); }
 :where(html[data-ao-theme="dark"]) .qty-row .qty-name { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .qty-row .qty-num-input { background: var(--d-card); border: 1px solid var(--border); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .qty-row.unmatched { color: #E79B93; }
@@ -486,10 +484,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .qty-cat-none { background: var(--d-card); }
 :where(html[data-ao-theme="dark"]) .invoice-stat-card { background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) .invoice-stat-card .number { color: var(--primary); }
-:where(html[data-ao-theme="dark"]) .invoice-stat-card .label { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .invoice-stat-card .label { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .invoice-table-wrapper { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .invoice-table-wrapper th { background: var(--d-accent-fill); color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .invoice-table-wrapper td { border-bottom: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .invoice-table-wrapper td { border-bottom: 1px solid var(--border); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .invoice-table-wrapper tr:hover td { background: var(--primary-light); }
 }
@@ -498,7 +496,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .invoice-merge-btn:hover:not(:disabled) { background: var(--d-accent-hover); }
 }
-:where(html[data-ao-theme="dark"]) .invoice-merge-btn:disabled { background: #343B60; }
+:where(html[data-ao-theme="dark"]) .invoice-merge-btn:disabled { background: var(--card-border); }
 :where(html[data-ao-theme="dark"]) .placeholder-content p { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .text-muted { color: var(--text-mid) !important; }
 :where(html[data-ao-theme="dark"]) .modal-overlay { background: rgba(16, 24, 40, .45); }
@@ -581,9 +579,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .expense-status-badge.approved { background: rgba(71, 235, 127, 0.2); color: #71E09B; }
 :where(html[data-ao-theme="dark"]) .expense-status-badge.rejected { background: rgba(230, 76, 76, 0.14); color: #ED9797; }
 :where(html[data-ao-theme="dark"]) .expense-stamp-box { border: 1px solid var(--card-border); }
-:where(html[data-ao-theme="dark"]) .expense-stamp-box .stamp-label { background: var(--d-soft); color: var(--text-mid); border-bottom: 1px solid var(--card-border); }
+:where(html[data-ao-theme="dark"]) .expense-stamp-box .stamp-label { background: var(--bg); color: var(--text-mid); border-bottom: 1px solid var(--card-border); }
 :where(html[data-ao-theme="dark"]) .expense-stamp-box .stamp-area.approved { color: #EE9696; }
-:where(html[data-ao-theme="dark"]) .expense-stamp-box .stamp-name { border-top: 1px solid var(--card-border); background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .expense-stamp-box .stamp-name { border-top: 1px solid var(--card-border); background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .settlement-tab-bar { box-shadow: inset 0 -2px 0 var(--border); }
 :where(html[data-ao-theme="dark"]) .settlement-tab { color: var(--text-mid); background: none; border: none; border-bottom: 3px solid transparent; }
 @media (hover: hover) and (pointer: fine) {
@@ -603,7 +601,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-cal-dayname { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-cal-dayname.ss-cal-sun { color: #F19593; }
 :where(html[data-ao-theme="dark"]) .ss-cal-dayname.ss-cal-sat { color: var(--accent-blue); }
-:where(html[data-ao-theme="dark"]) .ss-cal-cell { background: var(--d-soft); border: 1px solid transparent; }
+:where(html[data-ao-theme="dark"]) .ss-cal-cell { background: var(--bg); border: 1px solid transparent; }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .ss-cal-cell:hover { background: var(--primary-light); border-color: rgba(82, 92, 224, 0.4); }
 }
@@ -627,7 +625,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-cal-amt-neg { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .ss-cal-diff-up { color: #EA9A9A; }
 :where(html[data-ao-theme="dark"]) .ss-cal-diff-down { color: #7EB4F1; }
-:where(html[data-ao-theme="dark"]) .ss-cal-diff-zero { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .ss-cal-diff-zero { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-recon-badge.ok { background: #242A47; color: #72DFA0; }
 :where(html[data-ao-theme="dark"]) .ss-recon-badge.warn { background: var(--d-soft); color: #F19A93; box-shadow: inset 0 0 0 1px rgba(253, 162, 155, 0.9); }
 :where(html[data-ao-theme="dark"]) .ss-recon-badge.wait { background: rgba(235, 203, 71, 0.2); color: #FBD856; }
@@ -664,15 +662,15 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-sc.total .ss-sc-val-total.r { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .ss-sc.total .ss-sc-sub { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ss-card { background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
-:where(html[data-ao-theme="dark"]) .ss-ch { background: linear-gradient(var(--d-card), var(--d-soft)); color: var(--text-dark); border-bottom: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .ss-ch { background: linear-gradient(var(--card-bg), var(--bg)); color: var(--text-dark); border-bottom: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .ss-ch-link { text-decoration: none; background: var(--primary-light); color: var(--primary); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .ss-ch-link:hover { background: rgba(76, 86, 230, 0.14); }
 }
-:where(html[data-ao-theme="dark"]) .ss-tbl tr:not(:last-child) td, :where(html[data-ao-theme="dark"]) .ss-tbl tr:not(:last-child) th { border-bottom: 1px solid var(--d-line); }
-:where(html[data-ao-theme="dark"]) .ss-tbl th { background: var(--d-card); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .ss-tbl tr:not(:last-child) td, :where(html[data-ao-theme="dark"]) .ss-tbl tr:not(:last-child) th { border-bottom: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) .ss-tbl th { background: var(--card-bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .ss-tbl tr:hover td, :where(html[data-ao-theme="dark"]) .ss-tbl tr:hover th { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .ss-tbl tr:hover td, :where(html[data-ao-theme="dark"]) .ss-tbl tr:hover th { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .ss-tbl .ss-hl th { background: var(--primary-light); color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .ss-tbl .ss-hl td { background: var(--d-soft); }
@@ -691,7 +689,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-tbl .ss-total-final th { color: #FFFFFF; background: var(--d-accent-hover); }
 :where(html[data-ao-theme="dark"]) .ss-tbl .ss-total-final td { background: var(--d-accent-hover); }
 :where(html[data-ao-theme="dark"]) .ss-cmp.ss-total-yellow { color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .ss-memo { border: none; color: var(--text-mid); outline: none; background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) .ss-memo { border: none; color: var(--text-mid); outline: none; background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .ss-memo:focus { background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) .ss-btn { border: none; }
 :where(html[data-ao-theme="dark"]) .ss-bn { color: #FFFFFF; background: var(--d-accent-fill); }
@@ -717,9 +715,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ss-mo { background: rgba(117, 144, 200, 0.56); }
 :where(html[data-ao-theme="dark"]) .ss-mbox { background: var(--card-bg); box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) .ss-mh { color: #FFFFFF; background: var(--d-accent-fill); }
-:where(html[data-ao-theme="dark"]) .ss-mf { border-top: 1px solid var(--d-line); }
+:where(html[data-ao-theme="dark"]) .ss-mf { border-top: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .ss-flbl { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .ss-finp { border: 1px solid var(--d-line); color: var(--text-dark); outline: none; }
+:where(html[data-ao-theme="dark"]) .ss-finp { border: 1px solid var(--card-border); color: var(--text-dark); outline: none; }
 :where(html[data-ao-theme="dark"]) .ss-finp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
 :where(html[data-ao-theme="dark"]) .ss-toast { color: #FFFFFF; box-shadow: var(--shadow-md); background: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ss-empty { color: var(--text-mid); }
@@ -727,8 +725,8 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .card-bank-filter { background: rgba(76, 148, 230, 0.14); }
 :where(html[data-ao-theme="dark"]) .card-bank-filter label { color: #74B8FB; }
 :where(html[data-ao-theme="dark"]) .card-bank-readonly-badge { background: rgba(235, 202, 71, 0.2); color: #F19D6A; }
-:where(html[data-ao-theme="dark"]) .card-category-summary { background: var(--d-soft); color: #A4AFC1; }
-:where(html[data-ao-theme="dark"]) .card-category-badge { background: var(--d-soft); color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .card-category-summary { background: var(--bg); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .card-category-badge { background: var(--bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-거래처정산, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-거래처정산 { background: rgba(106, 76, 230, 0.14); color: #BEA0EE; }
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-복리후생비, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-복리후생비 { background: rgba(230, 76, 76, 0.14); color: #F09E9E; }
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-업무차교통비, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-업무차교통비 { background: rgba(71, 141, 235, 0.2); color: #9FB2EF; }
@@ -739,7 +737,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-수선유지비, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-수선유지비 { background: rgba(230, 153, 76, 0.14); color: #F09B7F; }
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-차량유지비, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-차량유지비 { background: rgba(235, 165, 71, 0.2); color: #F6966F; }
 :where(html[data-ao-theme="dark"]) .card-category-summary.cat-교육훈련비, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-교육훈련비 { background: rgba(71, 235, 151, 0.2); color: #57F9CB; }
-:where(html[data-ao-theme="dark"]) .card-category-summary.cat-기타, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-기타 { background: var(--d-soft); color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .card-category-summary.cat-기타, :where(html[data-ao-theme="dark"]) .card-category-badge.cat-기타 { background: var(--bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .card-tx-cat-detail { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .card-tx-table th { background: rgba(85, 153, 221, 0.14); color: #74B8FB; }
 :where(html[data-ao-theme="dark"]) .card-tx-table input.card-tx-memo { border: 1px solid var(--border); }
@@ -761,31 +759,31 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 }
 :where(html[data-ao-theme="dark"]) .ao-manage-item { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-dark); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .ao-manage-item:hover { background: var(--d-soft); border-color: var(--primary); }
+    :where(html[data-ao-theme="dark"]) .ao-manage-item:hover { background: var(--bg); border-color: var(--primary); }
 }
 :where(html[data-ao-theme="dark"]) .ao-manage-item small { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .sch-brief { background: linear-gradient(90deg, rgba(76, 94, 230, 0.14), var(--d-soft)); border: 1px solid rgba(82, 98, 224, 0.4); }
-:where(html[data-ao-theme="dark"]) .sch-b-chip { background: var(--card-bg); border: 1px solid rgba(106, 117, 200, 0.4); color: #A0B3D9; box-shadow: none; }
+:where(html[data-ao-theme="dark"]) .sch-brief { background: linear-gradient(90deg, rgba(76, 94, 230, 0.14), var(--d-soft)); border: 1px solid transparent; }
+:where(html[data-ao-theme="dark"]) .sch-b-chip { background: var(--card-bg); border: 1px solid transparent; color: var(--text-dark); box-shadow: none; }
 :where(html[data-ao-theme="dark"]) .sch-b-chip b { color: #AAA6F2; }
-:where(html[data-ao-theme="dark"]) .sch-vtoggle { background: var(--d-soft); }
-:where(html[data-ao-theme="dark"]) .sch-vtoggle button { border: 0; background: transparent; color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .sch-vtoggle { background: var(--bg); }
+:where(html[data-ao-theme="dark"]) .sch-vtoggle button { border: 0; background: transparent; color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .sch-vtoggle button.on { background: var(--card-bg); color: #AAA6F2; box-shadow: var(--shadow-sm); }
-:where(html[data-ao-theme="dark"]) .calendar-table th { border: 1px solid var(--d-line); background: linear-gradient(var(--d-card), var(--d-soft)); color: var(--d-sub); }
-:where(html[data-ao-theme="dark"]) .calendar-table td { border-color: var(--d-line); }
+:where(html[data-ao-theme="dark"]) .calendar-table th { border: 1px solid var(--border); background: linear-gradient(var(--card-bg), var(--bg)); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .calendar-table td { border-color: var(--border); }
 :where(html[data-ao-theme="dark"]) .day-schedule-item.type-vacation { background: rgba(79, 227, 199, 0.14); color: #5CF5C6 !important; }
 :where(html[data-ao-theme="dark"]) .day-schedule-item.type-attendance { background: rgba(230, 162, 76, 0.14); color: #F79E5A !important; }
 :where(html[data-ao-theme="dark"]) .day-more { color: #AAA6F2; background: rgba(76, 94, 230, 0.14); }
-:where(html[data-ao-theme="dark"]) .sch-wday { border: 1px solid var(--d-line); background: var(--card-bg); }
+:where(html[data-ao-theme="dark"]) .sch-wday { border: 1px solid var(--border); background: var(--card-bg); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .sch-wday:hover { border-color: rgba(82, 98, 224, 0.4); box-shadow: var(--shadow-md); }
 }
-:where(html[data-ao-theme="dark"]) .sch-wday.today { border: 1px solid #4F46E5; background: var(--d-card); box-shadow: 0 0 0 1px rgba(85, 76, 230, 0.9), var(--shadow-md); }
-:where(html[data-ao-theme="dark"]) .sch-wdate .n { color: #A0B3D9; }
-:where(html[data-ao-theme="dark"]) .sch-wdate .w { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .sch-wday.today { border: 1px solid #4F46E5; background: var(--bg); box-shadow: 0 0 0 1px rgba(85, 76, 230, 0.9), var(--shadow-md); }
+:where(html[data-ao-theme="dark"]) .sch-wdate .n { color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .sch-wdate .w { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .sch-wdate.su .n { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .sch-wdate.sa .n { color: #8AB4FA; }
 :where(html[data-ao-theme="dark"]) .sch-wday.today .sch-wdate .n, :where(html[data-ao-theme="dark"]) .sch-wday.today .sch-wdate .w { color: #AAA6F2; }
-:where(html[data-ao-theme="dark"]) .sch-wchip { background: var(--d-soft); color: #A4AFC1; }
+:where(html[data-ao-theme="dark"]) .sch-wchip { background: var(--bg); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .sch-wchip::before { background: var(--sch-c, #C7CBD4); }
 :where(html[data-ao-theme="dark"]) .sch-wchip.type-event { background: linear-gradient(90deg, rgba(150, 76, 230, 0.14), var(--d-soft)); color: #CBA1ED; }
 :where(html[data-ao-theme="dark"]) .sch-wchip.type-product { background: rgba(76, 230, 158, 0.14); color: #5CF5CA; }
@@ -793,16 +791,16 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .sch-wchip.type-vacation { background: rgba(79, 227, 199, 0.14); color: #5CF5C6; }
 :where(html[data-ao-theme="dark"]) .sch-wchip.type-attendance { background: rgba(230, 162, 76, 0.14); color: #F79E5A; }
 :where(html[data-ao-theme="dark"]) .sch-wchip.schedule-completed .schedule-text { text-decoration: line-through; color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) .sch-wempty { color: #C9CED8; }
-:where(html[data-ao-theme="dark"]) .sch-year-loading { color: var(--d-dim); }
-:where(html[data-ao-theme="dark"]) .sch-ymon { border: 1px solid var(--d-line); background: var(--card-bg); }
+:where(html[data-ao-theme="dark"]) .sch-wempty { color: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .sch-year-loading { color: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .sch-ymon { border: 1px solid var(--border); background: var(--card-bg); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .sch-ymon:hover { box-shadow: var(--shadow-md); border-color: rgba(82, 98, 224, 0.4); }
 }
 :where(html[data-ao-theme="dark"]) .sch-ymon.cur { border: 1px solid #4F46E5; box-shadow: 0 0 0 1px rgba(85, 76, 230, 0.9); }
-:where(html[data-ao-theme="dark"]) .sch-ymon h5 { color: #A0B3D9; }
+:where(html[data-ao-theme="dark"]) .sch-ymon h5 { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .sch-ymon.cur h5 { color: #AAA6F2; }
-:where(html[data-ao-theme="dark"]) .sch-ymon h5 span { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .sch-ymon h5 span { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .sch-yd { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .sch-yd.td { color: #FFFFFF; background: #4338CA; }
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-event { background: #9333EA; }
@@ -810,10 +808,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-duty { background: #4338CA; }
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-vacation { background: #0CA678; }
 :where(html[data-ao-theme="dark"]) .sch-yd i.dt-attendance { background: #E8590C; }
-:where(html[data-ao-theme="dark"]) .sch-yd i.dt-normal { background: #4A5278; }
-:where(html[data-ao-theme="dark"]) .btn-outline, :where(html[data-ao-theme="dark"]) .btn-secondary { background: var(--card-bg); color: #A0B3D9; border: 1px solid var(--d-line); box-shadow: var(--shadow-sm); }
+:where(html[data-ao-theme="dark"]) .sch-yd i.dt-normal { background: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .btn-outline, :where(html[data-ao-theme="dark"]) .btn-secondary { background: var(--card-bg); color: var(--text-dark); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .btn-outline:hover, :where(html[data-ao-theme="dark"]) .btn-secondary:hover { border-color: #4F46E5; color: #AAA6F2; background: var(--d-card); }
+    :where(html[data-ao-theme="dark"]) .btn-outline:hover, :where(html[data-ao-theme="dark"]) .btn-secondary:hover { border-color: #4F46E5; color: #AAA6F2; background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .status-pending { background: rgba(230, 191, 76, 0.14); color: #F89963; border: none; }
 :where(html[data-ao-theme="dark"]) .status-pending::before { background: #F59E0B; }
@@ -821,74 +819,78 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .status-approved::before { background: #12B76A; }
 :where(html[data-ao-theme="dark"]) .status-rejected { background: var(--d-soft); color: #F19A93; border: none; }
 :where(html[data-ao-theme="dark"]) .status-rejected::before { background: #F04438; }
-:where(html[data-ao-theme="dark"]) .status-cancelled { background: var(--d-soft); color: #A4B0C1; border: none; }
+:where(html[data-ao-theme="dark"]) .status-cancelled { background: var(--bg); color: var(--text-mid); border: none; }
 :where(html[data-ao-theme="dark"]) .status-cancelled::before { background: #98A2B3; }
 :where(html[data-ao-theme="dark"]) .pill-ok { background: rgba(76, 230, 139, 0.14); color: #5AF7B5; }
-:where(html[data-ao-theme="dark"]) .pill-off { background: var(--d-soft); color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .pill-off { background: var(--bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .pill-wait { background: rgba(230, 191, 76, 0.14); color: #F89963; }
 :where(html[data-ao-theme="dark"]) .pill-ch-talk { background: rgba(102, 204, 147, 0.14); color: #56FBAE; }
 :where(html[data-ao-theme="dark"]) .pill-ch-kakao { background: rgba(235, 210, 71, 0.2); color: #FBD856; }
 :where(html[data-ao-theme="dark"]) .pill-ch-mall { background: var(--primary-light, #EEF0FF); color: var(--primary, #4F46E5); }
 :where(html[data-ao-theme="dark"]) .pill-ch-biz { background: rgba(116, 190, 180, 0.2); color: #61EFDA; }
-:where(html[data-ao-theme="dark"]) .data-table td.cell-dt { color: #A4B0C1; }
-:where(html[data-ao-theme="dark"]) .empty-row td { color: var(--d-dim) !important; }
-:where(html[data-ao-theme="dark"]) .noti-empty { color: var(--d-dim); }
-:where(html[data-ao-theme="dark"]) .skel-line { background: linear-gradient(90deg, var(--d-soft) 25%, var(--d-soft) 45%, var(--d-soft) 65%); background-size: 300% 100%; }
+:where(html[data-ao-theme="dark"]) .data-table td.cell-dt { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .empty-row td { color: var(--text-light) !important; }
+:where(html[data-ao-theme="dark"]) .noti-empty { color: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .skel-line { background: linear-gradient(90deg, var(--bg-soft) 25%, var(--bg) 45%, var(--bg-soft) 65%); background-size: 300% 100%; }
 :where(html[data-ao-theme="dark"]) .stat-card.expected { background: linear-gradient(135deg, #4338CA, #4F46E5); border: none; box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) .stat-card.expected .stat-label { color: #E1E3FE; }
 :where(html[data-ao-theme="dark"]) .stat-card.expected .stat-value { color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .stat-card.expected .stat-sub { color: #E6E8FF; }
-:where(html[data-ao-theme="dark"]) .dstep { color: var(--d-sub); }
-:where(html[data-ao-theme="dark"]) .dstep i { background: var(--d-soft); color: var(--d-dim); }
-:where(html[data-ao-theme="dark"]) .dstep.done { color: #A0B3D9; }
+:where(html[data-ao-theme="dark"]) .dstep { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .dstep i { background: var(--bg); color: var(--text-light); }
+:where(html[data-ao-theme="dark"]) .dstep.done { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .dstep.done i { background: #4338CA; color: #FFFFFF; }
 :where(html[data-ao-theme="dark"]) .dstep.rejected { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .dstep.rejected i { background: #F04438; color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) .dline { background: #242A47; }
+:where(html[data-ao-theme="dark"]) .dline { background: var(--border); }
 :where(html[data-ao-theme="dark"]) .dline.done { background: #4338CA; }
-:where(html[data-ao-theme="dark"]) .bx-bar { background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) .bx-bar { background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .bx-seg.c { background: #F04438; }
 :where(html[data-ao-theme="dark"]) .bx-seg.d { background: #12B76A; }
 :where(html[data-ao-theme="dark"]) .bx-seg.h { background: #F59E0B; }
-:where(html[data-ao-theme="dark"]) .bx-legend { color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) .bx-legend { color: var(--text-light); }
 :where(html[data-ao-theme="dark"]) .bx-dot.c { background: #F04438; }
 :where(html[data-ao-theme="dark"]) .bx-dot.d { background: #12B76A; }
 :where(html[data-ao-theme="dark"]) .bx-dot.h { background: #F59E0B; }
-:where(html[data-ao-theme="dark"]) .cs-card-content { background: rgba(76, 94, 230, 0.14); color: #A0B3D9; }
-:where(html[data-ao-theme="dark"]) input.ui-switch { background: #242A47; outline: none; border: none; }
+:where(html[data-ao-theme="dark"]) .cs-card-content { background: rgba(76, 94, 230, 0.14); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) input.ui-switch { background: var(--card-border); outline: none; border: none; }
 :where(html[data-ao-theme="dark"]) input.ui-switch::after { background: var(--d-card); box-shadow: var(--shadow-sm); }
 :where(html[data-ao-theme="dark"]) input.ui-switch:checked { background: #12B76A; }
 :where(html[data-ao-theme="dark"]) input.ui-switch:focus-visible { box-shadow: 0 0 0 3px rgba(85, 76, 230, 0.23); }
 :where(html[data-ao-theme="dark"]) .inq-subtab-bar { background: transparent; box-shadow: none; }
-:where(html[data-ao-theme="dark"]) .inq-subtab-bar .settlement-tab { border: 1px solid var(--d-line); background: var(--card-bg); color: var(--d-sub); box-shadow: var(--shadow-sm); }
+:where(html[data-ao-theme="dark"]) .inq-subtab-bar .settlement-tab { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-mid); box-shadow: var(--shadow-sm); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .inq-subtab-bar .settlement-tab:hover { color: var(--primary); border-color: var(--primary); background: var(--d-card); }
+    :where(html[data-ao-theme="dark"]) .inq-subtab-bar .settlement-tab:hover { color: var(--primary); border-color: var(--primary); background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .inq-subtab-bar .settlement-tab.active { background: var(--primary-light, #EEF0FF); color: var(--primary); border: 1px solid var(--primary); box-shadow: 0 0 0 1px var(--primary), 0 1px 3px rgba(85, 76, 230, 0.26); }
+@media (max-width: 768px) {
+    :where(html[data-ao-theme="dark"]) #settlement-list td:last-child, :where(html[data-ao-theme="dark"]) #user-list td:last-child, :where(html[data-ao-theme="dark"]) #weekly-settlement-list tr:not(.empty-row) td:last-child { background: var(--card-bg); box-shadow: inset 1px 0 0 var(--border); }
+    :where(html[data-ao-theme="dark"]) .data-table:has(#settlement-list) thead th:last-child, :where(html[data-ao-theme="dark"]) .data-table:has(#user-list) thead th:last-child, :where(html[data-ao-theme="dark"]) .data-table:has(#weekly-settlement-list) thead th:last-child { box-shadow: inset 1px 0 0 var(--border); }
+}
 :where(html[data-ao-theme="dark"]) .btn-mod-request { color: #F09B7F; border-color: #F0A44C; }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .btn-mod-request:hover { background: #9A3412; border-color: #EB7851; color: #FFFFFF; }
 }
 :where(html[data-ao-theme="dark"]) .data-table > tbody:empty::after { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ps-tabs { border-bottom: 2px solid var(--border); }
-:where(html[data-ao-theme="dark"]) .ps-tab { border: 0; border-bottom: 3px solid transparent; background: none; color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-tab { border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-on-page); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .ps-tab:hover { color: var(--text-dark); }
 }
 :where(html[data-ao-theme="dark"]) .ps-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 :where(html[data-ao-theme="dark"]) .ps-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 :where(html[data-ao-theme="dark"]) .ps-card h2 small { background: rgba(76, 94, 230, 0.14); color: #ACA8E5; }
-:where(html[data-ao-theme="dark"]) .ps-note { color: var(--d-sub); }
-:where(html[data-ao-theme="dark"]) .ps-empty { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-note { color: var(--text-on-page); }
+:where(html[data-ao-theme="dark"]) .ps-empty { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-row { border: 1px solid var(--border); background: var(--card-bg); }
 :where(html[data-ao-theme="dark"]) .ps-row.new { border-color: rgba(82, 92, 224, 0.4); background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .ps-row-main b { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .ps-row-sub { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-row-sub { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-badge { background: rgba(76, 94, 230, 0.14); color: #ACA8E5; }
 :where(html[data-ao-theme="dark"]) .ps-badge.seen { background: rgba(76, 230, 139, 0.14); color: #5AF7B5; }
-:where(html[data-ao-theme="dark"]) .ps-btn { border: 1px solid #3A4168; background: var(--card-bg); color: var(--text-dark); text-decoration: none; }
+:where(html[data-ao-theme="dark"]) .ps-btn { border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-dark); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .ps-btn:hover { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .ps-btn:hover { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) .ps-btn:focus-visible, :where(html[data-ao-theme="dark"]) .ps-link:focus-visible, :where(html[data-ao-theme="dark"]) .ps-x:focus-visible, :where(html[data-ao-theme="dark"]) .ps-cell:focus-visible, :where(html[data-ao-theme="dark"]) .ps-drop:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 :where(html[data-ao-theme="dark"]) .ps-btn.primary { border-color: var(--primary); background: var(--d-accent-fill); color: #FFFFFF; }
@@ -897,13 +899,13 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 }
 :where(html[data-ao-theme="dark"]) .ps-btn.danger { border-color: rgba(224, 92, 82, 0.4); color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .ps-link { border: 0; background: none; color: var(--primary); text-decoration: underline; }
-:where(html[data-ao-theme="dark"]) .ps-f { color: #A4B0C1; }
-:where(html[data-ao-theme="dark"]) .ps-in { border: 1px solid #3A4168; background: var(--d-card); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) .ps-f { color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) .ps-in { border: 1px solid var(--card-border); background: var(--d-card); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ps-in:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 :where(html[data-ao-theme="dark"]) .ps-check { color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) .ps-drop { border: 1px dashed var(--primary); background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .ps-drop b { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .ps-drop span { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-drop span { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-drop.over { border-color: var(--primary); background: rgba(76, 94, 230, 0.14); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) .ps-drop:hover { border-color: var(--primary); background: rgba(76, 94, 230, 0.14); }
@@ -912,29 +914,29 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) .ps-file[data-st="ok"] { border-color: rgba(84, 222, 139, 0.4); background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .ps-file[data-st="err"], :where(html[data-ao-theme="dark"]) .ps-file[data-st="dup"] { border-color: #FEC84B; background: var(--d-soft); }
 :where(html[data-ao-theme="dark"]) .ps-file-n { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .ps-file-msg { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-file-msg { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-file-msg[data-k="ok"] { color: #5AF7B5; }
 :where(html[data-ao-theme="dark"]) .ps-file-msg[data-k="err"], :where(html[data-ao-theme="dark"]) .ps-file-msg[data-k="dup"] { color: #F89963; }
-:where(html[data-ao-theme="dark"]) .ps-x { border: 0; background: none; color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-x { border: 0; background: none; color: var(--text-on-page); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) .ps-x:hover { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) .ps-x:hover { background: var(--bg); }
 }
-:where(html[data-ao-theme="dark"]) .ps-msg { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-msg { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-msg.err { color: #F19A93; }
 :where(html[data-ao-theme="dark"]) .ps-grid-wrap { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .ps-grid th, :where(html[data-ao-theme="dark"]) .ps-grid td { border-bottom: 1px solid var(--border); }
-:where(html[data-ao-theme="dark"]) .ps-grid thead th { background: var(--d-soft); color: #A4B0C1; }
+:where(html[data-ao-theme="dark"]) .ps-grid thead th { background: var(--bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ps-grid tbody th { background: var(--card-bg); color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) .ps-grid tbody th small { color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-grid tbody th small { color: var(--text-on-page); }
 :where(html[data-ao-theme="dark"]) .ps-grid tbody tr:last-child th, :where(html[data-ao-theme="dark"]) .ps-grid tbody tr:last-child td { border-bottom: 0; }
 :where(html[data-ao-theme="dark"]) .ps-cell { border: 1px solid #FEC84B; background: rgba(230, 191, 76, 0.14); color: #F39B72; }
 :where(html[data-ao-theme="dark"]) .ps-cell.seen { border-color: rgba(84, 222, 139, 0.4); background: rgba(76, 230, 139, 0.14); color: #5AF7B5; }
-:where(html[data-ao-theme="dark"]) .ps-cell.none { border: 0; background: none; color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) .ps-cell.none { border: 0; background: none; color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) .ps-view { background: rgba(117, 144, 200, 0.66); }
 :where(html[data-ao-theme="dark"]) .ps-view-box { background: var(--card-bg); box-shadow: var(--shadow-lg); }
 :where(html[data-ao-theme="dark"]) .ps-view-head { border-bottom: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) .ps-view-head b { color: var(--text-dark); }
-:where(html[data-ao-theme="dark"]) #ps-view-frame { border: 0; background: var(--d-soft); }
+:where(html[data-ao-theme="dark"]) #ps-view-frame { border: 0; background: var(--bg); }
 :where(html[data-ao-theme="dark"]) .cr-old summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 :where(html[data-ao-theme="dark"]) #cr-view-frame { border: 0; }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-sp { background: var(--bg, #F5F6F8); color: var(--text-mid, #667085); }
@@ -1013,7 +1015,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-memo { color: var(--text-mid, #667085); }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-kind { background: var(--bg, #F5F6F8); color: var(--text-mid, #667085); }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-pill-chk { background: var(--d-soft); color: #F19A93; }
-:where(html[data-ao-theme="dark"]) #settlement-invoice .si-pill-done { border: 1px solid #3A4168; background: transparent; color: #5AF7B5; }
+:where(html[data-ao-theme="dark"]) #settlement-invoice .si-pill-done { border: 1px solid var(--card-border); background: transparent; color: #5AF7B5; }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-table tr.si-done td { color: var(--text-mid, #667085); }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-table tr.si-done .si-tot { color: var(--text-mid, #667085); }
 :where(html[data-ao-theme="dark"]) #settlement-invoice .si-btn-q { color: var(--text-mid, #667085); }
@@ -1224,9 +1226,9 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
     :where(html[data-ao-theme="dark"]) #page-organizer #ooBtnReset:hover { border-color: var(--danger); color: var(--danger); background: var(--d-soft); }
 }
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-step { background: var(--d-accent-fill); color: #FFFFFF; }
-:where(html[data-ao-theme="dark"]) #page-organizer textarea#ooRawInput { border: 1.5px dashed var(--border); background: var(--d-card); color: var(--text-dark); }
+:where(html[data-ao-theme="dark"]) #page-organizer textarea#ooRawInput { border: 1.5px dashed var(--border); background: var(--card-bg); color: var(--text-dark); }
 :where(html[data-ao-theme="dark"]) #page-organizer textarea#ooRawInput:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); background: var(--d-card); }
-:where(html[data-ao-theme="dark"]) #page-organizer .upload-zone { border: 1.5px dashed var(--border); background: var(--d-card); }
+:where(html[data-ao-theme="dark"]) #page-organizer .upload-zone { border: 1.5px dashed var(--border); background: var(--card-bg); }
 :where(html[data-ao-theme="dark"]) #page-organizer .upload-zone.drag { border-color: var(--primary); background: var(--primary-light); }
 :where(html[data-ao-theme="dark"]) #page-organizer .upload-zone .hint { color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) #page-organizer #ooFileStatus { color: var(--primary); }
@@ -1240,10 +1242,10 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #page-organizer .set-grid input { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) #page-organizer .set-grid input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-table-scroll { border: 1px solid var(--border); }
-:where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable thead th { background: linear-gradient(var(--d-card),var(--d-soft)); color: var(--text-mid); border-bottom: 1px solid var(--border); }
+:where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable thead th { background: linear-gradient(var(--card-bg),var(--bg)); color: var(--text-mid); border-bottom: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable tbody td { border-bottom: 1px solid var(--border-soft); }
 @media (hover: hover) and (pointer: fine) {
-    :where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable tbody tr:hover { background: var(--d-soft); }
+    :where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable tbody tr:hover { background: var(--bg); }
 }
 :where(html[data-ao-theme="dark"]) #page-organizer #ooOrdersTable tbody tr:last-child td { border-bottom: none; }
 :where(html[data-ao-theme="dark"]) #page-organizer td[contenteditable] { outline: none; }
@@ -1253,7 +1255,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #page-organizer td.warnfmt { background: rgba(230, 191, 76, 0.14); box-shadow: inset 0 0 0 1px rgba(254, 223, 137, 0.9); }
 :where(html[data-ao-theme="dark"]) #page-organizer td.warnfmt::after { color: #F89963; }
 :where(html[data-ao-theme="dark"]) #page-organizer .chip::before { background: currentColor; }
-:where(html[data-ao-theme="dark"]) #page-organizer .chip.idle { background: var(--d-soft); color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) #page-organizer .chip.idle { background: var(--bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) #page-organizer .chip.idle:hover { background: var(--primary-light); color: var(--primary); }
 }
@@ -1262,7 +1264,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #page-organizer .chip.fail { background: var(--d-soft); color: var(--danger); }
 :where(html[data-ao-theme="dark"]) #page-organizer .chip.checking { background: var(--primary-light); color: var(--primary); }
 :where(html[data-ao-theme="dark"]) #page-organizer .zip { color: var(--text-light); }
-:where(html[data-ao-theme="dark"]) #page-organizer .del-btn { border: none; background: none; color: var(--d-dim); }
+:where(html[data-ao-theme="dark"]) #page-organizer .del-btn { border: none; background: none; color: var(--text-light); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) #page-organizer .del-btn:hover { color: var(--danger); background: var(--d-soft); }
 }
@@ -1274,7 +1276,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-back { background: rgba(117, 144, 200, 0.46); }
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-box { background: var(--d-card); box-shadow: var(--shadow-md); }
 :where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-sub { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-x { border: none; background: var(--d-soft); color: var(--d-sub); }
+:where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-x { border: none; background: var(--bg); color: var(--text-mid); }
 @media (hover: hover) and (pointer: fine) {
     :where(html[data-ao-theme="dark"]) #page-organizer .oo-modal-x:hover { background: var(--d-soft); color: var(--danger); }
 }
@@ -1283,7 +1285,7 @@ html[data-ao-theme="dark"] input::placeholder, html[data-ao-theme="dark"] textar
     :where(html[data-ao-theme="dark"]) #page-organizer .cand:hover { border-color: var(--primary); background: var(--primary-light); }
 }
 :where(html[data-ao-theme="dark"]) #page-organizer .cand .jibun { color: var(--text-mid); }
-:where(html[data-ao-theme="dark"]) #page-organizer .cand .zipn { background: var(--d-soft); color: var(--text-mid); }
+:where(html[data-ao-theme="dark"]) #page-organizer .cand .zipn { background: var(--bg); color: var(--text-mid); }
 :where(html[data-ao-theme="dark"]) #page-organizer .detail-edit { border: 1px solid var(--border); }
 :where(html[data-ao-theme="dark"]) #page-organizer .detail-edit:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
 :where(html[data-ao-theme="dark"]) #page-organizer .sheet-item { border: 1px solid var(--border); background: var(--d-card); }

@@ -71,7 +71,7 @@ body.fo-open .mobile-menu-btn, body.fo-open .mobile-noti-btn { visibility: hidde
 .fo-btn.primary { background: var(--f-accent); border-color: var(--f-accent); color: #fff; }
 @media (hover: hover) and (pointer: fine) { .fo-btn.primary:hover { background: var(--f-accent-dark); border-color: var(--f-accent-dark); } }
 .fo-btn.sm { min-height: 40px; padding: 0 13px; font-size: var(--fs-sm); }
-.fo-btn:disabled, .fo-btn.primary:disabled { background: #EEF0F4; border-color: #E4E7EC; color: #667085; box-shadow: none; cursor: default; transform: none; }   /* 꺼진 버튼은 회색 바탕 + 진한 회색 글자(연보라 + 흰 글자는 대비가 약했다) */
+.fo-btn:disabled, .fo-btn.primary:disabled { background: var(--bg-soft); border-color: var(--card-border); color: var(--text-mid); box-shadow: none; cursor: default; transform: none; }   /* 꺼진 버튼은 회색 바탕 + 진한 회색 글자(연보라 + 흰 글자는 대비가 약했다) */
 .fo.busy .fo-btn.primary:not(:disabled) { opacity: .7; }
 .fo-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .fo-acts.sticky { position: sticky; bottom: -24px; margin: 0 -20px -24px; padding: 12px 20px; background: var(--f-card); border-top: 1px solid var(--f-line); z-index: 2; }
@@ -292,7 +292,7 @@ html[data-ao-theme="dark"] .fo {
 }
 /* 패널 안 전환 버튼(「닫기」 왼쪽) — 에이전트 오피스 본체의 #desk-theme 와 같은 모양(둥근 40px · 폰 44px · 달/해). 새 요소라 밝은 화면에도 이 버튼만 생긴다 */
 .fo-theme { flex: none; margin: 2px 0 0 auto; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--f-line); background: #fff; color: var(--f-sub); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 160ms var(--f-ease), background-color 160ms var(--f-ease), color 160ms var(--f-ease), border-color 160ms var(--f-ease); --fo-theme-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E"); }
-@media (hover: hover) and (pointer: fine) { .fo-theme:hover { background: var(--f-soft); color: var(--f-ink); border-color: #DEE0E7; } }
+@media (hover: hover) and (pointer: fine) { .fo-theme:hover { background: var(--f-soft); color: var(--f-ink); border-color: var(--card-border); } }
 .fo-theme:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 2px; }
 /* 아이콘(달 · 야간이면 해)은 본체 버튼과 같은 그림을 CSS 로 그린다 — 버튼 안에 svg 를 직접 넣으면 옆 「닫기」 글자의 가장자리 처리가 달라져(실측) 밝은 화면이 픽셀 단위로 바뀐다 */
 .fo-theme::before { content: ''; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--fo-theme-icon) center / contain no-repeat; mask: var(--fo-theme-icon) center / contain no-repeat; }
@@ -412,7 +412,7 @@ html[data-ao-theme="dark"] #fo-rejudge.stale { background: #3A2E12; color: #FBBF
 .fo-hl { background: #FFF3A3; color: #101828; font-weight: 700; padding: 1px 4px; border-radius: var(--r-sm); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .fo-line.fo-ai-did span { color: #4F46E5; font-weight: 700; }
 .fo-line.fo-ai-did p { color: var(--primary-ink); font-weight: 700; }
-.fo-card[data-ai-done] { border-color: var(--primary-line); background: #FAFAFF; }
+.fo-card[data-ai-done] { border-color: var(--primary-line); background: var(--bg); }
 .fo-kind.ai { border-color: var(--primary-line); color: #4F46E5; }
 /* ⑤ 메모 재확인 = 빨강 */
 .fo-card[data-recheck][data-state="open"] { border: 2px solid #F04438; background: #FFF5F4; }
@@ -436,7 +436,7 @@ html[data-ao-theme="dark"] #fo-rejudge.stale { background: #3A2E12; color: #FBBF
 .fo-info li:has(.fo-igo) { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .fo-info li:has(.fo-igo):hover { background: var(--f-soft); } }
 .fo-itext { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
-.fo-ibadge { flex: none; padding: 2px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; background: #F2F4F7; color: #475467; }
+.fo-ibadge { flex: none; padding: 2px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; background: var(--bg); color: var(--text-mid); }
 .fo-ibadge[data-k="memo"] { background: #EEF0FF; color: #4F46E5; }
 .fo-ibadge[data-k="size"] { background: #E7F8EF; color: var(--success-ink); }
 .fo-ibadge[data-k="warn"] { background: #FEF0C7; color: #93370D; }
@@ -708,7 +708,7 @@ html[data-ao-theme="dark"] .fo-info li[data-info-src="memo"] { background: color
     .fo-boxskip { min-height: 44px; }
 }
 /* #673 「직접 고치기」 머리의 작은 글 — 인디고 옅은 바탕 위 대비 4.39 → 5.3(주간만 · 야간은 토큰 그대로) */
-html:not([data-ao-theme="dark"]) .fo-fix > summary small { color: #586174; }
+html:not([data-ao-theme="dark"]) .fo-fix > summary small { color: var(--text-on-page); }
 /* #838-2 자동 송장 등록(최종발주 맨 아래 새 묶음 · final-order.js 끝의 별도 IIFE) — 기존 .fo 토큰·버튼·카드를 그대로 쓰고 새 조각만 */
 .fo-ia.busy .fo-btn.primary:not(:disabled) { opacity: .7; }
 .fo-ia-drop { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 14px 16px; border: 1px dashed var(--f-card-line); border-radius: var(--r-lg); background: var(--f-soft); transition: border-color 160ms var(--f-ease), background-color 160ms var(--f-ease); }
@@ -813,7 +813,7 @@ html[data-ao-theme="dark"] .fo-iam-list li[data-k="unknown"] { border-color: var
 /* #861 메모 칸 위 [메모함 적용하기] = 주 단추 색(옆 [메모함 수정하기]는 보조) */
 .fo-om-link.fo-om-apply { background: var(--f-accent); border-color: var(--f-accent); color: #fff; }
 @media (hover: hover) and (pointer: fine) { .fo-om-link.fo-om-apply:hover { background: var(--f-accent-dark); border-color: var(--f-accent-dark); } }
-.fo-om-link.fo-om-apply:disabled { background: #EEF0F4; border-color: #E4E7EC; color: #667085; cursor: default; }
+.fo-om-link.fo-om-apply:disabled { background: var(--bg-soft); border-color: var(--card-border); color: var(--text-mid); cursor: default; }
 html[data-ao-theme="dark"] .fo-om-link.fo-om-apply { background: var(--fd-fill); border-color: var(--fd-fill); color: #fff; }
 @media (hover: hover) and (pointer: fine) { html[data-ao-theme="dark"] .fo-om-link.fo-om-apply:hover { background: var(--f-accent-dark); border-color: var(--f-accent-dark); } }
 html[data-ao-theme="dark"] .fo-om-link.fo-om-apply:disabled { background: #1A1F36; border-color: var(--f-line); color: var(--fd-dim); }

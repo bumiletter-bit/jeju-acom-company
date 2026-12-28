@@ -406,7 +406,7 @@ html[data-ao-theme="dark"] .om-pill.k-bdchk { background: #4A3A12; color: #FBBF4
 .om-lk .om-lk-fix { display: flex; margin-top: 8px; color: var(--d-ink); font-weight: 700; }
 .om-lk .om-lk-fix small { font-weight: 600; opacity: .75; }
 /* #868 막힌 저장 = 회색·흐림(글은 읽히게) · 풀리면 원래 색 */
-.om-btn.primary.om-blocked{ background: #E4E7EC; border-color: #D0D5DD; color: #475467; cursor: not-allowed; transform: none; box-shadow: none; }@media (hover: hover) and (pointer: fine) {  .om-btn.primary.om-blocked:hover { background: #E4E7EC; border-color: #D0D5DD; color: #475467; cursor: not-allowed; transform: none; box-shadow: none; } }
+.om-btn.primary.om-blocked{ background: var(--bg-soft); border-color: var(--card-border); color: var(--text-on-page); cursor: not-allowed; transform: none; box-shadow: none; }@media (hover: hover) and (pointer: fine) {  .om-btn.primary.om-blocked:hover { background: var(--bg-soft); border-color: var(--card-border); color: var(--text-on-page); cursor: not-allowed; transform: none; box-shadow: none; } }
 .om-btn.primary.om-blocked small { opacity: 1; }
 html[data-ao-theme="dark"] .om-btn.primary.om-blocked{ background: #2A3142; border-color: #39415A; color: #AEB6C6; }@media (hover: hover) and (pointer: fine) {  html[data-ao-theme="dark"] .om-btn.primary.om-blocked:hover { background: #2A3142; border-color: #39415A; color: #AEB6C6; } }
 /* #874 입력삭제 번호 ↔ 현금(「!」) 줄 짝짓기 묻기(카드 안 · 누를 때만 짝) */

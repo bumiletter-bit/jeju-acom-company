@@ -436,7 +436,9 @@
     // ── 송장 변환 탭 ─────────────────────────────────────────────────────────────
     const C = makeCtx({ ln: 'ln-all', save: 'save-all', res: 'res-all', review: 'review', preview: 'preview', stats: 'stats', ship: 'ship-date', shipNote: 'ship-note', filter: 'review-filter' }, true);
     const days = ch => Math.min(Math.max(parseInt($('days-' + ch).value) || 20, 1), 180);
-    const setMsg = (ch, html) => { $('msg-' + ch).innerHTML = html; };
+    const SFX_OFF = /[?&]fo=1(&|$)/.test(location.search);   // 최종발주가 숨겨 쓰는 창(?fo=1)에서는 안 울림 = 그쪽은 최종발주가 끝에 한 번만
+    const sfx = k => { if (SFX_OFF) return; try { const f = window.parent && window.parent.akmSfxLine; if (typeof f === 'function') f(k); } catch (_) { /* 따로 연 창·소리 안 됨 = 조용히 */ } };   // #1553-C 본체(app.js) 효과음을 빌려 씀 · 끝 결과에만
+    const setMsg = (ch, html, quiet) => { $('msg-' + ch).innerHTML = html; if (quiet) return; if (/^✓/.test(html)) sfx('ok'); else if (/^⚠/.test(html)) sfx('error'); };   /* 불러옴·읽음 = ok · 실패 = error · 그 밖 안내·지움은 안 울림 */
     const markArea = (ch, label) => { $('area-' + ch).classList.add('has-file'); $('fname-' + ch).textContent = label; };
     async function refreshC(resetCh) { if (resetCh) C.merged = C.merged.filter(e => e.ch !== resetCh); rebuild(C); await parseMemos(C); readLines(C); applyLines(C); C.reviewFilterKeys = null; render(C); renderResults(C); $('btn-download').disabled = !C.merged.length; }
     // 진행률 표시 — 본 화면 aoProgressBarTicker와 같은 모양(구버전에 있던 것 · #452-s 이식). 네이버 40일 = 40회+ 호출이라 40초 넘게 걸림
@@ -490,7 +492,7 @@
             C.coupang = keep; rebuild(C); readLines(C); applyLines(C, false); render(C);
             setMsg('coupang', `변환 직전 재확인: 쿠팡 취소 요청 <b>${removed}건</b>을 자동 제외했습니다.`);
             return removed;
-        } catch (e) { setMsg('coupang', `⚠ 쿠팡 취소 재확인 실패(${aoEsc(String(e.message || e))}) — 변환은 진행합니다. Wing에서 취소 여부를 확인해주세요.`); return 0; }
+        } catch (e) { setMsg('coupang', `⚠ 쿠팡 취소 재확인 실패(${aoEsc(String(e.message || e))}) — 변환은 진행합니다. Wing에서 취소 여부를 확인해주세요.`, true); return 0; }   /* 조용히 = 변환은 이어지고 끝 소리는 내려받기 결과가 냄 */
     }
     async function loadFile(ch, file) {
         $('area-' + ch).classList.add('decrypting');
@@ -659,7 +661,7 @@
         $('btn-cafe24').addEventListener('click', () => loadOther('cafe24').catch(e => setMsg('cafe24', '⚠ ' + aoEsc(e.message))));
         $('btn-coupang').addEventListener('click', () => loadOther('coupang').catch(e => setMsg('coupang', '⚠ ' + aoEsc(e.message))));
         $('btn-reset').addEventListener('click', () => { if (!C.merged.length && !$('ln-all').value.trim()) return resetC(); if (confirm('불러온 주문과 저장한 줄을 전부 지웁니다. 초기화할까요?')) resetC(); });   // 실수 방지 확인창(#452-v)
-        $('btn-download').addEventListener('click', async () => { const b = $('btn-download'); b.disabled = true; try { await download(); } catch (e) { $('msg-dl').textContent = '⚠ ' + e.message; } finally { b.disabled = !C.merged.length; } });
+        $('btn-download').addEventListener('click', async () => { const b = $('btn-download'); b.disabled = true; try { if (await download()) sfx('ok'); } catch (e) { $('msg-dl').textContent = '⚠ ' + e.message; sfx('error'); } finally { b.disabled = !C.merged.length; } });
         $('save-all').addEventListener('click', () => saveLines(C));
         $('qsave-all').addEventListener('click', () => saveLines(Q));
         $('ship-date').addEventListener('click', () => ShipCal.open(C));

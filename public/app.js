@@ -1158,6 +1158,15 @@ function akmSfx(msg, type, force) {
     else if (kind === 'sms') { akmSfxTone(c, t, 620, 1240, 0.16, V.smsVol); }   /* 위로 휙 = 보냄 */
     else { akmSfxTone(c, t, 392, 370, 0.1, V.errVol, 'square'); akmSfxTone(c, t + 0.11, 262, 233, 0.22, V.errVol, 'square'); }   /* 내려가는 각진 두 음 = 오류(earshot 「오류 경고음」 z +2.9) */
 }
+/* #1553-C 자기 안내 줄 화면(최종발주·발주 메모함·송장변환 v2)의 「끝 결과」용 = 알림 글이 아니라 종류(ok·error·sms)로 부름 · 같은 소리는 1.5초 안에 다시 안 울림
+   오래 걸리는 일(짝 맞추기 수십 초)의 끝에도 울리게 손짓 8초 제한은 안 봄 · 진행 중 안내·건수 갱신에서는 부르지 않는다(부르는 쪽 몫) */
+function akmSfxLine(kind) {
+    if (kind !== 'ok' && kind !== 'error' && kind !== 'sms') return;
+    const now = Date.now(), L = AKM_SFX.line;
+    if (L && L.k === kind && now - L.t < 1500) return;
+    AKM_SFX.line = { k: kind, t: now };
+    akmSfx(kind === 'error' ? '오류' : kind === 'sms' ? '문자를 보냈어요' : '저장했어요', kind === 'error' ? 'error' : undefined, true);
+}
 function akmSfxInit() {
     [['sound', 'myinfo-sfx-sound'], ['vibe', 'myinfo-sfx-vibe']].forEach(([k, id]) => {
         const el = document.getElementById(id); if (!el || el.dataset.akmSfx) return;

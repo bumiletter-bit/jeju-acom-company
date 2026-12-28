@@ -13,6 +13,7 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const p2 = n => String(n).padStart(2, '0');
     const toast = (m, ms) => { if (typeof window.showToast === 'function') window.showToast(m, '', ms); };
+    const sfx = k => { try { if (typeof window.akmSfxLine === 'function') window.akmSfxLine(k); } catch (_) { /* 소리가 안 돼도 화면은 그대로 */ } };
     const phoneW = () => window.matchMedia('(max-width: 720px)').matches;
     const kstNow = () => new Date(Date.now() + 9 * 3600e3);
     const todayStr = () => kstNow().toISOString().slice(0, 10);
@@ -722,7 +723,7 @@
         tagsFromText(); xLayout();
         $('om-in').classList.toggle('filled', has);
     }
-    function inNote(t, k) { const n = $('om-in-note'); if (!n) return; n.textContent = t || '입력하면 내용을 확인하고 [저장]해요 · 저장한 줄은 다음 최종발주에 저절로 들어가요.'; n.dataset.k = k || ''; }
+    function inNote(t, k) { const n = $('om-in-note'); if (!n) return; n.textContent = t || '입력하면 내용을 확인하고 [저장]해요 · 저장한 줄은 다음 최종발주에 저절로 들어가요.'; n.dataset.k = k || ''; if (k === 'err') sfx('error'); else if (k === 'ok' && /저장했어요|고쳤어요/.test(t || '')) sfx('ok'); }   /* #1553-C 끝 결과(저장·고침·오류)에만 · 안내·읽는 중은 안 울림 */
     async function runPreview(src) {
         if (OM.busy) return;
         if (!src) { OM.telComp = false; telLeave($('om-raw'), true); }   // #857 [입력하기] = 친 줄 번호 정리 먼저

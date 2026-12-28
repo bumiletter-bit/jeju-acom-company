@@ -19,6 +19,7 @@
     const digitsOf = v => String(v == null ? '' : v).replace(/\D/g, '');
     const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i;
     const toast = (m, ms) => { if (typeof window.showToast === 'function') window.showToast(m, undefined, ms); };
+    const sfx = k => { try { if (typeof window.akmSfxLine === 'function') window.akmSfxLine(k); } catch (_) { /* 소리가 안 돼도 화면은 그대로 */ } };   // #1553-C 끝 결과(파일 완성·오류)에만
     const fixFold = () => st.fixFold || (st.fixFold = new Set());   // #615: [적용]으로 접은 「직접 고치기」(카드 id) — 사람이 다시 펼치거나 [되돌리기]를 누르면 뺀다
 
     const st = {
@@ -266,7 +267,7 @@
     function showError(err) {
         const m = sessionLost() ? '로그인이 풀렸어요. 새로고침해서 다시 로그인한 뒤 처음부터 해 주세요.' : (err && err.message ? err.message : String(err));
         const where = st.phase === 'review' || st.phase === 'result' ? $('fo-make-msg') : $('fo-in-msg');
-        where.textContent = '⚠ ' + m; where.classList.add('err');
+        where.textContent = '⚠ ' + m; where.classList.add('err'); sfx('error');
     }
     const clearMsg = () => ['fo-in-msg', 'fo-make-msg'].forEach(id => { $(id).textContent = ''; $(id).classList.remove('err'); });
     // 주문을 불러온 뒤 메모·현금파일·기준 발송일을 바꾸면 판정이 낡는다 → [다시 판정] 전에는 파일을 못 만든다
@@ -2483,7 +2484,7 @@
             // #939 서버에도(자동 송장을 다른 PC 에서 해도 읽게 · 그날 것 통째 교체) · 실패·옛 서버 = 이 브라우저 값으로 종전대로 · 브라우저 저장 뒤(api 없는 화면에서 저장까지 건너뛰지 않게)
             if (typeof window.api === 'function') window.api('/api/agent-office/final-order/marks', 'POST', { date: S().shipDate, indiv: mkI, hold: mkH }).catch(() => {});
         } catch (e) { /* 저장 못 하면 = 종전대로(서버가 남은 박스 수로 가름) */ }
-        st.out = out; st.files = files; st.colorOf = colorOf; st.phase = 'result'; omMarkShip();
+        st.out = out; st.files = files; st.colorOf = colorOf; st.phase = 'result'; omMarkShip(); sfx('ok');
         try { st.exLast = exSummary(out); const xk = exOrderKeys(out); st.exLast.forEach(P => { P.keys = xk[P.partner] || []; }); exSave(st.exLast, s.shipDate); } catch (e) { st.exLast = []; /* 저장 못 해도 파일은 만들어짐 */ }
         renderResult(D().getElementById('msg-coupang').textContent || '');
         sendLog();   // #525: 전체 지시에 남길 정리 기록 1건(다시 만들면 같은 기록을 고쳐 씀) — 실패해도 파일 만들기는 성공
@@ -3516,7 +3517,8 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         sync();
     }
     const readB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error(f.name + ' 파일을 읽지 못했어요')); r.readAsDataURL(f); });
-    function say(t, err) { const m = $('fo-ia-msg'); m.textContent = t ? (err ? '⚠ ' : '') + t : ''; m.classList.toggle('err', !!err); }
+    const sfx = k => { try { if (typeof window.akmSfxLine === 'function') window.akmSfxLine(k); } catch (_) { /* 소리가 안 돼도 화면은 그대로 */ } };   // #1553-C 끝 결과(짝 맞추기 끝·채널 전송 끝·오류)에만 · 진행 초 안내는 안 울림
+    function say(t, err) { const m = $('fo-ia-msg'); m.textContent = t ? (err ? '⚠ ' : '') + t : ''; m.classList.toggle('err', !!err); if (t && err) sfx('error'); }
     function sync() {
         $('fo-ia-match').disabled = ia.busy || !ia.files.length;
         $('fo-ia-pick').disabled = ia.busy;
@@ -3539,7 +3541,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             const pickedDate = /^\d{4}-\d{2}-\d{2}$/.test(($('fo-ia-date') || {}).value || '') ? $('fo-ia-date').value : '';   // #1186 사람이 고른 발송일(자동이면 안 보냄 = 서버가 파일 이름·오늘)
             const r = await call('match', Object.assign({ files }, indiv ? { indiv } : {}, pickedDate ? { ship_date: pickedDate } : {}));
             if (!r || !r.ok) throw new Error((r && r.error) || '짝 맞추기 결과를 받지 못했어요');
-            ia.res = r; seedSuggest(); say(''); render(); showSec();
+            ia.res = r; seedSuggest(); say(''); render(); showSec(); sfx('ok');
         } catch (err) { say(err && err.message ? err.message : String(err), true); showOut($('fo-ia-msg')); }
         finally { clearInterval(tick); ia.busy = false; sync(); }
     }
@@ -3649,7 +3651,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             const r = await call('register', { run_id: ia.res.run_id, picks: picksNow(), skip: [], dry: true });
             if (!r || !r.ok) throw new Error((r && r.error) || '등록 결과를 받지 못했어요');
             ia.reg = r; m.textContent = ''; drawResult();
-        } catch (err) { m.textContent = '⚠ ' + (err && err.message ? err.message : String(err)); m.classList.add('err'); }
+        } catch (err) { m.textContent = '⚠ ' + (err && err.message ? err.message : String(err)); m.classList.add('err'); sfx('error'); }
         finally { ia.busy = false; sync(); }
     }
     async function send() {
@@ -3659,7 +3661,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
         try {
             const r = await call('register', { run_id: ia.res.run_id, picks: picksNow(), skip: [], dry: false });
             if (!r || !r.ok) throw Object.assign(new Error((r && r.error) || '결과를 받지 못했어요'), { status: 0 });
-            ia.reg = r; m.textContent = ''; drawResult(); openModal();
+            ia.reg = r; m.textContent = ''; drawResult(); openModal(); sfx('ok');
         } catch (err) {
             const st = err && err.status, b = (err && err.body) || {};
             if (st === 409 && b.dry === true && b.send_enabled === false) { ia.sent = false; ia.reg = Object.assign({}, ia.reg, b, { ok: true }); drawResult(); say2('전송이 꺼져 있어요 — 준비만 저장했어요(총괄이 켜면 다시 보낼 수 있어요)'); }
@@ -3668,7 +3670,7 @@ if (p.boxes && boxesOf(e)) add('박스별 꼬리', `${who} → ${boxText(p.boxes
             else say2('응답을 못 받았어요 — 보낸 줄이 있을 수 있으니 채널 화면을 먼저 확인해 주세요(다시 누르지 마세요)');
         } finally { ia.busy = false; sync(); }
     }
-    function say2(t) { const m = $('fo-ia-send-msg'); if (!m) return; m.textContent = '⚠ ' + t; m.classList.add('err'); }
+    function say2(t) { const m = $('fo-ia-send-msg'); if (!m) return; m.textContent = '⚠ ' + t; m.classList.add('err'); sfx('error'); }
     // 실패·수기 줄(화면에서 만들 때) = 등록 결과에서 준비·보냄·이미 등록·뺌이 아닌 줄 + 수기로 둔 줄(#961 주문에 안 붙은 운송장은 따로 = unmatchedRows)
     function failRows() {
         const r = ia.res, g = ia.reg, byId = new Map(((r && r.rows) || []).map(x => [x.id, x])), out = [], seen = new Set();
