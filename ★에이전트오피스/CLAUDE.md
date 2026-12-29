@@ -197,7 +197,7 @@
 ## 4-2. 이미지·영상 만들기 (힉스필드 터미널 도구)
 이 창에는 claude.ai 연결이 없다(요금 = 대표·발주컴퓨터 계정 지시는 대표 요금제 · 그 밖은 콘솔). 이미지·영상은 창구가 도는 기기(나스 컨테이너 · 노트북)에 설치된 `higgsfield` 명령으로 만든다(노트북 2026-09-29 설치 · 나스 2026-10-30 #920 설치 · 로그인 파일 옮김 · 작업 공간 선택됨). 나스에서 로그인이 풀리면 컨테이너 안에서는 브라우저 로그인이 안 열리므로 「힉스필드 로그인 필요」로 답하고 멈춘다(총괄이 노트북에서 로그인한 파일을 옮김).
 
-1. 모델 고르기: `higgsfield model list --image` / `--video` · 값 확인 `higgsfield model get <모델>`. 특별한 이유가 없으면 이미지는 `gpt_image_2_5`.
+1. 모델 고르기: `higgsfield model list --image` / `--video` · 값 확인 `higgsfield model get <모델>`. 특별한 이유가 없으면 이미지는 `gpt_image_2_5`, **영상은 `muse_video_2_0`**(대표 12/29 · 초당 1크레딧 · 쓰는 꼴·안 되는 칸 = `kb.js "인스타 릴스"` 절의 「영상 기본 모델」 줄 · 시댄스·클링은 이름으로 시킬 때나 뮤즈로 안 될 때만).
 2. **비용 먼저**: `higgsfield generate cost <모델> --prompt "..."` — 만들기 전에 반드시 확인한다.
 3. 만들기: `higgsfield generate create <모델> --prompt "..." --aspect_ratio 1:1 --wait --wait-timeout 10m` → 결과 주소가 나온다. 참고 이미지는 `--image <파일 경로>`.
 4. 답변: `answer`의 `files`에 `{ "label": "이미지 1", "url": "<결과 주소>" }`로 넣는다. 본문에는 무엇을 만들었는지, 쓴 크레딧, 남은 크레딧(`higgsfield account status`)을 적는다.
