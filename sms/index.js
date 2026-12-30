@@ -932,6 +932,7 @@ module.exports = function mountSms(app, deps) {
     async function handleSent(ev) {   // ev = { gateway_id, digits, body, state:'sent'|'delivered'|'failed', reason, event_at, sim_number }
         const own = ev.gateway_id ? (await pool.query(`SELECT m.*, t.phone_digits FROM sms_messages m JOIN sms_threads t ON t.id = m.thread_id WHERE m.gateway_id = $1 AND m.direction = 'out' LIMIT 1`, [ev.gateway_id])).rows[0] : null;
         if (own) {
+            if (ev.state === 'failed' && own.state === 'sending' && await aligoSend(own)) return { matched: 'own', message_id: own.id, state: 'sent', via: 'aligo' };   // #1566 폰이 못 보냈다고 알려 옴 = 알리고로
             const f = ev.state === 'delivered' ? { state: 'delivered', delivered_at: ev.event_at || new Date() }
                 : ev.state === 'failed' ? { state: 'failed', fail_reason: String(ev.reason || '').slice(0, 200) }
                     : { state: 'sent', sent_at: ev.event_at || new Date() };
@@ -975,15 +976,37 @@ module.exports = function mountSms(app, deps) {
             return { status: res.status, ok: res.ok, json: j };
         } finally { clearTimeout(t); }
     }
+    // #1566(대표 12/30 「문자 앱 실패 시 알리고로 보내고 밑에 표시」 · 발단 = SMSGate 클라우드 장애) 문자 앱으로 못 나간 글은 알리고(이미 있는 문자 발신 함수 deps.sendLms · 발신번호 = 회사폰)로 같은 글을 보낸다 — 서비스가 돌아오면 손댈 것 없이 종전 길
+    //   🔴 중복 0: 줄을 먼저 집고(aligo_try) 보냄 · 「나갔는지 모름」 줄은 요청에 실린 유효 시간(ttl)이 지나 폰이 더는 안 보내게 된 뒤에만(sweepStuck ③) · 그 사이 폰의 「보냄」 신호가 오면 알리고 0
+    const GW_UNREACHED = new Set([521, 522, 523, 525, 526, 530]);   // 앞단(클라우드플레어)이 원 서버와 연결을 못 맺음
+    async function aligoSend(m) {   // m = { id, thread_id, body, phone_digits } · true = 알리고로 나감(또는 이미 다른 길로 끝남) · false = 못 보냄(부른 쪽이 「보내지 못함」 처리)
+        if (typeof deps.sendLms !== 'function' || (isTestDigits(m.phone_digits) && !deps.testMode)) return false;
+        const got = await pool.query(`UPDATE sms_messages SET fail_reason = 'aligo_try' WHERE id = $1 AND state = 'sending' AND fail_reason IS DISTINCT FROM 'aligo_try' RETURNING id`, [m.id]);   // 한 번만 집힘(두 틱·두 인스턴스가 겹쳐도 알리고 1통)
+        if (!got.rowCount) return true;
+        let r = null;
+        try { r = await deps.sendLms({ receiver: m.phone_digits, subject: '제주아꼼이네', message: m.body }); }
+        catch (e) { log.error('[문자] 알리고 대체 발신 응답 없음:', e.message); await sendFailed(await cfg(), m, 'aligo_unknown'); return true; }   // 응답이 끊김 = 알리고가 받았을 수도 있음 → 화면 「알리고로 나갔는지 확인 필요」(직원이 손님 대화를 본 뒤 판단)
+        if (!r || r.mode !== 'real' || r.status !== 'sent') return false;
+        await pool.query(`UPDATE sms_messages SET state = 'sent', sent_at = now(), fail_reason = 'via_aligo' WHERE id = $1`, [m.id]);
+        await setThread(m.thread_id, { last_out_at: new Date(), last_out_text: String(m.body || '').slice(0, 300), last_out_state: 'sent' });
+        try { await writeAudit({ action: 'create', targetType: 'sms_via_aligo', targetId: m.id, changes: { after: { thread: m.thread_id, bytes: byteLen(m.body) } }, source: 'sms', actor: { id: null, name: '문자 대체 발신(자동)' } }); } catch (e) { /* 기록 실패는 발신과 무관 */ }
+        return true;
+    }
+    async function sendFailed(c, m, reason) {   // 「보내지 못함」 + 직원 몫(발송 틱·유효 시간 뒤 정리가 같이 씀)
+        await pool.query(`UPDATE sms_messages SET state = 'failed', fail_reason = $2 WHERE id = $1`, [m.id, String(reason).replace(/\+?82\s?1\d[\d\s-]{7,}|01\d[\d\s-]{7,}/g, '[번호]').slice(0, 200)]);
+        await setThread(m.thread_id, { status: 'staff_needed', last_out_state: 'failed', staff_why: 'send_failed' });   // #676 사유도 적는다 — 사유가 비면 미처리(#664 OPEN_SQL)에 안 떠서 발송 실패가 창에서 안 보였음
+        await notifyStaff(c, { id: m.thread_id }, `문자 · 끝 ${phoneTail(m.phone_digits)} 발송 실패`, await staffBodyOf(m.thread_id, { sent: m.body, why: '발송 실패(폰 앱이 받지 못함)' }), { force: true });
+    }
     // 보내기: id 는 우리가 정해 보낸다(같은 id 재전송은 409 → 중복 발송 방지) · ttl 지나면 폰이 안 보냄(꺼졌다 켜질 때 옛 답 방지) · priority 0(앱 상한 적용)
     async function gatewaySend(digits, text, ourId, ttlSec, priority) {
         const id = ourId || crypto.randomUUID();
         const body = JSON.stringify({ id, textMessage: { text }, phoneNumbers: [toE164(digits)], ttl: ttlSec || DEFAULT_CFG.ttl_sec, priority: Math.min(99, Math.max(0, Number(priority) || 0)) });   // 100 미만 = 앱 상한 적용
+        // #1566 실패는 둘로 가름(e.gwFail) — 'sure' = 게이트에 닿지 않았거나 게이트가 거절(나갔을 수 없음 → 바로 알리고) · 'unknown' = 닿았을 수도 있음(시간 초과·응답 끊김·그 밖 5xx → 유효 시간 뒤에 알리고)
         let r;
         try { r = await gwFetch('/messages', { method: 'POST', body }); }
-        catch (e) { if (e && e.name === 'AbortError') r = await gwFetch('/messages', { method: 'POST', body }); else throw e; }   // 타임아웃이면 같은 id 로 1회 더(이미 들어갔으면 409 = 성공)
+        catch (e) { e.gwFail = !/fetch failed|aborted|socket|terminated/i.test(String(e && e.message)) || /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT/.test(String((e.cause && e.cause.code) || '')) ? 'sure' : 'unknown'; throw e; }
         if (r.status === 409) return { id, dup: true, raw: r.json };
-        if (!r.ok) throw new Error(`gateway ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
+        if (!r.ok) { const e = new Error(`gateway ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`); e.gwFail = r.status < 500 || GW_UNREACHED.has(r.status) ? 'sure' : 'unknown'; throw e; }
         return { id: r.json.id || id, raw: r.json };
     }
     // webhook 등록(cloud API · 이벤트당 1개 · 앱 화면에선 못 함) — 총괄이 배포 뒤 1회 · 관리자 라우트
@@ -1012,6 +1035,10 @@ module.exports = function mountSms(app, deps) {
         // ② 202 를 못 받고 죽은 sending(sent_at 없음 · 2분) → 같은 gateway_id 로 다시 queued(게이트웨이 409 = 이미 들어간 것)
         const re = await pool.query(`UPDATE sms_messages SET state = 'queued' WHERE direction = 'out' AND state = 'sending' AND sent_at IS NULL AND created_at < now() - interval '2 minutes' ${TICK_M} RETURNING id`);
         out.requeued = re.rowCount || 0;
+        // ③-가 #1566 「나갔는지 모름」(gw_wait) 줄 = 유효 시간 + 3분(폰 시계 어긋남 여유)이 지나도 폰의 「보냄」 신호가 없음(= 폰은 이제 안 보냄) → 알리고로 · 그것도 안 되면 보내지 못함
+        const wait = await pool.query(`SELECT m.id, m.thread_id, m.body, t.phone_digits FROM sms_messages m JOIN sms_threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.state = 'sending' AND m.fail_reason = 'gw_wait' AND m.sent_at < now() - make_interval(secs => $1::int) ORDER BY m.id LIMIT 20`, [c.ttl_sec + 180]);
+        for (const m of wait.rows) { if (isTestDigits(m.phone_digits) !== !!deps.testMode) continue; if (!(await aligoSend(m))) await sendFailed(c, m, 'no_result'); }
+        out.aligo_wait = wait.rowCount || 0;
         // ③ 202 뒤 ttl+10분이 지나도 sms:sent/failed 가 안 옴 → 보내지 못함으로 + 직원 몫
         const lost = await pool.query(`UPDATE sms_messages SET state = 'failed', fail_reason = 'no_result' WHERE direction = 'out' AND state = 'sending' AND sent_at IS NOT NULL AND sent_at < now() - make_interval(secs => $1::int) ${TICK_M} RETURNING thread_id, id`, [c.ttl_sec + 600]);
         for (const r of lost.rows) { await setThread(r.thread_id, { status: 'staff_needed', last_out_state: 'failed', staff_why: 'send_failed' }); if (c.enabled) await notifyStaff(c, { id: r.thread_id }, '문자 · 보낸 결과가 안 와요(폰 꺼짐?)', await staffBodyOf(r.thread_id, { why: '보낸 결과가 안 옴(폰 꺼짐?)' })); }
@@ -1077,9 +1104,13 @@ module.exports = function mountSms(app, deps) {
                     await setThread(m.thread_id, { last_out_at: new Date(), last_out_text: String(m.body || '').slice(0, 300), last_out_state: 'sending' });
                     out.push({ id: m.id, sent: true, gateway_id: r.id });
                 } catch (e) {
-                    await pool.query(`UPDATE sms_messages SET state = 'failed', fail_reason = $2 WHERE id = $1`, [m.id, String(e.message).replace(/\+?82\s?1\d[\d\s-]{7,}|01\d[\d\s-]{7,}/g, '[번호]').slice(0, 200)]);
-                    await setThread(m.thread_id, { status: 'staff_needed', last_out_state: 'failed', staff_why: 'send_failed' });   // #676 사유도 적는다 — 사유가 비면 미처리(#664 OPEN_SQL)에 안 떠서 발송 실패가 창에서 안 보였음
-                    await notifyStaff(c, { id: m.thread_id }, `문자 · 끝 ${phoneTail(m.phone_digits)} 발송 실패`, await staffBodyOf(m.thread_id, { sent: m.body, why: '발송 실패(폰 앱이 받지 못함)' }), { force: true });
+                    if (e && e.gwFail === 'unknown') {   // #1566 나갔는지 모름 = 「보내는 중」으로 두고 표식만(gw_wait) — 폰의 「보냄」 신호가 오면 그대로 끝 · 유효 시간이 지나도 없으면 sweepStuck ③ 이 알리고로
+                        await pool.query(`UPDATE sms_messages SET state = 'sending', sent_at = now(), fail_reason = 'gw_wait' WHERE id = $1 AND state IN ('sending', 'queued')`, [m.id]);
+                        await setThread(m.thread_id, { last_out_at: new Date(), last_out_text: String(m.body || '').slice(0, 300), last_out_state: 'sending' });
+                        out.push({ id: m.id, waiting: e.message }); continue;
+                    }
+                    if (e && e.gwFail === 'sure' && await aligoSend(m)) { out.push({ id: m.id, sent: true, via: 'aligo' }); continue; }
+                    await sendFailed(c, m, e.message);
                     out.push({ id: m.id, failed: e.message });
                 }
             }
@@ -1530,7 +1561,7 @@ module.exports = function mountSms(app, deps) {
         try {
         if (lk) {
             await lk.query('BEGIN'); await lk.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['sms1184:' + t.id]);
-            const prev = (await lk.query(`SELECT * FROM sms_messages WHERE thread_id = $1 AND direction = 'out' AND sender = 'staff_desk' AND body = $2 AND state NOT IN ('cancelled', 'failed') AND created_at > NOW() - interval '60 seconds' ORDER BY id ASC LIMIT 1`, [t.id, pieces[0]])).rows[0];
+            const prev = (await lk.query(`SELECT * FROM sms_messages WHERE thread_id = $1 AND direction = 'out' AND sender = 'staff_desk' AND body = $2 AND state NOT IN ('cancelled', 'failed') AND (created_at > NOW() - interval '60 seconds' OR (state = 'sending' AND fail_reason IN ('gw_wait', 'aligo_try'))) ORDER BY id ASC LIMIT 1`, [t.id, pieces[0]])).rows[0];
             if (prev) return Object.assign(prev, { dup: true });
         }
         let m = null;
@@ -1854,7 +1885,7 @@ module.exports = function mountSms(app, deps) {
     }
     function stop() { for (const t of timers) clearInterval(t); timers.length = 0; }
 
-    return { initDB, start, stop, handleWebhook, handleInbound, refreshPreorders, _cardSms: () => _cardSms(), _botFailSms: () => _botFailSms(), _redecideTick: redecideTick, _staffHistory: staffHistory, _typingAge: ms => { for (const m of _typing.values()) for (const v of m.values()) v.at -= Number(ms) || 0; }, _typingSize: () => { typingSweep(true); return _typing.size; }, _setHistTtl: ms => { _histTtl = Number(ms) || 0; _histCache.clear(); }, _tickSql: { TICK_T, TICK_P, TICK_M }, handleSent, sendTick, watchTick, cfg, cfgOf, parseEvent, verifySignature, normalizePhone, smsSafeText, phoneMasked, phoneTail, modules: { classify: !!classifyMod, rules: !!rulesMod, lookup: !!lookupMod, photo: !!(photoJudge && photoReply), aiNote: !!aiNote }, _gatewaySend: gatewaySend, registerWebhooks, splitForSms, smsSafe, pendingPhotoTick, attachDownloaded, sweepStuck, retentionRun, stateMerge, resetCfg: () => { _cfgCache = null; }, _notifyStaff: notifyStaff, _staffBody: staffBody, _appNotify: appNotify, _appTitle: appTitle, _appBody: appBody, _appThreadUnread: appThreadUnread, _appPreHint: appPreHint, _unreadCount: unreadCount, _unreadInfo: unreadInfo, _classify: (t, ctx) => (classifyMod ? classifyMod.classify(t, ctx) : null), _aiAsserts: aiAsserts, _composeAnswer: composeAnswer, _generalQ: t => GENERAL_Q_RE.test(String(t || '')) };   // _aiAsserts·_generalQ = 검증용(#645)
+    return { _gwSend: gatewaySend, _aligoSend: aligoSend, _sweepStuck: sweepStuck, _handleSent: handleSent, initDB, start, stop, handleWebhook, handleInbound, refreshPreorders, _cardSms: () => _cardSms(), _botFailSms: () => _botFailSms(), _redecideTick: redecideTick, _staffHistory: staffHistory, _typingAge: ms => { for (const m of _typing.values()) for (const v of m.values()) v.at -= Number(ms) || 0; }, _typingSize: () => { typingSweep(true); return _typing.size; }, _setHistTtl: ms => { _histTtl = Number(ms) || 0; _histCache.clear(); }, _tickSql: { TICK_T, TICK_P, TICK_M }, handleSent, sendTick, watchTick, cfg, cfgOf, parseEvent, verifySignature, normalizePhone, smsSafeText, phoneMasked, phoneTail, modules: { classify: !!classifyMod, rules: !!rulesMod, lookup: !!lookupMod, photo: !!(photoJudge && photoReply), aiNote: !!aiNote }, _gatewaySend: gatewaySend, registerWebhooks, splitForSms, smsSafe, pendingPhotoTick, attachDownloaded, sweepStuck, retentionRun, stateMerge, resetCfg: () => { _cfgCache = null; }, _notifyStaff: notifyStaff, _staffBody: staffBody, _appNotify: appNotify, _appTitle: appTitle, _appBody: appBody, _appThreadUnread: appThreadUnread, _appPreHint: appPreHint, _unreadCount: unreadCount, _unreadInfo: unreadInfo, _classify: (t, ctx) => (classifyMod ? classifyMod.classify(t, ctx) : null), _aiAsserts: aiAsserts, _composeAnswer: composeAnswer, _generalQ: t => GENERAL_Q_RE.test(String(t || '')) };   // _aiAsserts·_generalQ = 검증용(#645)
 };
 module.exports.normalizePhone = normalizePhone;
 module.exports.smsSafeText = smsSafeText;

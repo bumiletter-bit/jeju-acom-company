@@ -1397,6 +1397,9 @@
     const smsStateLabel = m => {
         if (m.state === 'cancelled') { const r = String(m.fail_reason || ''); return '안 보냄 · ' + (/stale/.test(r) ? '시간이 지나 취소' : /handover/.test(r) ? '손님이 이어서 보내 직원 확인으로 넘김' : /staff|gateway|handled|close/.test(r) ? '직원이 먼저 답해서 취소' : '취소'); }
         if (m.state === 'queued' && m.sender === 'bot') return '곧 발송';
+        if (m.fail_reason === 'via_aligo') return '발송완료 · 문자 앱 실패 → 알리고로 보냄';   // #1566
+        if (m.state === 'sending' && (m.fail_reason === 'gw_wait' || m.fail_reason === 'aligo_try')) return '문자 앱 확인 중 · 답이 없으면 13분쯤 뒤 알리고로 보내요';   // #1566 나갔는지 모름 = 유효 시간 뒤에 알리고
+        if (m.state === 'failed' && m.fail_reason === 'aligo_unknown') return '알리고로 나갔는지 확인 필요 · 다시 보내기 전에 손님 대화 확인';   // #1566 알리고 응답이 끊김
         return SMS_STATE[m.state] || '';
     };
     const p2 = n => String(n).padStart(2, '0');
