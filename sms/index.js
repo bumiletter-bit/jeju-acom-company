@@ -979,6 +979,7 @@ module.exports = function mountSms(app, deps) {
     // #1566(대표 12/30 「문자 앱 실패 시 알리고로 보내고 밑에 표시」 · 발단 = SMSGate 클라우드 장애) 문자 앱으로 못 나간 글은 알리고(이미 있는 문자 발신 함수 deps.sendLms · 발신번호 = 회사폰)로 같은 글을 보낸다 — 서비스가 돌아오면 손댈 것 없이 종전 길
     //   🔴 중복 0: 줄을 먼저 집고(aligo_try) 보냄 · 「나갔는지 모름」 줄은 요청에 실린 유효 시간(ttl)이 지나 폰이 더는 안 보내게 된 뒤에만(sweepStuck ③) · 그 사이 폰의 「보냄」 신호가 오면 알리고 0
     const GW_UNREACHED = new Set([521, 522, 523, 525, 526, 530]);   // 앞단(클라우드플레어)이 원 서버와 연결을 못 맺음
+    const GW_WAIT_MARGIN_SEC = 60;   // #1568 「확인 중」 줄 = 유효 시간(ttl_sec) + 이 여유 뒤에 알리고로(폰의 「보냄」 신호가 늦게 오는 틈)
     async function aligoSend(m) {   // m = { id, thread_id, body, phone_digits } · true = 알리고로 나감(또는 이미 다른 길로 끝남) · false = 못 보냄(부른 쪽이 「보내지 못함」 처리)
         if (typeof deps.sendLms !== 'function' || (isTestDigits(m.phone_digits) && !deps.testMode)) return false;
         const got = await pool.query(`UPDATE sms_messages SET fail_reason = 'aligo_try' WHERE id = $1 AND state = 'sending' AND fail_reason IS DISTINCT FROM 'aligo_try' RETURNING id`, [m.id]);   // 한 번만 집힘(두 틱·두 인스턴스가 겹쳐도 알리고 1통)
@@ -1035,8 +1036,8 @@ module.exports = function mountSms(app, deps) {
         // ② 202 를 못 받고 죽은 sending(sent_at 없음 · 2분) → 같은 gateway_id 로 다시 queued(게이트웨이 409 = 이미 들어간 것)
         const re = await pool.query(`UPDATE sms_messages SET state = 'queued' WHERE direction = 'out' AND state = 'sending' AND sent_at IS NULL AND created_at < now() - interval '2 minutes' ${TICK_M} RETURNING id`);
         out.requeued = re.rowCount || 0;
-        // ③-가 #1566 「나갔는지 모름」(gw_wait) 줄 = 유효 시간 + 3분(폰 시계 어긋남 여유)이 지나도 폰의 「보냄」 신호가 없음(= 폰은 이제 안 보냄) → 알리고로 · 그것도 안 되면 보내지 못함
-        const wait = await pool.query(`SELECT m.id, m.thread_id, m.body, t.phone_digits FROM sms_messages m JOIN sms_threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.state = 'sending' AND m.fail_reason = 'gw_wait' AND m.sent_at < now() - make_interval(secs => $1::int) ORDER BY m.id LIMIT 20`, [c.ttl_sec + 180]);
+        // ③-가 #1566 「나갔는지 모름」(gw_wait) 줄 = 유효 시간 + 여유(GW_WAIT_MARGIN_SEC)가 지나도 폰의 「보냄」 신호가 없음(= 폰은 이제 안 보냄) → 알리고로 · 그것도 안 되면 보내지 못함
+        const wait = await pool.query(`SELECT m.id, m.thread_id, m.body, t.phone_digits FROM sms_messages m JOIN sms_threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.state = 'sending' AND m.fail_reason = 'gw_wait' AND m.sent_at < now() - make_interval(secs => $1::int) ORDER BY m.id LIMIT 20`, [c.ttl_sec + GW_WAIT_MARGIN_SEC]);
         for (const m of wait.rows) { if (isTestDigits(m.phone_digits) !== !!deps.testMode) continue; if (!(await aligoSend(m))) await sendFailed(c, m, 'no_result'); }
         out.aligo_wait = wait.rowCount || 0;
         // ③ 202 뒤 ttl+10분이 지나도 sms:sent/failed 가 안 옴 → 보내지 못함으로 + 직원 몫
@@ -1423,7 +1424,7 @@ module.exports = function mountSms(app, deps) {
         if (!t.order_hint) await saveHint(t, hist);   // #672 받은 뒤에 주문이 생긴 번호 — 여는 순간 목록 줄 글도 고친다
         try { res.set('Server-Timing', `db;dur=${pDb.toFixed(1)}, hist;dur=${pHist.toFixed(1)}, hint;dur=${pms(pt2).toFixed(1)}, total;dur=${pms(pt0).toFixed(1)}`); } catch (_) { /* 머리 못 붙여도 응답은 그대로 */ }
         const pubT = (await markBiz([pub(t)], [t]))[0];   // #1201 biz_order(직영몰 주문 번호일 때만)
-        res.json({ thread: pubT, messages: ms.map(m => ({ id: m.id, direction: m.direction, kind: m.kind, body: m.body, sender: m.sender, state: m.state, bucket: m.bucket, rule_kind: m.rule_kind, image_ids: m.image_ids, event_at: m.event_at, fail_reason: m.fail_reason, send_after: (m.direction === 'out' && m.state === 'queued') ? (m.send_after || null) : null })), order: t.order_json || null, history: hist.items, history_days: cH.history_days, history_more: hist.more });
+        res.json({ thread: pubT, messages: ms.map(m => ({ id: m.id, direction: m.direction, kind: m.kind, body: m.body, sender: m.sender, state: m.state, bucket: m.bucket, rule_kind: m.rule_kind, image_ids: m.image_ids, event_at: m.event_at, fail_reason: m.fail_reason, send_after: (m.direction === 'out' && m.state === 'queued') ? (m.send_after || null) : null })), gw_wait_sec: cH.ttl_sec + GW_WAIT_MARGIN_SEC, order: t.order_json || null, history: hist.items, history_days: cH.history_days, history_more: hist.more });
     }));
     // #654(대표 10/11 「60일 구매이력으로」): 직원 화면 전용 — 그 번호가 받는 분 또는 구매자인 송장 묶음(발송일 + 받는 분) history_days 일치 전부 + 발송 전 주문. 최신순 · 최대 60건(#657 · 종전 20).
     //   🔴 봇의 자동 답 판정용 주문 찾기(lookup_days 14일)와는 따로다 · CJ 재조회 없음(저장된 상태만) · 손님에게 나가는 글·알림·한 줄 요약에는 쓰지 않는다

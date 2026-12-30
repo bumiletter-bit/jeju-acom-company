@@ -23,7 +23,7 @@ function build(opt = {}) {
         return { rows: [], rowCount: 0 };
     } };
     const deps = {
-        testMode: true, pool, authMiddleware: (q, r, n) => n(), naverCfgGet: async () => null, naverCfgSet: async () => { }, stateMerge: async () => { },
+        testMode: true, pool, authMiddleware: (q, r, n) => n(), naverCfgGet: async () => opt.cfg || null, naverCfgSet: async () => { }, stateMerge: async () => { },
         writeAudit: async a => { audits.push(a); }, createNotification: async () => { }, notifyTelegram: async () => { },
         loadShippingHolidayInfo: async () => ({ set: new Set(), arriveOff: new Set(), reasons: new Map() }), qnaGenerate: async () => ({ answer: '', used: [] }), cjTrack: null, deliveryUpsertStatus: null,
         log: { log() { }, error() { } },
@@ -70,7 +70,11 @@ const send = async (h, id) => { try { return { r: await h.sms._gwSend('099915660
     h = build({ waitRows: [row(11), row(12)] }); await h.sms._sweepStuck();
     ok(h.lms.length === 2, '모름 줄 2 = 알리고 2통', h.lms.length);
     const wq = h.sql.find(x => /m\.fail_reason = 'gw_wait' AND m\.sent_at < now\(\)/.test(x.q));
-    ok(!!wq && /m\.state = 'sending' AND m\.fail_reason = 'gw_wait'/.test(wq.q) && wq.params[0] === 780, '고르는 조건 = 보내는 중 + gw_wait + 유효 600초 + 180초(실패·취소 줄은 조건 밖)', wq && JSON.stringify(wq.params));
+    ok(!!wq && /m\.state = 'sending' AND m\.fail_reason = 'gw_wait'/.test(wq.q) && wq.params[0] === 660, '고르는 조건 = 보내는 중 + gw_wait + 유효 600초(기본) + 여유 60초(실패·취소 줄은 조건 밖)', wq && JSON.stringify(wq.params));
+    h = build({ cfg: { ttl_sec: 60 }, waitRows: [row(14)] }); await h.sms._sweepStuck(); const wq2 = h.sql.find(x => /m\.fail_reason = 'gw_wait' AND m\.sent_at < now\(\)/.test(x.q)), lq2 = h.sql.find(x => /fail_reason = 'no_result' WHERE direction = 'out' AND state = 'sending' AND sent_at IS NOT NULL/.test(x.q));
+    ok(!!wq2 && wq2.params[0] === 120 && h.lms.length === 1, '#1568 설정 유효 60초 = 넘긴 뒤 120초(2분)에 알리고 1번', wq2 && JSON.stringify(wq2.params));
+    ok(!!lq2 && lq2.params[0] === 660, '#1568 유효 60초일 때 평소 줄의 「보낸 결과가 안 와요」 = 유효 + 10분(660초 · 식 그대로)', lq2 && JSON.stringify(lq2.params));
+    h = build({ cfg: { ttl_sec: 60 }, own: Object.assign(row(15), { fail_reason: 'gw_wait' }), waitRows: [] }); await h.sms._handleSent({ gateway_id: 'akk-15', state: 'sent' }); await h.sms._sweepStuck(); ok(h.lms.length === 0, '#1568 확인 중 줄에 폰 「보냄」 신호가 유효 시간 안에 늦게 옴 = 알리고 0', h.lms.length);
     h = build({ waitRows: [row(13)], lms: { mode: 'real', status: 'failed' } }); await h.sms._sweepStuck(); ok(h.has(/SET state = 'failed', fail_reason = \$2 WHERE id = \$1/), '알리고도 실패 = 「보내지 못함」으로');
     h = build({ waitRows: [] }); await h.sms._sweepStuck(); ok(h.lms.length === 0, '모름 줄 0 = 알리고 0');
 
@@ -88,7 +92,8 @@ const send = async (h, id) => { try { return { r: await h.sms._gwSend('099915660
     ok(/OR \(state = 'sending' AND fail_reason IN \('gw_wait', 'aligo_try'\)\)\)/.test(src), '직원이 기다리는 중에 같은 글을 다시 누름 = 그 줄을 돌려줌(새 줄 0)');
     ok((src.match(/why: '발송 실패\(폰 앱이 받지 못함\)'/g) || []).length === 1, '종전 실패 글은 한 자리(sendFailed)');
     ok(!/AbortError'\) r = await gwFetch/.test(src), '종전 「시간 초과면 1번 더」 재시도 지움');
-    ok(/발송완료 · 문자 앱 실패 → 알리고로 보냄/.test(ui) && /문자 앱 확인 중 · 답이 없으면 13분쯤 뒤 알리고로 보내요/.test(ui) && /알리고로 나갔는지 확인 필요 · 다시 보내기 전에 손님 대화 확인/.test(ui), '화면 글 세 가지');
+    ok(!/ttl_sec \+ 180/.test(src) && (src.match(/GW_WAIT_MARGIN_SEC/g) || []).length === 4 && /const GW_WAIT_MARGIN_SEC = 60;/.test(src), '#1568 여유 = 상수 한 곳(60초) · 정리와 화면 값이 같은 식 · 옛 180 지움');
+    ok(/발송완료 · 문자 앱 실패 → 알리고로 보냄/.test(ui) && !/13분쯤/.test(ui) && /SMS\.gwWaitSec > 0 \? Math\.ceil\(SMS\.gwWaitSec \/ 60\) \+ '분쯤' : '잠시'/.test(ui) && /SMS\.gwWaitSec = Number\(d\.gw_wait_sec\) \|\| 0;/.test(ui) && /gw_wait_sec: cH\.ttl_sec \+ GW_WAIT_MARGIN_SEC/.test(src) && /알리고로 나갔는지 확인 필요 · 다시 보내기 전에 손님 대화 확인/.test(ui), '화면 글 세 가지');
     ok(/sendLms: a => kakaoNotify\.sendLms\(a\)/.test(sv) && !/ownerAlert/.test(sv), '서버가 문자 모듈에 알리고 발신 함수를 넘김');
     ok(!/gw_unknown|gateway_down|GW_TRUST_404|gwProbe|sms_gw/.test(src + ui), '접은 설계(확인 중 조회·장애 알림) 흔적 0');
 

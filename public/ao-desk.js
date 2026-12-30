@@ -1398,7 +1398,7 @@
         if (m.state === 'cancelled') { const r = String(m.fail_reason || ''); return '안 보냄 · ' + (/stale/.test(r) ? '시간이 지나 취소' : /handover/.test(r) ? '손님이 이어서 보내 직원 확인으로 넘김' : /staff|gateway|handled|close/.test(r) ? '직원이 먼저 답해서 취소' : '취소'); }
         if (m.state === 'queued' && m.sender === 'bot') return '곧 발송';
         if (m.fail_reason === 'via_aligo') return '발송완료 · 문자 앱 실패 → 알리고로 보냄';   // #1566
-        if (m.state === 'sending' && (m.fail_reason === 'gw_wait' || m.fail_reason === 'aligo_try')) return '문자 앱 확인 중 · 답이 없으면 13분쯤 뒤 알리고로 보내요';   // #1566 나갔는지 모름 = 유효 시간 뒤에 알리고
+        if (m.state === 'sending' && (m.fail_reason === 'gw_wait' || m.fail_reason === 'aligo_try')) return '문자 앱 확인 중 · 답이 없으면 ' + (SMS.gwWaitSec > 0 ? Math.ceil(SMS.gwWaitSec / 60) + '분쯤' : '잠시') + ' 뒤 알리고로 보내요';   // #1566 나갔는지 모름 = 유효 시간 뒤에 알리고 · #1568 기다림은 서버 값(gw_wait_sec)
         if (m.state === 'failed' && m.fail_reason === 'aligo_unknown') return '알리고로 나갔는지 확인 필요 · 다시 보내기 전에 손님 대화 확인';   // #1566 알리고 응답이 끊김
         return SMS_STATE[m.state] || '';
     };
@@ -2076,6 +2076,7 @@
         if (seq !== SMS.tseq || SMS.open !== id) return;
         SMS.tbusy = false;
         if (!err && !(d && d.thread && Array.isArray(d.messages))) err = (d && d.error) || '불러오지 못했어요';
+        if (!err) SMS.gwWaitSec = Number(d.gw_wait_sec) || 0;
         const box = document.getElementById('sms-msgs'); if (!box) return;
         if (err) { if (!quiet || !SMS.thread) { box.innerHTML = `<div class="desk-empty ship-empty">대화를 불러오지 못했어요: ${esc(err)}</div>`; $('sms-order').textContent = ''; } return; }
         // #1329 대화 글을 골라 둔 동안은 뒤에서 다시 그리지 않는다(고른 것이 풀리지 않게 · #498 과 같은 구도) — tsig 를 안 바꿔 선택을 풀면 다음 폴링에 그린다
