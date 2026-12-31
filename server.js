@@ -7524,8 +7524,14 @@ function talkPick(x) {
     if (!botAnswered && (memo || inv)) return { mode: 'staff', botLine: false, memo, ...iv };   // 그 밖 대괄호 줄([이미지-무응답] 등 = 봇이 답 안 함) + 메모 거리·송장 요청 = [SKIP-무응답] 과 같게 🟨 + 꼬리
     // #1332 톡톡봇이 「이번에 받아보신 상품이 어떤 것인지 알려주시겠어요?」로 되물은 답 — 그 뒤 손님 글엔 봇이 침묵하므로 직원에게 🟥 한 통(위 갈래에 안 걸린 AI 답만 · 자사몰 챗은 알림 없음 = 대표 8/11)
     if (botAnswered && x.response_source === 'ai' && !String(x.user_id || '').startsWith('mall:') && ASK_RECEIVED_RE.test(br)) return { mode: 'staff', botLine: true, memo, askItem: true };
+    // #1571 봇이 「사이즈 지정」 시나리오로 「요청하신 S사이즈로 지정해드릴게요」처럼 지정을 약속함 = 🟥 메모 필요 + 「→ 발주 메모함에 넣기」(손님 글 꼴은 넓히지 않음 · 위 갈래에 안 걸린 AI 답만 · 자사몰 챗 제외)
+    if (botAnswered && x.response_source === 'ai' && !String(x.user_id || '').startsWith('mall:') && String(x.scenario_name || '').includes('사이즈 지정') && sizePromise(br)) return { mode: 'memo', botLine: true, memo: true };
     return null;
 }
+// #1571 지정 약속 문장 = 「(…사이즈|크기|과|2S·S·M)(괄호 설명)(위주)로 지정·맞춰·(균일하게) 담아 … 드릴게요·드리겠습니다」 · 문장마다 보고, 구매 전 안내(「주문하실 때·남겨주시면·원하시면·받으시려면·요청이 없으면」)·거절(「어렵·안 되·불가」) 문장은 아님
+const SIZE_PROMISE_RE = /(?:사이즈|크기|과|2S|S|M)\s*(?:\([^)\n]{0,40}\))?\s*(?:위주로|위주|대로|으로|로)\s*(?:지정|맞춰|(?:균일하게\s*)?담아)[^\n.!?]{0,22}?(?:드릴게요|드리겠습니다)/;
+const SIZE_PROMISE_NOT_RE = /주문하실\s*때|주문\s*시|주문하시면|남겨\s*주시면|원하시면|려면|없으면|어렵|안\s*되|불가/;
+function sizePromise(br) { return String(br || '').split(/(?<=[.!?])\s+|\n+/).some(s => SIZE_PROMISE_RE.test(s) && !SIZE_PROMISE_NOT_RE.test(s)); }
 // #1332 되묻기 문장 = ①「받아보신 상품(품목·옵션)이 어떤 것인지 … 알려주시겠어요」 ②「받아보신 상품을 (먼저) 알려주시겠어요」 ③「어떤 상품을 받아보셨는지 알려주시겠어요」 — 「어떤 부분·점·상태…」(불만 내용 되묻기)와 「알려주시면」만 있는 글은 아님
 const ASK_RECEIVED_RE = /(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품|귤|감귤|것|게|거)[^\n?.!]{0,20}(?:어떤|어느|무엇|뭔지)(?!\s*(?:부분|점|상태|문제|면))[^\n?!]{0,60}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품)(?:\s*\([^)\n]{0,20}\))?(?:을|를|이름을|명을)?\s*(?:먼저\s*|정확히\s*)?(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:어떤|어느)\s*(?:상품|품목|옵션|제품|귤|감귤)[^\n?.!]{0,15}(?:받아\s*보셨|받으셨|주문하셨)[^\n?!]{0,20}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)/;
 function talkBlock(ch, pick, message, botAnswer, meta) {   // #1108-D meta = { id, at(「M/D HH:MM」 KST), item } → 머리 아래 「톡톡 #줄번호 · M/D HH:MM · 상품」 한 줄(없으면 종전 꼴)
