@@ -2,7 +2,7 @@
 //   실행: node scripts/verify-1571-size-alert.js [--rows 파일.json] [--show]
 //     기본 = 실DB message_logs 최근 45일 · scenario_name LIKE '%사이즈 지정%' 를 SELECT 만(읽기 전용 · 쓰기 0 · 발송 0)
 //     --rows = q.js 출력 JSON(data 배열)을 대신 씀 · --show = 새로 잡힌 줄의 봇 약속 문장(손님 글은 안 찍음)
-//   HEAD 의 server.js 와 지금 server.js 에서 「const TALKTALK_REQUEST_RE」 ~ talkBlock 끝 구간을 떼어 같은 입력으로 비교한다.
+//   #1571 배포 직전(97fe213~1 · 고정 = HEAD 가 #1571 을 품은 뒤에도 같은 비교)의 server.js 와 지금 server.js 에서 「const TALKTALK_REQUEST_RE」 ~ talkBlock 끝 구간을 떼어 같은 입력으로 비교한다.
 //   직원 답 칸(staff_response·staff_at)은 비우고 넣는다 = 알림 틱이 그 줄을 집는 순간(직원 답 전)과 같게.
 const path = require('path'); const fs = require('fs'); const { execSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
@@ -21,7 +21,7 @@ async function loadRows() {
     return JSON.parse(out).data;
 }
 (async () => {
-    const O = region(execSync('git show HEAD:server.js', { cwd: ROOT, maxBuffer: 64 << 20 }).toString('utf8'));
+    const O = region(execSync('git show 97fe213~1:server.js', { cwd: ROOT, maxBuffer: 64 << 20 }).toString('utf8'));
     const N = region(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'));
     const show = process.argv.includes('--show');
 

@@ -7501,7 +7501,7 @@ function tgMd(v) {
     const k = new Date(d.getTime() + 9 * 3600e3); return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
 }
 // #1074(대표 11/9 확정) 톡톡 알림 고르기 — null = 안 보냄 · { mode: 'staff'(🟨 직접 확인 필요) | 'memo'(🟧 답변완료 메모 필요), botLine, memo }
-//   · [쿨다운-무응답](직원 대화 중) = 안 보냄(요청형이어도) · 직원 답(staff_response·staff_at) 달린 줄 = 안 보냄
+//   · [쿨다운-무응답](봇 답 뒤 30분 안 · 직원 대화 중) = 안 보냄(요청형이어도 · 사이즈 되묻기 뒤 손님 답만 틱에서 askbackPick #1572) · 직원 답(staff_response·staff_at) 달린 줄 = 안 보냄
 //   · 봇이 답 못함([SKIP-무응답]·[AI에러…]) + 직원 신호·요청형·메모 거리 = 🟨 · 요청형 = 🟨(봇이 글로 답했으면 「봇:」 줄)
 //   · 봇이 실제로 글로 답함 + 메모 거리 = 🟧 · 봇이 답함 그 밖 = 안 보냄 · 그 밖 대괄호 칸([이미지-무응답] 등) = 요청형·메모 거리일 때만 🟨 · [직원응답…] 줄 = 안 보냄
 function talkPick(x) {
@@ -7532,6 +7532,20 @@ function talkPick(x) {
 const SIZE_PROMISE_RE = /(?:사이즈|크기|과|2S|S|M)\s*(?:\([^)\n]{0,40}\))?\s*(?:위주로|위주|대로|으로|로)\s*(?:지정|맞춰|(?:균일하게\s*)?담아)[^\n.!?]{0,22}?(?:드릴게요|드리겠습니다)/;
 const SIZE_PROMISE_NOT_RE = /주문하실\s*때|주문\s*시|주문하시면|남겨\s*주시면|원하시면|려면|없으면|어렵|안\s*되|불가/;
 function sizePromise(br) { return String(br || '').split(/(?<=[.!?])\s+|\n+/).some(s => SIZE_PROMISE_RE.test(s) && !SIZE_PROMISE_NOT_RE.test(s)); }
+// #1572 봇이 「사이즈 지정」 시나리오로 약속 없이 되물음(「…해드릴까요?」「…될까요?」 · 위 talkPick 이 안 잡은 답) → 손님이 30분 안에 다시 보낸 글([쿨다운-무응답] · 봇 침묵)에 🟥 메모 필요 한 통
+//   prior = 그 손님의 이 줄 앞 40분 안 줄들(id 순) · 맨 끝 쿨다운 아닌 줄 = 봇의 앞 답 · 그 뒤로 직원 답이 하나라도 있으면 안 보냄 · 손님 글 = 「네·넵·그렇게」로 시작하거나 사이즈 낱말(2S·S·M·사이즈·소과·혼합…)·「해주세요·부탁」 · 앞 쿨다운 줄이 이미 걸렸으면 안 보냄(한 번만)
+const SIZE_ASKBACK_RE = /(?:드릴까요|될까요|할까요)\s*\?/;
+const SIZE_REPLY_RE = /^\s*(?:네|넵|녜|넹|예|응|그렇게|좋아요)|(?:^|[^A-Za-z])(?:2S|S|M)(?![A-Za-z])|사이즈|소과|대과|로얄과|혼합|섞|해\s*주세요|해\s*주시면|부탁/i;
+function askbackPick(h, prior) {
+    const staffed = x => (x.staff_response != null && String(x.staff_response).trim()) || x.staff_at || String(x.bot_response || '').startsWith('[직원응답');
+    if (!h || String(h.bot_response || '') !== '[쿨다운-무응답]' || h.user_id == null || String(h.user_id).startsWith('mall:') || staffed(h) || !Array.isArray(prior)) return null;
+    let i = prior.length - 1; while (i >= 0 && String(prior[i].bot_response || '') === '[쿨다운-무응답]') i--;
+    const a = prior[i], later = prior.slice(i + 1);
+    if (!a || a.response_source !== 'ai' || String(a.user_id) !== String(h.user_id) || !String(a.scenario_name || '').includes('사이즈 지정')) return null;
+    if (staffed(a) || later.some(staffed) || talkPick(a) || !String(a.bot_response || '').split(/(?<=[.!?])\s+|\n+/).some(s => SIZE_ASKBACK_RE.test(s))) return null;
+    if (!SIZE_REPLY_RE.test(String(h.message || '')) || later.some(x => SIZE_REPLY_RE.test(String(x.message || '')))) return null;
+    return { pick: { mode: 'memo', botLine: true, memo: true }, botAnswer: a.bot_response };
+}
 // #1332 되묻기 문장 = ①「받아보신 상품(품목·옵션)이 어떤 것인지 … 알려주시겠어요」 ②「받아보신 상품을 (먼저) 알려주시겠어요」 ③「어떤 상품을 받아보셨는지 알려주시겠어요」 — 「어떤 부분·점·상태…」(불만 내용 되묻기)와 「알려주시면」만 있는 글은 아님
 const ASK_RECEIVED_RE = /(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품|귤|감귤|것|게|거)[^\n?.!]{0,20}(?:어떤|어느|무엇|뭔지)(?!\s*(?:부분|점|상태|문제|면))[^\n?!]{0,60}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:받아\s*보신|받으신|주문하신)\s*(?:상품|품목|옵션|제품)(?:\s*\([^)\n]{0,20}\))?(?:을|를|이름을|명을)?\s*(?:먼저\s*|정확히\s*)?(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)|(?:어떤|어느)\s*(?:상품|품목|옵션|제품|귤|감귤)[^\n?.!]{0,15}(?:받아\s*보셨|받으셨|주문하셨)[^\n?!]{0,20}(?:알려|말씀)\s*(?:해\s*)?주(?:시겠|실\s*수|실래|세요)/;
 function talkBlock(ch, pick, message, botAnswer, meta) {   // #1108-D meta = { id, at(「M/D HH:MM」 KST), item } → 머리 아래 「톡톡 #줄번호 · M/D HH:MM · 상품」 한 줄(없으면 종전 꼴)
@@ -7570,12 +7584,19 @@ setInterval(async () => {
            ⚠️ 내가 대표 발화를 결함 신고로 해석해 임의 시공했던 것을 되돌린 것 — 판단 지점은 먼저 물을 것. */
         let queue = Array.isArray(st.queue) ? st.queue : [];
         for (const h of r.rows) {
-            const pick = talkPick(h);   // #1074 대표 확정 규칙(위 talkPick) · 종전 요청형·SKIP 판정 낱말은 그대로 씀
+            let pick = talkPick(h), botAns = h.bot_response;   // #1074 대표 확정 규칙(위 talkPick) · 종전 요청형·SKIP 판정 낱말은 그대로 씀
+            if (!pick && h.bot_response === '[쿨다운-무응답]' && h.user_id != null && !String(h.user_id).startsWith('mall:')) {   // #1572 사이즈 되묻기 뒤 손님 답 = 그 손님 앞 40분 줄을 읽어 askbackPick · 알림 글 「봇:」 = 봇의 앞 답
+                try {
+                    const pr = await pool.query(`SELECT id, user_id, message, bot_response, staff_response, staff_at, response_source, scenario_name FROM message_logs
+                         WHERE user_id = $1 AND id < $2 AND received_at >= (SELECT received_at FROM message_logs WHERE id = $2) - interval '40 minutes' ORDER BY id`, [String(h.user_id), h.id]);
+                    const ab = askbackPick(h, pr.rows); if (ab) { pick = ab.pick; botAns = ab.botAnswer; }
+                } catch (e) { console.error('[요청형알림] 사이즈 되묻기 확인 실패(건너뜀):', e.message); }
+            }
             if (!pick) continue;
             // #435(대표 9/13): 요청형(봇은 답했지만 변경·취소 등 실제 처리 필요)과 봇 미답변을 라벨로 구분 — 대표가 "봇이 답했는데 왜 미답변?"으로 혼동(실물 9/13 주소 변경 건)
             // #522(대표 10/5 「톡톡은 내용이 얼추 나오게 · 봇 답변도 보이게 · 편하게」): 라벨 한 줄 + 손님 글 150자 + 봇이 답한 건은 봇 답변 첫머리 80자. 매번 붙던 설명 4줄은 뺐다.
             // #1069(대표 11/9): 자르지 않음(4,000자 넘을 때만 「…」) · 건마다 한 통 · 색 머리(🟨 답 못함 · 🟧 답했지만 확인필요) · HTML 굵게 → 큐에는 다 만든 글 { h } 로
-            queue.push(Object.assign({ h: talkBlock(chLabel(h.user_id, h.talk_store), pick, h.message, h.bot_response, { id: h.id, at: h.at_kst, item: h.item }), id: h.id, uid: h.user_id == null ? null : String(h.user_id) },   // #1074 id·uid = 보내기 직전 직원 답 확인용
+            queue.push(Object.assign({ h: talkBlock(chLabel(h.user_id, h.talk_store), pick, h.message, botAns, { id: h.id, at: h.at_kst, item: h.item }), id: h.id, uid: h.user_id == null ? null : String(h.user_id) },   // #1074 id·uid = 보내기 직전 직원 답 확인용
                 h.response_source === 'invoice_ask' ? { ask: 1, due: Date.now() + TT_INV_ASK_WAIT_MS } : {}));   // #1154 되묻기 줄 = 30분 뒤에(그 사이 목록·못 찾음 줄이 오면 버림)
         }
         const lastId = r.rows.length ? r.rows[r.rows.length - 1].id : st.last_id;
