@@ -10093,7 +10093,8 @@ function qnaFilterStoreLines(text, message) {
     // #1114 e) 「하우스귤·하우스감귤」 = 타이벡과 같은 품목(하우스 옵션이 타이벡으로 이름 바뀜 #842·#887 · 하우스 옵션이 다시 생기면 이 줄 지움) · 「하우스 황금향」은 안 건드림(뒤가 감귤·귤일 때만)
     message = message.replace(/하우스\s*(?:감귤|귤)/g, '타이벡감귤');
     const msgNorm = message.toLowerCase().replace(/\s/g, '');
-    const tokens = message.replace(/[^가-힣a-zA-Z0-9]/g, ' ').split(/\s+/)
+    /* #1576 소수 무게(「2.5kg」「4.5kg」)가 낱말을 자를 때 「2」+「5kg」으로 갈라져 「5kg」으로 읽히던 것 = 숫자 사이 점을 잠깐 가려 두었다가 자른 뒤 되살림(뒤가 「숫자kg」일 때만 · 그 밖의 글은 종전과 같게 잘림) */
+    const tokens = message.replace(/(?<=\d)\.(?=\d+kg)/gi, '\u0001').replace(/[^가-힣a-zA-Z0-9\u0001]/g, ' ').split(/\s+/).map(t => t.replace(/\u0001/g, '.'))
         .filter(t => t.length >= 2 && !QNA_FILTER_STOPWORDS.includes(t));
     if (msgNorm.replace(/청귤|풋귤|귤즙|금귤/g, '').includes('귤')) tokens.push('감귤');
     const matched = lines.filter(line => {
@@ -10134,12 +10135,15 @@ function qnaFilterStoreLines(text, message) {
     const specific = [...new Set(productToks.filter(w => w !== '감귤'))];
     const normLine = line => line.toLowerCase().replace(/\s/g, '');
     const titleOnly = tl => { const hit = narrowed.filter(line => normLine(line).includes(tl)); return hit.length > 0 && hit.every(line => { const i = line.indexOf(' / '); return i >= 0 && !normLine(line.slice(i)).includes(tl); }); };
+    /* #1576 무게를 둘 이상 말하면(「3kg이랑 5kg 가격」) 첫 무게로만 좁혀 둘째 무게 줄이 빠지던 것 = 말한 무게 줄을 모두 남김(합집합 · 첫 무게 자리에서 한 번에) · 무게가 하나면 종전 그대로 · 톡톡봇 ai-handler.js filterStoreLines 와 같은 꼴 */
+    const hasSize = (ln, s) => { const i = ln.indexOf(s); return i >= 0 && !(i > 0 && /[\d.]/.test(ln[i - 1])); };
+    const saidSizes = [...new Set(narrowToks.filter(sizeTok))];
     for (const tl of narrowToks) {
+        if (saidSizes.length >= 2 && sizeTok(tl) && tl !== saidSizes[0]) continue;   /* 둘째 무게부터는 첫 무게 단계에서 같이 처리함 */
         const sub = narrowed.filter(line => {
             const ln = line.toLowerCase().replace(/\s/g, '');
             if (!sizeTok(tl)) return ln.includes(tl);
-            const i = ln.indexOf(tl);
-            return i >= 0 && !(i > 0 && /[\d.]/.test(ln[i - 1]));
+            return saidSizes.length >= 2 ? saidSizes.some(s => hasSize(ln, s)) : hasSize(ln, tl);
         });
         // 상품 이름 꾸밈말(「새콤달콤」 등)로 좁혔더니 글에 나온 품목 줄이 몽땅 빠지면 그 단계는 건너뜀
         const losesItem = w => narrowed.some(line => normLine(line).includes(w)) && !sub.some(line => normLine(line).includes(w));
