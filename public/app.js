@@ -6646,6 +6646,14 @@ function matchProduct(rawText) {
         const rawKey = aoMatchKey(raw);
         for (const nm of aoInvoicePricingNames) { const k = aoMatchKey(nm); if (k && rawKey.includes(k) && (!hit || nm.length > hit.length)) hit = nm; }
         if (hit) return hit;
+        /* #1581-b(대표 1/2 「내일 최종발주 때도 안 잡혀?」): 쿠팡 한라봉 가정용 2.5·4·9kg 은 1/2 17시까지 옵션 글이 「가정용 4kg」뿐이었다 → 그 전에 들어온 주문은 쿠팡이 주문 때 글을 그대로 돌려줘 계속 [미매칭].
+           이 옛 글 세 꼴(글자 전체가 정확히 같을 때만)만 단가표의 「새콤달콤 하우스한라봉 … 한라봉 가정용 - n kg(」 줄로 — 그런 줄이 꼭 하나일 때만. 가정용 10kg·꼬마·못난이·다른 품목은 종전 길 그대로(오매칭>미매칭). */
+        const cpOld = raw.trim().match(/^(?:제주아꼼이네 제철 한라봉 새콤달콤 )?제주아꼼이네 제철 한라봉 새콤달콤, 1박스, 가정용 (2\.5|4|9)kg$/);
+        if (cpOld) {
+            const head = aoMatchKey('새콤달콤 하우스한라봉 / 상품 및 과수: 한라봉 가정용 - ' + cpOld[1] + 'kg(');
+            const cand = aoInvoicePricingNames.filter(nm => aoMatchKey(nm).startsWith(head));
+            if (cand.length === 1) return cand[0];
+        }
     }
     const std = matchProductRaw(rawText);
     if (typeof std !== 'string' || std.startsWith('[미매칭]')) return std;
