@@ -15808,6 +15808,19 @@ async function cafe24OptRun(req, deps) {
         reread_note: '카페24 읽기 반영이 1~1.5분 늦을 수 있음(바로 재조회 = 옛값일 수 있음)' };
 }
 // #739 끝
+// #1580 자사몰 상세 쓰기(bulk-detail) 그림 → 자사몰 전용 버튼 바꿈 규칙(요청의 replace = scripts/desk/skin-keep-map.json 「replace」 그대로 · 스킨 길 #891 과 같은 한 벌)
+//   받은 글을 그대로 믿지 않음: from = 네이버 상품 그림 주소 · html = data-btn802 카카오 채널(pf.kakao.com) 버튼 한 개 꼴만 · 길이 한도 · 5줄까지 · 꼴이 다른 줄은 버림(= 그 그림은 종전대로 그림)
+const C24_DETAIL_REPL_RE = /^<p style="[^"<>]{0,120}"><a href="https:\/\/pf\.kakao\.com\/[A-Za-z0-9_\/]{1,40}" target="_blank" rel="noopener" data-btn802="1" style="[^"<>]{0,240}">[^<>]{1,40}<\/a><\/p>$/;
+function c24DetailReplMap(list) {
+    const m = new Map();
+    for (const r of (Array.isArray(list) ? list.slice(0, 5) : [])) {
+        if (!r || typeof r.from !== 'string' || typeof r.html !== 'string') continue;
+        if (r.from.length > 300 || !/^https:\/\/shop-phinf\.pstatic\.net\/[^\s"'<>?]+$/.test(r.from)) continue;
+        if (r.html.length > 600 || !C24_DETAIL_REPL_RE.test(r.html)) continue;
+        m.set(r.from, r.html);
+    }
+    return m;
+}
 // #1424(대표 12/11) 자사몰 상세 쓰기 — 모바일 설명을 따로 쓰는 상품(separated_mobile_description 'T')은 PC 상세만 바꾸면 폰 손님 화면이 옛 상세로 남음
 //   → PUT 직전 분리 여부를 읽어 'T' 면 mobile_description 도 같은 글로 · 'F' 면 종전 요청 그대로(카페24 문서: mobile_description 을 넣으면 모바일은 그 글을 따로 표시 = F 상품엔 안 넣음)
 //   · 읽기 실패·모르는 값이면 종전대로 PC 만 보내고 🔴 표시(조용히 PC 만 되는 일 방지) · 돌려주는 값 = 결과 줄 한마디
@@ -15904,7 +15917,9 @@ setInterval(async () => {
                         + '.akm-det .akm-txt b,.akm-det .akm-txt strong{font-weight:800;}</style>';
                     // #1478 이웃 그림 링크(대표 「누르면 자사는 자사로」): req.links = { 네이버 상품번호: 카페24 상품번호 } 가 있으면 b.lk·b.lks(네이버 번호)를 자사몰 상품 주소로 · 짝 없음·자기 자신 = 그림만(스토어로 안 보냄) · links 없으면 종전 HTML 그대로
                     const lkTo = lk => { const L = req.links && typeof req.links === 'object' ? req.links : null; const t = L && lk != null ? String(L[String(lk)] || '') : ''; return /^\d{1,9}$/.test(t) && t !== String(c24no) ? t : ''; };
+                    const repl = c24DetailReplMap(req.replace); let replaced = 0;   // #1580 replace 없으면 빈 표 = 종전 HTML 그대로
                     const html = style + '<div class="akm-det">' + d.blocks.map(b => {
+                        if (b.t === 'i' && b.src && repl.has(String(b.src).split('?')[0])) { replaced++; return repl.get(String(b.src).split('?')[0]); }
                         if (b.t === 'i' && b.src) { const t = lkTo(b.lk); const im = `<img src="${b.src}" referrerpolicy="no-referrer">`; return t ? `<a href="/product/detail.html?product_no=${t}">${im}</a>` : im; }
                         if (b.t === 'ig' && Array.isArray(b.srcs)) {
                             const w = Math.floor(100 / Math.max(1, Number(b.cols) || b.srcs.length));
@@ -15914,7 +15929,7 @@ setInterval(async () => {
                         return '';
                     }).join('\n') + '</div>';
                     row.mobile = await c24DetailPut(Number(c24no), html);   // #1424 모바일 따로 쓰는 상품은 모바일 설명도 같은 글로
-                    row.ok = true; row.blocks = d.blocks.length; row.kb = Math.round(html.length / 1024);
+                    row.ok = true; row.blocks = d.blocks.length; row.kb = Math.round(html.length / 1024); if (replaced) row.replaced = replaced;
                 } catch (e) { row.error = String(e.reason || e.message).slice(0, 120); }
                 results.push(row);
                 await new Promise(r => setTimeout(r, 500));

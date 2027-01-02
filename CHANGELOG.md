@@ -1,3 +1,12 @@
+## v5.9.989 (2027-01-02) — #1580 자사몰 상품 상세 끝: 네이버 톡톡 그림 → 카카오 채널 버튼
+
+- 까닭: 자사몰 손님 상품 상세(카페24 description)는 스토어 상세를 그대로 씌우는데, 끝 연락 칸의 「네이버 톡톡으로 문의하기」 그림이 같이 들어가 있었음(여섯 상품 · 링크 없음). 「자사몰 끝 = 카카오 HTML 버튼」 규칙(#891)은 홈 팝업 쪽(apply-428-skin.js + scripts/desk/skin-keep-map.json 의 replace)에만 있었고 이 길에는 처음부터 없었음.
+- server.js(+16/−1): c24DetailPut 위에 C24_DETAIL_REPL_RE·c24DetailReplMap 추가 = 요청의 replace 를 꼴 확인 뒤에만 받음(from = shop-phinf.pstatic.net 그림 주소 300자 안 · html = pf.kakao.com 링크 + data-btn802 버튼 한 개 꼴 600자 안 · 5줄까지 · 꼴이 다르면 그 줄 버림) · bulk-detail 그림 블록이 표에 있으면 버튼 HTML 로 내보냄 · 결과 줄 replaced 수.
+- scripts/apply-428-c24detail.js(+4/−2): skin-keep-map.json 의 replace 를 읽어 요청에 실음(규칙 글은 json 한 곳) · 결과 줄 「버튼 n」.
+- 확인: scripts/verify-1580-c24detail-btn.js 53/53(실제 스냅샷 6상품 = replace 없는 옛 요청은 HEAD 와 글자 같음 · 새 요청은 톡톡 그림 1 → 0·btn802 0 → 1·다른 블록 그대로 · 나쁜 꼴 12가지 버림) · 로컬 기동 1회 · 다른 워커 읽기 점검 「배포 막을 것 없음」.
+- 남긴 것(고치면 좋은 것): mall-link.js link --then 과 옛 일회용 스크립트(apply-489-c24media·kiwi-create)는 replace 없이 bulk-detail 을 부름 = 새 상품을 처음 올릴 때는 톡톡 그림이 남고 다음 씌우기에서 버튼으로 바뀜.
+- 새벽 05:10 자동 동기화는 값·옵션만 쓰고 상세는 안 씀(덮이지 않음).
+
 ## v5.9.988 (2027-01-02) — #1578 효돈 천혜향 오픈: 천혜향 선물용 2kg 추천 선물세트 묶음 매칭 줄
 
 - 까닭: 효돈 천혜향 가정용 2.5·4·9kg + 선물용 2kg 을 1/2 에 엶(1/3 첫 발송). 천혜향 선물용 2kg 을 레드향·한라봉 상품의 그룹2 「★추천 선물세트」에도 넣는데, 그 주문 글(「2. ★추천 선물세트 / 상품 및 과수: 천혜향 선물용 - 2kg(6~8과)」)이 [미매칭]이었음.
