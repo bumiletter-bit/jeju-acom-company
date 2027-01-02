@@ -28,12 +28,16 @@ const lkey = b => !b ? '-' : b.t === 'i' ? 'i:' + ubase(b.src) : b.t === 'ig' ? 
 const isKeep = b => !!b && b.t === 'x' && KEEP_RE.test(b.html || '');
 // 정본의 전용 버튼 묶음(연속 블록)을 새 블록 배열의 같은 자리에 되돌려 놓음 — 앞뒤 블록(그림 주소·글자)이 같은 곳 · 못 찾으면 멈춤(버튼을 잃느니 갱신 안 함)
 // mapB(있으면) = 새 블록에 적용한 지킬 주소 치환 — 옛 정본 앞뒤 블록에도 같이 적용해 비교(#844 · 치환된 그림 옆 버튼)
-function keepButtons(no, old, neo, mapB) {
+// #1580-c repl(있으면) = applySkin 의 REPL(#891 그림 주소 → 버튼 HTML) — 지킬 묶음이 모두 그 버튼 HTML 이고 새 상세에 그 그림이 정확히 한 번 있으면
+//   자리를 찾지 않고 건너뜀(뒤의 #891 바꿈이 그 그림 자리에 같은 버튼을 다시 넣음 · 앞뒤 그림 주소가 바뀌어도 멈추지 않게) · 그 밖은 종전대로 자리를 찾고 못 찾으면 멈춤
+function keepButtons(no, old, neo, mapB, repl) {
   let kept = 0;
+  const rHtml = repl && repl.size ? new Map([...repl].map(([u, h]) => [h, u])) : null;
   const okey = b => lkey(mapB && b ? mapB(b) : b);
   for (let a = 0; a < old.length; a++) {
     if (!isKeep(old[a])) continue;
     let b = a; while (b + 1 < old.length && isKeep(old[b + 1])) b++;
+    if (rHtml) { const us = old.slice(a, b + 1).map(x => rHtml.get(x.html)); if (us.every(Boolean) && new Set(us).size === 1 && neo.filter(x => x && x.t === 'i' && ubase(x.src) === us[0]).length === 1) { a = b; continue; } }
     const len = b - a + 1, pk = a > 0 ? okey(old[a - 1]) : null, nk = b + 1 < old.length ? okey(old[b + 1]) : null, cand = [];
     for (let j = -1; j + len < neo.length; j++) {
       if (pk === null ? j !== -1 : (j < 0 || lkey(neo[j]) !== pk)) continue;
@@ -108,7 +112,7 @@ function applySkin(D, snap, det, targets, keepMap, ign, repl) {
     const n = det.items[k];
     if (!n || !Array.isArray(n.blocks) || !n.blocks.length) { dMissing.push(k); continue; }
     const blocks = n.blocks.map(mapB);
-    keptBtn += keepButtons(k, (D.detailImages[k] || {}).blocks || [], blocks, x => mapB(x, false));   // 비교용 = 치환 수 안 셈
+    keptBtn += keepButtons(k, (D.detailImages[k] || {}).blocks || [], blocks, x => mapB(x, false), REPL);   // 비교용 = 치환 수 안 셈
     for (let i = 0; i < blocks.length; i++) { const x = blocks[i]; if (x && x.t === 'i' && REPL.has(ubase(x.src))) { blocks[i] = { t: 'x', html: REPL.get(ubase(x.src)) }; replaced++; } }   // #891
     const nv = { count: n.count, imgs: Array.isArray(n.imgs) ? n.imgs.map(u => mapU(u, false)) : n.imgs, blocks };
     if (JSON.stringify(D.detailImages[k]) === JSON.stringify(nv)) dSame++; else { dChanged++; D.detailImages[k] = nv; }

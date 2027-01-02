@@ -2,13 +2,11 @@
 //   #833: 인자 = 네이버 상품번호(쉼표) → 그 상품만 보냄 · 인자 없으면 종전대로 매핑 전체(mall-sync ⑤ 는 지정 상품을 넘김)
 //   러너 = cafe24_product_request {action:'bulk-detail', map} (server.js #246 B안 — 이미지 CDN 참조+no-referrer·텍스트 블록 스타일 동봉). #399와 동일 절차.
 require('dotenv').config();
-const fs = require('fs');
 const { Client } = require('pg');
-const ALL = JSON.parse(fs.readFileSync('_참고자료/카페24스킨백업/scripts/c24-map-new-246.json', 'utf8')).map;
+const { allMap, bulkDetailReq } = require('./desk/c24-detail-req.js');   // #1580-b 요청 본문(links·replace)은 한 곳에서
+const ALL = allMap();
 const ONLY = process.argv[2] ? process.argv[2].split(/[,\s]+/).filter(Boolean) : null;
 const MAP = ONLY ? Object.fromEntries(Object.entries(ALL).filter(([n]) => ONLY.includes(n))) : ALL;
-// #1580 그림 → 자사몰 전용 버튼 바꿈 규칙 = 스킨 길(apply-428-skin.js #891)과 같은 파일 한 곳(scripts/desk/skin-keep-map.json 「replace」) · 서버가 꼴을 확인한 줄만 씀
-const REPL = (JSON.parse(fs.readFileSync(require('path').join(__dirname, 'desk', 'skin-keep-map.json'), 'utf8')).replace || []).map(r => ({ from: String(r.from || '').split('?')[0], html: r.html }));
 (async () => {
     const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
     if (!Object.keys(MAP).length) { console.log(`✅ 카페24 상세 0/0 — 지정 상품(${ONLY.join(',')})에 카페24 매핑 없음 · 건너뜀`); process.exit(0); }
@@ -17,7 +15,7 @@ const REPL = (JSON.parse(fs.readFileSync(require('path').join(__dirname, 'desk',
     console.log('상세 스냅샷', snap.at, '| 매핑', Object.keys(MAP).length + '종');
     if (Date.now() - new Date(snap.at).getTime() > 3 * 3600 * 1000) throw new Error('상세 스냅샷 3시간 초과 — 재수집 후 실행');
     await c.query(`DELETE FROM agent_office_config WHERE key='cafe24_product_result'`);
-    await c.query(`INSERT INTO agent_office_config(key,value) VALUES('cafe24_product_request',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`, [JSON.stringify({ action: 'bulk-detail', map: MAP, links: ALL, replace: REPL })]);   // #1478 links = 이웃 그림 링크용 짝 전체(네이버 → 카페24 · 상세 안 다른 상품 그림 → 자사몰 상품 주소)
+    await c.query(`INSERT INTO agent_office_config(key,value) VALUES('cafe24_product_request',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`, [JSON.stringify(bulkDetailReq(MAP))]);   // #1478 links = 이웃 그림 링크용 짝 전체(네이버 → 카페24 · 상세 안 다른 상품 그림 → 자사몰 상품 주소)
     const t0 = Date.now(); let res = null;
     while (Date.now() - t0 < 240000) {
         await new Promise(r => setTimeout(r, 5000));

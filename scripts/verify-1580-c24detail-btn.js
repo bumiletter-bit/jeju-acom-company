@@ -23,7 +23,8 @@ const TARGET = ['5128078653', '4787044506', '4840212264', '6400134206', '5531798
 (async () => {
     // ① 꼴 확인(받은 replace 를 그대로 믿지 않음)
     const good = REPL[0];
-    ok(REPL.length === 1 && c24DetailReplMap(REPL).size === 1, '정본 규칙(skin-keep-map.json replace) 1줄이 꼴 확인을 통과');
+    const passed = c24DetailReplMap(REPL);   /* #1580-c 정본 규칙에 스킨 길 전용 블로그 버튼 줄이 더해짐 = 서버 틀은 카카오 줄만 받고 나머지는 버림(의도) */
+    ok(REPL.length >= 1 && passed.size === 1 && /https:\/\/pf\.kakao\.com\//.test([...passed.values()][0]) && REPL.filter(r => !/pf\.kakao\.com/.test(r.html)).every(r => !passed.has(r.from)), `정본 규칙(skin-keep-map.json replace ${REPL.length}줄) = 카카오 줄 1개만 꼴 확인 통과 · 그 밖 ${REPL.length - 1}줄은 버림`);
     const bad = [
         { from: good.from, html: good.html.replace('https://pf.kakao.com/', 'https://evil.example.com/') },
         { from: good.from, html: good.html.replace('https://pf.kakao.com/_lbJLs/chat', 'javascript:alert(1)') },
@@ -40,9 +41,12 @@ const TARGET = ['5128078653', '4787044506', '4840212264', '6400134206', '5531798
     ok(c24DetailReplMap(undefined).size === 0 && c24DetailReplMap('x').size === 0 && c24DetailReplMap({}).size === 0, 'replace 없음·배열 아님 = 빈 표');
     ok(c24DetailReplMap(Array.from({ length: 9 }, (_, i) => ({ from: good.from + i, html: good.html }))).size === 5, '5줄까지만');
     // ② 요청 스크립트가 같은 파일 한 곳에서 읽어 싣는지
-    const AP = fs.readFileSync(path.join(__dirname, 'apply-428-c24detail.js'), 'utf8');
-    ok(/skin-keep-map\.json/.test(AP) && /links: ALL, replace: REPL \}/.test(AP), 'apply-428-c24detail.js 가 skin-keep-map.json 의 replace 를 요청에 실음');
-    ok(!/pf\.kakao\.com/.test(AP) && !/pf\.kakao\.com\/_lbJLs/.test(NOW.slice(NOW.indexOf('const C24_DETAIL_REPL_RE'), NOW.indexOf('async function c24DetailPut'))), '버튼 글(채널 주소)을 스크립트·서버에 복사하지 않음');
+    const AP = fs.readFileSync(path.join(__dirname, 'apply-428-c24detail.js'), 'utf8'), ML = fs.readFileSync(path.join(__dirname, 'desk', 'mall-link.js'), 'utf8');
+    const RQ = require('./desk/c24-detail-req.js'), rq = RQ.bulkDetailReq({ 5128078653: 106 });   // #1580-b 요청 본문은 한 곳(desk/c24-detail-req.js)에서
+    ok(/JSON\.stringify\(bulkDetailReq\(MAP\)\)/.test(AP) && /bulkDetailReq\(\{ \[K\.nno\]: K\.cno \}\)/.test(ML) && !/action: 'bulk-detail'/.test(AP + ML), 'apply-428-c24detail.js · mall-link.js 둘 다 같은 도우미로 요청을 만듦');
+    ok(rq.action === 'bulk-detail' && JSON.stringify(rq.replace) === JSON.stringify(REPL) && c24DetailReplMap(rq.replace).size === 1 && String(rq.links['5128078653']) === '106' && Object.keys(rq.links).length >= 19 && JSON.stringify(rq.map) === '{"5128078653":106}', '도우미 요청 = map 그대로 · links 짝 전체 · replace = skin-keep-map.json 그대로');
+    ok(String(RQ.bulkDetailReq({ 99999999999: 777 }).links['99999999999']) === '777', '매핑 파일에 없는 새 상품도 links 에 자기 짝이 실림');
+    ok(!/pf\.kakao\.com/.test(AP + ML + fs.readFileSync(path.join(__dirname, 'desk', 'c24-detail-req.js'), 'utf8')) && !/pf\.kakao\.com\/_lbJLs/.test(NOW.slice(NOW.indexOf('const C24_DETAIL_REPL_RE'), NOW.indexOf('async function c24DetailPut'))), '버튼 글(채널 주소)을 스크립트·서버에 복사하지 않음');
     // ③ 실제 스냅샷 블록으로
     const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
     await c.connect();

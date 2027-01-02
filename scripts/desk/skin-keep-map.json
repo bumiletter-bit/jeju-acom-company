@@ -167,6 +167,16 @@
    "from": "https://shop-phinf.pstatic.net/20261027_214/17930816900057jREb_PNG/47690506981175337_1844039894.png",
    "why": "#891 네이버 상세 끝 「네이버 톡톡으로 문의하기」 버튼 그림 → 자사몰은 카카오 채널 버튼(대표 10/27 · 채널별 연락처)",
    "html": "<p style=\"text-align:center;margin:10px 0 14px\"><a href=\"https://pf.kakao.com/_lbJLs/chat\" target=\"_blank\" rel=\"noopener\" data-btn802=\"1\" style=\"display:inline-block;background:#FEE500;color:#191600;font-weight:800;text-decoration:none;border-radius:14px;font-size:16px;padding:14px 30px\">💬 카카오톡 채널로 문의하기 ›</a></p>"
+  },
+  {
+   "from": "https://shop-phinf.pstatic.net/20261021_118/1792538735258Vw7SH_PNG/47056727635096613_1783898500.png",
+   "why": "#1580-c 레몬 상세 「레몬청 만드는 방법」 아래 블로그 버튼 그림 → 자사몰 블로그 버튼(#802 · 스킨 정본의 그 버튼 그대로 · 앞뒤 그림이 바뀌어도 자리를 잃지 않게) · 카페24 상세 쓰기(bulk-detail)는 카카오 버튼만 받아 이 줄은 버림",
+   "html": "<p style=\"text-align:center;margin:6px 0\"><a href=\"https://blog.naver.com/bumiletter/222317001633\" target=\"_blank\" rel=\"noopener\" data-btn802=\"1\" style=\"display:inline-block;background:#03C75A;color:#fff;font-weight:800;text-decoration:none;border-radius:12px;font-size:16px;padding:12px 30px\">👉 제주아꼼이네 레몬 청 만들기 · 블로그 보기</a></p>"
+  },
+  {
+   "from": "https://shop-phinf.pstatic.net/20261021_279/1792538735356Vk9L2_PNG/47056727731928768_1823710154.png",
+   "why": "#1580-c 레몬 상세 두 번째 블로그 버튼 그림 → 자사몰 블로그 버튼(#802 · 위와 같음)",
+   "html": "<p style=\"text-align:center;margin:6px 0\"><a href=\"https://blog.naver.com/bumiletter/223766181846\" target=\"_blank\" rel=\"noopener\" data-btn802=\"1\" style=\"display:inline-block;background:#03C75A;color:#fff;font-weight:800;text-decoration:none;border-radius:12px;font-size:16px;padding:12px 30px\">👉 제주 레몬으로 간단 레몬수 만들기 · 블로그 보기</a></p>"
   }
  ]
 }
