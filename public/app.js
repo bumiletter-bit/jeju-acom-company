@@ -7039,6 +7039,42 @@ function qtyCategory(name) {
     if (/못난이/.test(name)) return 'green';
     return 'yellow';
 }
+/* #1582(대표 1/2 「품목별로 구분되게 · 같은 품목 사이즈 다르면 구분선」): 거래처 수량 그림의 구분선 단계 — 표시만(수량·순서·합계·매칭 무접촉)
+   품목 열쇠 = 「 / 」 앞(없으면 「:」 앞) · 무게 열쇠 = 「…과수:」 뒤 글에서 「(」 앞 · 끝 요청 꼬리(「 2S사이즈로!」 「 13과로!」)는 떼고 봄 → 사이즈 지정 줄은 그 무게 묶음 안.
+   돌려주는 값 = 앞 줄과 견준 구분 단계: 2 = 품목이 바뀜 · 1 = 같은 품목에서 무게·용도가 바뀜 · 0 = 같은 묶음 */
+function qtyGroupKey(name) {
+    const s = String(name || '').replace(/^\[미매칭\]\s*/, '').replace(/(\s+\S*!)+\s*$/, '').trim();
+    const i = s.indexOf(' / '), j = s.indexOf(':');
+    const p = i >= 0 ? s.slice(0, i) : j >= 0 ? s.slice(0, j) : s;
+    let rest = i >= 0 ? s.slice(i + 3) : j >= 0 ? s.slice(j + 1) : '';
+    const k = rest.indexOf(':'); if (k >= 0) rest = rest.slice(k + 1);
+    return { p: p.trim(), w: rest.split('(')[0].replace(/\s+/g, ' ').trim() };
+}
+function qtyGroupBreak(prevName, name) {
+    if (prevName == null) return 0;
+    const a = qtyGroupKey(prevName), b = qtyGroupKey(name);
+    return a.p !== b.p ? 2 : a.w !== b.w ? 1 : 0;
+}
+window.qtyGroupBreak = qtyGroupBreak;
+/* #1582-A(대표 1/2 「A안」): 거래처 수량 그림 = 기본 줄(노랑 · qtyCategory 'yellow')만 품목마다 다른 바탕 — 사이즈 지정(살구)·소과·못난이(연초록)·중대과(하늘)·황금향 선물(분홍)·합계 줄은 그대로.
+   색은 품목 이름 낱말로 고정(날마다 같음 · 순서로 안 돌림) · 표에 없는 품목 = null → 부르는 쪽이 종전 노랑 그대로 · ao-desk.js qtyPng · final-order.js qtyCanvas 가 같이 씀(엑셀 수량 시트는 그대로) */
+const QTY_PROD_COLOR = [
+    [/타이벡/, 'FFFF00'],              // 노랑(종전 그대로)
+    [/황금향/, 'F6CCF2'],              // 연자주(레드향 연분홍과 다름 · 미리 배정 · 「노지 황금향」이 /노지/ 에 먼저 걸리지 않게 노지 위)
+    [/노지/, 'FFF2A8'],                // 연노랑
+    [/천혜향/, 'E2F5A0'],              // 연두(살구·귤색과 색상이 확실히 다름)
+    [/한라봉/, 'E4D4F4'],              // 연보라
+    [/레드향/, 'FFC2CC'],              // 연분홍
+    [/레몬/, 'B8F0E6'],                // 연청록
+    [/산하홍|홍귤/, 'E8D9C5'],         // 베이지
+];
+function qtyProdColor(name) {
+    const s = String(name || '');
+    if (/^\[미매칭\]/.test(s)) return null;
+    for (const [re, c] of QTY_PROD_COLOR) if (re.test(s)) return c;
+    return null;
+}
+window.qtyProdColor = qtyProdColor;
 
 function arrayBufferToBase64(buf) {
     let binary = '';

@@ -961,18 +961,25 @@
         const c = document.createElement('canvas'), g = c.getContext('2d');
         g.font = FONT; const wName = Math.ceil(Math.max(0, ...rows.map(r => g.measureText(r.name).width))) + 20;
         g.font = BOLD; const wNum = Math.max(50, Math.ceil(Math.max(g.measureText(String(total)).width, ...rows.map(r => g.measureText(String(r.qty)).width)))) + 20;
-        const rh = lh + 12, W = 1 + wName + 1 + wNum + 1, H = 1 + (rows.length + 1) * (rh + 1);
+        // #1582 구분선 = 줄 사이 검은 선 굵기만 바꿈(그 밖의 칸·색·글 그대로): 같은 묶음 1px · 같은 품목에서 무게·용도가 바뀜 3px · 품목이 바뀜 = 흰 틈 6px(위아래 검은 선)
+        const GAP = [1, 3, 8], brk = i => (!unmatched && i > 0 && i < rows.length && typeof qtyGroupBreak === 'function') ? qtyGroupBreak(rows[i - 1].name, rows[i].name) : 0;
+        const rh = lh + 12, W = 1 + wName + 1 + wNum + 1, ys = [];
+        let yy = 1; for (let i = 0; i <= rows.length; i++) { if (i > 0) yy += rh + GAP[brk(i)]; ys.push(yy); }
+        const H = ys[rows.length] + rh + 1;
         c.width = W * 2; c.height = H * 2; g.scale(2, 2);
         g.fillStyle = '#000000'; g.fillRect(0, 0, W, H);   // 줄 색을 먼저 깔고 칸을 덮는다
+        for (let i = 1; i < rows.length; i++) if (brk(i) === 2) { g.fillStyle = '#FFFFFF'; g.fillRect(0, ys[i] - 7, W, 6); }   // 품목 사이 흰 틈(양옆 테두리까지 끊어 표가 묶음으로 나뉘어 보이게)
         g.textBaseline = 'middle';
         const line = (i, name, qty, bgName, bgNum, color) => {
-            const y = 1 + i * (rh + 1);
+            const y = ys[i];
             g.fillStyle = bgName; g.fillRect(1, y, wName, rh);
             g.fillStyle = bgNum; g.fillRect(1 + wName + 1, y, wNum, rh);
             g.font = FONT; g.textAlign = 'left'; g.fillStyle = color; if (name) g.fillText(name, 11, y + rh / 2 + 1);
             g.font = BOLD; g.textAlign = 'right'; g.fillStyle = '#000000'; g.fillText(String(qty), W - 11, y + rh / 2 + 1);
         };
-        rows.forEach((r, i) => line(i, r.name, r.qty, QTY_BG[r.cat] || QTY_BG.none, '#FFFFFF', unmatched ? '#C0392B' : '#000000'));
+        // #1582-A 기본 줄(노랑)만 품목 색(app.js qtyProdColor · 표에 없는 품목·미매칭 그림 = 종전 색)
+        const pc = r => { const c = !unmatched && r.cat === 'yellow' && typeof qtyProdColor === 'function' ? qtyProdColor(r.name) : null; return c ? '#' + c : (QTY_BG[r.cat] || QTY_BG.none); };
+        rows.forEach((r, i) => line(i, r.name, r.qty, pc(r), '#FFFFFF', unmatched ? '#C0392B' : '#000000'));
         line(rows.length, '', total, QTY_BG.yellow, QTY_BG.yellow, '#000000');
         return new Promise((res, rej) => c.toBlob(b => { if (!b) return rej(new Error('그림을 만들지 못했어요')); b.cssW = W; b.cssH = H; res(b); }, 'image/png'));
     }

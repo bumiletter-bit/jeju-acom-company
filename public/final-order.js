@@ -2579,13 +2579,18 @@
     function qtyCanvas(f) {
         const p = f.partner, dpr = 2, rowH = 34, padX = 12, font = '600 15px Pretendard, "Malgun Gothic", sans-serif';
         const cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = font;
-        const nameW = Math.ceil(Math.max(260, ...p.qty.map(q => g.measureText(q.name).width)) + padX * 2), qtyW = 96, Wd = nameW + qtyW, H = rowH * (p.qty.length + 1);
+        const nameW = Math.ceil(Math.max(260, ...p.qty.map(q => g.measureText(q.name).width)) + padX * 2), qtyW = 96, Wd = nameW + qtyW;
+        // #1582 구분선(중간발주 그림과 같은 규칙 · app.js qtyGroupBreak): 같은 품목에서 무게·용도가 바뀌면 위 선 3px · 품목이 바뀌면 흰 틈 6px · 칸·색·글·순서 그대로
+        const brk = i => (i > 0 && typeof window.qtyGroupBreak === 'function') ? window.qtyGroupBreak(p.qty[i - 1].name, p.qty[i].name) : 0;
+        const ys = []; let yy = 0; for (let i = 0; i <= p.qty.length; i++) { if (i > 0) yy += rowH + (i < p.qty.length && brk(i) === 2 ? 6 : 0); ys.push(yy); }
+        const H = ys[p.qty.length] + rowH;
         cv.width = Wd * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.font = font; g.textBaseline = 'middle';
         g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, Wd, H);
         const cell = (x, y, wd, fill, text, right) => { if (fill) { g.fillStyle = fill; g.fillRect(x, y, wd, rowH); } g.strokeStyle = '#000000'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, wd - 1, rowH - 1); g.fillStyle = '#000000'; g.textAlign = right ? 'right' : 'left'; g.fillText(String(text), right ? x + wd - padX : x + padX, y + rowH / 2 + 1); };
         // 대표가 보내던 표와 같은 모양: 품목 칸만 색 · 수량 칸과 합계 줄은 흰색
-        p.qty.forEach((q, i) => { cell(0, i * rowH, nameW, '#' + (st.colorOf(q.name) || 'FFFFFF'), q.name); cell(nameW, i * rowH, qtyW, null, q.qty, true); });
-        cell(0, p.qty.length * rowH, nameW, null, ''); cell(nameW, p.qty.length * rowH, qtyW, null, p.total, true);
+        const pcol = n => { const c0 = st.colorOf(n); const c = c0 === CAT_RGB.yellow && typeof window.qtyProdColor === 'function' ? window.qtyProdColor(n) : null; return '#' + (c || c0 || 'FFFFFF'); };   // #1582-A 기본 줄(노랑)만 품목 색 · 엑셀 수량 시트(colorOf)는 그대로
+        p.qty.forEach((q, i) => { cell(0, ys[i], nameW, pcol(q.name), q.name); cell(nameW, ys[i], qtyW, null, q.qty, true); if (i < p.qty.length && brk(i) === 1) { g.fillStyle = '#000000'; g.fillRect(0, ys[i] - 1, Wd, 3); } });
+        cell(0, ys[p.qty.length], nameW, null, ''); cell(nameW, ys[p.qty.length], qtyW, null, p.total, true);
         return cv;
     }
     async function onResultClick(e) {
